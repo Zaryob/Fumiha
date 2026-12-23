@@ -1383,6 +1383,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func createReaderPageViewOnMain() -> UIView {
         let host = ReaderPageHostView()
+        // A page made anew, as when the window is laid out otherwise, has no words picked on it.
+        let shown = controller.currentState()
+        if case .flow = activeOpenedDocument, shown.s(path: "r.tool.mode", default: "") == "selection" {
+            _ = handleAnnotationAction(command: "dismissTool", payload: "", state: shown)
+        }
         let pdfView = host.pdfView
         pdfView.onLayout = { [weak self, weak host, weak pdfView] in
             guard let self, let host, let pdfView, host === self.activeHostView, !host.bounds.isEmpty else { return }

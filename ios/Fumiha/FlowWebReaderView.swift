@@ -722,6 +722,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     private var currentStyle: FlowTypographyStyle = .default
     private var isPageLoaded = false
     private var laidOutSize: CGSize = .zero
+    private var hasSelection = false
     private var injectedStyle: FlowTypographyStyle?
     /// Counts the chapters loaded, so that a page count from the one just left is not taken for the new one's.
     private var loadCount = 0
@@ -790,7 +791,15 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.size != laidOutSize else { return }
+        let turned = laidOutSize.width > 0 && bounds.width != laidOutSize.width
         laidOutSize = bounds.size
+        // The words move to other screens when the device is turned, and the system lets go of what
+        // was picked without a word. It is let go here, so that the tools about it close with it.
+        if turned, hasSelection {
+            clearSelection()
+            hasSelection = false
+            onSelectionChange?("", -1, -1)
+        }
         // The page hears of a new size late or not at all while the view is animated to it.
         if isPageLoaded { webView.evaluateJavaScript("window.__fumihaLayout && window.__fumihaLayout();", completionHandler: nil) }
     }
@@ -1087,6 +1096,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             // A handle dragged past the edge scrolls the page through the scroll view, so it has
             // to answer while words are selected; the page is settled into screens afterwards.
             webView.scrollView.isScrollEnabled = !text.isEmpty
+            hasSelection = !text.isEmpty
             onSelectionChange?(text, offset, CGFloat(bottom))
         }
     }

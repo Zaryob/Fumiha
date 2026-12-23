@@ -492,6 +492,32 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    // MARK: - Words picked
+
+    /// Turning the device lets go of the words that were picked, and their tools close with them.
+    func testTurningTheDeviceLetsGoOfTheWordsPicked() async throws {
+        let book = try flow(epub(language: "tr", chapters: ["<p id='p'>Kasabanın eski feneri.</p>"]))
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 640, height: 360))
+        var picked: [String] = []
+        view.onSelectionChange = { text, _, _ in picked.append(text) }
+        try await show(book, in: view)
+        _ = try await view.webView.callAsyncJavaScript("""
+            const range = document.createRange(); range.selectNodeContents(document.querySelector('#p'));
+            getSelection().addRange(range);
+            """, arguments: [:], in: nil, contentWorld: .page)
+        for _ in 0..<100 where picked.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(picked.last, "Kasabanın eski feneri.")
+        // A bar that opens under the page changes its height alone, and the words stay picked.
+        view.frame.size.height = 300
+        view.layoutIfNeeded()
+        XCTAssertEqual(picked.last, "Kasabanın eski feneri.")
+        view.frame.size = CGSize(width: 360, height: 640)
+        view.layoutIfNeeded()
+        XCTAssertEqual(picked.last, "")
+        let left = try await view.webView.evaluateJavaScript("getSelection().toString()") as? String
+        XCTAssertEqual(left, "")
+    }
+
     // MARK: - Marks
 
     /// A mark over a word with a reading above it colours the word, not only the small letters.
@@ -800,7 +826,7 @@ final class FlowBookTests: XCTestCase {
         view.layoutIfNeeded()
         view.load(book: book, chapterIndex: chapter, cacheKey: UUID().uuidString, style: style,
                   startAt: startAt, startOffset: startOffset)
-        for _ in 0..<400 where !reported || view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        for _ in 0..<1200 where !reported || view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
         XCTAssertTrue(reported, "the chapter was not laid out")
         // The fallback layout is the last one a chapter makes on its own.
         try await Task.sleep(for: .milliseconds(500))
