@@ -56,6 +56,7 @@
 		7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5CAD617420567A52568D6E63 /* Assets.xcassets */; };
 		F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */; };
 		B9F297000000000000000014 /* NotebookWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F297000000000000000015 /* NotebookWindowTests.swift */; };
+		B9F298000000000000000014 /* FlowBookTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F298000000000000000015 /* FlowBookTests.swift */; };
 		32BA4F4161A298701C177C98 /* FumihaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -137,6 +138,7 @@
 		A7F3C2D19E4B5A6C7D8E9F01 /* version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = version.xcconfig; path = ../version.xcconfig; sourceTree = SOURCE_ROOT; };
 		08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaTests.swift; sourceTree = "<group>"; };
 		B9F297000000000000000015 /* NotebookWindowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookWindowTests.swift; sourceTree = "<group>"; };
+		B9F298000000000000000015 /* FlowBookTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlowBookTests.swift; sourceTree = "<group>"; };
 		3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaUITests.swift; sourceTree = "<group>"; };
 		249815DC50CF80FBD7E502BC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		4943E1A1807A9F65EBF24CC6 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -293,6 +295,7 @@
 			children = (
 				08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */,
 				B9F297000000000000000015 /* NotebookWindowTests.swift */,
+				B9F298000000000000000015 /* FlowBookTests.swift */,
 			);
 			name = FumihaTests;
 			path = FumihaTests;
@@ -684,6 +687,7 @@
 			files = (
 				F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */,
 				B9F297000000000000000014 /* NotebookWindowTests.swift in Sources */,
+				B9F298000000000000000014 /* FlowBookTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

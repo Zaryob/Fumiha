@@ -2734,7 +2734,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             isReflowable: isFlowing,
             progress: KotlinInt(value: Int32(opening.percent))
         )
-        let withRegions = restoringPageRegions(for: book, in: next)
+        // Tap zones, the progress rail, the turn's movement and the order of two pages follow this.
+        let faced = FumihaIosRootKt.updateFieldsInState(state: next, updates: ["r.rtl": opened.isRightToLeft])
+        let withRegions = restoringPageRegions(for: book, in: faced)
         let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
         controller.replaceState(next: withBookAppearance)
         visitedPagesByBook[book.id, default: []].insert(Int(page))

@@ -113,6 +113,11 @@ struct FlowBook {
     let coverData: Data?
     let isVerticalRTL: Bool
     let cacheDir: URL?
+    /// A book of rows whose next page lies to the left, as an Arabic one says of itself.
+    var isHorizontalRTL = false
+
+    /// Whether the next page lies to the left, in vertical lines or in rows.
+    var isRightToLeft: Bool { isVerticalRTL || isHorizontalRTL }
 
     var pageCount: Int { max(1, chapters.count) }
 
@@ -394,6 +399,12 @@ enum OpenedBookDocument {
         }
     }
 
+    /// Whether the page after this one lies to the left.
+    var isRightToLeft: Bool {
+        if case let .flow(book) = self { return book.isRightToLeft }
+        return false
+    }
+
     // Chapters leave this file numbered from 1, as the reader's pages are; inside it they stay 0-based page and spine indices.
     func chapters() -> [DocumentChapter] {
         let zeroBased: [DocumentChapter]
@@ -626,6 +637,32 @@ enum BookDocumentLoader {
     }
 }
 
+/// What a book's package file says of the side its pages turn to, read as Android reads it.
+struct BookDirection {
+    /// The spine's `page-progression-direction`, empty when the book does not say.
+    let progression: String
+    let language: String
+
+    private var said: String { progression.trimmingCharacters(in: .whitespaces).lowercased() }
+    private var languageTag: String { language.replacingOccurrences(of: "_", with: "-").lowercased() }
+    private var primaryLanguage: String { languageTag.split(separator: "-").first.map(String.init) ?? "" }
+
+    /// The book calls itself right to left, or says nothing and is in a language written that way.
+    var turnsFromRight: Bool {
+        switch said {
+        case "rtl": return true
+        case "ltr": return false
+        default: return ["ar", "fa", "he"].contains(primaryLanguage) || ["zh-hant", "zh-tw"].contains(languageTag)
+        }
+    }
+
+    /// A Japanese or Chinese book that turns from the right is set in vertical lines.
+    var saysVertical: Bool { said == "rtl" && ["ja", "zh"].contains(primaryLanguage) }
+
+    /// Whether the same book set in rows still turns from the right: a Japanese one does not.
+    var rowsRunLeft: Bool { turnsFromRight && !["ja", "zh", "ko"].contains(primaryLanguage) }
+}
+
 // MARK: - EPUB Parser
 
 private enum EpubParser {
@@ -729,7 +766,12 @@ private enum EpubParser {
 
         // Vertical writing is declared by the chapters that carry text, so the first few tell
         // it apart. Reading them is far cheaper than reading and parsing the whole book.
-        var detectedVertical = opf.spineDirection.lowercased() == "rtl"
+        // Turning from the right does not make the lines vertical: an Arabic book does it in rows.
+        let direction = BookDirection(progression: opf.spineDirection, language: opf.language)
+        var detectedVertical = direction.saysVertical || (direction.turnsFromRight && opf.manifest.contains { item in
+            item.mediaType == "text/css" &&
+                ((try? archive.extractString(named: resolveRelative(item.href, baseDir: opfDir))) ?? "").contains("vertical-rl")
+        })
         var probedHTML: [Int: String] = [:]
         if !detectedVertical {
             for idx in 0..<min(8, spinePaths.count) {
@@ -776,7 +818,8 @@ private enum EpubParser {
             toc: toc,
             coverData: coverData,
             isVerticalRTL: detectedVertical,
-            cacheDir: cacheDir
+            cacheDir: cacheDir,
+            isHorizontalRTL: !detectedVertical && direction.rowsRunLeft
         )
     }
 

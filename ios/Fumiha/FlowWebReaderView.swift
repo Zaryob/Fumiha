@@ -497,6 +497,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     private(set) var pageIndex = 0
     private(set) var pageCount = 1
     private var isPaginated = false
+    /// The open book's next page lies to the left, in vertical lines or in rows.
+    private(set) var turnsFromRight = false
     /// A chapter reached by turning back opens on its last page.
     var opensNextChapterAtEnd = false
 
@@ -617,8 +619,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     @objc private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
         guard gesture.state == .ended else { return }
-        // Lines that run downwards are read from the right, so their next page lies to the left.
-        let forwards: UISwipeGestureRecognizer.Direction = currentStyle.verticalRTL ? .right : .left
+        // The next page of a book read from the right lies to the left.
+        let forwards: UISwipeGestureRecognizer.Direction = turnsFromRight ? .right : .left
         onSwipe?(gesture.direction == forwards ? 1 : -1)
     }
 
@@ -661,6 +663,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         OpenLog.mark("\(layoutLogLabel) start \(safeIndex)")
 
         speech = nil
+        turnsFromRight = book.isRightToLeft
         loadedChapterKey = fullKey
         isPageLoaded = false
         isPaginated = false
@@ -668,7 +671,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         pageIndex = 0
         pageCount = 1
         applyBackgroundColor(style)
-        installScripts(style: style, start: opensNextChapterAtEnd ? "end" : startAt ?? 0)
+        installScripts(style: style, start: opensNextChapterAtEnd ? "end" : startAt ?? 0, rowsFromRight: book.isHorizontalRTL)
         opensNextChapterAtEnd = false
 
         let chapter = book.chapters[safeIndex]
@@ -683,13 +686,13 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     /// The page gets its style sheet before its first line is drawn: a chapter shown first in the
     /// publisher's own layout and then in the reader's is seen to jump.
-    private func installScripts(style: FlowTypographyStyle, start: Any) {
+    private func installScripts(style: FlowTypographyStyle, start: Any, rowsFromRight: Bool) {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
         loadCount += 1
         let config: [String: Any] = [
             "css": style.buildCssText(), "vertical": style.verticalRTL, "snap": style.snapsToLines,
-            "start": start, "load": loadCount,
+            "start": start, "load": loadCount, "rtl": rowsFromRight,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: config),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -937,6 +940,13 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             meta.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
             (document.head || root).appendChild(meta);
         }
+        // Rows that are read from the right lay their screens to the left, whether or not each
+        // chapter says so itself: the package file may be the only place that does.
+        function faceRight() {
+            if (!config.rtl) return;
+            root.setAttribute('dir', 'rtl');
+            if (document.body) document.body.setAttribute('dir', 'rtl');
+        }
         function setStyle(cssText) {
             var styleEl = document.getElementById('__fumiha_style') || document.createElement('style');
             styleEl.id = '__fumiha_style';
@@ -1104,10 +1114,12 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         };
 
         fitViewport();
+        faceRight();
         if (config.css) setStyle(config.css);
         veil(true);
         document.addEventListener('DOMContentLoaded', function() {
             fitViewport();
+            faceRight();
             if (config.css) setStyle(config.css);
             show();
             if (anchor !== 'end') mark();
