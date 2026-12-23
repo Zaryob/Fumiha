@@ -2520,6 +2520,7 @@ class ReadingActivity : FragmentActivity() {
         // the book is sent to the words it showed once it has taken its new shape. Beside another page
         // the book gets a view of its own, so where it was is known by the book and not by the view.
         var settledSize by remember(document) { mutableStateOf(IntSize.Zero) }
+        val resizedAt = remember(document) { longArrayOf(0L) }
         val opened = remember(document) { document.current }
         LaunchedEffect(document, epubSize, navigator) {
             val before = settledSize
@@ -2536,8 +2537,14 @@ class ReadingActivity : FragmentActivity() {
                 return@LaunchedEffect
             }
             val place = document.current
-            // Each step of a drag starts this again, so the page is laid out once, where the view rests.
-            delay(EPUB_RESIZE_REST_MS)
+            // A page that opens or closes beside the book changes its size once: it is laid out for it at
+            // once, or its lines stood cut off meanwhile. A window drawn larger by hand passes through many
+            // sizes, each starting this again: then the page is laid out where the view rests.
+            val now = android.os.SystemClock.uptimeMillis()
+            val alone = now - resizedAt[0] > EPUB_RESIZE_APART_MS
+            resizedAt[0] = now
+            if (alone) container?.let(::fitEpubPagesToView)
+            delay(if (alone) EPUB_RESIZE_ONCE_MS else EPUB_RESIZE_REST_MS)
             settledSize = epubSize
             container?.let(::fitEpubPagesToView)
             if (place == null) return@LaunchedEffect
@@ -2826,6 +2833,10 @@ private const val EPUB_LOADED_WAIT_MS = 10_000L
 
 /** How long a book view keeps one size before the page is laid out for it; a dragged divider passes through many. */
 private const val EPUB_RESIZE_REST_MS = 200L
+
+/** A change of size this long after the last is one of its own, and how long the page is then given before it is fitted once more. */
+private const val EPUB_RESIZE_APART_MS = 600L
+private const val EPUB_RESIZE_ONCE_MS = 60L
 
 /** Sets the width a chapter lays itself out for from the width of its view, as the engine's own page script writes it. */
 private const val EPUB_FIT_WIDTH_SCRIPT =
