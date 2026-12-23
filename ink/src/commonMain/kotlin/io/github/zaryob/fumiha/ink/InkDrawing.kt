@@ -33,6 +33,8 @@ fun DrawScope.drawVectorStrokeEntry(
     effect: PathEffect?,
     shapeDash: PathEffect?,
     isLassoPreview: Boolean,
+    /** In as few points as show the same shape, for a stroke written into a file. */
+    compact: Boolean = false,
 ) {
     if (entry.kind == "fill" && displayed.size >= 3) {
         val fillPath = Path().apply {
@@ -50,13 +52,21 @@ fun DrawScope.drawVectorStrokeEntry(
     }
     val blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver
     if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {
-        drawPath(pressureOutline(displayed, displayWidth), color, blendMode = blendMode)
+        val outline = if (!compact) pressureOutline(displayed, displayWidth) else CommonSoftwareInk.band(
+            FloatArray(displayed.size) { displayed[it].first.x }, FloatArray(displayed.size) { displayed[it].first.y },
+            FloatArray(displayed.size) { displayWidth * inkWidthFactor(displayed[it].second) / 2f }, compact = true,
+        )
+        drawPath(outline, color, blendMode = blendMode)
     } else if (displayed.size == 1) {
         drawCircle(color, displayWidth / 2f, displayed.first().first, blendMode = blendMode)
     } else {
+        val shown = if (!compact) displayed else CommonSoftwareInk.keptPoints(
+            FloatArray(displayed.size) { displayed[it].first.x }, FloatArray(displayed.size) { displayed[it].first.y }, null,
+        ).map { displayed[it] }
         val line = Path().apply {
-            displayed.forEachIndexed { index, (point, _) ->
-                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+            shown.forEachIndexed { index, (point, _) ->
+                if (index == 0) moveTo(point.x, point.y)
+                if (index > 0 || shown.size == 1) lineTo(point.x, point.y)
             }
         }
         drawPath(
