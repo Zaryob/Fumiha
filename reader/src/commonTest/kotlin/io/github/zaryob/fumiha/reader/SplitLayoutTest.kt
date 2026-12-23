@@ -101,8 +101,8 @@ class SplitLayoutTest {
         assertEquals(SplitStop.Even, splitStopOf("50"))
         assertEquals(SplitStop.BookSixty, splitStopOf("40"))
         assertEquals(SplitStop.BookSeventy, splitStopOf("30"))
-        // The old 45/55 stop is no longer offered; it restores to the nearest stop, 50/50.
-        assertEquals(SplitStop.Even, splitStopOf("55"))
+        // The old 45/55 stop is no longer offered; it lies between two stops and restores to one of them.
+        assertTrue(splitStopOf("55") in listOf(SplitStop.BookForty, SplitStop.Even))
         assertEquals(SplitStop.Even, splitStopOf(null))
     }
 
@@ -191,10 +191,14 @@ class SplitLayoutTest {
         assertEquals(SplitPage.Book, splitDragCloses(SPLIT_CLOSE_SHARE))
         assertEquals(SplitPage.Side, splitDragCloses(0.96f))
         // Anywhere else it settles on the nearest stop, as it always did.
-        assertNull(splitDragCloses(0.2f))
+        assertNull(splitDragCloses(0.22f))
         assertNull(splitDragCloses(0.5f))
-        assertNull(splitDragCloses(0.8f))
-        assertEquals(SplitStop.BookSeventy, nearestSplitStop(0.8f))
+        assertNull(splitDragCloses(0.78f))
+        assertEquals(SplitStop.BookSeventy, nearestSplitStop(0.78f))
+        // Either page can be made the small one.
+        assertEquals(SplitStop.BookThirty, nearestSplitStop(0.22f))
+        assertEquals(SplitStop.BookForty, nearestSplitStop(0.42f))
+        SplitStop.entries.forEach { assertEquals(it, splitStopOf(it.storedValue)) }
     }
 
     @Test

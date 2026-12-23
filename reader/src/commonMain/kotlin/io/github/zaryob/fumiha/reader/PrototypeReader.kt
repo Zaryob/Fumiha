@@ -898,7 +898,7 @@ private fun ReadingScreen(
                 } else if (showFloating && besidePages && split == "other" && !threePanel) {
                     // The list a second book is chosen from is not written on, and its search box
                     // is typed in: the pen button keeps to the book's own page beside it.
-                    val share = dragShare ?: if (splitHorizontal) splitBookShare else stackedBookShare
+                    val share = if (splitHorizontal) splitBookShare else stackedBookShare
                     val bookFirst = !splitSwap
                     val area = if (splitHorizontal) {
                         val side = viewportWidth * (1f - share)

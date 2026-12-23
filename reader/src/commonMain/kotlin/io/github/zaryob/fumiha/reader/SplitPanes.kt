@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +29,8 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -36,6 +39,7 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.reader.resources.Res
+import io.github.zaryob.fumiha.reader.resources.reader_split_closes
 import io.github.zaryob.fumiha.reader.resources.reader_split_divider
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -47,7 +51,7 @@ private val DividerHandleWidth = 10.dp
 private val DividerHandleLength = 44.dp
 
 /** Dragged this near an edge of the window, the divider closes the page left without room there. */
-internal const val SPLIT_CLOSE_SHARE = 0.12f
+internal const val SPLIT_CLOSE_SHARE = 0.2f
 
 /** One of the two pages a divider stands between: the book's place, or the one beside it. */
 enum class SplitPage { Book, Side }
@@ -64,8 +68,11 @@ fun splitDragCloses(bookShare: Float): SplitPage? = when {
  * with one thin divider and its handle between them. A separating vertical fold pins the divider
  * to the hinge and keeps the whole hinge, when it occludes, empty; without one the divider can be
  * dragged, settles on a [SplitStop], and closes the page it was dragged over when it is let go at
- * an edge. [content] receives the geometry and the two pane modifiers, so the caller can place the
- * page, the page beside it and anything else that has to stay clear of the hinge.
+ * an edge. The pages keep their size while it is dragged and take the new one once it is let go: a
+ * book set anew for every step of the finger lost its lines and its place under it. Where letting
+ * go would close a page, that page is covered and says so. [content] receives the geometry and the
+ * two pane modifiers, so the caller can place the page, the page beside it and anything else that
+ * has to stay clear of the hinge.
  */
 @Composable
 fun SplitPanes(
@@ -85,8 +92,9 @@ fun SplitPanes(
         // Stacked, the window's height is shared; a fold is a matter of pages standing side by side.
         val extent = if (stacked) maxHeight else maxWidth
         val fold = if (stacked) null else window.fold
-        val geometry = splitGeometry(extent, fold, draggedShare ?: bookShare, bookFirst)
-        val anchor = splitGeometry(extent, fold, bookShare, bookFirst)
+        val geometry = splitGeometry(extent, fold, bookShare, bookFirst)
+        val live = if (draggedShare == null) geometry else splitGeometry(extent, fold, draggedShare, bookFirst)
+        val closing = draggedShare?.takeIf { !geometry.pinned }?.let(::splitDragCloses)
         val first = if (stacked) Alignment.TopCenter else Alignment.TopStart
         val second = if (stacked) Alignment.BottomCenter else Alignment.TopEnd
         fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
@@ -95,19 +103,34 @@ fun SplitPanes(
             Modifier.align(if (bookFirst) first else second).pane(geometry.book),
             Modifier.align(if (bookFirst) second else first).pane(geometry.notebook),
         )
+        if (closing != null) {
+            val ofBook = closing == SplitPage.Book
+            Box(
+                Modifier.align(if (bookFirst == ofBook) first else second)
+                    .pane(if (ofBook) geometry.book else geometry.notebook)
+                    .background(Paper).testTag("split-closes"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Caption(stringResource(Res.string.reader_split_closes), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+        }
         if (geometry.hinge <= 0.dp) {
             // The one line between the two pages; an occluding hinge is its own divider.
             val linePx = with(LocalDensity.current) { DividerLine.toPx() }
-            val at = with(LocalDensity.current) { geometry.divider.toPx() }
+            val rests = with(LocalDensity.current) { geometry.divider.toPx() }
+            val moves = with(LocalDensity.current) { live.divider.toPx() }
             Box(Modifier.fillMaxSize().drawBehind {
-                if (stacked) drawLine(lineColor, Offset(0f, at), Offset(size.width, at), linePx)
-                else drawLine(lineColor, Offset(at, 0f), Offset(at, size.height), linePx)
+                // While it is dragged the line goes with the finger, and the pages' own edge stays in view.
+                for (at in setOf(rests, moves)) {
+                    if (stacked) drawLine(lineColor, Offset(0f, at), Offset(size.width, at), linePx)
+                    else drawLine(lineColor, Offset(at, 0f), Offset(at, size.height), linePx)
+                }
             })
         }
         if (!geometry.pinned) {
             SplitDivider(
-                anchor = anchor.divider,
-                live = geometry.divider,
+                anchor = geometry.divider,
+                live = live.divider,
                 extent = extent,
                 bookFirst = bookFirst,
                 stacked = stacked,
@@ -187,6 +210,11 @@ private fun BoxScope.SplitDivider(
     val grabPx = with(density) { DividerGrabWidth.toPx() }
     val label = stringResource(Res.string.reader_split_divider)
     var nodeStart by remember { mutableStateOf(0f) }
+    // The gesture below outlives many drawings of the screen. It asks for what is current when the
+    // finger lifts: with what stood here when it began, touching the other book first closed the wrong one.
+    val dragged by rememberUpdatedState(onDragShare)
+    val stopped by rememberUpdatedState(onStop)
+    val closed by rememberUpdatedState(onClose)
     val start = (anchorPx - grabPx / 2f).roundToInt()
     val shift = (livePx - anchorPx).roundToInt()
 
@@ -200,15 +228,15 @@ private fun BoxScope.SplitDivider(
                 detectDragGestures(
                     onDragStart = { offset -> share = bookShareAt(nodeStart + if (stacked) offset.y else offset.x, extentPx, bookFirst) },
                     onDragEnd = {
-                        onDragShare(null)
-                        splitDragCloses(share)?.let(onClose) ?: onStop(nearestSplitStop(share))
+                        dragged(null)
+                        splitDragCloses(share)?.let { closed(it) } ?: stopped(nearestSplitStop(share))
                     },
-                    onDragCancel = { onDragShare(null) },
+                    onDragCancel = { dragged(null) },
                 ) { change, _ ->
                     change.consume()
                     share = bookShareAt(nodeStart + if (stacked) change.position.y else change.position.x, extentPx, bookFirst)
                         .coerceIn(0.04f, 0.96f)
-                    onDragShare(share)
+                    dragged(share)
                 }
             }
             .semantics {

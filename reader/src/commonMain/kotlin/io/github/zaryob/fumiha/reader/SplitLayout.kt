@@ -8,10 +8,12 @@ import io.github.zaryob.fumiha.core.ui.FoldOrientation
 import kotlin.math.abs
 
 /**
- * The three places the reader's divider stops at when it is dragged, book side first: 50/50,
- * 60/40 and 70/30. [bookShare] is the book's share of the window; the notebook takes the rest.
+ * The places the reader's divider stops at when it is dragged, from the smallest book to the
+ * largest. [bookShare] is the book's share of the window; the page beside it takes the rest.
  */
 enum class SplitStop(val bookShare: Float, val storedValue: String) {
+    BookThirty(0.30f, "70"),
+    BookForty(0.40f, "60"),
     Even(0.50f, "50"),
     BookSixty(0.60f, "40"),
     BookSeventy(0.70f, "30"),
@@ -26,7 +28,7 @@ fun nearestSplitStop(bookShare: Float): SplitStop =
 
 /**
  * The stop named by the stored `r.splitRatio`, which has always held the notebook's percentage
- * ("50", "40", "30"), as the reader's own layout menu shows it. A value that is no longer a stop,
+ * ("70" to "30"), as the reader's own layout menu shows it. A value that is no longer a stop,
  * such as the old "55", restores to the nearest one.
  */
 fun splitStopOf(stored: String?): SplitStop {
