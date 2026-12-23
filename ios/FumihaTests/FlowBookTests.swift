@@ -1,4 +1,5 @@
 import FumihaKit
+import JavaScriptCore
 import WebKit
 import XCTest
 @testable import Fumiha
@@ -145,7 +146,196 @@ final class FlowBookTests: XCTestCase {
         XCTAssertEqual(shown as? Bool, true)
     }
 
+    // MARK: - Going to a place
+
+    func testWordsAreFoundByWhatStandsAroundThem() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(FlowWebReaderView.findScript)
+        func find(_ text: String, _ target: FlowWebReaderView.Target) throws -> String? {
+            context.setObject(text, forKeyedSubscript: "text" as NSString)
+            context.setObject(target.script, forKeyedSubscript: "target" as NSString)
+            let found = context.evaluateScript("var f = fumihaFind(text, target); f ? f.start + ':' + text.slice(f.start, f.end) : ''")
+            return found?.toString()
+        }
+        let text = "\n  Çöl sessizdi.\n\n  Sonra çöl uyandı, büyük  çöl\n  rüzgârı esti."
+        // Between the text searched and the text shown the spaces and line ends differ.
+        XCTAssertEqual(try find(text, .init(quote: "çöl", before: "Sonra ", after: " uyandı")), "26:çöl")
+        XCTAssertEqual(try find(text, .init(quote: "çöl rüzgârı", before: "büyük ")), "45:çöl\n  rüzgârı")
+        // With nothing to tell them apart the nearer one is meant.
+        XCTAssertEqual(try find(text, .init(quote: "çöl", share: 0.9)), "45:çöl")
+        // A place kept by its letter is that one, and words that are gone are nowhere.
+        XCTAssertEqual(try find(text, .init(quote: "çöl", offset: 45)), "45:çöl")
+        XCTAssertEqual(try find(text, .init(quote: "deniz")), "")
+    }
+
+    func testAPlaceFoundInAFlowingBookIsShownAndUnderlined() async throws {
+        let filler = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi ve geri döndü."
+        func chapter(_ words: [Int: String]) -> String {
+            (1...60).map { "<p>\($0). \(words[$0] ?? filler) \(filler)</p>" }.joined()
+        }
+        let bridge = try await open(epub(language: "tr", css: "p { text-indent: 2em; margin: 0; }", chapters: [
+            chapter([:]), chapter([22: "Önlerinde çöl uzanıyordu.", 48: "Gece ÇÖL soğuktu."]), chapter([50: "Son çöl burada."]),
+        ]))
+        let controller = bridge.controller
+        try await inWindow(bridge) { web in
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: ["r.find": "çöl", "r.menu": true, "r.panel": "toc", "r.toc": "find"]
+            ))
+            controller.dispatch(action: "searchBook")
+            for _ in 0..<200 where controller.currentState().s(path: "r.search.status", default: "") != "ready" {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let results = controller.currentState().list(path: "r.search.results").compactMap { $0 as? ReaderResult }
+            // Every place is listed, as on Android, not only the first of each chapter.
+            XCTAssertEqual(results.map(\.page), [2, 2, 3])
+
+            // From another chapter, inside the same one, and on to the next.
+            for (index, words) in [(1, "ÇÖL"), (0, "çöl"), (2, "çöl")] {
+                controller.dispatch(action: "set:r.menu:true")
+                controller.dispatch(action: "searchHit:\(results[index].id)")
+                XCTAssertFalse(controller.currentState().b(path: "r.menu", default: true))
+                let shown = try await self.awaitScript(web, """
+                    const focus = window.CSS && CSS.highlights.get('fumiha-focus');
+                    if (!focus) return '';
+                    const range = Array.from(focus)[0], box = range.getClientRects()[0];
+                    if (!box || box.left < 0 || box.right > innerWidth) return '';
+                    return range.startContainer.parentElement.textContent.split('.')[0] + ':' + range.toString();
+                    """)
+                XCTAssertEqual(shown, "\([22, 48, 50][index]):\(words)")
+                XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), results[index].page)
+                XCTAssertGreaterThan(controller.currentState().i(path: "r.part", default: 0), 1)
+            }
+
+            // Going to a mark closes the menu and shows its words, in the open chapter and in another.
+            for page in [Int32(3), 1] {
+                controller.reduceAction(action: "jump:1")
+                try await self.mark("\(page == 3 ? 41 : 55). \(filler)", page: page, bridge: bridge)
+                controller.dispatch(action: "set:r.menu:true")
+                let id = try XCTUnwrap(controller.currentState().list(path: "r.annotations")
+                    .compactMap { $0 as? ReaderResult }.first { $0.page == page }).id
+                controller.dispatch(action: "annotationGo:\(id)")
+                XCTAssertFalse(controller.currentState().b(path: "r.menu", default: true))
+                XCTAssertEqual(controller.currentState().s(path: "r.tool.mode", default: ""), "")
+                let shown = try await self.awaitScript(web, """
+                    const range = Array.from(CSS.highlights.get('fumiha-underline') || [])[0];
+                    const box = range && range.getClientRects()[0];
+                    return box && box.left >= 0 && box.left < innerWidth ? range.toString().split('.')[0] : '';
+                    """)
+                XCTAssertEqual(shown, page == 3 ? "41" : "55")
+            }
+        }
+    }
+
+    func testHandwritingInAnEpubIsShownOnTheScreenItIsOn() async throws {
+        let chapter = (1...60).map { "<p>\($0). Sabahın ilk vapuru iskeleden ayrıldı, martılar peşinden geldi.</p>" }.joined()
+        let bridge = try await open(epub(language: "tr", chapters: [chapter, chapter, chapter]))
+        let controller = bridge.controller
+        try await inWindow(bridge) { web in
+            controller.dispatch(action: "jump:2")
+            try await self.awaitLaidOut(web)
+            controller.dispatch(action: "turn:1")
+            controller.dispatch(action: "turn:1")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == 3 }
+            let sheet = controller.currentState().inkSheet()
+            XCTAssertEqual(UiStateKt.inkSheetPage(sheet: sheet), 2)
+            for command in ["inkMarkAt:\(sheet):0", "inkGo:\(sheet)"] {
+                controller.dispatch(action: "jump:1")
+                try await self.awaitLaidOut(web)
+                controller.dispatch(action: "set:r.menu:true")
+                controller.dispatch(action: command)
+                XCTAssertFalse(controller.currentState().b(path: "r.menu", default: true))
+                try await self.awaitState(controller) {
+                    $0.i(path: "r.page", default: 0) == 2 && $0.i(path: "r.part", default: 0) == 3 && $0.inkSheet() == sheet
+                }
+                // Asked for again from another screen of the same chapter.
+                controller.dispatch(action: "turn:-1")
+                controller.dispatch(action: command)
+                try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == 3 }
+            }
+        }
+    }
+
+    /// A quote in a notebook knows the chapter only. Tapped beside its book it leaves the page where it is.
+    func testAQuotesLinkLeavesItsBookOnThePageItIsOn() async throws {
+        let chapter = (1...60).map { "<p>\($0). Sabahın ilk vapuru iskeleden ayrıldı, martılar peşinden geldi.</p>" }.joined()
+        let bridge = try await open(epub(language: "tr", chapters: [chapter, chapter]))
+        let controller = bridge.controller
+        let key = try XCTUnwrap(try store.database().books().first).id
+        try await inWindow(bridge) { web in
+            controller.dispatch(action: "jump:2")
+            try await self.awaitLaidOut(web)
+            controller.dispatch(action: "turn:1")
+            controller.dispatch(action: "turn:1")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == 3 }
+            bridge.openScrapSourceFromNotebookWindow(bookKey: key, bookTitle: "", page: 2)
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
+            XCTAssertEqual(controller.currentState().i(path: "r.part", default: 0), 3)
+        }
+    }
+
     // MARK: - Helpers
+
+    /// Runs the reader itself in a window, as the app does, and hands over the page it shows.
+    private func inWindow(_ bridge: FumihaIosBridge, _ check: (FlowWebReaderView) async throws -> Void) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = bridge.makeViewController()
+        window.windowLevel = .normal + 1
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        func page(in view: UIView) -> FlowWebReaderView? {
+            (view as? FlowWebReaderView) ?? view.subviews.lazy.compactMap { page(in: $0) }.first
+        }
+        var found: FlowWebReaderView?
+        for _ in 0..<400 where found == nil || bridge.controller.currentState().i(path: "r.parts", default: 0) == 0 {
+            found = page(in: window)
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await check(XCTUnwrap(found))
+    }
+
+    /// Waits for the chapter just asked for: the counts in the state are the last one's until then.
+    private func awaitLaidOut(_ web: FlowWebReaderView) async throws {
+        for _ in 0..<200 where !web.placeSettled || web.pageCount < 4 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertGreaterThan(web.pageCount, 3)
+    }
+
+    private func awaitState(_ controller: FumihaIosController, _ holds: (UiState) -> Bool,
+                            line: UInt = #line) async throws {
+        for _ in 0..<200 where !holds(controller.currentState()) { try await Task.sleep(for: .milliseconds(25)) }
+        let state = controller.currentState()
+        XCTAssertTrue(holds(state), "page \(state.i(path: "r.page", default: 0)), screen \(state.i(path: "r.part", default: 0))",
+                      line: line)
+    }
+
+    /// The first answer of [script] that is not empty, or an empty one when it never gives any.
+    private func awaitScript(_ web: FlowWebReaderView, _ script: String) async throws -> String {
+        for _ in 0..<160 {
+            let answer = try? await web.webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String
+            if let answer, !answer.isEmpty {
+                // The page may still be on its way; what it answers at rest counts.
+                try await Task.sleep(for: .milliseconds(300))
+                let rest = try? await web.webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? String
+                if rest == answer { return answer }
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        return ""
+    }
+
+    /// Puts an underline on [quote] of chapter [page], the way the page's own selection does.
+    private func mark(_ quote: String, page: Int32, bridge: FumihaIosBridge) async throws {
+        bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge.controller.currentState(),
+            updates: ["r.page": page, "r.tool.mode": "selection", "r.tool.text": quote, "r.tool.flowOffset": Int32(-1)]
+        ))
+        bridge.controller.dispatch(action: "markSelection:underline")
+        bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge.controller.currentState(), updates: ["r.page": Int32(2)]
+        ))
+        try await Task.sleep(for: .milliseconds(200))
+    }
 
     /// Waits until the page has turned and stays: a view in no window can be sent back for a moment.
     private func settle(_ view: FlowWebReaderView) async throws {

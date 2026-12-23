@@ -459,6 +459,7 @@ struct FlowTypographyStyle: Equatable {
         ::highlight(fumiha-underline) { text-decoration: underline; }
         ::highlight(fumiha-strike) { text-decoration: line-through; }
         ::highlight(fumiha-wavy) { text-decoration: underline wavy; }
+        ::highlight(fumiha-focus) { text-decoration: underline 2px; text-underline-offset: 0.2em; }
         ::highlight(fumiha-speech) { background-color: #FFD60A66; }
         """
     }
@@ -535,6 +536,27 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
             style = ["underline", "strike", "wavy"].contains(row.style)
                 ? row.style : String((0...3).contains(row.colorIndex) ? row.colorIndex : 0)
+        }
+    }
+
+    /// A place inside a chapter the reader asked to be shown.
+    struct Target: Equatable {
+        /// The words to show, and the letter of the chapter they begin at where it is known.
+        var quote = ""
+        var offset = -1
+        /// What stands on either side of the words, to tell them from the same words elsewhere.
+        var before = ""
+        var after = ""
+        /// About how far into the chapter the words lie, from 0 to 1.
+        var share = 0.0
+        /// The words are underlined, as what a search has found is.
+        var marked = false
+        /// A screen of the chapter as it is laid out now, for what is kept by screen and not by words.
+        var screen = -1
+
+        var script: [String: Any] {
+            ["quote": quote, "offset": offset, "before": before, "after": after, "share": share,
+             "marked": marked, "screen": screen]
         }
     }
 
@@ -654,8 +676,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     /// [startOffset] is the letter of the chapter to open it at, where the reader left it there, and
     /// [startAt] how far into the chapter that was, from 0 to 1, for a place kept without its letter.
+    /// [target] is a place asked for, which goes before both and is shown in an open chapter too.
     func load(book: FlowBook, chapterIndex: Int, cacheKey: String, style: FlowTypographyStyle,
-              startAt: Double? = nil, startOffset: Int? = nil) {
+              startAt: Double? = nil, startOffset: Int? = nil, target: Target? = nil) {
         let safeIndex = max(0, min(chapterIndex, book.chapters.count - 1))
         let fullKey = "\(cacheKey)#\(safeIndex)"
         let styleChanged = style != currentStyle
@@ -665,6 +688,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             if styleChanged && isPageLoaded {
                 applyStyle(style)
             }
+            if let target { reveal(target) }
             return
         }
 
@@ -683,8 +707,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         placeOffset = nil
         placeSettled = false
         applyBackgroundColor(style)
-        installScripts(style: style, start: opensNextChapterAtEnd ? "end" : startAt ?? 0,
-                       offset: opensNextChapterAtEnd ? nil : startOffset, rowsFromRight: book.isHorizontalRTL)
+        waitingTarget = nil
+        installScripts(style: style, start: target?.share ?? (opensNextChapterAtEnd ? "end" : startAt ?? 0),
+                       offset: opensNextChapterAtEnd ? nil : startOffset, target: target,
+                       rowsFromRight: book.isHorizontalRTL)
         opensNextChapterAtEnd = false
 
         let chapter = book.chapters[safeIndex]
@@ -697,16 +723,32 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
     }
 
+    /// A place asked for while the chapter is still being loaded.
+    private var waitingTarget: Target?
+
+    /// Turns the chapter that is open to the screen [target] lies on.
+    private func reveal(_ target: Target) {
+        guard isPageLoaded else {
+            waitingTarget = target
+            return
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: target.script),
+              let json = String(data: data, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("window.__fumihaReveal && window.__fumihaReveal(\(json));", completionHandler: nil)
+    }
+
     /// The page gets its style sheet before its first line is drawn: a chapter shown first in the
     /// publisher's own layout and then in the reader's is seen to jump.
-    private func installScripts(style: FlowTypographyStyle, start: Any, offset: Int?, rowsFromRight: Bool) {
+    private func installScripts(style: FlowTypographyStyle, start: Any, offset: Int?, target: Target?,
+                                rowsFromRight: Bool) {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
         loadCount += 1
-        let config: [String: Any] = [
+        var config: [String: Any] = [
             "css": style.buildCssText(), "vertical": style.verticalRTL, "snap": style.snapsToLines,
             "start": start, "load": loadCount, "rtl": rowsFromRight, "offset": offset ?? -1,
         ]
+        if let target { config["target"] = target.script }
         guard let data = try? JSONSerialization.data(withJSONObject: config),
               let json = String(data: data, encoding: .utf8) else { return }
         controller.addUserScript(WKUserScript(
@@ -726,6 +768,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
         if !marks.isEmpty { renderMarks() }
         if speech != nil { renderMarks(speechOnly: true) }
+        if let target = waitingTarget {
+            waitingTarget = nil
+            reveal(target)
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -750,7 +796,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     func clearSelection() {
         webView.scrollView.isScrollEnabled = false
-        webView.evaluateJavaScript("window.getSelection()?.removeAllRanges()", completionHandler: nil)
+        webView.evaluateJavaScript("""
+            window.getSelection()?.removeAllRanges();
+            if (window.CSS && CSS.highlights) CSS.highlights.delete('fumiha-focus');
+            """, completionHandler: nil)
     }
 
     private func renderMarks(speechOnly: Bool = false) {
@@ -919,11 +968,55 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     }
     """
 
+    /// Where a chapter's text holds the words asked for, on its own, so that it is tested without a
+    /// web view. The text searched and the text shown differ in their spaces and line ends, so
+    /// neither is counted: the words are the ones whose surroundings are most alike.
+    nonisolated static let findScript = """
+    function fumihaFind(text, target) {
+        var quote = target.quote || '';
+        if (!quote) return null;
+        if (target.offset >= 0 && text.startsWith(quote, target.offset)) {
+            return { start: target.offset, end: target.offset + quote.length };
+        }
+        function squeeze(s, places) {
+            var out = [];
+            for (var i = 0; i < s.length; i++) {
+                var c = s.charAt(i);
+                if (c === '\\u00ad' || /\\s/.test(c)) continue;
+                out.push(c);
+                if (places) places.push(i);
+            }
+            return out.join('');
+        }
+        var places = [];
+        var body = squeeze(text, places), words = squeeze(quote);
+        var before = squeeze(target.before || ''), after = squeeze(target.after || '');
+        if (!words) return null;
+        var expected = (target.share || 0) * body.length, best = -1, bestAlike = -1;
+        for (var at = body.indexOf(words); at >= 0; at = body.indexOf(words, at + 1)) {
+            var alike = 0, n = 0, end = at + words.length;
+            while (n < before.length && at - 1 - n >= 0
+                && body.charAt(at - 1 - n) === before.charAt(before.length - 1 - n)) n++;
+            alike += n;
+            n = 0;
+            while (n < after.length && body.charAt(end + n) === after.charAt(n)) n++;
+            alike += n;
+            if (alike > bestAlike || (alike === bestAlike && Math.abs(at - expected) < Math.abs(best - expected))) {
+                best = at;
+                bestAlike = alike;
+            }
+        }
+        if (best < 0) return null;
+        return { start: places[best], end: places[best + words.length - 1] + 1 };
+    }
+    """
+
     private static let bootstrapScript = """
     (function() {
         if (window.__fumihaInstalled) return;
         \(pageMathScript)
         \(markHitScript)
+        \(findScript)
         window.__fumihaInstalled = true;
         var config = window.__fumihaConfig || {};
         var root = document.documentElement;
@@ -938,6 +1031,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         // when the screen is turned or the type is changed. 'end' is the chapter's last page.
         var anchor = config.start === 'end' ? 'end' : null;
         var start = typeof config.start === 'number' ? config.start : 0;
+        // A screen asked for by its number, until the page is turned from it.
+        var wanted = -1;
         // The chapter has all it is laid out with. Before that its words still move from screen to
         // screen, and one taken for the head of a screen would carry the page away with it.
         var settled = false;
@@ -1012,6 +1107,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
         function mark() {
             anchor = null;
+            wanted = -1;
             start = 0;
             if (!document.body || !document.caretRangeFromPoint) return;
             var style = getComputedStyle(document.body);
@@ -1039,8 +1135,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             while ((node = walker.nextNode())) {
                 if (offset < at + node.length) {
                     var range = document.createRange();
+                    // A letter and not the gap before it: at a line's head that is the end of the line above.
                     range.setStart(node, offset - at);
-                    range.collapse(true);
+                    range.setEnd(node, offset - at + 1);
                     return range;
                 }
                 at += node.length;
@@ -1058,6 +1155,30 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 root.appendChild(end);
             }
             return end;
+        }
+        // Holds the page to the place asked for; says whether the chapter has it.
+        function aim(target) {
+            if (window.CSS && CSS.highlights) CSS.highlights.delete('fumiha-focus');
+            if (!document.body) return false;
+            if (target.screen >= 0) {
+                anchor = null;
+                start = 0;
+                wanted = target.screen;
+                return true;
+            }
+            var text = document.createRange();
+            text.selectNodeContents(document.body);
+            var found = fumihaFind(text.toString(), target);
+            var first = found && rangeAt(found.start), last = found && rangeAt(found.end - 1);
+            if (!first || !last) return false;
+            anchor = first;
+            if (target.marked && window.CSS && CSS.highlights) {
+                var words = document.createRange();
+                words.setStart(first.startContainer, first.startOffset);
+                words.setEnd(last.endContainer, last.endOffset);
+                CSS.highlights.set('fumiha-focus', new Highlight(words));
+            }
+            return true;
         }
         function report() {
             post('fumihaPages', {
@@ -1134,7 +1255,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             if (vertical) end.style.top = (pages * laidOut - 1) + 'px';
             else end.style.left = (rtl ? -(pages - 1) * laidOut : pages * laidOut - 1) + 'px';
             var rect = anchor && anchor !== 'end' ? rectOf(anchor) : null;
-            place(anchor === 'end' ? pages - 1 : rect ? pageOf(rect) : start > 0 ? Math.round(start * pages) : page);
+            place(anchor === 'end' ? pages - 1 : rect ? pageOf(rect) : wanted >= 0 ? wanted : start > 0 ? Math.round(start * pages) : page);
             report();
             return true;
         }
@@ -1153,6 +1274,13 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             setStyle(cssText);
             show();
         };
+        window.__fumihaReveal = function(target) {
+            settled = true;
+            // Words that are no longer there leave about where they were.
+            if (!aim(target)) { anchor = null; wanted = Math.round((target.share || 0) * (pages - 1)); }
+            layout();
+            if (!anchor) { mark(); report(); }
+        };
         window.__fumihaTurn = function(n) {
             settled = true;
             place(n);
@@ -1168,7 +1296,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             fitViewport();
             faceRight();
             if (config.css) setStyle(config.css);
-            if (config.offset >= 0 && document.body) anchor = rangeAt(config.offset);
+            if (config.target) aim(config.target);
+            else if (config.offset >= 0 && document.body) anchor = rangeAt(config.offset);
             show();
         }, false);
         // The publisher's styles, pictures and fonts that arrive late move the text; the page is

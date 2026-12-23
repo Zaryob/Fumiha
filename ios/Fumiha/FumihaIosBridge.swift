@@ -1548,8 +1548,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             verticalRTL: verticalRTL,
             twoPageSpread: twoPageSpread(state: state, verticalRTL: verticalRTL, size: pageSize(host))
         )
-        let flowStart = pendingFlowStart.flatMap { $0.page == page ? ChapterPlace(at: $0.at) : nil }
-        if flowStart != nil { pendingFlowStart = nil }
+        var flowTarget: FlowWebReaderView.Target?
+        if case .flow = doc {
+            flowTarget = pendingFlowTarget.flatMap { $0.page == page ? $0.target : nil }
+            pendingFlowTarget = nil
+        }
         host.update(
             openedDocument: doc,
             bookId: bookId,
@@ -1557,7 +1560,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             regionIndex: currentRegionIndex,
             options: options,
             flowStyle: flowStyle,
-            flowStart: flowStart ?? chapterPlace(page: Int(page)),
+            flowStart: chapterPlace(page: Int(page)),
+            flowTarget: flowTarget,
             isSyncingPage: &isSyncingPage
         )
         host.showHighlights(selection: pdfSelection, speech: speechTarget)
@@ -2240,6 +2244,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "openNote":
             guard let target = catalogNoteTargets[payload] else { return true }
             openBook(uiId: target.bookUiId, initialPage: target.page > 0 ? target.page : nil)
+            // A flowing book opens at the words the note was put on, not at the head of their chapter.
+            if activeBookUiId == target.bookUiId,
+               let row = annotations.first(where: { "\(target.bookUiId):\($0.id)" == payload }), let place = flowTarget(of: row) {
+                pendingFlowTarget = (row.page, place)
+            }
             return true
 
         case "pdfTonePreview":
@@ -2536,6 +2545,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "searchBook":
             search(state)
             return true
+        case "searchHit" where state.b(path: "r.epub", default: false):
+            if let index = Int(payload), flowSearchHits.indices.contains(index) {
+                let hit = flowSearchHits[index]
+                jump(to: hit.page, target: hit.target)
+                rememberJump(from: state)
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "r.menu": false, "r.panel": NSNull(),
+                ]))
+                persistAndSyncReaderState()
+            }
+            return true
+
         case "searchHit", "bookmarkGo":
             if let page = Int32(payload), page > 0, page <= state.document.pages {
                 currentRegionIndex = 0
@@ -3866,16 +3887,60 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return ChapterPlace(at: at, offset: saved["offset"] as? Int)
     }
 
-    /// Where a chapter must open for a jump to a note: a share of its text, kept until that page shows.
-    private var pendingFlowStart: (page: Int32, at: Double)?
+    /// The place inside a chapter a jump goes to, kept until that chapter shows.
+    private var pendingFlowTarget: (page: Int32, target: FlowWebReaderView.Target)?
 
-    /// How far into a chapter a note's sentence lies, as a share of the chapter's text, so the
-    /// chapter opens at the sentence and not at its first screen. Nil when there is nothing to
-    /// divide: a chapter with no text, or an offset the note never had.
-    nonisolated static func flowStartShare(offset: Int, letters: Int) -> Double? {
-        guard offset >= 0, letters > 0 else { return nil }
+    /// How far into a chapter's text a letter lies, for a place whose words are no longer found.
+    nonisolated static func flowShare(offset: Int, letters: Int) -> Double {
+        guard offset >= 0, letters > 0 else { return 0 }
         return min(0.999, Double(offset) / Double(letters))
     }
+
+    /// The words a mark was put on, as a place in its chapter; nil in a book of fixed pages.
+    private func flowTarget(of row: CatalogAnnotationRecord) -> FlowWebReaderView.Target? {
+        guard case let .flow(flow) = activeOpenedDocument, !row.quote.isEmpty else { return nil }
+        let offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
+        return .init(quote: row.quote, offset: offset,
+                     share: Self.flowShare(offset: offset, letters: flow.plainText(page: Int(row.page) - 1).utf16.count))
+    }
+
+    /// The screen a sheet of handwriting was written on, while its chapter is laid out as it was then.
+    private func flowTarget(ofSheet sheet: Int32) -> FlowWebReaderView.Target? {
+        guard case .flow = activeOpenedDocument, let web = activeHostView?.flowWebView else { return nil }
+        let screen = UiStateKt.inkSheetScreen(sheet: sheet, layout: UiStateKt.epubInkLayout(signature: web.layoutSignature))
+        return screen >= 0 ? .init(screen: Int(screen)) : nil
+    }
+
+    /// Goes to [page], and in a flowing book to the place inside that chapter.
+    private func jump(to page: Int32, target: FlowWebReaderView.Target?) {
+        currentRegionIndex = 0
+        pendingFlowTarget = target.map { (page, $0) }
+        controller.reduceAction(action: "jump:\(page)")
+    }
+
+    /// Every place a flowing chapter holds [query], each with the words around it.
+    nonisolated static func flowHits(in text: String, query: String, limit: Int)
+        -> [(target: FlowWebReaderView.Target, excerpt: String)] {
+        guard !query.isEmpty else { return [] }
+        var hits: [(target: FlowWebReaderView.Target, excerpt: String)] = []
+        var from = text.startIndex
+        while hits.count < limit, let match = text[from...].localizedStandardRange(of: query), !match.isEmpty {
+            let lead = text.index(match.lowerBound, offsetBy: -48, limitedBy: text.startIndex) ?? text.startIndex
+            hits.append((
+                .init(quote: String(text[match]), before: String(text[lead..<match.lowerBound]),
+                      after: String(text[match.upperBound...].prefix(48)),
+                      share: flowShare(offset: text.utf16.distance(from: text.startIndex, to: match.lowerBound),
+                                       letters: text.utf16.count),
+                      marked: true),
+                String(text[lead...].prefix(150)).replacingOccurrences(of: "\n", with: " ")
+            ))
+            from = match.upperBound
+        }
+        return hits
+    }
+
+    /// The places the last search found in a flowing book, in the order its list shows them.
+    private var flowSearchHits: [(page: Int32, target: FlowWebReaderView.Target)] = []
 
     /// A chapter is one page of the book, and the web view lays it out in screens of its own.
     /// Only past its first or last screen does the book turn to the chapter beside it.
@@ -4980,27 +5045,44 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
+    /// As many places as Android lists of one search.
+    private static let searchLimit = 120
+
     private func search(_ state: UiState) {
         guard let source = anyTextSource else { return }
         searchTask?.cancel()
         let query = state.s(path: "r.find", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
         let marks = state.s(path: "r.search.scope", default: "") == "marks"
         let numbers = marks ? state.ints(path: "r.bms").map(\.intValue) : Array(1...Int(state.document.pages))
+        let flowing = state.b(path: "r.epub", default: false)
+        flowSearchHits = []
         controller.searchResults(query: query, status: "busy", pages: [], excerpts: [])
         searchTask = Task {
             var pages: [KotlinInt] = [], excerpts: [String] = []
+            var places: [(page: Int32, target: FlowWebReaderView.Target)] = []
             do {
                 for number in numbers {
                     let words = try await source.read(number, recognizeIfNeeded: false)
                     try Task.checkCancellation()
+                    if flowing && !query.isEmpty {
+                        for hit in Self.flowHits(in: words.text, query: query, limit: Self.searchLimit - places.count) {
+                            places.append((Int32(number), hit.target))
+                            excerpts.append(hit.excerpt)
+                            pages.append(KotlinInt(value: Int32(number)))
+                        }
+                        if places.count >= Self.searchLimit { break }
+                        continue
+                    }
                     let text = words.text.replacingOccurrences(of: "\n", with: " ")
                     let range = text.localizedStandardRange(of: query)
                     guard let match = range?.lowerBound ?? (marks && query.isEmpty ? text.startIndex : nil) else { continue }
                     let start = text.index(match, offsetBy: -48, limitedBy: text.startIndex) ?? text.startIndex
                     excerpts.append(String(text[start...].prefix(150)))
                     pages.append(KotlinInt(value: Int32(number)))
+                    if flowing { places.append((Int32(number), .init())) }
                 }
                 if !Task.isCancelled {
+                    flowSearchHits = places
                     controller.searchResults(query: query, status: pages.isEmpty ? "empty" : "ready", pages: pages, excerpts: excerpts)
                 }
             } catch {
@@ -5572,19 +5654,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "annotationGo":
             guard let row = annotations.first(where: { $0.id == payload }) else { return true }
-            currentRegionIndex = 0
-            // A flowing book is one page per chapter: open the chapter at the sentence the note
-            // was taken on, by its share of the chapter's text, not at the chapter's first screen.
-            if case let .flow(flow) = activeOpenedDocument,
-               let offset = (row.fields["flowOffset"] as? NSNumber)?.intValue, offset >= 0 {
-                let index = Int(row.page) - 1
-                if index >= 0, index < flow.chapters.count,
-                   let at = Self.flowStartShare(offset: offset, letters: flow.chapters[index].plainText.count) {
-                    pendingFlowStart = (row.page, at)
-                    activeHostView?.flowWebView.invalidateChapter()
-                }
-            }
-            controller.reduceAction(action: "jump:\(row.page)")
+            // A flowing book is one page per chapter: it is turned to the screen the words are on.
+            jump(to: row.page, target: flowTarget(of: row))
             // A note is a jump: the page it was read from is where "Go back" returns.
             rememberJump(from: state)
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
@@ -5984,8 +6055,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard let rawInt = Int32(payload), rawInt > 0 else { return }
         let pages = max(1, state.document.pages)
         let page = max(1, min(pages, UiStateKt.inkSheetPage(sheet: rawInt)))
-        currentRegionIndex = 0
-        controller.reduceAction(action: "jump:\(page)")
+        jump(to: page, target: flowTarget(ofSheet: rawInt))
+        rememberJump(from: state)
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
             "r.pdf.layout": "page",
             "r.pdf.zoom": "fit",
@@ -6090,6 +6161,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if command == "inkMarkAt" {
             let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2, let targetPage = Int(parts[0]), let targetIndex = Int(parts[1]) else { return true }
+            // A flowing book names the sheet it was written on, which tells the chapter and the screen.
+            if case .flow = activeOpenedDocument {
+                handleInkGoAction(payload: "\(targetPage)", state: state)
+                return true
+            }
             let clampedPage = max(1, min(Int(state.document.pages), targetPage))
             if Int(state.i(path: "r.page", default: 1)) != clampedPage {
                 controller.reduceAction(action: "jump:\(clampedPage)")

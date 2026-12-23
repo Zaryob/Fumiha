@@ -1443,7 +1443,11 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     }
 
     fun searchResults(query: String, status: String, pages: List<Int>, excerpts: List<String>) {
-        val results = pages.zip(excerpts) { page, text -> ReaderResult(page.toString(), text, page) }
+        // A flowing chapter can hold the words many times over: each place is named by its own number.
+        val flowing = state.b("r.epub")
+        val results = pages.zip(excerpts).mapIndexed { index, (page, text) ->
+            ReaderResult((if (flowing) index else page).toString(), text, page)
+        }
         state = state.update("r.search.query" to query, "r.search.results" to results,
             "r.search.status" to status, "r.tocPage" to 0)
     }

@@ -279,4 +279,16 @@ class JoinedInkSheetsTest {
         assertEquals(emptyList(), own.undo(afterFirst!!))
         assertEquals(listOf(older), own.redo(emptyList()))
     }
+
+    @Test fun aSheetNamesItsScreenOnlyOnTheLayoutItWasWrittenOn() {
+        val layout = epubInkLayout("serif|19")
+        val sheet = epubInkSheet(layout, position = 7, screen = 4)
+        assertEquals(4, inkSheetScreen(sheet, layout))
+        assertEquals(4, inkSheetScreen(inkJoinedSheet(sheet), layout))
+        assertEquals(-1, inkSheetScreen(sheet, layout % 199 + 1))
+        // The sheet every screen shared, the one that stands in, and a plain page name no screen.
+        assertEquals(-1, inkSheetScreen(epubInkSheet(layout, position = 7), layout))
+        assertEquals(-1, inkSheetScreen(epubInkWaitingSheet(layout, position = 7), layout))
+        assertEquals(-1, inkSheetScreen(7, layout))
+    }
 }

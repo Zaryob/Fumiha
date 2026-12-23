@@ -3825,13 +3825,13 @@ final class FumihaTests: XCTestCase {
     /// A note opens its chapter at the sentence it was taken on, a share of the chapter's text in,
     /// not at the first screen of the chapter.
     func testANoteOpensAtTheSentenceItWasTakenOn() {
-        XCTAssertEqual(FumihaIosBridge.flowStartShare(offset: 0, letters: 200), 0)
-        XCTAssertEqual(FumihaIosBridge.flowStartShare(offset: 100, letters: 200), 0.5)
+        XCTAssertEqual(FumihaIosBridge.flowShare(offset: 0, letters: 200), 0)
+        XCTAssertEqual(FumihaIosBridge.flowShare(offset: 100, letters: 200), 0.5)
         // A note on the very last letter still opens inside the chapter, never at its end.
-        XCTAssertEqual(FumihaIosBridge.flowStartShare(offset: 200, letters: 200), 0.999)
+        XCTAssertEqual(FumihaIosBridge.flowShare(offset: 200, letters: 200), 0.999)
         // Nothing to divide: the chapter has no text, or the note kept no offset.
-        XCTAssertNil(FumihaIosBridge.flowStartShare(offset: 10, letters: 0))
-        XCTAssertNil(FumihaIosBridge.flowStartShare(offset: -1, letters: 200))
+        XCTAssertEqual(FumihaIosBridge.flowShare(offset: 10, letters: 0), 0)
+        XCTAssertEqual(FumihaIosBridge.flowShare(offset: -1, letters: 200), 0)
     }
 
     /// A tap on a highlighted sentence opens that mark's tools, and a tap off the marks turns the

@@ -164,6 +164,16 @@ fun epubInkStepAfterAnswer(
 fun inkSheetPage(sheet: Int): Int = kotlin.math.abs(sheet) % EPUB_INK_LAYOUT_STRIDE % EPUB_INK_TURN_STRIDE
 
 /**
+ * The screen of its chapter, counted from 0, an EPUB [sheet] belongs to when [layout] is the one it
+ * was written on; -1 on any other layout, and for a sheet every screen of the position shared.
+ */
+fun inkSheetScreen(sheet: Int, layout: Int): Int {
+    val own = kotlin.math.abs(sheet)
+    if (own / EPUB_INK_LAYOUT_STRIDE != layout || isEpubInkWaitingSheet(own)) return -1
+    return own % EPUB_INK_LAYOUT_STRIDE / EPUB_INK_TURN_STRIDE - 1
+}
+
+/**
  * The number an EPUB screen writes under while it shows its [own] sheet together with the one its
  * position shared: the own sheet's number with a minus sign. Nothing is saved under it. Its
  * strokes are the two sheets joined (see [io.github.zaryob.fumiha.ink.joinInkSheets]), kept apart
