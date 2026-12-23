@@ -20,17 +20,21 @@ Kalem kalktıktan yaklaşık bir saniye sonra firmware'in çizdiği izin yerini 
 
 | Uç | Firmware'de | Kayıtlı çizginin çizimi |
 | --- | --- | --- |
-| Dolma kalem | Fountain | `NeoFountainPen`, firmware'in kurduğu genişlikle |
-| Tükenmez | Fountain (hızlı kalem, düşük basınç duyarlılığı) | Basınç çizgi boyunca yumuşatılır, üst üste binen yuvarlak izlerle çizilir |
-| Kurşun kalem | Charcoal V2 | `NeoCharcoalPenV2`, kalemin eğimiyle; tam mürekkep |
-| Kömür | Charcoal | `NeoCharcoalPen`; tam mürekkep |
+| Dolma kalem | Fountain, basınca duyarlı | Firmware'in aynı basınçta çizdiği genişlikte, üst üste binen yuvarlak izlerle |
+| Tükenmez | Fountain, basınç duyarlılığı 0 | Tek genişlikte, üst üste binen yuvarlak izlerle |
+| Kurşun kalem | Charcoal, eğim ölçeği 1 | `NeoCharcoalPen`, aynı eğim ölçeğiyle; ince taneli, tam mürekkep |
+| Kömür | Charcoal V2 | `NeoCharcoalPenV2`, kalemin eğimiyle; iri taneli, tam mürekkep |
 | Fırça | Neo Brush | `NeoBrushPen` |
 | Fosforlu | Marker | Sabit genişlik |
 
 Yol boyunca öğrenilenler:
 
 - Düz kurşun kalem stilini firmware canlı çizmiyor; çizgi ancak sayfa yenilenince görünüyordu. Tükenmez ve kurşun kalem bu yüzden firmware'in çizebildiği motorlara bağlandı.
-- Tükenmezi tam basınçla yeniden çizmek çizgiyi kalınlaştırıyordu; firmware'in hızlı kalemi basınca az da olsa uyuyor.
+- Tükenmez ve dolma aynı motoru kullanıyor. Aradaki farkı firmware'e verilen basınç duyarlılığı belirliyor: tükenmezde 0, bu yüzden bastırınca kalınlaşmıyor.
+- Dolma kalkınca inceliyordu, çünkü kayıtlı çizgi eski `NeoFountainPen` ile çiziliyordu ve o motor orta basıncı yarıya yakın indiriyor. Genişlik şimdi firmware'in motorundan ölçülen eğriyle bulunuyor: basıncın 0,6'ncı kuvveti, en az iki piksel.
+- Kayıtlı noktaları firmware'in yeni dolma motoruna vermek kenarı tırtıklı yapıyor. Noktalar sık ve tam sayıya yuvarlanmış; motor her küçük adımı kalemin dönüşü sanıyor.
+- Kurşunla kömür aynı taneyle çizilince ayırt edilmiyordu. Şimdi ayrı motorlardalar.
+- Bu ayarları firmware bütün uygulamalar için ortak tutuyor. Ham çizim kapanırken eski değerler geri veriliyor.
 - Kurşun kalem ve kömürü firmware yazarken tam mürekkeple çiziyor; soluk yeniden çizilince kalem kalkınca açılıyordu.
 
 ## Silgi ve kement
@@ -41,7 +45,13 @@ Kementin halkasını uygulama çizince e-ink'te yenileme yenileme takılıyordu.
 
 ## El ve kalem
 
-Ham çizim açıkken sayfaya yaslanan el kendi mürekkebini bırakıyordu. BOOX kalem motoru olan cihazda parmak artık yazmaz, yalnız dokunur. Kalem motoru olmayan cihazda parmakla yazmak açık kalır.
+Parmağın yazıp yazmayacağını kalem çubuğu belirler. Çubuk açıkken parmak eldeki kalemle yazar. Çubuk katlıyken sayfa çevirir ve menüyü açar. Kalem sayfaya yaklaşınca çubuk kendiliğinden katlanır, bu yüzden yazarken sayfaya yaslanan el iz bırakmaz. Dokunma kilidi açıkken parmak hiç yazmaz.
+
+Kalem motoru parmağı okumuyor. `TouchHelper.enableFingerTouch`, SDK'nın firmware'e çizdiren yolunda (`SFTouchRender`) boş bir çağrı. Parmak çizgisini uygulama kendisi çizer. Motor ekranı tutarken uygulamanın çizdiği görünmediği için parmak değince `setRawDrawingRenderEnabled(false)` çağrılır. Motor ekranı parmak kalktıktan 1,2 saniye sonra ya da kalem yaklaşınca geri alır.
+
+Parmaktan basınç gelmez ve `Neo*` kalemleri basınçsız çizgiyi çizmez. Fırça düz bir çizgiye dönüyor, kömür dokusunu kaybediyordu. Basınçsız çizgiye şimdi uçlarda azalan, ortada 0,6 olan bir basınç veriliyor.
+
+Yuvarlak kalem düğmesiyle açılan çubuk, motora ayrı adlarla bildirilmeli. İkisi aynı adla kaydedilince yalnız son yerleşen dışarıda kalıyor ve kalem öbürünün üstüne yazıyor.
 
 ## Çizim alanı
 
