@@ -30,6 +30,15 @@ internal const val EPUB_SCREEN_SCRIPT =
         "if(!d||!w||!h)return -1;" +
         "return Math.round(Math.abs(d.scrollLeft)/w)+Math.round(Math.abs(d.scrollTop)/h);})()"
 
+/** How many screens the chapter in view is laid out in, counted as [EPUB_SCREEN_SCRIPT] counts them. */
+internal const val EPUB_SCREENS_SCRIPT =
+    "(function(){var d=document.scrollingElement||document.documentElement,w=window.innerWidth;" +
+        "if(!d||!w||!document.body)return -1;return Math.max(1,Math.round(d.scrollWidth/w));})()"
+
+/** How often a chapter being brought in is asked where a stroke's text is, and how long between. */
+internal const val INK_GO_ASKS = 25
+internal const val INK_GO_AGAIN_MS = 160L
+
 /**
  * Whether the page has to be asked again which screen it shows: it has not [answered], or the
  * engine has since [counted] another screen for the same place.

@@ -145,6 +145,9 @@ internal class EpubDocument private constructor(
         return locator.copyWithLocations(progression = ((offset - resource.first) / size).coerceIn(0.0, 1.0), totalProgression = fraction)
     }
 
+    /** Where the file named [file] begins. */
+    fun fileStart(file: String): Locator? = positions.firstOrNull { it.file == file }
+
     /** Where the file [locator] stands in begins. */
     fun resourceStart(locator: Locator): Locator? = resourcePositions[locator.href]?.let { positions.getOrNull(it.first) }
 

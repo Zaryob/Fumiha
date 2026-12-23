@@ -1186,7 +1186,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 detail = detail,
                 icon = "note",
                 selected = item.id in rawNotesSelectedIds,
-                action = if (notesSelectMode) "notesSelectItem:${item.id}" else "annotationInspect:${item.id}",
+                action = if (notesSelectMode) "notesSelectItem:${item.id}" else "annotationGo:${item.id}",
                 deleteAction = if (notesSelectMode) null else "annotationDelete:${item.id}",
                 annotationId = item.id,
                 noteType = style,

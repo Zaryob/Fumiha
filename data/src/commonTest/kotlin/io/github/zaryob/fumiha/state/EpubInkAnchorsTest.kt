@@ -32,6 +32,16 @@ class EpubInkAnchorsTest {
     private fun near(expected: Float, actual: Float, slack: Float = 1.5f) =
         assertTrue(abs(expected - actual) <= slack, "expected $expected, was $actual")
 
+    @Test fun aSheetSaysWhichScreenItWasWrittenOn() {
+        assertEquals(0, epubInkScreen(epubInkSheet(12, 340, screen = 0)))
+        assertEquals(41, epubInkScreen(epubInkSheet(12, 340, screen = 41)))
+        assertEquals(41, epubInkScreen(inkJoinedSheet(epubInkSheet(12, 340, screen = 41))))
+        // Sheets from before screens were told apart, and the one that stands in, name none.
+        assertNull(epubInkScreen(epubInkSheet(12, 340)))
+        assertNull(epubInkScreen(epubInkWaitingSheet(12, 340)))
+        assertNull(epubInkScreen(340))
+    }
+
     @Test fun anAnchorIsReadBackAsItWasWritten() {
         val text = anchor.encoded()
         assertEquals("1|3945|2010,5976,87,190|160|9300,11850|1850,7450||c2.xhtml|Sabah, limanın ü", text)

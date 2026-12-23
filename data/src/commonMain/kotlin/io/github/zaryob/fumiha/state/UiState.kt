@@ -102,6 +102,10 @@ fun epubInkSheet(layout: Int, position: Int, screen: Int? = null): Int =
     layout * EPUB_INK_LAYOUT_STRIDE + (screen?.let { it.mod(EPUB_INK_TURNS) + 1 } ?: 0) * EPUB_INK_TURN_STRIDE +
         position.coerceIn(1, EPUB_INK_TURN_STRIDE - 1)
 
+/** The screen of its chapter, from 0, an EPUB ink [sheet] was written on; null when the sheet does not say. */
+fun epubInkScreen(sheet: Int): Int? =
+    (kotlin.math.abs(sheet) % EPUB_INK_LAYOUT_STRIDE / EPUB_INK_TURN_STRIDE).takeIf { it in 1..EPUB_INK_TURNS }?.minus(1)
+
 /** Where ink goes for the moment between a page turn and the page saying which screen it shows. */
 fun epubInkWaitingSheet(layout: Int, position: Int): Int =
     layout * EPUB_INK_LAYOUT_STRIDE + (EPUB_INK_TURNS + 1) * EPUB_INK_TURN_STRIDE + position.coerceIn(1, EPUB_INK_TURN_STRIDE - 1)

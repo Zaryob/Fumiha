@@ -160,6 +160,7 @@ import io.github.zaryob.fumiha.state.penMarkTools
 import io.github.zaryob.fumiha.state.inkFields
 import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.epubInkLayout
+import io.github.zaryob.fumiha.state.epubInkScreen
 import io.github.zaryob.fumiha.state.epubInkSheet
 import io.github.zaryob.fumiha.state.epubInkStepAfterAnswer
 import io.github.zaryob.fumiha.state.epubInkWaitingSheet
@@ -203,6 +204,7 @@ import io.github.zaryob.fumiha.state.sameInkPlaces
 import io.github.zaryob.fumiha.state.withInkAnchors
 import io.github.zaryob.fumiha.state.writtenInk
 import io.github.zaryob.fumiha.state.inkPath
+import io.github.zaryob.fumiha.state.inkSheetPage
 import io.github.zaryob.fumiha.state.joinInkSheets
 import io.github.zaryob.fumiha.state.splitInkSheets
 import java.util.concurrent.TimeUnit
@@ -1734,7 +1736,9 @@ internal class ReadingModel(
             "inkMarkAt" -> {
                 val page = payload.substringBefore(':').toIntOrNull()
                 val index = payload.substringAfter(':', "").toIntOrNull()
-                if (page != null && index != null) extractInkMark(index, page = page)
+                if (page != null && index != null) {
+                    if (document is EpubDocument) openEpubInk(page, index) else extractInkMark(index, page = page)
+                }
             }
             "dictionary" -> lookupDefinition()
             "translateSelection" -> translateSelection()
@@ -3408,6 +3412,7 @@ internal class ReadingModel(
 
     /** [following] is the voice turning the page, which is reading on and not a jump. */
     private fun navigate(action: String, following: Boolean = false) {
+        epubInkGo?.cancel()
         anchorWaitingInk()
         // Leaving the page puts away the menu of a selection or a mark on it: what it points at is
         // no longer on screen. A note card being written stays.
@@ -4220,6 +4225,63 @@ internal class ReadingModel(
         val ys = points.map { it.second }.sorted()
         val lift = if (stroke.kind == "underline") stroke.pageWidth / READER_INK_WIDTH * projection.width * 2f + 6f else 0f
         return floatArrayOf(points.minOf { it.first }, points.maxOf { it.first }, ys[ys.size / 2] - lift)
+    }
+
+    private var epubInkGo: Job? = null
+
+    /**
+     * Takes the book to the page the stroke [index] of [sheet] is on now. A stroke that knows its
+     * text goes where that text is, whatever the type size it was written at; one that does not goes
+     * to the screen it was written on, while the book is laid out as it was then, else to its position.
+     */
+    private fun openEpubInk(sheet: Int, index: Int) {
+        val epub = document as? EpubDocument ?: return
+        val book = state.i("r.book")
+        val anchor = decodeEpubInkAnchor(inkAnchorFields(state.list(inkPath(book, sheet)).getOrNull(index))[INK_ANCHOR])
+        val written = epub.locator(inkSheetPage(sheet)) ?: return
+        val start = anchor?.takeIf { it.href != written.file }?.let { epub.fileStart(it.href) } ?: written
+        dismissTool()
+        // Written on another layout and with no text to go by, it has only its position left.
+        val told = anchor != null || (epubInkScreen(sheet) != null && sheet / EPUB_INK_LAYOUT_STRIDE == epubLayout)
+        val there = epub.current?.takeIf { told && it.file == start.file }
+        if (there == null && !jumpEpub(epub, start)) return
+        textFocus = null
+        state = state.update("r.menu" to false, "r.panel" to null, "r.pen.on" to false)
+        epubInkGo?.cancel()
+        if (!told) return
+        epubInkGo = viewModelScope.launch {
+            for (ask in 0 until INK_GO_ASKS) {
+                val here = epub.current?.takeIf { document === epub && it.file == start.file }
+                val place = here?.let { epubInkPlace(sheet, anchor) }
+                if (here != null && place != null) {
+                    val target = here.atShare(place.first.toDouble() / place.second)
+                    if (kotlin.math.abs((here.share ?: 0.0) - (target.share ?: 0.0)) > 1e-6) {
+                        if (there != null) jumpEpub(epub, target) else goEpub(target)
+                    }
+                    return@launch
+                }
+                delay(INK_GO_AGAIN_MS)
+                if (document !== epub) return@launch
+            }
+            // The page could not say: the position the stroke was written at is as near as it gets.
+            if (there != null) jumpEpub(epub, start)
+        }
+    }
+
+    /** The screen of the chapter in view the strokes of [sheet] stand on, and how many it has; null when it cannot say yet. */
+    private suspend fun epubInkPlace(sheet: Int, anchor: io.github.zaryob.fumiha.state.EpubInkAnchor?): Pair<Int, Int>? {
+        val navigator = epubNavigator ?: return null
+        suspend fun ask(script: String) =
+            withTimeoutOrNull(EPUB_SCREEN_WAIT_MS) { runCatching { navigator.evaluateJavascript(script) }.getOrNull() }
+        val screens = ask(EPUB_SCREENS_SCRIPT)?.trim('"')?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val screen = if (anchor != null) {
+            val said = parseEpubInkPlaces(epubScriptText(ask(epubInkPlacesScript(listOf(anchor)))))?.takeIf { it.ready } ?: return null
+            // Text the chapter no longer has leaves the screen it was written on.
+            said.places.firstOrNull()?.screen ?: epubInkScreen(sheet) ?: said.screen
+        } else {
+            epubInkScreen(sheet) ?: return null
+        }
+        return screen.coerceIn(0, screens - 1) to screens
     }
 
     private fun showInkMarks() {
