@@ -1,7 +1,7 @@
 // The one place Fumiha's version is written, for Android and iOS alike: Gradle reads it for the
 // Android app and Xcode for the iPhone and Watch apps. The code counts up with every release.
-FUMIHA_VERSION_NAME = 1.1.2
-FUMIHA_VERSION_CODE = 75
+FUMIHA_VERSION_NAME = 1.1.3
+FUMIHA_VERSION_CODE = 76
 
 // Optional Google Drive sync on iPhone and iPad. The iOS OAuth client's id and its URL scheme
 // (the reversed id) go in ios/FumihaLocal.xcconfig, which is git-ignored like Android's

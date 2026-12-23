@@ -4,6 +4,20 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.3 — 2026-12-23
+
+- Handwriting on an EPUB stays with its text on Android: a stroke on a word or in the margin moves with that word when a side page opens, the divider is dragged, the type changes size or the screen turns. Strokes written before this version, and strokes far from any line, stay in the layout they were written in.
+- An EPUB stays on the words it showed when a page beside it opens or closes on Android. It could land a page further on.
+- An EPUB's handwriting shows when the book opens in the middle of a chapter. It was missing on some openings of 1.1.2.
+- BOOX: a fountain pen line keeps its width when the pen lifts, a ballpoint writes one even width however hard it is pressed, and the pencil and the charcoal have different grains. Lines already written change with them.
+- BOOX: the pen bar folds as the pen nears the page.
+- The pen bar decides for the finger on every device. Open, a finger writes with the pen in hand, on BOOX too. Folded with the round button, a finger turns pages and opens the menu while a stylus still writes.
+- BOOX: the stylus presses the round pen button.
+- Side by side, a touch on either page closes the menu, and Back closes the menu before the pen. The round pen button also shows while the menu is open.
+- The divider closes the page it is dragged over and the other one stays: a book, a notebook or one of two notebooks.
+- Picking words beside another page no longer moves the page under the finger.
+- A notebook sheet has equal space above and below on large screens and no longer moves when the top bar opens.
+
 ## v1.1.2 — 2026-12-23
 
 - The reader's menu has four pages at the bottom: Contents, Appearance, Side by side and More. The top bar holds back, the title, Listen and Notebook. Screen settings (refresh, light, sleep timer) are in Appearance.
