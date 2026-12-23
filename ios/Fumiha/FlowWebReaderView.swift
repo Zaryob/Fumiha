@@ -1257,6 +1257,20 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         function ruled(name) {
             return getComputedStyle(root).getPropertyValue(name).trim() === '1';
         }
+        // The system paints no highlight on the words a reading stands over while they lie bare in
+        // the ruby; in an element of their own they are painted, and stand where they stood.
+        function wrapRubyWords() {
+            var readings = document.querySelectorAll('ruby');
+            for (var i = 0; i < readings.length; i++) {
+                for (var node = readings[i].firstChild; node; node = node.nextSibling) {
+                    if (node.nodeType !== 3 || !/\\S/.test(node.data)) continue;
+                    var words = document.createElement('span');
+                    readings[i].insertBefore(words, node);
+                    words.appendChild(node);
+                    node = words;
+                }
+            }
+        }
         function turkish(el) {
             for (; el && el.nodeType === 1; el = el.parentNode) {
                 var tag = el.getAttribute('lang') || el.getAttribute('xml:lang');
@@ -1567,6 +1581,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         document.addEventListener('DOMContentLoaded', function() {
             fitViewport();
             faceRight();
+            wrapRubyWords();
             if (config.css) setStyle(config.css);
             heedPublisher();
             if (config.target) aim(config.target);

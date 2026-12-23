@@ -492,6 +492,46 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    // MARK: - Marks
+
+    /// A mark over a word with a reading above it colours the word, not only the small letters.
+    func testAMarkColoursTheWordUnderItsReading() async throws {
+        for vertical in [true, false] {
+            let page = "<p>東の<ruby>灯台<rt>とうだい</rt></ruby>の回廊から見た。</p>"
+            let book = try flow(epub(progression: vertical ? "rtl" : "", language: "ja", chapters: [page]))
+            let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 400))
+            let state = FumihaIosRootKt.initialIosState()
+            try await show(book, in: view, style: .init(state: state, verticalRTL: vertical, language: "ja"))
+            view.setMarks([.init(CatalogAnnotationRecord(id: "m", fields: ["text": "東の灯台とうだいの回廊", "flowOffset": 0, "hlc": 0]))])
+            // Between the word's two letters, at their edge: paper or colour, and no ink.
+            let box = try await view.webView.callAsyncJavaScript("""
+                const text = document.querySelector('ruby').firstChild.firstChild, range = document.createRange();
+                range.setStart(text, 0); range.setEnd(text, 1);
+                const r = range.getBoundingClientRect();
+                return document.body.textContent.startsWith('東の灯台とうだいの回廊') ? [r.left + 1.5, r.top + 1.5] : [];
+                """, arguments: [:], in: nil, contentWorld: .page) as? [Double]
+            let point = try XCTUnwrap(box)
+            XCTAssertEqual(point.count, 2)
+            var blue = 255
+            for _ in 0..<40 where blue > 180 {
+                try await Task.sleep(for: .milliseconds(50))
+                blue = try self.pixel(await view.webView.takeSnapshot(configuration: nil), at: CGPoint(x: point[0], y: point[1])).blue
+            }
+            XCTAssertLessThan(blue, 180, vertical ? "vertical" : "in rows")
+        }
+    }
+
+    private func pixel(_ image: UIImage, at point: CGPoint) throws -> (red: Int, green: Int, blue: Int) {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let whole = try XCTUnwrap(image.cgImage), scale = CGFloat(whole.width) / image.size.width
+        let one = try XCTUnwrap(whole.cropping(to: CGRect(x: (point.x * scale).rounded(), y: (point.y * scale).rounded(), width: 1, height: 1)))
+        context.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (Int(bytes[0]), Int(bytes[1]), Int(bytes[2]))
+    }
+
     // MARK: - Positions
 
     func testPositionsAreCountedAsAndroidCountsThem() throws {
