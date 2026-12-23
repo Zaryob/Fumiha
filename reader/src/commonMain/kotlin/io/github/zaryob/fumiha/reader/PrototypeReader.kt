@@ -105,6 +105,8 @@ import io.github.zaryob.fumiha.state.minutesLeftInBook
 import io.github.zaryob.fumiha.state.minutesLeftInChapter
 import io.github.zaryob.fumiha.state.readerTabs
 import io.github.zaryob.fumiha.state.touchZoneIndex
+import io.github.zaryob.fumiha.state.shownPage
+import io.github.zaryob.fumiha.state.shownPages
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.CardShape
 import io.github.zaryob.fumiha.core.ui.CitationPill
@@ -1424,18 +1426,19 @@ private fun ReadingStatus(
 ) {
     val page = state.i("r.page")
     val count = state.document.pages
+    val total = state.shownPages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
     // Two pages of this book side by side are both named, the book's own first.
     val beside = state.i("r.compare.page").takeIf { state.sideAcross() && state.sideHasPages() && state.catalog != null }
     val displayed = when {
         beside != null && beside != page -> "${minOf(page, beside)}–${maxOf(page, beside)}"
-        page == last -> "$page"
+        page == last -> "${state.shownPage}"
         else -> "$page–$last"
     }
     if (half != null) {
         PaneStatus(state, modifier.action("zact:menu"), marked = marked, corner = corner, clearOf = clearOf) {
             PaneStatusText(state, half, fill = true)
-            PaneStatusText(state, "$displayed / $count", fill = false, tag = "reader-page-indicator")
+            PaneStatusText(state, "$displayed / $total", fill = false, tag = "reader-page-indicator")
         }
         return
     }
@@ -1478,7 +1481,7 @@ private fun ReadingStatus(
             Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 11.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "$displayed / $count",
+                "$displayed / $total",
                 Modifier.testTag("reader-page-indicator"),
                 color = statusInk,
                 fontSize = 11.sp,
@@ -1506,7 +1509,7 @@ private fun ReadingStatus(
         Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 13.sp, lineHeight = 16.sp, maxLines = if (phone) 2 else 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(
-            "$displayed / $count",
+            "$displayed / $total",
             end.testTag("reader-page-indicator"),
             color = statusInk,
             fontSize = 13.sp,
@@ -1520,7 +1523,7 @@ private fun ReadingStatus(
 @Composable
 private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
     val dispatch = LocalDispatch.current
-    val count = state.document.pages.coerceAtLeast(1)
+    val count = state.shownPages.coerceAtLeast(1)
     val epub = state.b("r.epub")
     var text by remember(state.i("r.book")) { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }

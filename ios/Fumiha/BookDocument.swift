@@ -115,6 +115,8 @@ struct FlowBook {
     let cacheDir: URL?
     /// A book of rows whose next page lies to the left, as an Arabic one says of itself.
     var isHorizontalRTL = false
+    /// The book's positions, which an EPUB has.
+    var positions: BookPositions?
 
     /// Whether the next page lies to the left, in vertical lines or in rows.
     var isRightToLeft: Bool { isVerticalRTL || isHorizontalRTL }
@@ -819,7 +821,13 @@ private enum EpubParser {
             coverData: coverData,
             isVerticalRTL: detectedVertical,
             cacheDir: cacheDir,
-            isHorizontalRTL: !detectedVertical && direction.rowsRunLeft
+            isHorizontalRTL: !detectedVertical && direction.rowsRunLeft,
+            positions: BookPositions(counts: opf.spine.filter { manifestById[$0.idref] != nil }.map { item in
+                if !item.linear { return 0 }
+                if item.fixed ?? opf.isFixed { return 1 }
+                let path = resolveRelative(manifestById[item.idref]?.href ?? "", baseDir: opfDir)
+                return BookPositions.count(bytes: archive.entry(named: path)?.compressedSize ?? 0)
+            })
         )
     }
 
@@ -902,7 +910,11 @@ private enum EpubParser {
         var language = ""
         var coverMetaId: String?
         var manifest: [ManifestItem] = []
-        var spineIdRefs: [String] = []
+        var spine: [(idref: String, linear: Bool, fixed: Bool?)] = []
+        var spineIdRefs: [String] { spine.map(\.idref) }
+        /// Pages laid out by the publisher, each one position whatever its length.
+        var isFixed = false
+        private var readsLayout = false
         var spineDirection = ""
         var ncxId: String?
 
@@ -932,6 +944,7 @@ private enum EpubParser {
                 if attributeDict["name"]?.lowercased() == "cover", let content = attributeDict["content"] {
                     coverMetaId = content
                 }
+                readsLayout = attributeDict["property"] == "rendition:layout"
             case "item":
                 if let id = attributeDict["id"], let href = attributeDict["href"] {
                     manifest.append(
@@ -948,7 +961,10 @@ private enum EpubParser {
                 spineDirection = attributeDict["page-progression-direction"] ?? ""
             case "itemref":
                 if let idref = attributeDict["idref"] {
-                    spineIdRefs.append(idref)
+                    let properties = attributeDict["properties"] ?? ""
+                    spine.append((idref, attributeDict["linear"]?.lowercased() != "no",
+                                  properties.contains("rendition:layout-pre-paginated") ? true
+                                      : properties.contains("rendition:layout-reflowable") ? false : nil))
                 }
             default:
                 break
@@ -969,6 +985,8 @@ private enum EpubParser {
             let trimmed = textBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 switch local {
+                case "meta" where readsLayout:
+                    isFixed = trimmed == "pre-paginated"
                 case "title" where title.isEmpty:
                     title = trimmed
                 case "creator" where author.isEmpty:

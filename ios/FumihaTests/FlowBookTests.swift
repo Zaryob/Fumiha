@@ -445,6 +445,79 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    // MARK: - Positions
+
+    func testPositionsAreCountedAsAndroidCountsThem() throws {
+        XCTAssertEqual([0, 1, 1024, 1025, 3000].map(BookPositions.count(bytes:)), [1, 1, 1, 2, 3])
+        XCTAssertNil(BookPositions(counts: []))
+        // The second chapter stands outside the reading order.
+        let book = try XCTUnwrap(BookPositions(counts: [3, 0, 1, 5]))
+        XCTAssertEqual(book.total, 9)
+        XCTAssertEqual(book.starts, [1, 4, 4, 5])
+        XCTAssertEqual([0, 0.1, 0.5, 0.6, 0.99].map { book.number(page: 1, at: $0) }, [1, 2, 2, 3, 3])
+        XCTAssertEqual(book.number(page: 4, at: 1), 9)
+        for number in 1...9 {
+            let place = book.place(of: number)
+            XCTAssertEqual(book.number(page: place.page, at: place.at), number)
+        }
+        XCTAssertEqual(book.place(of: 4).page, 3)
+        XCTAssertEqual(book.place(share: 1).page, 4)
+        XCTAssertEqual(book.share(page: 4, through: 0.5), 6.5 / 9, accuracy: 0.0001)
+    }
+
+    func testAnEpubShowsAndTakesPositionsAndKeepsItsChapters() async throws {
+        let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi ve geri döndü."
+        func chapter(_ count: Int) -> String { (1...count).map { "<p>\($0). \(line)</p>" }.joined() }
+        let url = try epub(language: "tr", chapters: [chapter(12), chapter(90), chapter(40)])
+        // Stored whole, so what a chapter takes in the file is its own length.
+        let archive = try ZipArchive(url: url)
+        let counts = try (0..<3).map { index in
+            BookPositions.count(bytes: try XCTUnwrap(archive.entry(named: "OEBPS/c\(index).xhtml")).compressedSize)
+        }
+        let bridge = try await open(url)
+        let controller = bridge.controller
+        let key = try XCTUnwrap(try store.database().books().first).id
+        XCTAssertEqual(Int(controller.currentState().shownPages), counts.reduce(0, +))
+        XCTAssertGreaterThan(counts[1], 5)
+        try await inWindow(bridge) { web in
+            // A typed number opens the screen it stands for, not a chapter of that number.
+            let wanted = counts[0] + counts[1] / 2
+            controller.dispatch(action: "epubPage:\(wanted)")
+            try await self.awaitLaidOut(web)
+            try await self.awaitState(controller) { abs(Int($0.shownPage) - wanted) <= 1 }
+            XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
+            XCTAssertGreaterThan(controller.currentState().i(path: "r.part", default: 0), 1)
+            let screen = controller.currentState().i(path: "r.part", default: 0)
+
+            // What is kept, and goes to other devices, is the chapter, as it always was.
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(),
+                updates: ["r.tool.mode": "selection", "r.tool.text": "80. Sabahın", "r.tool.flowOffset": Int32(-1)]
+            ))
+            controller.dispatch(action: "markSelection:underline")
+            let row = try XCTUnwrap(try self.store.database().annotations(bookId: key).first)
+            XCTAssertEqual(row.page, 2)
+            controller.dispatch(action: "bm")
+            XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [2])
+            XCTAssertEqual(try self.store.database().books().first?.page, 2)
+
+            // Leaving for the last position and going back returns to the same screen.
+            controller.dispatch(action: "epubPage:\(counts.reduce(0, +))")
+            try await self.awaitState(controller) { $0.i(path: "r.page", default: 0) == 3 }
+            try await self.awaitLaidOut(web)
+            XCTAssertTrue(controller.currentState().b(path: "r.canReturn", default: false))
+            controller.dispatch(action: "backpos")
+            try await self.awaitState(controller) {
+                $0.i(path: "r.page", default: 0) == 2 && $0.i(path: "r.part", default: 0) == screen
+            }
+            // A jump inside the chapter can be undone too.
+            controller.dispatch(action: "epubPage:\(counts[0] + 1)")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == 1 }
+            controller.dispatch(action: "backpos")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == screen }
+        }
+    }
+
     // MARK: - The sleep timer
 
     func testTheScreenIsLetGoOnceTheReaderHasLainUntouched() {

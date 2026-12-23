@@ -103,6 +103,7 @@ import io.github.zaryob.fumiha.state.inkFields
 import io.github.zaryob.fumiha.state.orderPdfText
 import io.github.zaryob.fumiha.state.readerPenPresetKeys
 import io.github.zaryob.fumiha.state.snapMarkToPdfTextLines
+import io.github.zaryob.fumiha.state.shownPage
 import io.github.zaryob.fumiha.library.BookOpening
 import io.github.zaryob.fumiha.library.CalibreDialogState
 import io.github.zaryob.fumiha.library.CatalogCovers
@@ -1848,7 +1849,7 @@ private fun FumihaIosAppRoot(
                                 bookKey = front.activeBookKey,
                                 bookTitle = book?.t ?: state.s("r.title"),
                                 page = pg,
-                                pageLabel = if (state.b("r.epub")) "$pg" else "s. $pg",
+                                pageLabel = if (state.b("r.epub")) "${state.shownPage}" else "s. $pg",
                             )
                         } else null
                     }

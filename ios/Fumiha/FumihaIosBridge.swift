@@ -1479,7 +1479,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 pages: Int(state.document.pages),
                 screen: index,
                 screens: count,
-                isFlowing: true
+                isFlowing: true,
+                positions: self.positions
             ))
             // Each screen of the chapter keeps its own ink, and every report may bring a new layout.
             guard let position = self.readingPosition else { return }
@@ -2298,8 +2299,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "epubSeek":
             let pct = max(0, min(100, Int(payload) ?? 0))
             let total = max(1, Int(state.document.pages))
-            let targetPage = total <= 1 ? 1 : max(1, min(total, Int((Double(pct) / 100.0 * Double(total - 1)).rounded()) + 1))
-            controller.reduceAction(action: "jump:\(targetPage)")
+            if let positions {
+                jump(toPlace: positions.place(share: Double(pct) / 100))
+            } else {
+                let targetPage = total <= 1 ? 1 : max(1, min(total, Int((Double(pct) / 100.0 * Double(total - 1)).rounded()) + 1))
+                controller.reduceAction(action: "jump:\(targetPage)")
+            }
             // A place sought on the progress rail is a jump like any other.
             rememberSeek(from: state)
             controller.reduceAction(action: "set:r.goto:false")
@@ -2311,8 +2316,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             // A typed page number names its page itself. Sent as a share of the book and read
             // back as a place on the rail, the last page typed opened the one before it.
             let total = max(1, Int(state.document.pages))
-            let targetPage = max(1, min(total, Int(payload) ?? 1))
-            controller.reduceAction(action: "jump:\(targetPage)")
+            if let positions {
+                jump(toPlace: positions.place(of: Int(payload) ?? 1))
+            } else {
+                controller.reduceAction(action: "jump:\(max(1, min(total, Int(payload) ?? 1)))")
+            }
             lastSeekAt = 0
             rememberJump(from: state)
             controller.reduceAction(action: "set:r.goto:false")
@@ -2700,9 +2708,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             if command == "jump" || command == "ch" { currentRegionIndex = 0 }
             controller.reduceAction(action: action)
+            // The chapter being read, chosen from the contents, is gone back to its head.
+            if command == "jump", case .flow = activeOpenedDocument, let page = Int32(payload),
+               page == state.i(path: "r.page", default: 1) {
+                pendingFlowTarget = (page, .init())
+            }
             if command == "jump" || command == "ch" {
                 rememberJump(from: state)
             } else if command == "backpos" {
+                if let back = returnPlace, controller.currentState().i(path: "r.page", default: 0) == back.page {
+                    pendingFlowTarget = (back.page, .init(offset: back.place.offset ?? -1, share: back.place.at))
+                }
                 forgetJump()
             }
             if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
@@ -2848,8 +2864,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             isReflowable: isFlowing,
             progress: KotlinInt(value: Int32(opening.percent))
         )
-        // Tap zones, the progress rail, the turn's movement and the order of two pages follow this.
-        let faced = FumihaIosRootKt.updateFieldsInState(state: next, updates: ["r.rtl": opened.isRightToLeft])
+        // Tap zones, the progress rail, the turn's movement and the order of two pages follow "r.rtl";
+        // the numbers shown for places in the book follow "r.pos".
+        let faced = FumihaIosRootKt.updateFieldsInState(state: next, updates: [
+            "r.rtl": opened.isRightToLeft,
+            "r.pos": positions.map { [
+                "starts": $0.starts.map { Int32($0) }, "total": Int32($0.total), "at": Int32(opening.shownNumber),
+            ] as [String: Any] } ?? NSNull(),
+        ])
+        returnPlace = nil
         let withRegions = restoringPageRegions(for: book, in: faced)
         let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
         controller.replaceState(next: withBookAppearance)
@@ -2975,8 +2998,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     func watchRemoteStatePayload() -> WatchReaderState {
         let state = controller.currentState()
         let inReader = state.s(path: "screen", default: "") == "reader"
-        let page = max(1, Int(state.i(path: "r.page", default: 1)))
-        let docPages = Int(state.document.pages)
+        let page = max(1, Int(state.shownPage))
+        let docPages = Int(state.shownPages)
         let bookUiId = state.i(path: "r.book", default: activeBookUiId)
         let activeBook = bookUiId > 0 ? bookById[bookUiId] : nil
         let pages = docPages > 0 ? docPages : (activeBook?.pages ?? 0)
@@ -3768,8 +3791,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func rememberJump(from before: UiState) {
         let now = controller.currentState()
         let page = before.i(path: "r.page", default: 1)
+        // In a flowing book a jump can stay in its chapter and still lead away from the page.
         guard now.s(path: "screen", default: "") == "reader",
-              now.i(path: "r.page", default: 1) != page else { return }
+              now.i(path: "r.page", default: 1) != page || pendingFlowTarget != nil else { return }
+        if case .flow = activeOpenedDocument {
+            returnPlace = chapterPlace(page: Int(page)).map { (page, $0) }
+        }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
             "r.prev": page,
             "r.canReturn": true,
@@ -3782,7 +3809,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func rememberSeek(from before: UiState) {
         // A step that moved nothing is no part of a drag: counted as one, it kept the next real
         // step from being remembered.
-        guard controller.currentState().i(path: "r.page", default: 1) != before.i(path: "r.page", default: 1) else { return }
+        guard pendingFlowTarget != nil ||
+            controller.currentState().i(path: "r.page", default: 1) != before.i(path: "r.page", default: 1) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let sameDrag = now - lastSeekAt < Self.seekSettle
         lastSeekAt = now
@@ -3796,6 +3824,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func forgetJump() {
         // A drag begun right after going back is a new jump, not more of the one just undone.
         lastSeekAt = 0
+        returnPlace = nil
         let now = controller.currentState()
         guard now.b(path: "r.canReturn", default: false) else { return }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
@@ -4004,6 +4033,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         currentRegionIndex = 0
         pendingFlowTarget = target.map { (page, $0) }
         controller.reduceAction(action: "jump:\(page)")
+    }
+
+    /// The positions of the open EPUB. They are what a place is shown as and asked for by; what is
+    /// kept and sent to other devices stays the chapter and the letter in it.
+    private var positions: BookPositions? {
+        guard case let .flow(book) = activeOpenedDocument else { return nil }
+        return book.positions
+    }
+
+    /// The place a jump was made from, for "Go back": the page alone would open its chapter at the head.
+    private var returnPlace: (page: Int32, place: ChapterPlace)?
+
+    /// Goes to a place asked for by its number or its share of the book, as a jump.
+    private func jump(toPlace place: (page: Int, at: Double)) {
+        jump(to: Int32(place.page), target: .init(share: place.at))
     }
 
     /// Every place a flowing chapter holds [query], each with the words around it.
@@ -4775,6 +4819,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if position.isFlowing {
             updates["r.part"] = Int32(position.screen + 1)
             updates["r.parts"] = Int32(position.screens)
+            if position.positions != nil { updates["r.pos.at"] = Int32(position.shownNumber) }
         }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
 
@@ -4791,7 +4836,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let sameChapter = page == Int(state.i(path: "r.page", default: 1))
         let screens = sameChapter ? Int(state.i(path: "r.parts", default: 0)) : 1
         let screen = sameChapter ? Int(state.i(path: "r.part", default: 0)) - 1 : 0
-        return ReadingPosition(page: page, pages: pages, screen: screen, screens: screens, isFlowing: true)
+        return ReadingPosition(page: page, pages: pages, screen: screen, screens: screens, isFlowing: true, positions: positions)
     }
 
     /// The position a book opens on. The saved chapter place is a share of the chapter, so it is mapped
@@ -4803,7 +4848,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let grid = 1000
         let place = chapterPlace(page: page)?.at ?? 0
         let screen = min(grid - 1, max(0, Int((place * Double(grid)).rounded())))
-        return ReadingPosition(page: page, pages: pages, screen: screen, screens: grid, isFlowing: true)
+        return ReadingPosition(page: page, pages: pages, screen: screen, screens: grid, isFlowing: true, positions: positions)
     }
 
     private func saveBookPosition(page: Int, progress: Int, state: UiState) {
@@ -5180,6 +5225,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
                 if !Task.isCancelled {
                     flowSearchHits = places
+                    if let positions {
+                        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                            "r.pos.hits": Dictionary(uniqueKeysWithValues: places.enumerated().map {
+                                (String($0.offset), Int32(positions.number(page: Int($0.element.page), at: $0.element.target.share)))
+                            }),
+                        ]))
+                    }
                     controller.searchResults(query: query, status: pages.isEmpty ? "empty" : "ready", pages: pages, excerpts: excerpts)
                 }
             } catch {
@@ -5642,12 +5694,39 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             )
         }
         controller.applyAnnotations(annotations: mapped)
+        numberMarks()
         markedPages = []
         let state = controller.currentState()
         let page = Int(state.i(path: "r.page", default: 1))
         updatePageMarks(numbers: PdfRenderOptions(state: state).spread ? [page, page + 1] : [page])
         activeHostView?.invalidateMarks()
     }
+
+    /// Gives each mark in an EPUB the position it is shown under. That takes the length of its
+    /// chapter's text, which is read away from the screen; until then a mark shows its chapter's first.
+    private func numberMarks() {
+        markNumbersTask?.cancel()
+        guard let positions, case let .flow(flow) = activeOpenedDocument, !annotations.isEmpty else { return }
+        let bookId = activeBookUiId
+        let marks = annotations.map { (id: $0.id, page: Int($0.page), offset: ($0.fields["flowOffset"] as? NSNumber)?.intValue ?? -1) }
+        let chapters = Dictionary(uniqueKeysWithValues: Set(marks.map(\.page)).compactMap { page in
+            flow.chapters.indices.contains(page - 1) ? (page, flow.chapters[page - 1]) : nil
+        })
+        markNumbersTask = Task { [weak self] in
+            let numbers = await Task.detached(priority: .utility) {
+                let letters = chapters.mapValues { $0.plainText.utf16.count }
+                return Dictionary(marks.map { mark in
+                    (mark.id, Int32(positions.number(page: mark.page, at: Self.flowShare(offset: mark.offset, letters: letters[mark.page] ?? 0))))
+                }, uniquingKeysWith: { first, _ in first })
+            }.value
+            guard let self, !Task.isCancelled, self.activeBookUiId == bookId else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: self.controller.currentState(), updates: ["r.pos.marks": numbers]
+            ))
+        }
+    }
+
+    private var markNumbersTask: Task<Void, Never>?
 
     private func saveMark(_ record: CatalogAnnotationRecord, book: Book) {
         do {
@@ -5832,7 +5911,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
             let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
             let page = Int32(max(1, state.i(path: "r.page", default: 1)))
-            let pageLabel = state.b(path: "r.epub", default: false) ? "\(page)" : "s. \(page)"
+            let pageLabel = state.b(path: "r.epub", default: false) ? "\(state.shownPage)" : "s. \(page)"
             // The notebook a window owns receives the quote there; this window keeps none of it.
             if NotebookWindowCoordinator.shared.isTaken(activeId) {
                 _ = NotebookWindowCoordinator.shared.perform(activeId, .quote(NotebookQuote(
@@ -5972,6 +6051,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if let value = Int(payload) {
                 let pages = max(1, Int(state.document.pages))
                 let isFlow = activeOpenedDocument?.isFixedLayout == false
+                if let positions {
+                    jump(toPlace: positions.place(share: Double(max(0, min(100, value))) / 100))
+                    persistAndSyncReaderState()
+                    openBookMap(state: controller.currentState(), preserveReturn: true)
+                    return true
+                }
                 let targetPage = isFlow
                     ? max(1, min(pages, Int((Double(max(0, min(100, value))) / 100.0 * Double(pages - 1)).rounded()) + 1))
                     : max(1, min(pages, value))
@@ -6028,6 +6113,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let returnPage = bookMapReturnPage ?? currentPage
 
         func normProgress(_ page: Int) -> Double {
+            if let positions { return positions.share(page: page, through: 0) }
             guard pages > 1 else { return 0.0 }
             return Double(max(1, min(pages, page)) - 1) / Double(pages - 1)
         }

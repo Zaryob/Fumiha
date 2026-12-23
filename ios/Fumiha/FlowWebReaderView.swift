@@ -1426,6 +1426,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         function aim(target) {
             if (window.CSS && CSS.highlights) CSS.highlights.delete('fumiha-focus');
             if (!document.body) return false;
+            if (!target.quote && target.offset >= 0) {
+                anchor = rangeAt(target.offset);
+                return !!anchor;
+            }
             if (target.screen >= 0) {
                 anchor = null;
                 start = 0;
@@ -1545,7 +1549,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         window.__fumihaReveal = function(target) {
             settled = true;
             // Words that are no longer there leave about where they were.
-            if (!aim(target)) { anchor = null; wanted = Math.round((target.share || 0) * (pages - 1)); }
+            if (!aim(target)) { anchor = null; wanted = Math.round((target.share || 0) * pages); }
             layout();
             if (!anchor) { mark(); report(); }
         };
