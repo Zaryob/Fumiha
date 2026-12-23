@@ -421,15 +421,17 @@ internal actual fun InkLayer(
         )
     }
 
+    val gate = remember { FingerGate() }
     Box(
         modifier
+            .opensFor(gate)
             .onSizeChanged { canvasSize = it }
             .testTag("reader-ink"),
     ) {
         var hoverAt by remember { mutableStateOf<PencilHover?>(null) }
         if (enabled) key(gesture) {
             // Beside a notebook the pen is the notebook's, and a finger on the page stays the page's.
-            PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it }, passFingers = stylusOnly)
+            PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it }, passFingers = stylusOnly, gate = gate)
         }
         // Before the Pencil touches, a mark the width and colour of the pen shows where it will write.
         hoverAt?.takeIf { enabled && gesture.points.isEmpty() && tool != "eraser" }?.let { hover ->

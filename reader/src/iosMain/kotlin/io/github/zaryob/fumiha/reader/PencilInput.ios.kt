@@ -13,6 +13,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.viewinterop.UIKitInteropInteractionMode
@@ -112,6 +117,25 @@ fun rememberPencilOnlyDrawing(): Boolean {
     return penOnlyDrawing(systemPenOnly = system, penSeen = PencilUse.seen)
 }
 
+/** Whether the layer the pen writes on lets a finger's touch through to the page under it, for that one touch. */
+internal class FingerGate {
+    var open = false
+}
+
+/** Lets the page beside this layer, under it on screen, have a touch while [gate] is open. */
+internal fun Modifier.opensFor(gate: FingerGate): Modifier = this then FingerGateElement(gate)
+
+private data class FingerGateElement(val gate: FingerGate) : ModifierNodeElement<FingerGateNode>() {
+    override fun create() = FingerGateNode(gate)
+    override fun update(node: FingerGateNode) { node.gate = gate }
+}
+
+private class FingerGateNode(var gate: FingerGate) : Modifier.Node(), PointerInputModifierNode {
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) = Unit
+    override fun onCancelPointerInput() = Unit
+    override fun sharePointerInputWithSiblings() = gate.open
+}
+
 /** Capture real Pencil samples without the interop delay for scroll views. Compose draws the same strokes as Android. */
 @Composable
 internal fun PencilInput(
@@ -124,6 +148,8 @@ internal fun PencilInput(
      * a finger still turns pages, scrolls and selects text while the pen is picked.
      */
     passFingers: Boolean = false,
+    /** Stands on the layer this input fills, to open it for such a finger, see [FingerGate]. */
+    gate: FingerGate? = null,
 ) {
     val density = LocalDensity.current.density
     UIKitView(
@@ -133,6 +159,7 @@ internal fun PencilInput(
         update = {
             it.scale = density
             it.passFingers = passFingers
+            it.gate = gate
             it.onPoint = onPoint
             it.onHover = onHover
         },
@@ -247,6 +274,7 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     var onHover: (PencilHover?) -> Unit = {}
     /** A finger is the page's, not the pen's: the view steps aside so the page keeps its gestures. */
     var passFingers = false
+    var gate: FingerGate? = null
     private var active: UITouch? = null
 
     init {
@@ -261,9 +289,24 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
             val touches = withEvent?.allTouches
             val pencilDown = touches?.any { (it as? UITouch)?.type == UITouchTypePencil } == true
             // A hover (no touch at all) still comes here, so the preview keeps its place.
-            if (touches != null && !pencilDown) return null
+            if (touches != null && !pencilDown) return under(point, withEvent)
         }
         return super.hitTest(point, withEvent = withEvent)
+    }
+
+    /**
+     * What a finger at [point] touches under this view. Stepping aside alone is not enough: the touch
+     * then goes to Compose, which stops at this layer again. The window is asked once more with the
+     * layer opened, which finds a native page under it or leaves the touch to Compose's own page.
+     */
+    private fun under(point: CValue<CGPoint>, event: UIEvent?): UIView? {
+        val gate = gate ?: return null
+        val window = window ?: return null
+        if (gate.open) return null
+        gate.open = true
+        // Compose looks for the page's own handlers when the touch begins, right after this.
+        NSOperationQueue.mainQueue.addOperationWithBlock { gate.open = false }
+        return window.hitTest(convertPoint(point, toView = window), withEvent = event)
     }
 
     @ObjCAction
