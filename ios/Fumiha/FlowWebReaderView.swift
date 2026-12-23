@@ -634,7 +634,16 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     let webView: WKWebView
     var onTap: ((CGPoint, CGSize) -> Void)?
     /// A tap on a marked sentence, named by the mark's id, so its own tools can open.
-    var onMarkTap: ((String) -> Void)?
+    var onMarkTap: ((MarkTap) -> Void)?
+
+    /// Where a tap fell on a mark and how far the mark reaches across the page, as shares of its size.
+    struct MarkTap: Equatable {
+        let id: String
+        var x = 0.5
+        var y = 0.5
+        var left = 0.0
+        var right = 1.0
+    }
     /// The selected words, where they start, and how far down the page they reach in points.
     var onSelectionChange: ((String, Int32, CGFloat) -> Void)?
     /// The screen of the chapter that is shown, counted from zero, and how many the chapter has.
@@ -1073,7 +1082,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 onTap?(CGPoint(x: x / w * size.width, y: y / h * size.height), size)
             }
         } else if message.name == "fumihaMark" {
-            if let id = dict["id"] as? String, !id.isEmpty { onMarkTap?(id) }
+            if let id = dict["id"] as? String, !id.isEmpty {
+                func share(_ key: String) -> Double { (dict[key] as? NSNumber)?.doubleValue ?? 0 }
+                onMarkTap?(MarkTap(id: id, x: share("x"), y: share("y"), left: share("left"), right: share("right")))
+            }
         } else if message.name == "fumihaPages" {
             guard (dict["load"] as? NSNumber)?.intValue == loadCount else { return }
             let count = max(1, (dict["pages"] as? NSNumber)?.intValue ?? 1)
@@ -1654,7 +1666,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 var caret = document.caretRangeFromPoint(e.clientX, e.clientY);
                 var marked = caret ? fumihaMarkAt(caret, markRanges) : '';
                 if (marked) {
-                    window.webkit.messageHandlers.fumihaMark.postMessage({id: marked});
+                    var across = markWidth(marked);
+                    window.webkit.messageHandlers.fumihaMark.postMessage({
+                        id: marked, x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight,
+                        left: across.left / window.innerWidth, right: across.right / window.innerWidth
+                    });
                     return;
                 }
             }
@@ -1667,6 +1683,19 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 });
             }
         }, false);
+        // How far a mark reaches from side to side on the screen that is shown.
+        function markWidth(id) {
+            var left = window.innerWidth, right = 0;
+            (window.__fumihaMarkRanges || []).forEach(function(mark) {
+                if (mark.id !== id) return;
+                Array.prototype.forEach.call(mark.range.getClientRects(), function(box) {
+                    if (box.right <= 0 || box.left >= window.innerWidth || box.bottom <= 0 || box.top >= window.innerHeight) return;
+                    left = Math.min(left, Math.max(0, box.left));
+                    right = Math.max(right, Math.min(window.innerWidth, box.right));
+                });
+            });
+            return left < right ? { left: left, right: right } : { left: 0, right: 0 };
+        }
         // The last line's bottom puts a selection's end handle where the tools must not sit.
         function selectionBottom(range) {
             var rects = range.getClientRects();

@@ -578,6 +578,39 @@ final class FlowBookTests: XCTestCase {
         return (Int(bytes[0]), Int(bytes[1]), Int(bytes[2]))
     }
 
+    /// A page marked from end to end is still turned at its sides, and its menu is a second tap away.
+    func testAPageMarkedFromEndToEndCanBeTurnedAndItsMenuOpened() async throws {
+        let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi ve geri döndü."
+        let body = "<p>" + Array(repeating: line, count: 60).joined(separator: " ") + "</p>"
+        let bridge = try await open(epub(language: "tr", chapters: [body]))
+        let controller = bridge.controller
+        try await inWindow(bridge) { web in
+            try await self.awaitLaidOut(web)
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.tool.mode": "selection", "r.tool.flowOffset": Int32(0),
+                "r.tool.text": Array(repeating: line, count: 60).joined(separator: " "),
+            ]))
+            controller.dispatch(action: "markSelection:highlight")
+            _ = try await self.awaitScript(web, "return (window.__fumihaMarkRanges || []).length ? 'marked' : ''")
+            func click(_ x: Double) -> String {
+                """
+                document.elementFromPoint(innerWidth * \(x), innerHeight / 2).dispatchEvent(new MouseEvent('click',
+                    {bubbles: true, clientX: innerWidth * \(x), clientY: innerHeight / 2})); 0
+                """
+            }
+            // At the side the page turns; no tools open.
+            _ = try await web.webView.evaluateJavaScript(click(0.9))
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == 2 }
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.mode", default: ""), "")
+            // In the middle the mark's tools open, and a second tap changes them for the menu.
+            _ = try await web.webView.evaluateJavaScript(click(0.5))
+            try await self.awaitState(controller) { $0.s(path: "r.tool.mode", default: "") == "annotation" }
+            _ = try await web.webView.evaluateJavaScript(click(0.5))
+            try await self.awaitState(controller) { $0.b(path: "r.menu", default: false) }
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.mode", default: ""), "")
+        }
+    }
+
     // MARK: - Positions
 
     func testPositionsAreCountedAsAndroidCountsThem() throws {

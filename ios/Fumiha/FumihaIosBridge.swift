@@ -1455,11 +1455,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
 
-        host.flowWebView.onMarkTap = { [weak self, weak host] id in
+        host.flowWebView.onMarkTap = { [weak self, weak host] tap in
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
             self.takeFront()
+            let now = self.controller.currentState()
+            let itsTools = now.s(path: "r.tool.mode", default: "") == "annotation" && now.s(path: "r.tool.id", default: "") == tap.id
+            if now.readerTouchEnabled(), TouchZonesKt.markTapIsPages(
+                x: Float(tap.x), left: Float(tap.left), right: Float(tap.right), toolsOpen: itsTools
+            ) {
+                // A page marked from end to end is still turned at its sides, and a second tap on the
+                // mark whose tools are open puts them away and is the page's too.
+                if now.s(path: "r.tool.mode", default: "") == "annotation" { self.controller.dispatch(action: "dismissTool") }
+                let zone = TouchZonesKt.touchZoneIndex(xFraction: Float(tap.x), yFraction: Float(tap.y))
+                self.controller.dispatch(action: "zone:\(zone)")
+                return
+            }
             _ = self.handleAnnotationAction(
-                command: "annotationInspect", payload: id, state: self.controller.currentState()
+                command: "annotationInspect", payload: tap.id, state: self.controller.currentState()
             )
         }
 
