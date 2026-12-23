@@ -8,6 +8,21 @@ import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class InkBoundsTest {
+    private fun line(vararg at: Pair<Float, Float>) = at.map { (x, y) -> InkSample(x, y) }
+
+    @Test fun aLineTheFingerDrewIsToldFromAHandThatRested() {
+        val drawn = line(100f to 200f, 160f to 210f, 260f to 230f)
+        assertTrue(isDrawnLine(drawn, 600f, 800f, contactDp = 9f))
+        // Some screens do not report how wide a touch is.
+        assertTrue(isDrawnLine(drawn, 600f, 800f, contactDp = 0f))
+        // The side of a hand slides as well, but it is wide.
+        assertFalse(isDrawnLine(drawn, 600f, 800f, contactDp = 48f))
+        // A knuckle that rests stirs a little and goes nowhere.
+        assertFalse(isDrawnLine(line(100f to 200f, 108f to 204f, 112f to 206f), 600f, 800f, contactDp = 12f))
+        assertFalse(isDrawnLine(line(100f to 200f), 600f, 800f, contactDp = 9f))
+        assertFalse(isDrawnLine(emptyList(), 600f, 800f, contactDp = 0f))
+    }
+
     @Test fun usesTheFirstEdgeInsteadOfClampingTheEndpoint() {
         assertEquals(0f to 200f, inkPaperExit(100f, 100f, -100f, 300f))
         assertEquals(950f to 0f, inkPaperExit(900f, 100f, 1100f, -300f))

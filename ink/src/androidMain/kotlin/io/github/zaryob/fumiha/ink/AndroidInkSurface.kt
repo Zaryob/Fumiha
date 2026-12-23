@@ -122,6 +122,10 @@ private class InkView(
     private var drawing = false
     private var erasing = false
     private var leftPaper = false
+    /** Another finger joined the one that draws: a pinch, or a hand set down. */
+    private var joined = false
+    /** The widest the touch has been, in pixels; 0 where the screen does not tell. */
+    private var contact = 0f
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         cancel()
@@ -150,12 +154,13 @@ private class InkView(
         val action = event.actionMasked
         val index = event.actionIndex
         if (action == MotionEvent.ACTION_CANCEL || paper.width <= 0 || paper.height <= 0) {
-            cancel()
+            endTakenAway()
             return true
         }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             val source = event.getToolType(index)
             val stylus = source == MotionEvent.TOOL_TYPE_STYLUS || source == MotionEvent.TOOL_TYPE_ERASER
+            if (action == MotionEvent.ACTION_POINTER_DOWN && !stylus) joined = true
             if (stylus && fingerOnly) return true
             if (!stylus && passFingers && action == MotionEvent.ACTION_DOWN) return false
             if (action == MotionEvent.ACTION_POINTER_DOWN && (!stylus || (drawing && type == InputToolType.STYLUS))) return true
@@ -175,6 +180,8 @@ private class InkView(
             elapsed = 0L
             moved = false
             leftPaper = false
+            joined = false
+            contact = event.getTouchMajor(index)
             record(origin.x, origin.y, event.getPressure(index), downTime, inkTilt(tool, event, index))
             if (samples.isNotEmpty() && (stylus || onFingerTap == null)) begin()
             return true
@@ -183,8 +190,9 @@ private class InkView(
         if (i < 0) return true
         val up = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
         if (up && index != i) return true
+        contact = maxOf(contact, event.getTouchMajor(i))
         if (up && event.flags and MotionEvent.FLAG_CANCELED != 0) {
-            cancel()
+            endTakenAway()
             return true
         }
         val at = Offset(event.getX(i), event.getY(i))
@@ -210,6 +218,18 @@ private class InkView(
             cancel()
         }
         return true
+    }
+
+    /**
+     * The system took the touch away. It does so to a finger the moment the pen comes near, so a
+     * line drawn just before the pen is kept; a hand that was only resting leaves nothing.
+     */
+    private fun endTakenAway() {
+        val density = resources.displayMetrics.density
+        if (drawing && type == InputToolType.TOUCH && !joined && paper.width > 0 && paper.height > 0 &&
+            isDrawnLine(samples, paper.width / density, paper.height / density, contact / density)
+        ) onStroke(samples.toList(), erasing)
+        cancel()
     }
 
     override fun performClick(): Boolean {

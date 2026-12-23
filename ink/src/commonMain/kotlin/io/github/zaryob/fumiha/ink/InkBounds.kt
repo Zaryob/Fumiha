@@ -75,3 +75,26 @@ fun inkSnippet(strokes: List<DemoStroke>): InkSnippet? {
         line.map { (x, y) -> (x - left + padX) / width to (y - top + padY) / height }
     })
 }
+
+/** The shortest way a finger goes for its touch to be a line and not a hand resting, in dp. */
+private const val DRAWN_LINE_DP = 24f
+
+/** A touch wider than this is the side of a hand, in dp. */
+private const val HAND_CONTACT_DP = 30f
+
+/**
+ * Whether [samples] are a line a finger drew, for a touch the system took away before it lifted.
+ * [paperWidthDp] and [paperHeightDp] are the size of the paper on screen and [contactDp] the widest
+ * the touch has been, 0 where the screen does not tell.
+ */
+fun isDrawnLine(samples: List<InkSample>, paperWidthDp: Float, paperHeightDp: Float, contactDp: Float): Boolean {
+    if (contactDp > HAND_CONTACT_DP) return false
+    var way = 0f
+    for (i in 1 until samples.size) {
+        val dx = (samples[i].x - samples[i - 1].x) / READER_INK_WIDTH * paperWidthDp
+        val dy = (samples[i].y - samples[i - 1].y) / READER_INK_HEIGHT * paperHeightDp
+        way += kotlin.math.sqrt(dx * dx + dy * dy)
+        if (way >= DRAWN_LINE_DP) return true
+    }
+    return false
+}
