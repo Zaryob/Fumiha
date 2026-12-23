@@ -254,7 +254,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     // may take the page's whole height, so a short list is whole and a long one shows the most of itself.
     val topBar = if (LocalWindowLayout.current.usesSideBar && !LocalEInk.current) 0.dp else 56.dp
     val bodyMax = (if (low) viewportHeight - topBar - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
-    val tocHeight = (viewportHeight * .44f - 64.dp).coerceIn(minOf(300.dp, bodyMax), bodyMax)
+    val tocHeight = menuListHeight(viewportHeight, bodyMax, low)
     Column(
         modifier
             .fillMaxWidth()
@@ -274,7 +274,8 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
         run {
             val list = panel == "more" || panel == "split" || panel == "notebook"
             val panelBox = when {
-                panel == "toc" -> Modifier.fillMaxWidth().height(tocHeight)
+                // Whatever the keyboard leaves, the strip under the list keeps its own height.
+                panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
                 else -> Modifier.fillMaxWidth().heightIn(max = bodyMax)
                     .verticalScroll(key(panel, moreSub) { rememberScrollState() })
             }
@@ -303,6 +304,17 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             MenuStripButton("more", stringResource(Res.string.reader_menu_more), "panel:more", panel == "more", cell, tag = "reader-menu-more")
         }
     }
+}
+
+/**
+ * How tall the menu's lists are: chapters, bookmarks, notes and the search. On a phone the search box
+ * and the filters over the notes left one row of the notes in sight, so a list takes most of the
+ * screen there; on a tablet half of it holds enough rows. [bodyMax] is what any other page may take.
+ */
+internal fun menuListHeight(viewportHeight: Dp, bodyMax: Dp, low: Boolean): Dp = when {
+    low -> (viewportHeight * .44f - 64.dp).coerceIn(minOf(300.dp, bodyMax), bodyMax)
+    viewportHeight < 1000.dp -> (viewportHeight * .72f - 66.dp).coerceAtLeast(minOf(300.dp, bodyMax))
+    else -> viewportHeight * .5f - 64.dp
 }
 
 /**

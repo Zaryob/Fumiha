@@ -591,9 +591,11 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             tr("Kapalıyken bilinen eylemler yalnız ikonla gösterilir; uzun basınca adı görünür"),
             options("labels", "auto" to "Yalnız ikon", "all" to "İkon + etiket"),
         ))
-        add(SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")))
-        add(SettingEntry("Yenileme modu", tr("Kalite ile hız arasında"), options("r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)", "fast" to "Hızlı")))
-        add(SettingEntry(
+        // What only an e-ink panel has is asked only of one. Colour switched off is still offered back.
+        val eInk = state.b("r.epd")
+        if (eInk || !state.color) add(SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")))
+        if (eInk) add(SettingEntry("Yenileme modu", tr("Kalite ile hız arasında"), options("r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)", "fast" to "Hızlı")))
+        if (eInk) add(SettingEntry(
             "Tam yenileme sıklığı",
             tr("Kaç sayfada bir"),
             options("r.rf.every", "0" to stringResource(Res.string.catalog_device_refresh_default), "1" to "1", "3" to "3", "5" to "5",

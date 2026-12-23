@@ -1186,16 +1186,84 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun ReaderTopBar(state: UiState, title: String, message: String, modifier: Modifier = Modifier) {
-    MirroredRow(
+    val open = openBookTabs(state)
+    Column(
         modifier
             .fillMaxWidth()
-            .heightIn(min = MenuTopBarHeight)
             .registerOverlayBounds("readerTopBar")
             .background(Paper)
             .consumeBackgroundTaps()
             .bottomRule(1.5.dp, Ink)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("reader-top-bar"),
+    ) {
+        ReaderTitleRow(state, title, message)
+        if (open.isNotEmpty()) ReaderTabRow(open, state.i("r.book"))
+    }
+}
+
+/**
+ * The open books the bar shows as tabs: none while only one is open, and none while two stand side
+ * by side, where a tab could mean either place.
+ */
+internal fun openBookTabs(state: UiState): List<DemoBook> =
+    if (state.besideReader()) emptyList()
+    else state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }.takeIf { it.size > 1 }.orEmpty()
+
+/** The open books, one touch away from each other. The one being read is underlined, and each has its cross. */
+@Composable
+private fun ReaderTabRow(open: List<DemoBook>, reading: Int) {
+    val scroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxWidth().topRule(1.dp).testTag("reader-tabs")) {
+        // Few books share the row; many keep a width their titles can be read in, and the row scrolls.
+        val each = maxOf(maxWidth / open.size, 148.dp)
+        // The book being read is in sight, with the one before it, however many are open.
+        val width = with(LocalDensity.current) { each.roundToPx() }
+        val at = open.indexOfFirst { it.id == reading }
+        LaunchedEffect(at, open.size, width) { if (at > 0) scroll.scrollTo((at - 1) * width) }
+        MirroredRow(Modifier.horizontalScroll(scroll)) {
+            open.forEach { tab -> ReaderTab(tab, selected = tab.id == reading, Modifier.width(each)) }
+        }
+    }
+}
+
+@Composable
+private fun ReaderTab(book: DemoBook, selected: Boolean, modifier: Modifier) {
+    val close = "${tr("Kapat")}: ${book.t}"
+    MirroredRow(modifier.height(48.dp).padding(start = 10.dp)) {
+        Box(
+            Modifier.weight(1f).height(48.dp)
+                .semantics { this.selected = selected }
+                .action("open:${book.id}", role = Role.Tab),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                book.t,
+                (if (selected) Modifier.bottomRule(2.dp) else Modifier).padding(bottom = 3.dp),
+                color = Ink,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier.size(44.dp, 48.dp)
+                .semantics { contentDescription = close }
+                .action("tabclose:${book.id}", role = Role.Button),
+            contentAlignment = Alignment.Center,
+        ) { Icon("close", Modifier.size(14.dp), Ink) }
+    }
+}
+
+@Composable
+private fun ReaderTitleRow(state: UiState, title: String, message: String) {
+    MirroredRow(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = MenuTopBarHeight)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ReaderTopAction("back", "Kitaplık", "lib")

@@ -30,7 +30,7 @@
     <string name="scrap_drag_quote">引用をページにドラッグするか、タップして配置</string>
     <string name="scrap_loading">ノートを開いています…</string>
     <string name="scrap_storage_error">ノートを読み込みまたは保存できませんでした。</string>
-    <string name="scrap_export">Markdown で書き出す</string>
+    <string name="scrap_export">PDFとして書き出す</string>
     <string name="scrap_layout">レイアウト</string>
     <string name="scrap_side_by_side">左右に並べる</string>
     <string name="scrap_stacked">上下に並べる</string>

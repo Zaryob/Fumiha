@@ -30,7 +30,7 @@
     <string name="scrap_drag_quote">Alıntıyı sayfaya sürükle veya yerleştirmek için dokun</string>
     <string name="scrap_loading">Defter açılıyor…</string>
     <string name="scrap_storage_error">Defter okunamadı veya kaydedilemedi.</string>
-    <string name="scrap_export">Markdown olarak dışa aktar</string>
+    <string name="scrap_export">PDF olarak dışa aktar</string>
     <string name="scrap_layout">Düzen</string>
     <string name="scrap_side_by_side">Yan yana</string>
     <string name="scrap_stacked">Alt alta</string>

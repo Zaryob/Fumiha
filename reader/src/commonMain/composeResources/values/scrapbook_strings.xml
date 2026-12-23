@@ -30,7 +30,7 @@
     <string name="scrap_drag_quote">Drag quote to the page, or tap to place it</string>
     <string name="scrap_loading">Opening notebook…</string>
     <string name="scrap_storage_error">The notebook could not be read or saved.</string>
-    <string name="scrap_export">Export as Markdown</string>
+    <string name="scrap_export">Export as PDF</string>
     <string name="scrap_layout">Layout</string>
     <string name="scrap_side_by_side">Side by side</string>
     <string name="scrap_stacked">Stacked</string>

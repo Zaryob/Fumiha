@@ -633,6 +633,13 @@ fun NotePenBar(
                 PenBarDivider(vertical)
             }
         }
+        // Down a screen's side there is room to keep undo and redo out of what scrolls: with five
+        // pens in the bar redo lay below its edge, and nothing showed that it was there.
+        val steps: @Composable () -> Unit = {
+            PenBarDivider(vertical)
+            PenBarButton("undo", tr("Geri al"), undoAction, disabled = !canUndo)
+            if (redoAction != null) PenBarButton("redo", stringResource(Res.string.reader_pen_redo), redoAction, disabled = !canRedo)
+        }
         val items: @Composable () -> Unit = {
             val noteSlots = state.penSlotCount()
             for (index in 0 until noteSlots) {
@@ -668,9 +675,7 @@ fun NotePenBar(
                     },
                 contentAlignment = Alignment.Center,
             ) { Icon("eraser", Modifier.size(26.dp), if (erasing) Paper else Ink) }
-            PenBarDivider(vertical)
-            PenBarButton("undo", tr("Geri al"), undoAction, disabled = !canUndo)
-            if (redoAction != null) PenBarButton("redo", stringResource(Res.string.reader_pen_redo), redoAction, disabled = !canRedo)
+            if (!vertical) steps()
         }
         // The way out stays put at the bar's end while the rest scrolls, so a short bar never hides it.
         val close: @Composable () -> Unit = {
@@ -701,6 +706,7 @@ fun NotePenBar(
                 Box(Modifier.weight(1f, fill = false).endsOnWholeCell(true, cellEnds).verticalScroll(rememberScrollState())) {
                     BarCells(true, cellEnds, items)
                 }
+                steps()
                 close()
             }
         } else {
