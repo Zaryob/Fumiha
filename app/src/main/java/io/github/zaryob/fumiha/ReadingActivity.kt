@@ -2461,7 +2461,9 @@ class ReadingActivity : FragmentActivity() {
                         }
                         swipeAllowed = {
                             val now = model.state
-                            now.s("r.sel").isEmpty() && now.s("r.tool.mode").isEmpty() && !now.b("r.pen.on")
+                            now.s("r.sel").isEmpty() && now.s("r.tool.mode").isEmpty() &&
+                                // A folded pen bar leaves the finger its swipe; beside the BOOX pen a hand rests on the page.
+                                (!now.b("r.pen.on") || (booxDisplay == null && !now.penExpanded()))
                         }
                     }.also { container = it }
                 },
@@ -2480,11 +2482,11 @@ class ReadingActivity : FragmentActivity() {
                         epubSize = it.size
                     },
             )
-            // While the pen is out the book view takes no touch of its own: a pen stroke or a resting
-            // hand must not turn the page or start a selection under the ink. With the device's own pen
+            // While the pen bar is open the book view takes no touch of its own: a stroke or a resting
+            // hand must not turn the page or start a selection under the ink. Folded, it leaves the finger the page. With the device's own pen
             // engine the pen never reaches the view, so a finger keeps its taps and long presses there,
             // and the palm lock is what keeps a resting hand off the page.
-            if (state.b("r.pen.on") && !io.github.zaryob.fumiha.reader.LocalNativeStylusInput.current) {
+            if (state.b("r.pen.on") && state.penExpanded() && !io.github.zaryob.fumiha.reader.LocalNativeStylusInput.current) {
                 Box(Modifier.matchParentSize().pointerInteropFilter { true })
             }
         }

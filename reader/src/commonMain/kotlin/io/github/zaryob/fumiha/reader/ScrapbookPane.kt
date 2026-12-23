@@ -219,9 +219,11 @@ fun ScrapbookPane(
         if (penLink == null) return@LaunchedEffect
         penLink.penPicked = besideBook && book.loaded && book.mode == "pen" && !held
     }
+    LaunchedEffect(penLink, besideBook, book.penBarOpen) { if (besideBook) penLink?.barOpen = book.penBarOpen }
     DisposableEffect(penLink, besideBook) {
         onDispose {
             if (besideBook) {
+                penLink?.barOpen = true
                 penLink?.penPicked = false
                 penLink?.panelOpen = false
             }
@@ -242,7 +244,7 @@ fun ScrapbookPane(
     }
     val fingerWrites = fingerWritesWithPen(
         penOut = book.mode == "pen", nativeStylus = book.nativePen, penOnly = LocalPenOnlyDrawing.current,
-        touchLock = state.penPalmLock(), besidePen = LocalFingerBesidePen.current,
+        touchLock = state.penPalmLock(), besidePen = LocalFingerBesidePen.current, barOpen = book.penBarOpen,
     )
     // A touch on the page, or beside it, is the menu's only while no tool is in hand: with the pen
     // bar open it belongs to the pen, to Select or to Text, and the menu waits on the status line.
@@ -1133,8 +1135,21 @@ private fun ScrapSheet(
                             }
                             when (controller.mode) {
                                 "pen" -> {
-                                    // Only the device's own pen writes here now: the finger's tap is the menu's.
-                                    if (controller.nativePen && !fingerNow && down.type == PointerType.Touch && waitForLift(down.id) != null) menuNow()
+                                    // Only a stylus writes here now: the finger's tap is the menu's, and its flick
+                                    // turns the page. Where the device's own pen writes a hand rests on the page
+                                    // meanwhile, and must not turn it.
+                                    if (fingerNow || down.type != PointerType.Touch || (controller.penBarOpen && !controller.nativePen)) return@awaitEachGesture
+                                    var total = Offset.Zero
+                                    var endedAt = down.uptimeMillis
+                                    val finished = trackDrag(down.id, onDelta = { delta ->
+                                        total += delta
+                                        endedAt = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: endedAt
+                                    })
+                                    if (!finished) return@awaitEachGesture
+                                    if (total.getDistance() <= viewConfiguration.touchSlop) menuNow()
+                                    else if (!controller.nativePen && isPageFlick(total, endedAt - down.uptimeMillis, 64.dp.toPx())) {
+                                        controller.goTo(controller.pageIndex + if (total.x < 0f) 1 else -1)
+                                    }
                                 }
                                 "text" -> {
                                     val up = waitForLift(down.id) ?: return@awaitEachGesture
@@ -1228,6 +1243,7 @@ private fun ScrapSheet(
                     NotebookInkSurface(
                         tool, parsePaperInkColor(notebookInkColor(tool, color)), width,
                         fingerOnly = book.nativePen,
+                        passFingers = !fingerWrites && !book.penBarOpen,
                         onStart = {
                             penLink?.wrote(PEN_ON_NOTEBOOK)
                             book.penTouches++

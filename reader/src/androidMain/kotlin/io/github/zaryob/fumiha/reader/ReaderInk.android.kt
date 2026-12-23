@@ -199,7 +199,9 @@ internal actual fun InkLayer(
     // Beside a notebook a finger writes with the shared pen as it does with the book's own. Only
     // where a finger never writes (a device with its own pen, a pen-only setting, the touch lock)
     // is the shared pen the stylus's alone, and the finger keeps the page's taps, swipes and selections.
-    val sharedStylusOnly = sharedPenStylusOnly(
+    // With the pen bar folded the pen writes on and the finger is the page's, whichever pen is out.
+    val barFolded = enabled && !(if (sharedPen) penLink?.barOpen != false else state.penExpanded())
+    val stylusOnly = barFolded || sharedPenStylusOnly(
         sharedPen, bookPen,
         fingerMayWrite = fingerBesidePen || sharedPenTakesFinger(
             deviceStylusOnly = LocalNativeStylusInput.current || LocalPenOnlyDrawing.current,
@@ -213,10 +215,10 @@ internal actual fun InkLayer(
     // Compose's own filter, not the Android ink view, carries the shared pen: it passes a finger
     // straight to the page under it, while the ink view would keep the touch and turn nothing.
     // The filter samples the stylus exactly as the ink view does, so the stroke is the same.
-    val freehand = enabled && (!nativeStylus || fingerBesidePen) && !sharedStylusOnly && tool in readerPenTips
+    val freehand = enabled && (!nativeStylus || fingerBesidePen) && !stylusOnly && tool in readerPenTips
     // On a device with its own pen a hand draws only while the pen bar is open, even where the app
     // takes the pen itself.
-    val penOnly = !fingerBesidePen && (nativeStylus || LocalPenOnlyDrawing.current || sharedStylusOnly)
+    val penOnly = !fingerBesidePen && (nativeStylus || LocalPenOnlyDrawing.current || stylusOnly)
     val nativeRenderer = LocalNativeStrokeRenderer.current
     val nativePreview = LocalNativeLiveInkPreview.current
     val markSnapper = LocalMarkSnapper.current
@@ -344,7 +346,7 @@ internal actual fun InkLayer(
                 gesture.erased.clear()
                 val type = event.getToolType(0)
                 val stylusOrEraser = type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
-                if ((stylusOrEraser && nativeStylus) || (!stylusOrEraser && (state.penPalmLock() || sharedStylusOnly))) {
+                if ((stylusOrEraser && nativeStylus) || (!stylusOrEraser && (state.penPalmLock() || stylusOnly))) {
                     gesture.pointer = -1
                     gesture.penTool = false
                     gesture.fingerDrawPending = false
@@ -614,7 +616,7 @@ internal actual fun InkLayer(
                 projection = projection,
                 penOnly = penOnly || state.penPalmLock(),
                 fingerOnly = nativeStylus,
-                onFingerTap = if (onFingerTap != null && touch && !state.penPalmLock() && !sharedStylusOnly) ::tapPage else null,
+                onFingerTap = if (onFingerTap != null && touch && !state.penPalmLock() && !stylusOnly) ::tapPage else null,
             ) { samples, erasing ->
                 if (erasing) {
                     val surface = "page"
@@ -766,11 +768,12 @@ internal actual fun NotebookInkSurface(
     color: Color,
     widthDp: Float,
     fingerOnly: Boolean,
+    passFingers: Boolean,
     onStart: () -> Unit,
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
     AndroidInkSurface(tool = tool, color = color, widthDp = widthDp,
-        penOnly = LocalPenOnlyDrawing.current && !LocalFingerBesidePen.current, fingerOnly = fingerOnly,
+        penOnly = LocalPenOnlyDrawing.current && !LocalFingerBesidePen.current, fingerOnly = fingerOnly, passFingers = passFingers,
         onStart = onStart, onStroke = onStroke)
 }
 

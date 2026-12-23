@@ -163,6 +163,8 @@ internal expect fun NotebookInkSurface(
     widthDp: Float,
     /** The device's own pen engine takes the stylus here, and this surface only the finger. */
     fingerOnly: Boolean,
+    /** The pen bar is folded: the stylus writes on, and a finger is the page's under this surface. */
+    passFingers: Boolean,
     onStart: () -> Unit,
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 )

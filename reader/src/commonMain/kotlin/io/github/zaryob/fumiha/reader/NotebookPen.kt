@@ -22,6 +22,9 @@ class NotebookPenLink {
     /** A notebook stands beside the book with its pen picked, so the book writes with that pen too. */
     var penPicked by mutableStateOf(false)
 
+    /** The notebook's bar is open; folded, it leaves the finger to the page, see [fingerWritesWithPen]. */
+    var barOpen by mutableStateOf(true)
+
     /** The notebook's bar has a panel open beside it: a tap on the book folds it, as one on the notebook does. */
     var panelOpen by mutableStateOf(false)
 
@@ -213,15 +216,15 @@ fun ScrapbookController.putPenAway() {
 
 /**
  * Whether a finger writes on a page: one rule for a book alone, two books, a book beside a
- * notebook and the notebook itself. While a pen is out ([penOut]) the finger is the pen's, and
- * pages are turned and menus opened once it is put away. A device with a pen engine of its own
+ * notebook and the notebook itself. While a pen is out ([penOut]) and its bar open ([barOpen]) the
+ * finger is the pen's; pages are turned and menus opened once the bar is folded or put away. A device with a pen engine of its own
  * ([nativeStylus]), one where only the stylus draws ([penOnly]) and the reader's touch lock
  * ([touchLock]) leave writing to the stylus, unless the finger is let in beside that pen
  * ([besidePen], see [LocalFingerBesidePen]).
  */
 fun fingerWritesWithPen(
-    penOut: Boolean, nativeStylus: Boolean, penOnly: Boolean, touchLock: Boolean, besidePen: Boolean = false,
-): Boolean = penOut && !touchLock && (besidePen || (!nativeStylus && !penOnly))
+    penOut: Boolean, nativeStylus: Boolean, penOnly: Boolean, touchLock: Boolean, besidePen: Boolean = false, barOpen: Boolean = true,
+): Boolean = penOut && barOpen && !touchLock && (besidePen || (!nativeStylus && !penOnly))
 
 /** The action that undoes on [surface]. */
 fun sharedUndoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "undo:page" else "scrapUndo"

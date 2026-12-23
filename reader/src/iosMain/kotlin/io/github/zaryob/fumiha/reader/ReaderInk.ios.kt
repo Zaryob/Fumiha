@@ -118,7 +118,9 @@ internal actual fun InkLayer(
     // The notebook's pen writes on the page while a finger keeps the page's own taps and swipes.
     // Beside a notebook a finger writes with the shared pen as with the book's own, unless only
     // the Pencil draws or the touch lock is on.
-    val sharedStylusOnly = sharedPenStylusOnly(
+    // With the pen bar folded the Pencil writes on and the finger is the page's, whichever pen is out.
+    val barFolded = enabled && !(if (sharedPen) penLink?.barOpen != false else state.penExpanded())
+    val stylusOnly = barFolded || sharedPenStylusOnly(
         sharedPen, bookPen,
         fingerMayWrite = sharedPenTakesFinger(
             deviceStylusOnly = LocalNativeStylusInput.current || LocalPenOnlyDrawing.current,
@@ -127,7 +129,7 @@ internal actual fun InkLayer(
     )
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
-    val penOnly = LocalPenOnlyDrawing.current || sharedStylusOnly
+    val penOnly = LocalPenOnlyDrawing.current || stylusOnly
     val markSnapper = LocalMarkSnapper.current
     val saved = state.ink()
     val strokes = remember(saved) {
@@ -427,7 +429,7 @@ internal actual fun InkLayer(
         var hoverAt by remember { mutableStateOf<PencilHover?>(null) }
         if (enabled) key(gesture) {
             // Beside a notebook the pen is the notebook's, and a finger on the page stays the page's.
-            PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it }, passFingers = sharedStylusOnly)
+            PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it }, passFingers = stylusOnly)
         }
         // Before the Pencil touches, a mark the width and colour of the pen shows where it will write.
         hoverAt?.takeIf { enabled && gesture.points.isEmpty() && tool != "eraser" }?.let { hover ->
@@ -463,7 +465,7 @@ internal actual fun LiveNoteInkSurface(
     widthDp: Float,
     onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
-    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, onStart = {}, onCommit = onCommit)
+    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, passFingers = false, onStart = {}, onCommit = onCommit)
 }
 
 @Composable
@@ -472,10 +474,11 @@ internal actual fun NotebookInkSurface(
     color: Color,
     widthDp: Float,
     fingerOnly: Boolean,
+    passFingers: Boolean,
     onStart: () -> Unit,
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
-    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, onStart = onStart, onCommit = onStroke)
+    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, passFingers = passFingers, onStart = onStart, onCommit = onStroke)
 }
 
 /**
@@ -519,6 +522,7 @@ private fun IosSimpleInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    passFingers: Boolean,
     onStart: () -> Unit,
     onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
@@ -529,7 +533,7 @@ private fun IosSimpleInkSurface(
     val currentTool by rememberUpdatedState(tool)
     val currentOnStart by rememberUpdatedState(onStart)
     val currentOnCommit by rememberUpdatedState(onCommit)
-    val penOnly by rememberUpdatedState(LocalPenOnlyDrawing.current)
+    val penOnly by rememberUpdatedState(LocalPenOnlyDrawing.current || passFingers)
     // This window's own hover, read outside the draw lambda: two windows do not share one.
     val pencilHover = LocalPencilHover.current
 

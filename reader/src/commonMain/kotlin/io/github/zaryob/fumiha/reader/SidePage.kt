@@ -654,7 +654,7 @@ fun SidePageInk(state: UiState, projection: InkProjection, modifier: Modifier = 
     val fingerWrites = fingerWritesWithPen(
         penOut = writes, nativeStylus = LocalNativeStylusInput.current,
         penOnly = LocalPenOnlyDrawing.current, touchLock = state.penPalmLock(),
-        besidePen = LocalFingerBesidePen.current,
+        besidePen = LocalFingerBesidePen.current, barOpen = state.penExpanded(),
     )
     val pageTap: (androidx.compose.ui.geometry.Offset, Int) -> Unit = { _, zone ->
         when {

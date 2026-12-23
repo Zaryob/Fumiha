@@ -48,6 +48,8 @@ fun AndroidInkSurface(
     penOnly: Boolean = LocalPenOnlyDrawing.current,
     /** The device's pen engine reads the stylus itself: its touches are held here and draw nothing. */
     fingerOnly: Boolean = false,
+    /** Only a stylus writes, and a finger's touch goes to whatever lies under this surface. */
+    passFingers: Boolean = false,
     onFingerTap: ((Offset) -> Unit)? = null,
     onStart: () -> Unit = {},
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
@@ -68,6 +70,7 @@ fun AndroidInkSurface(
             update = {
                 it.onFingerTap = tap
                 it.fingerOnly = fingerOnly
+                it.passFingers = passFingers
                 it.engine = engine
             },
         )
@@ -89,6 +92,7 @@ private class InkView(
 ) : View(context) {
     var onFingerTap: ((Offset) -> Unit)? = null
     var fingerOnly = false
+    var passFingers = false
     /** The device's own pens, which draw the stroke once it is kept: drawn while written too, it does not change. */
     var engine: NativeStrokeRenderer? = null
     private val pressurePen = usesPressureWidth(tool)
@@ -153,6 +157,7 @@ private class InkView(
             val source = event.getToolType(index)
             val stylus = source == MotionEvent.TOOL_TYPE_STYLUS || source == MotionEvent.TOOL_TYPE_ERASER
             if (stylus && fingerOnly) return true
+            if (!stylus && passFingers && action == MotionEvent.ACTION_DOWN) return false
             if (action == MotionEvent.ACTION_POINTER_DOWN && (!stylus || (drawing && type == InputToolType.STYLUS))) return true
             cancel()
             if (!stylus && penOnly && onFingerTap == null) return true
