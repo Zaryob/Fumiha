@@ -1535,19 +1535,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let page = state.i(path: "r.page", default: 1)
         let options = PdfRenderOptions(state: state)
         let doc = (bookId == activeBookUiId) ? activeOpenedDocument : nil
-        let verticalRTL: Bool = {
-            if case let .flow(flow) = doc { return flow.isVerticalRTL }
-            return false
-        }()
         if case .pdf = doc {
             updatePageMarks(numbers: options.spread ? [Int(page), Int(page) + 1] : [Int(page)])
             warmPdfTextLayoutCacheIfNeeded(bookId: bookId, page: page)
         }
-        let flowStyle = FlowTypographyStyle(
-            state: state,
-            verticalRTL: verticalRTL,
-            twoPageSpread: twoPageSpread(state: state, verticalRTL: verticalRTL, size: pageSize(host))
-        )
+        let flowStyle = flowStyle(state: state, size: pageSize(host))
         var flowTarget: FlowWebReaderView.Target?
         if case .flow = doc {
             flowTarget = pendingFlowTarget.flatMap { $0.page == page ? $0.target : nil }
@@ -1594,6 +1586,89 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             widthDp: Int32(size.width.rounded()),
             heightDp: Int32(size.height.rounded())
         )
+    }
+
+    /// How the open flowing book is laid out in a view of [size]. [choosing] is a change about to be
+    /// made: one to the text layout ends the old layout a book was kept in.
+    private func flowStyle(state: UiState, size: CGSize, choosing action: String = "") -> FlowTypographyStyle {
+        var vertical = false, fromRight = false, language = ""
+        if case let .flow(book) = activeOpenedDocument {
+            vertical = book.isVerticalRTL
+            fromRight = book.isHorizontalRTL
+            language = book.language
+        }
+        return FlowTypographyStyle(
+            state: state,
+            verticalRTL: vertical,
+            twoPageSpread: twoPageSpread(state: state, verticalRTL: vertical, size: size),
+            language: language,
+            rowsFromRight: fromRight,
+            oldLayout: Self.choosesTextLayout(action) ? nil : oldTextLayout(in: state)
+        )
+    }
+
+    private static func choosesTextLayout(_ action: String) -> Bool {
+        TextLayoutChoice.keys.contains { action.hasPrefix("set:\($0):") }
+    }
+
+    private static let textLayoutKey = "fumiha.textLayout.v2"
+    private func oldTextLayoutKey(_ book: Book) -> String { "fumiha.flow.oldLayout.v1.\(book.id)" }
+
+    /// Until this version the text layout settings lost to the publisher's style, and the switch
+    /// that would have let them win was off for everyone. Once, on the first start of it, what is
+    /// kept is brought to where it does what it says. How it stood is kept, for books with handwriting.
+    private func bringTextLayoutForward() {
+        guard defaults.dictionary(forKey: Self.textLayoutKey) == nil else { return }
+        guard var saved = defaults.dictionary(forKey: Self.prefsStorageKey), !saved.isEmpty else {
+            defaults.set(["fresh": true], forKey: Self.textLayoutKey)
+            return
+        }
+        let before = TextLayoutChoice(fields: saved, unset: .unusedBefore)
+        saved.merge(before.brought.fields) { $1 }
+        for slot in 0..<Int(FumihaIosRootKt.customThemeSlotCount()) {
+            let key = "r.customThemes.\(slot)"
+            guard let raw = saved[key] as? String, let data = raw.data(using: .utf8),
+                  var theme = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  var values = theme["values"] as? [String: Any], values["r.a.nopub"] as? Bool == false else { continue }
+            values.merge(TextLayoutChoice(fields: values, unset: .unusedBefore).brought.fields) { $1 }
+            theme["values"] = values
+            if let data = try? JSONSerialization.data(withJSONObject: theme) {
+                saved[key] = String(decoding: data, as: UTF8.self)
+            }
+        }
+        defaults.set(saved, forKey: Self.prefsStorageKey)
+        if var standard = defaults.dictionary(forKey: Self.globalDefaultsKey) {
+            standard.merge(TextLayoutChoice(fields: standard, unset: .unusedBefore).brought.fields) { $1 }
+            defaults.set(standard, forKey: Self.globalDefaultsKey)
+        }
+        defaults.set(["before": before.fields], forKey: Self.textLayoutKey)
+    }
+
+    /// The same for one book, the first time it is opened since: a look of its own is brought
+    /// forward, and a book with handwriting stays in the layout the handwriting lies on until its
+    /// reader chooses another.
+    private func bringTextLayoutForward(of book: Book) {
+        guard defaults.dictionary(forKey: oldTextLayoutKey(book)) == nil,
+              let before = defaults.dictionary(forKey: Self.textLayoutKey)?["before"] as? [String: Any] else { return }
+        var old = TextLayoutChoice(fields: before, unset: .unusedBefore)
+        if var own = defaults.dictionary(forKey: bookAppearanceKey(book)) {
+            old = TextLayoutChoice(fields: own, unset: .unusedBefore)
+            own.merge(old.brought.fields) { $1 }
+            defaults.set(own, forKey: bookAppearanceKey(book))
+        }
+        let ink = ((try? store.database().readerAttachments(bookId: book.id, kind: "ink")) ?? [:])
+            .contains { Int($0.key) != nil && !ReaderNotesExporter.decodeInk($0.value).isEmpty }
+        defaults.set(ink ? ["old": old.fields, "now": old.brought.fields] : [:], forKey: oldTextLayoutKey(book))
+    }
+
+    /// The settings the open book is still laid out by the old way, or nil. A setting changed since,
+    /// here or on another book, is a new choice, and the page follows it.
+    private func oldTextLayout(in state: UiState) -> TextLayoutChoice? {
+        guard let book = bookById[activeBookUiId],
+              let kept = defaults.dictionary(forKey: oldTextLayoutKey(book)),
+              let old = kept["old"] as? [String: Any], let now = kept["now"] as? [String: Any],
+              TextLayoutChoice(state: state) == TextLayoutChoice(fields: now, unset: .standard) else { return nil }
+        return TextLayoutChoice(fields: old, unset: .unusedBefore)
     }
 
     private func createComparisonPageViewOnMain() -> UIView {
@@ -1681,21 +1756,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     /// A chapter with ink under the layout being shown asks before the change.
     private func warnBeforeLayoutChange(action: String, state: UiState) -> Bool {
         guard !applyingLayoutChange, !layoutWarningVisible,
-              case let .flow(book) = activeOpenedDocument else { return false }
+              case .flow = activeOpenedDocument else { return false }
         let size = activeHostView?.flowWebView.bounds.size ?? .zero
-        let style = FlowTypographyStyle(
-            state: state,
-            verticalRTL: book.isVerticalRTL,
-            twoPageSpread: twoPageSpread(state: state, verticalRTL: book.isVerticalRTL, size: size)
-        )
+        let style = flowStyle(state: state, size: size)
         let signature = style.layoutSignature(size: size)
         guard currentLayoutHasInk(state, signature: signature) else { return false }
         let nextState = state.reduce(action: action)
-        let next = FlowTypographyStyle(
-            state: nextState,
-            verticalRTL: book.isVerticalRTL,
-            twoPageSpread: twoPageSpread(state: nextState, verticalRTL: book.isVerticalRTL, size: size)
-        )
+        let next = flowStyle(state: nextState, size: size, choosing: action)
         guard signature != next.layoutSignature(size: size) else { return false }
 
         layoutWarningVisible = true
@@ -2277,6 +2344,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 rememberSeek(from: state)
                 return true
             }
+            // A text layout setting is chosen: a book kept in its old layout follows it from here,
+            // also when what is chosen is what the panel showed all along.
+            if Self.choosesTextLayout(action), let book = bookById[activeBookUiId], oldTextLayout(in: state) != nil {
+                defaults.set([String: Any](), forKey: oldTextLayoutKey(book))
+                controller.reduceAction(action: action)
+                persistAndSyncReaderState()
+                return true
+            }
             // An old shortcut may still name the removed drawing split; it opens the notebook.
             if payload == "r.split:ink" || payload == "r.split:text" {
                 controller.reduceAction(action: action)
@@ -2719,6 +2794,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         activeBookUiId = uiId
         controller.setActiveBookKey(key: book.id)
         activeOpenedDocument = opened
+        if !opened.isFixedLayout { bringTextLayoutForward(of: book) }
         if case .pdf = opened {
             let pdfSrc = PDFTextSource(url: fileURL)
             pdfTextSource = pdfSrc
@@ -4151,8 +4227,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func restorePreferences() {
+        bringTextLayoutForward()
         let saved = defaults.dictionary(forKey: Self.prefsStorageKey) ?? [:]
-        var updates: [String: Any] = [:]
+        var updates: [String: Any] = TextLayoutChoice.standard.fields
         for (key, value) in saved {
             if key.hasPrefix("r.customThemes."), let rawJson = value as? String,
                let data = rawJson.data(using: .utf8),
@@ -4299,12 +4376,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.f.customPath": state.s(path: "r.f.customPath", default: ""),
             "r.f.customName": state.s(path: "r.f.customName", default: ""),
             "r.f.customFaces": state.s(path: "r.f.customFaces", default: ""),
-            "r.a.align": state.s(path: "r.a.align", default: "left"),
-            "r.a.hyph": state.b(path: "r.a.hyph", default: false),
-            "r.a.indent": state.n(path: "r.a.indent", default: 0.0),
-            "r.a.para": state.n(path: "r.a.para", default: 0.6),
-            "r.a.letter": state.n(path: "r.a.letter", default: 0.0),
-            "r.a.nopub": state.b(path: "r.a.nopub", default: false),
             "r.a.enc": state.s(path: "r.a.enc", default: "UTF-8"),
             "r.pdf.layout": state.s(path: "r.pdf.layout", default: "page"),
             "r.pdf.zoom": state.s(path: "r.pdf.zoom", default: "fit"),
@@ -4343,6 +4414,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.translate.src": state.s(path: "r.translate.src", default: "en"),
             "r.translate.dst": state.s(path: "r.translate.dst", default: "tr"),
         ]
+        payload.merge(TextLayoutChoice(state: state).fields) { $1 }
         let dock = state.s(path: "r.pen.dock", default: "")
         if !dock.isEmpty {
             payload["r.pen.dock"] = dock
@@ -4459,16 +4531,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.f.margin": state.n(path: "r.f.margin", default: 56.0),
             "r.f.marginTop": state.n(path: "r.f.marginTop", default: 28.0),
             "r.f.marginBottom": state.n(path: "r.f.marginBottom", default: 28.0),
-            "r.a.align": state.s(path: "r.a.align", default: "left"),
-            "r.a.hyph": state.b(path: "r.a.hyph", default: false),
-            "r.a.indent": state.n(path: "r.a.indent", default: 0.0),
-            "r.a.para": state.n(path: "r.a.para", default: 0.6),
-            "r.a.letter": state.n(path: "r.a.letter", default: 0.0),
-            "r.a.nopub": state.b(path: "r.a.nopub", default: false),
             "r.bg": state.s(path: "r.bg", default: "doc"),
             "r.night": state.b(path: "r.night", default: false),
         ]
-        defaults.set(profile, forKey: Self.globalDefaultsKey)
+        defaults.set(profile.merging(TextLayoutChoice(state: state).fields) { $1 }, forKey: Self.globalDefaultsKey)
     }
 
     private func defaultAppearanceFields() -> [String: Any] {
@@ -4480,15 +4546,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.f.margin": 56.0,
             "r.f.marginTop": 28.0,
             "r.f.marginBottom": 28.0,
-            "r.a.align": "left",
-            "r.a.hyph": false,
-            "r.a.indent": 0.0,
-            "r.a.para": 0.6,
-            "r.a.letter": 0.0,
-            "r.a.nopub": false,
             "r.bg": "doc",
             "r.night": false,
-        ]
+        ].merging(TextLayoutChoice.standard.fields) { $1 }
     }
 
     private func rememberBookAppearanceIfScoped() {

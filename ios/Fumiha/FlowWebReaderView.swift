@@ -182,6 +182,70 @@ enum CustomFontStore {
     }
 }
 
+/// The text layout settings of a flowing book, as they are kept and shown.
+struct TextLayoutChoice: Equatable {
+    var align = "auto"
+    var hyphenate = true
+    var indent = 0.0
+    var paragraphSpacing = 0.0
+    var letterSpacing = 0.0
+    var ignorePublisher = true
+
+    /// What a reader who has changed nothing has: the same as on Android.
+    static let standard = TextLayoutChoice()
+    /// What such a reader had while the settings lost to the publisher's own style.
+    static let unusedBefore = TextLayoutChoice(
+        align: "auto", hyphenate: false, indent: 0, paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false
+    )
+    static let keys = ["r.a.align", "r.a.hyph", "r.a.indent", "r.a.para", "r.a.letter", "r.a.nopub"]
+
+    init(align: String = "auto", hyphenate: Bool = true, indent: Double = 0, paragraphSpacing: Double = 0,
+         letterSpacing: Double = 0, ignorePublisher: Bool = true) {
+        self.align = align
+        self.hyphenate = hyphenate
+        self.indent = indent
+        self.paragraphSpacing = paragraphSpacing
+        self.letterSpacing = letterSpacing
+        self.ignorePublisher = ignorePublisher
+    }
+
+    init(state: UiState) {
+        let unset = Self.standard
+        align = state.s(path: "r.a.align", default: unset.align)
+        hyphenate = state.b(path: "r.a.hyph", default: unset.hyphenate)
+        // The switch keeps yes or no; an indent is one line of type wide.
+        indent = state.b(path: "r.a.indent", default: false) ? 1 : 0
+        paragraphSpacing = state.n(path: "r.a.para", default: unset.paragraphSpacing)
+        letterSpacing = state.n(path: "r.a.letter", default: unset.letterSpacing)
+        ignorePublisher = state.b(path: "r.a.nopub", default: unset.ignorePublisher)
+    }
+
+    /// The settings in a saved look; what it does not hold is as [unset] has it.
+    init(fields: [String: Any], unset: TextLayoutChoice) {
+        align = fields["r.a.align"] as? String ?? unset.align
+        hyphenate = fields["r.a.hyph"] as? Bool ?? unset.hyphenate
+        indent = (fields["r.a.indent"] as? NSNumber)?.doubleValue ?? unset.indent
+        paragraphSpacing = (fields["r.a.para"] as? NSNumber)?.doubleValue ?? unset.paragraphSpacing
+        letterSpacing = (fields["r.a.letter"] as? NSNumber)?.doubleValue ?? unset.letterSpacing
+        ignorePublisher = fields["r.a.nopub"] as? Bool ?? unset.ignorePublisher
+    }
+
+    var fields: [String: Any] {
+        ["r.a.align": align, "r.a.hyph": hyphenate, "r.a.indent": indent > 0, "r.a.para": paragraphSpacing,
+         "r.a.letter": letterSpacing, "r.a.nopub": ignorePublisher]
+    }
+
+    /// Settings kept while they did nothing, as they stand once they work. One who never touched
+    /// them gets what everyone starts with; choices that were made stay, and now show on the page.
+    var brought: TextLayoutChoice {
+        guard !ignorePublisher else { return self }
+        if self == .unusedBefore { return .standard }
+        var kept = self
+        kept.ignorePublisher = true
+        return kept
+    }
+}
+
 struct FlowTypographyStyle: Equatable {
     let fontSize: Double
     let fontFamily: String
@@ -205,6 +269,16 @@ struct FlowTypographyStyle: Equatable {
     let customFontName: String
     let customFontPath: String
     let customFacesJson: String
+    /// The book's language, and whether its rows run from the right: both settle what "automatic"
+    /// alignment comes to. They are the same for as long as a book is open.
+    var language = ""
+    var rowsFromRight = false
+    /// The page is laid out as it was before the reader's settings went over the publisher's, for
+    /// a book whose handwriting lies on that layout.
+    var keepsOldRules = false
+
+    /// The reader's text layout goes over the publisher's.
+    var usesReaderRules: Bool { ignorePublisher && !keepsOldRules }
 
     /// The fixed top and bottom edge a page had before these margins could be set.
     static let legacyEdge = 28.0
@@ -219,7 +293,9 @@ struct FlowTypographyStyle: Equatable {
         let base = "\(fontSize)|\(fontFamily)|\(fontWeight)|\(lineHeight)|\(margin)|\(align)|" +
             "\(hyphenate)|\(indent)|\(paragraphSpacing)|\(letterSpacing)|\(ignorePublisher)|" +
             "\(verticalRTL)|\(customFontName)"
-        let geometry = snapsToLines ? "\(base)|\(marginTop)|\(marginBottom)" : base
+        // The same settings lay the page out otherwise since they go over the publisher's.
+        let ruled = usesReaderRules ? "\(base)|rules" : base
+        let geometry = snapsToLines ? "\(ruled)|\(marginTop)|\(marginBottom)" : ruled
         // Two pages cut the chapter into other screens. With one page the signature is exactly
         // the one the ink was written under before the spread existed, so it stays put.
         return twoPageSpread ? "\(geometry)|spread" : geometry
@@ -298,7 +374,13 @@ struct FlowTypographyStyle: Equatable {
         self.customFacesJson = customFacesJson
     }
 
-    init(state: UiState, verticalRTL: Bool, twoPageSpread: Bool = false) {
+    /// [oldLayout] are the settings the page keeps following the old way, see [keepsOldRules].
+    init(state: UiState, verticalRTL: Bool, twoPageSpread: Bool = false, language: String = "",
+         rowsFromRight: Bool = false, oldLayout: TextLayoutChoice? = nil) {
+        let text = oldLayout ?? TextLayoutChoice(state: state)
+        self.language = language
+        self.rowsFromRight = rowsFromRight
+        self.keepsOldRules = oldLayout != nil
         self.fontSize = state.n(path: "r.f.size", default: 18)
         self.fontFamily = state.s(path: "r.f.family", default: "serif")
         self.fontWeight = state.s(path: "r.f.weight", default: "400")
@@ -306,12 +388,13 @@ struct FlowTypographyStyle: Equatable {
         self.margin = state.n(path: "r.f.margin", default: 24)
         self.marginTop = state.n(path: "r.f.marginTop", default: Self.legacyEdge)
         self.marginBottom = state.n(path: "r.f.marginBottom", default: Self.legacyEdge)
-        self.align = state.s(path: "r.a.align", default: "left")
-        self.hyphenate = state.b(path: "r.a.hyph", default: false)
-        self.indent = state.n(path: "r.a.indent", default: 0)
-        self.paragraphSpacing = state.n(path: "r.a.para", default: 0.6)
-        self.letterSpacing = state.n(path: "r.a.letter", default: 0)
-        self.ignorePublisher = state.b(path: "r.a.nopub", default: false)
+        self.align = text.align
+        self.hyphenate = text.hyphenate
+        // With the publisher's style kept the indent is the publisher's too.
+        self.indent = text.ignorePublisher ? text.indent : 0
+        self.paragraphSpacing = text.paragraphSpacing
+        self.letterSpacing = text.letterSpacing
+        self.ignorePublisher = text.ignorePublisher
         self.background = state.readingBackground()
         self.night = state.b(path: "r.night", default: false)
         self.verticalRTL = verticalRTL
@@ -363,6 +446,70 @@ struct FlowTypographyStyle: Equatable {
         }
     }
 
+    /// The shortest line, in letters, that justified text looks even on without broken words. The
+    /// same as on Android.
+    static let tidyLine = 45
+
+    /// How "automatic" alignment comes out: settled here, or left to the page, which knows how many
+    /// letters its lines hold.
+    enum AutomaticAlignment { case justified, measured }
+
+    var automaticAlignment: AutomaticAlignment {
+        let primary = language.replacingOccurrences(of: "_", with: "-").split(separator: "-").first.map { $0.lowercased() } ?? ""
+        // Lines without spaces between words, or read from the right, are always even.
+        if verticalRTL || rowsFromRight || ["ja", "zh"].contains(primary) { return .justified }
+        // Words that can be broken at a line's end leave no wide gaps in it.
+        if hyphenate, !primary.isEmpty, primary == "tr" ||
+           CFStringIsHyphenationAvailableForLocale(Locale(identifier: primary) as CFLocale) { return .justified }
+        return .measured
+    }
+
+    /// The reader's text layout over the publisher's, setting by setting and as the EPUB engine on
+    /// Android lays it: only what has been set goes over the book. Lines the publisher centred or
+    /// set to the far side, as in verse, keep their place; the page marks them itself.
+    private var readerRules: String {
+        let blocks = "p, li, dd, dt, div, blockquote, section, article"
+        var measured = false
+        let alignment: String = {
+            switch align.lowercased() {
+            case "justify": return "justify"
+            // The start of the line, which is the right in a book read from there.
+            case "left": return "start"
+            default:
+                measured = automaticAlignment == .measured
+                return measured ? "start" : "justify"
+            }
+        }()
+        var rules = """
+
+        :root { --fumiha-reader: 1; --fumiha-measure: \(measured ? 1 : 0); --fumiha-align: \(alignment); }
+        :root.fumiha-justify { --fumiha-align: justify; }
+        :root.fumiha-aligned body,
+        :root.fumiha-aligned body :is(\(blocks)):not([data-fumiha-align]) {
+            text-align: var(--fumiha-align) !important;
+        }
+        html { hyphens: \(hyphenate ? "auto" : "none") !important; -webkit-hyphens: \(hyphenate ? "auto" : "none") !important; }
+        body, p, li, div, dd { hyphens: inherit !important; -webkit-hyphens: inherit !important; }
+        body, p, li, div { line-height: inherit !important; }
+        body, p, li, div, dt, dd { font-family: inherit !important; }
+        :root.fumiha-bare p { margin: 0; text-indent: 1em; }
+        """
+        if paragraphSpacing > 0 {
+            rules += "\np { margin-top: \(paragraphSpacing)rem !important; margin-bottom: \(paragraphSpacing)rem !important; }"
+        }
+        if indent > 0 {
+            rules += "\np { text-indent: \(indent)rem !important; }\np *, p::first-letter { text-indent: 0 !important; }"
+        }
+        if hyphenate {
+            // The breaks the page has put into Turkish words show only here; see `turkishScript`.
+            rules += "\n.fumiha-cut::after { content: '\\00AD'; }"
+        }
+        if letterSpacing > 0 {
+            rules += "\nh1, h2, h3, h4, h5, h6, p, li, div, dt, dd { letter-spacing: \(letterSpacing)rem !important; }"
+        }
+        return rules
+    }
+
     func buildCssText() -> String {
         let palette = colors
         let customCss = CustomFontStore.fontFaceCss(faces: customFaces)
@@ -380,6 +527,21 @@ struct FlowTypographyStyle: Equatable {
         let writingMode = verticalRTL
             ? "writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl;"
             : ""
+
+        // The old rules, letter for letter: handwriting lies on the layout they make.
+        let publisherAlignment = usesReaderRules ? "" : """
+        text-align: \(textAlign)\(imp);
+            hyphens: \(hyp);
+            -webkit-hyphens: \(hyp);
+            letter-spacing: \(letterSpacing)em\(imp);
+        """
+        let paragraphs = usesReaderRules ? readerRules : """
+        body p {
+            margin-top: 0;
+            margin-bottom: \(paragraphSpacing)em\(imp);
+            text-indent: \(indent)em\(imp);
+        }
+        """
 
         // A chapter is laid out as one column a screen wide, so the next screen of text lies beside
         // this one and no line is cut at the edge. Two pages across make that column half a screen
@@ -414,10 +576,7 @@ struct FlowTypographyStyle: Equatable {
             font-weight: \(weightNum)\(imp);
             line-height: \(lineHeight)\(imp);
             margin: 0 !important;
-            text-align: \(textAlign)\(imp);
-            hyphens: \(hyp);
-            -webkit-hyphens: \(hyp);
-            letter-spacing: \(letterSpacing)em\(imp);
+            \(publisherAlignment)
             box-sizing: border-box;
             overflow-wrap: break-word;
             -webkit-text-size-adjust: 100% !important;
@@ -434,11 +593,7 @@ struct FlowTypographyStyle: Equatable {
             column-fill: auto !important;
             \(geometry)
         }
-        body p {
-            margin-top: 0;
-            margin-bottom: \(paragraphSpacing)em\(imp);
-            text-indent: \(indent)em\(imp);
-        }
+        \(paragraphs)
         a {
             color: \(palette.link)\(imp);
         }
@@ -746,7 +901,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         loadCount += 1
         var config: [String: Any] = [
             "css": style.buildCssText(), "vertical": style.verticalRTL, "snap": style.snapsToLines,
-            "start": start, "load": loadCount, "rtl": rowsFromRight, "offset": offset ?? -1,
+            "start": start, "load": loadCount, "rtl": rowsFromRight, "offset": offset ?? -1, "lang": style.language, "tidy": FlowTypographyStyle.tidyLine,
         ]
         if let target { config["target"] = target.script }
         guard let data = try? JSONSerialization.data(withJSONObject: config),
@@ -884,6 +1039,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             "window.__fumihaApplyStyle(\(cssLiteral), \(style.verticalRTL), \(style.snapsToLines));",
             completionHandler: nil)
         injectedStyle = style
+        // Words may have been divided for their breaks, and the marks were on the undivided ones.
+        if isPageLoaded {
+            if !marks.isEmpty { renderMarks() }
+            if speech != nil { renderMarks(speechOnly: true) }
+        }
     }
 
     private func applyBackgroundColor(_ style: FlowTypographyStyle) {
@@ -968,6 +1128,32 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     }
     """
 
+    /// Where a Turkish word may be broken at the end of a line. The system has no Turkish dictionary
+    /// for it, so the words are broken by syllable, by the rules Android's `TurkishHyphens` has.
+    nonisolated static let turkishScript = """
+    function fumihaTurkishCuts(text) {
+        var LATIN = /^\\p{Script=Latin}+$/u, WORD = /[\\p{L}\\p{Nd}\\p{Mn}]+/gu;
+        var ADDRESS = /:\\/\\/|@|www\\.|[\\p{L}\\p{N}][.\\/\\\\_:][\\p{L}\\p{N}]/u;
+        var out = [], piece, pieces = /\\S+/g;
+        while ((piece = pieces.exec(text))) {
+            var run = piece[0], word;
+            if (run.length < 5 || run.indexOf('\\u00ad') >= 0 || ADDRESS.test(run)) continue;
+            WORD.lastIndex = 0;
+            while ((word = WORD.exec(run))) {
+                var w = word[0], vowels = [], i;
+                if (w.length < 5 || !LATIN.test(w)) continue;
+                for (i = 0; i < w.length; i++) if ('aeıioöuüâîûAEIİOÖUÜÂÎÛ'.indexOf(w.charAt(i)) >= 0) vowels.push(i);
+                for (i = 0; i + 1 < vowels.length; i++) {
+                    var here = vowels[i], next = vowels[i + 1], gap = next - here - 1;
+                    var at = gap === 0 ? next : gap === 1 ? here + 1 : gap === 2 ? here + 2 : next - 1;
+                    if (at >= 2 && w.length - at >= 2) out.push(piece.index + word.index + at);
+                }
+            }
+        }
+        return out;
+    }
+    """
+
     /// Where a chapter's text holds the words asked for, on its own, so that it is tested without a
     /// web view. The text searched and the text shown differ in their spaces and line ends, so
     /// neither is counted: the words are the ones whose surroundings are most alike.
@@ -1017,6 +1203,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         \(pageMathScript)
         \(markHitScript)
         \(findScript)
+        \(turkishScript)
         window.__fumihaInstalled = true;
         var config = window.__fumihaConfig || {};
         var root = document.documentElement;
@@ -1066,6 +1253,85 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             styleEl.textContent = cssText;
             // Last in the head, so the reader's choices come after the publisher's.
             (document.head || root).appendChild(styleEl);
+        }
+        function ruled(name) {
+            return getComputedStyle(root).getPropertyValue(name).trim() === '1';
+        }
+        function turkish(el) {
+            for (; el && el.nodeType === 1; el = el.parentNode) {
+                var tag = el.getAttribute('lang') || el.getAttribute('xml:lang');
+                if (tag) return /^tr(?:[-_]|$)/i.test(tag);
+            }
+            return /^tr(?:[-_]|$)/i.test(config.lang || '');
+        }
+        // An empty element stands at each place a Turkish word may be broken: the book's text is
+        // left as it is, so marks, searches and copied words still match it. Done once in a page,
+        // before any place in it is held. Says whether pieces of text were divided.
+        var cut = false;
+        function cutTurkish() {
+            if (cut) return false;
+            cut = true;
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), nodes = [], node;
+            while ((node = walker.nextNode())) {
+                var parent = node.parentElement;
+                if (!parent || node.length < 5 || !/\\S/.test(node.data)) continue;
+                if (parent.closest('pre,code,kbd,samp,var,script,style,svg,math,textarea') || !turkish(parent)) continue;
+                nodes.push(node);
+            }
+            nodes.forEach(function(text) {
+                var cuts = fumihaTurkishCuts(text.data);
+                if (!cuts.length) return;
+                var pieces = document.createDocumentFragment(), from = 0;
+                cuts.forEach(function(at) {
+                    pieces.appendChild(document.createTextNode(text.data.slice(from, at)));
+                    var mark = document.createElement('span');
+                    mark.className = 'fumiha-cut';
+                    pieces.appendChild(mark);
+                    from = at;
+                });
+                pieces.appendChild(document.createTextNode(text.data.slice(from)));
+                text.parentNode.replaceChild(pieces, text);
+            });
+            return nodes.length > 0;
+        }
+        // What the reader's text layout has to know of the publisher's before it goes over it:
+        // which lines were centred or set to the far side, whether there is a style at all, and the
+        // language, without which no word is broken at a line's end.
+        function heedPublisher() {
+            if (!document.body || !ruled('--fumiha-reader')) return;
+            if (config.lang && !root.getAttribute('lang') && !root.getAttribute('xml:lang')) root.setAttribute('lang', config.lang);
+            var styled = document.querySelector('link[rel~="stylesheet"], style:not([id^="__fumiha"]), body [style]');
+            root.classList.toggle('fumiha-bare', !styled);
+            root.classList.remove('fumiha-aligned');
+            var fromRight = getComputedStyle(root).direction === 'rtl';
+            var blocks = document.body.querySelectorAll('p, li, dd, dt, div, blockquote, section, article');
+            for (var i = 0; i < blocks.length; i++) {
+                var side = getComputedStyle(blocks[i]).textAlign.replace('-webkit-', '');
+                if (side === 'center' || side === 'end' || side === (fromRight ? 'left' : 'right')) {
+                    blocks[i].setAttribute('data-fumiha-align', '');
+                } else {
+                    blocks[i].removeAttribute('data-fumiha-align');
+                }
+            }
+            root.classList.add('fumiha-aligned');
+            var held = anchor && anchor !== 'end' ? offsetOf(anchor) : -1;
+            if (cutTurkish() && held >= 0) anchor = rangeAt(held);
+        }
+        // Whether the lines are long enough to be justified without wide gaps between their words.
+        function evenLines() {
+            if (!ruled('--fumiha-measure')) { root.classList.remove('fumiha-justify'); return; }
+            var pen = document.createElement('canvas').getContext('2d');
+            var found = [], all = document.body.querySelectorAll('p, li, blockquote');
+            for (var i = 0; pen && i < all.length && found.length < 9; i++) {
+                var sample = all[i].textContent.trim().slice(0, 160), box = all[i].getClientRects()[0];
+                if (sample.length < 60 || !box || !box.width) continue;
+                var font = getComputedStyle(all[i]);
+                pen.font = font.fontStyle + ' ' + font.fontWeight + ' ' + font.fontSize + ' ' + font.fontFamily;
+                var wide = pen.measureText(sample).width + (parseFloat(font.letterSpacing) || 0) * sample.length;
+                if (wide > 0) found.push(box.width / (wide / sample.length));
+            }
+            found.sort(function(a, b) { return a - b; });
+            root.classList.toggle('fumiha-justify', found.length > 0 && found[found.length >> 1] >= config.tidy);
         }
         function veil(on) {
             var el = document.getElementById('__fumiha_veil');
@@ -1244,6 +1510,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         function layout() {
             if (!document.body) return false;
             rtl = getComputedStyle(root).direction === 'rtl';
+            evenLines();
             snapHeight();
             laidOut = extent();
             if (laidOut <= 0) return false;
@@ -1272,6 +1539,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             vertical = !!isVertical;
             snap = !!snaps;
             setStyle(cssText);
+            heedPublisher();
             show();
         };
         window.__fumihaReveal = function(target) {
@@ -1296,6 +1564,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             fitViewport();
             faceRight();
             if (config.css) setStyle(config.css);
+            heedPublisher();
             if (config.target) aim(config.target);
             else if (config.offset >= 0 && document.body) anchor = rangeAt(config.offset);
             show();
@@ -1303,6 +1572,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         // The publisher's styles, pictures and fonts that arrive late move the text; the page is
         // counted again. Only then is what stands at its head taken for the place in the book.
         window.addEventListener('load', function() {
+            heedPublisher();
             show();
             if (settled) return;
             settled = true;

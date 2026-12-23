@@ -146,6 +146,177 @@ final class FlowBookTests: XCTestCase {
         XCTAssertEqual(shown as? Bool, true)
     }
 
+    // MARK: - Text layout
+
+    private static let publisherCss = """
+        p { text-align: justify; text-indent: 3em; margin: 0; } .mid { text-align: center; }
+        h1 { text-align: center; } .verse p { text-align: right; }
+        """
+
+    private func laidOut(_ choice: TextLayoutChoice, language: String = "tr", css: String = publisherCss, width: Double = 360,
+                         rows fromRight: Bool = false) async throws -> [String: String] {
+        let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi ve geri döndü."
+        let body = "<h1>Bir</h1><p class='mid'>* * *</p><p id='plain'>\(line) \(line)</p><div class='verse'><p id='verse'>Dize</p></div>"
+        let state = FumihaIosRootKt.updateFieldsInState(state: FumihaIosRootKt.initialIosState(), updates: choice.fields)
+        let book = try flow(epub(progression: fromRight ? "rtl" : "", language: language, css: css, chapters: [body]))
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: width, height: 640))
+        let style = FlowTypographyStyle(state: state, verticalRTL: false, language: language, rowsFromRight: fromRight)
+        try await show(book, in: view, style: style)
+        // A change made while the chapter is open comes to the same as one made before.
+        view.load(book: book, chapterIndex: 0, cacheKey: "same", style: style)
+        return try await view.webView.callAsyncJavaScript("""
+            const of = (q, name) => getComputedStyle(document.querySelector(q))[name];
+            return {plain: of('#plain', 'textAlign'), mid: of('.mid', 'textAlign'), title: of('h1', 'textAlign'),
+                    verse: of('#verse', 'textAlign'), indent: of('#plain', 'textIndent'), top: of('#plain', 'marginTop'),
+                    hyphens: of('#plain', 'webkitHyphens'), letter: of('#plain', 'letterSpacing'),
+                    rem: getComputedStyle(document.documentElement).fontSize};
+            """, arguments: [:], in: nil, contentWorld: .page) as? [String: String] ?? [:]
+    }
+
+    func testTheReadersTextLayoutGoesOverThePublishers() async throws {
+        let left = try await laidOut(.init(align: "left", hyphenate: false))
+        XCTAssertEqual(left["plain"], "start")
+        XCTAssertEqual(left["hyphens"], "none")
+        // Lines the publisher set apart keep their place.
+        XCTAssertEqual(left["mid"], "center")
+        XCTAssertEqual(left["title"], "center")
+        XCTAssertEqual(left["verse"], "right")
+        // What has not been set is the publisher's.
+        XCTAssertEqual(left["top"], "0px")
+        XCTAssertNotEqual(left["indent"], "0px")
+
+        let plainCss = "p { text-align: left; }"
+        let set = try await laidOut(.init(align: "justify", indent: 1, paragraphSpacing: 1.5, letterSpacing: 0.1), css: plainCss)
+        let rem = try XCTUnwrap(Double(set["rem"]?.dropLast(2) ?? ""))
+        XCTAssertEqual(set["plain"], "justify")
+        XCTAssertEqual(set["hyphens"], "auto")
+        XCTAssertEqual(try XCTUnwrap(Double(set["indent"]?.dropLast(2) ?? "")), rem, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(Double(set["top"]?.dropLast(2) ?? "")), rem * 1.5, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(Double(set["letter"]?.dropLast(2) ?? "")), rem * 0.1, accuracy: 0.1)
+
+        // The publisher's style, asked for, is left alone.
+        let publisher = try await laidOut(.init(align: "left", ignorePublisher: false))
+        XCTAssertEqual(publisher["plain"], "justify")
+    }
+
+    /// Justified where it stays even, as on Android: broken words, a long line, or no word gaps.
+    func testAutomaticAlignmentJustifiesOnlyEvenLines() async throws {
+        let short = try await laidOut(.init(hyphenate: false), width: 280)
+        XCTAssertEqual(short["plain"], "start")
+        XCTAssertEqual(short["mid"], "center")
+        let wide = try await laidOut(.init(hyphenate: false), width: 900)
+        XCTAssertEqual(wide["plain"], "justify")
+        let broken = try await laidOut(.init(), language: "en")
+        XCTAssertEqual(broken["plain"], "justify")
+        let japanese = try await laidOut(.init(hyphenate: false), language: "ja")
+        XCTAssertEqual(japanese["plain"], "justify")
+        let arabic = try await laidOut(.init(align: "left"), language: "ar", rows: true)
+        XCTAssertEqual(arabic["plain"], "start")
+    }
+
+    /// The same breaks as Android's `TurkishHyphensTest` has.
+    func testTurkishWordsAreBrokenBySyllable() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(FlowWebReaderView.turkishScript)
+        func split(_ text: String) -> String? {
+            context.setObject(text, forKeyedSubscript: "text" as NSString)
+            return context.evaluateScript("""
+                var from = 0; fumihaTurkishCuts(text).concat([text.length]).map(function (at) {
+                    var part = text.slice(from, at); from = at; return part; }).join('-')
+                """)?.toString()
+        }
+        for word in ["bi-çim-de", "ta-ra-fın-dan", "ge-liş-me-le-ri", "dal-gın", "an-ne-mi", "kork-tu", "Türk-çe-nin",
+                     "İs-tan-bul", "İS-TAN-BUL", "ya-ğı-şın", "IR-MAK-LAR", "Ar-ra-kis'e", "ara-ba", "oku-la", "ki-tap",
+                     "ata", "anne", "ağaç", "1234567", "https://example.com/kitaplar", "ornek@posta.com", "dosya.txt", "Kitap2"] {
+            let whole = word.replacingOccurrences(of: "-", with: "")
+            XCTAssertEqual(split(whole), word)
+        }
+    }
+
+    /// The breaks change how a line ends and nothing else: the text, its letters' numbers, a mark on it.
+    func testBrokenTurkishWordsLeaveTheTextAsItIs() async throws {
+        let line = "Kasabanın feneri rüzgârda titrerken büyükannesinin defterindeki tarihleri birer birer okumuştu."
+        let book = try flow(epub(language: "tr", chapters: ["<p>\(line)</p>"]))
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 220, height: 640))
+        var state = FumihaIosRootKt.initialIosState()
+        func style() -> FlowTypographyStyle { .init(state: state, verticalRTL: false, language: "tr") }
+        state = FumihaIosRootKt.updateFieldsInState(state: state, updates: TextLayoutChoice(ignorePublisher: false).fields)
+        try await show(book, in: view, style: style())
+        view.setMarks([.init(CatalogAnnotationRecord(id: "m", fields: ["text": "büyükannesinin", "flowOffset": 36, "style": "underline"]))])
+        let asked = """
+            const mark = Array.from(CSS.highlights.get('fumiha-underline') || [])[0], p = document.querySelector('p');
+            return [p.textContent, mark ? mark.toString() : '', document.querySelectorAll('.fumiha-cut').length > 0,
+                    p.offsetHeight].join('|');
+            """
+        let whole = try await awaitScript(view, asked).split(separator: "|").map(String.init)
+        XCTAssertEqual(Array(whole.prefix(3)), [line, "büyükannesinin", "false"])
+        // Hyphenation comes in while the chapter is open and marked.
+        state = FumihaIosRootKt.updateFieldsInState(state: state, updates: TextLayoutChoice().fields)
+        view.applyStyle(style())
+        let broken = try await awaitScript(view, asked).split(separator: "|").map(String.init)
+        XCTAssertEqual(Array(broken.prefix(3)), [line, "büyükannesinin", "true"])
+        XCTAssertLessThan(try XCTUnwrap(Int(broken[3])), try XCTUnwrap(Int(whole[3])))
+    }
+
+    func testKeptTextLayoutIsBroughtToWhereItWorks() async throws {
+        let stored = "fumiha.ui.prefs.v1"
+        func start(_ saved: [String: Any]) -> TextLayoutChoice {
+            prefs.removePersistentDomain(forName: suite)
+            if !saved.isEmpty { prefs.set(saved, forKey: stored) }
+            let bridge = FumihaIosBridge(store: store, defaults: prefs)
+            defer { withExtendedLifetime(bridge) {} }
+            return TextLayoutChoice(state: bridge.controller.currentState())
+        }
+        XCTAssertEqual(start([:]), .standard)
+        // Never touched: what everyone starts with.
+        XCTAssertEqual(start(["hand": "right"].merging(TextLayoutChoice.unusedBefore.fields) { $1 }), .standard)
+        // Chosen while it did nothing: kept, and it works now.
+        var chosen = TextLayoutChoice.unusedBefore
+        chosen.align = "left"
+        XCTAssertEqual(start(chosen.fields), TextLayoutChoice(align: "left", hyphenate: false, paragraphSpacing: 0.6))
+
+        // The publisher's style asked for from now on stays asked for.
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.controller.dispatch(action: "set:r.a.nopub:false")
+        bridge.controller.dispatch(action: "set:r.a.indent:true")
+        bridge.persistPreferences()
+        let again = FumihaIosBridge(store: store, defaults: prefs)
+        let kept = TextLayoutChoice(state: again.controller.currentState())
+        XCTAssertFalse(kept.ignorePublisher)
+        XCTAssertEqual(kept.indent, 1)
+    }
+
+    /// Handwriting in an EPUB lies on the layout it was written on. Bringing the settings forward
+    /// must not take it off the page; choosing another text layout may, as it always did.
+    func testABookWithHandwritingKeepsItsLayoutUntilAnotherIsChosen() async throws {
+        var before = TextLayoutChoice.unusedBefore
+        before.align = "left"
+        prefs.set(before.fields, forKey: "fumiha.ui.prefs.v1")
+        let url = try epub(language: "tr", css: Self.publisherCss, chapters: ["<p id='plain'>Bir satır yazı.</p>"])
+        let written = try await store.importBook(from: url)
+        try store.database().saveReaderAttachment(
+            bookId: written.id, kind: "ink", slot: "50200001",
+            payload: "[{\"w\":3,\"c\":\"#1E1D1B\",\"pts\":\"11,22 33,44\"}]"
+        )
+        let bridge = try await open(url)
+        let controller = bridge.controller
+        try await inWindow(bridge) { web in
+            @MainActor func align() async throws -> String {
+                try await self.awaitScript(web, "return document.querySelector('#plain') ? getComputedStyle(document.querySelector('#plain')).textAlign : ''")
+            }
+            let old = FlowTypographyStyle(state: controller.currentState(), verticalRTL: false, oldLayout: before)
+            XCTAssertFalse(old.layoutSignature.contains("rules"))
+            XCTAssertEqual(web.layoutSignature, old.layoutSignature(size: web.bounds.size))
+            let kept = try await align()
+            XCTAssertEqual(kept, "justify")
+            // The panel showed "left" all along; tapping it is a choice all the same.
+            controller.dispatch(action: "set:r.a.align:left")
+            let chosen = try await align()
+            XCTAssertEqual(chosen, "start")
+            XCTAssertTrue(web.layoutSignature.contains("rules"))
+        }
+    }
+
     // MARK: - Going to a place
 
     func testWordsAreFoundByWhatStandsAroundThem() throws {
@@ -277,7 +448,7 @@ final class FlowBookTests: XCTestCase {
     // MARK: - Helpers
 
     /// Runs the reader itself in a window, as the app does, and hands over the page it shows.
-    private func inWindow(_ bridge: FumihaIosBridge, _ check: (FlowWebReaderView) async throws -> Void) async throws {
+    private func inWindow(_ bridge: FumihaIosBridge, _ check: @MainActor (FlowWebReaderView) async throws -> Void) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = bridge.makeViewController()
