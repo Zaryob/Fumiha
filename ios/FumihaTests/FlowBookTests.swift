@@ -445,6 +445,53 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    // MARK: - Two books
+
+    /// The tools are the front book's. The first words picked in the other book brought none: the
+    /// page tells its reader of them itself, and nothing had said that the hand had moved over.
+    func testWordsPickedInTheOtherBookBringItsToolsAtOnce() async throws {
+        let bridge = try await open(epub(language: "tr", chapters: ["<p>Birinci kitap.</p>"]))
+        _ = try await store.importBook(from: epub(language: "en", chapters: ["<p>The second book.</p>"]))
+        bridge.refreshCatalog()
+        let controller = bridge.controller
+        let id = try await awaitBook("Deneme en", in: controller)
+        controller.dispatch(action: "compare:\(id)")
+        let second = try XCTUnwrap(controller.beside)
+        try await inWindow(bridge) { _ in
+            let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?
+                .windows.first { $0.windowLevel == .normal + 1 })
+            func pages(in view: UIView) -> [FlowWebReaderView] {
+                (view as? FlowWebReaderView).map { [$0] } ?? view.subviews.flatMap { pages(in: $0) }
+            }
+            for _ in 0..<200 where pages(in: window).filter({ $0.placeSettled }).count < 2 {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            let shown = pages(in: window)
+            XCTAssertEqual(shown.count, 2)
+            for (words, reader) in [("second book", second), ("Birinci kitap", controller), ("The second", second)] {
+                for page in shown {
+                    let found = try? await page.webView.callAsyncJavaScript("""
+                        const node = document.querySelector('p') && document.querySelector('p').firstChild;
+                        const text = document.body.textContent, at = text.indexOf(words);
+                        if (at < 0) return false;
+                        const all = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                        const range = document.createRange(); let from = 0, piece, begun = false;
+                        while ((piece = all.nextNode())) {
+                            if (!begun && at < from + piece.length) { range.setStart(piece, at - from); begun = true; }
+                            if (begun && at + words.length <= from + piece.length) { range.setEnd(piece, at + words.length - from); break; }
+                            from += piece.length;
+                        }
+                        getSelection().removeAllRanges(); getSelection().addRange(range); return true;
+                        """, arguments: ["words": words], in: nil, contentWorld: .page) as? Bool
+                    if found == true { break }
+                }
+                try await self.awaitState(reader) { $0.s(path: "r.tool.text", default: "") == words }
+                XCTAssertTrue(controller.front === reader, "\(words) was picked in the other book")
+                XCTAssertEqual(controller.frontState().s(path: "r.tool.mode", default: ""), "selection")
+            }
+        }
+    }
+
     // MARK: - Positions
 
     func testPositionsAreCountedAsAndroidCountsThem() throws {

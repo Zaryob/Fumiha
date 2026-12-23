@@ -381,6 +381,12 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         besideFront = onSecond
     }
 
+    /**
+     * The reader's hand is on this reader's page, as the page itself saw it: words picked or a mark
+     * touched in a flowing page reach the state without an action, and the tools are the front book's.
+     */
+    fun takeFront() = (leader ?: this).touched(this)
+
     private fun takeShared(from: FumihaIosController) {
         val pen = from.state.value("r.pen")
         if (state.value("r.pen") != pen) state = state.update("r.pen" to pen)

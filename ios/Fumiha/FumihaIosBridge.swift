@@ -1428,6 +1428,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         host.onFlowSelection = { [weak self, weak host] text, offset, bottom in
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
+            if !text.isEmpty { self.takeFront() }
             let state = self.controller.currentState()
             let mode = state.s(path: "r.tool.mode", default: "")
             if text.isEmpty {
@@ -1451,6 +1452,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         host.flowWebView.onMarkTap = { [weak self, weak host] id in
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
+            self.takeFront()
             _ = self.handleAnnotationAction(
                 command: "annotationInspect", payload: id, state: self.controller.currentState()
             )
@@ -4203,6 +4205,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func silenceBookBeside() {
         guard let other = besideOf ?? besideBridge, other.speaker.active else { return }
         other.speaker.stop()
+    }
+
+    /// The page of this book was touched in a way only the page itself has seen. Of two books side by
+    /// side the tools and the menu are drawn for the one in front, so it has to be this one.
+    private func takeFront() {
+        controller.takeFront()
+        (besideOf ?? self).countTouchedBookOnly()
     }
 
     /// Of two books side by side, the one touched last is the one being read: its minutes count,
