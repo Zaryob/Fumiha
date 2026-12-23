@@ -496,6 +496,12 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     private(set) var pageIndex = 0
     private(set) var pageCount = 1
+    /// The letter of the chapter the screen begins at, once the page has said so: a place that
+    /// holds however the text is laid out. Nil for a screen with no text, and just after a turn.
+    private(set) var placeOffset: Int?
+    /// Until the chapter's own styles and pictures are in, its screens are not the final ones, and
+    /// the screen shown is no place to remember.
+    private(set) var placeSettled = false
     private var isPaginated = false
     /// The open book's next page lies to the left, in vertical lines or in rows.
     private(set) var turnsFromRight = false
@@ -635,6 +641,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         let target = pageIndex + delta
         guard (0..<pageCount).contains(target) else { return .edge }
         pageIndex = target
+        placeOffset = nil
+        placeSettled = true
         webView.evaluateJavaScript("window.__fumihaTurn(\(target));", completionHandler: nil)
         onPages?(pageIndex, pageCount)
         return .turned
@@ -644,8 +652,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         loadedChapterKey = nil
     }
 
-    /// [startAt] is how far into the chapter to open it, from 0 to 1, where the reader left it there.
-    func load(book: FlowBook, chapterIndex: Int, cacheKey: String, style: FlowTypographyStyle, startAt: Double? = nil) {
+    /// [startOffset] is the letter of the chapter to open it at, where the reader left it there, and
+    /// [startAt] how far into the chapter that was, from 0 to 1, for a place kept without its letter.
+    func load(book: FlowBook, chapterIndex: Int, cacheKey: String, style: FlowTypographyStyle,
+              startAt: Double? = nil, startOffset: Int? = nil) {
         let safeIndex = max(0, min(chapterIndex, book.chapters.count - 1))
         let fullKey = "\(cacheKey)#\(safeIndex)"
         let styleChanged = style != currentStyle
@@ -670,8 +680,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         webView.scrollView.isScrollEnabled = false
         pageIndex = 0
         pageCount = 1
+        placeOffset = nil
+        placeSettled = false
         applyBackgroundColor(style)
-        installScripts(style: style, start: opensNextChapterAtEnd ? "end" : startAt ?? 0, rowsFromRight: book.isHorizontalRTL)
+        installScripts(style: style, start: opensNextChapterAtEnd ? "end" : startAt ?? 0,
+                       offset: opensNextChapterAtEnd ? nil : startOffset, rowsFromRight: book.isHorizontalRTL)
         opensNextChapterAtEnd = false
 
         let chapter = book.chapters[safeIndex]
@@ -686,13 +699,13 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     /// The page gets its style sheet before its first line is drawn: a chapter shown first in the
     /// publisher's own layout and then in the reader's is seen to jump.
-    private func installScripts(style: FlowTypographyStyle, start: Any, rowsFromRight: Bool) {
+    private func installScripts(style: FlowTypographyStyle, start: Any, offset: Int?, rowsFromRight: Bool) {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
         loadCount += 1
         let config: [String: Any] = [
             "css": style.buildCssText(), "vertical": style.verticalRTL, "snap": style.snapsToLines,
-            "start": start, "load": loadCount, "rtl": rowsFromRight,
+            "start": start, "load": loadCount, "rtl": rowsFromRight, "offset": offset ?? -1,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: config),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -850,6 +863,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             isPaginated = true
             pageIndex = index
             pageCount = count
+            placeOffset = (dict["offset"] as? NSNumber).flatMap { $0.intValue >= 0 ? $0.intValue : nil }
+            placeSettled = placeOffset != nil || (dict["settled"] as? Bool) == true
             if loggedLayoutCount != loadCount {
                 loggedLayoutCount = loadCount
                 OpenLog.mark("\(layoutLogLabel) laid out")
@@ -923,6 +938,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         // when the screen is turned or the type is changed. 'end' is the chapter's last page.
         var anchor = config.start === 'end' ? 'end' : null;
         var start = typeof config.start === 'number' ? config.start : 0;
+        // The chapter has all it is laid out with. Before that its words still move from screen to
+        // screen, and one taken for the head of a screen would carry the page away with it.
+        var settled = false;
 
         function post(name, body) {
             var handlers = window.webkit && window.webkit.messageHandlers;
@@ -1000,9 +1018,34 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             var x = vertical || rtl
                 ? window.innerWidth - parseFloat(style.paddingRight) - 2
                 : parseFloat(style.paddingLeft) + 2;
-            var range = document.caretRangeFromPoint(x, parseFloat(style.paddingTop) + 2);
-            var rect = range ? rectOf(range) : null;
-            if (rect && pageOf(rect) === page) anchor = range;
+            // A picture or a heading's margin may stand at the head; the first words under it will do.
+            for (var y = parseFloat(style.paddingTop) + 2; y < window.innerHeight; y += 24) {
+                var range = document.caretRangeFromPoint(x, y);
+                var rect = range ? rectOf(range) : null;
+                if (rect && pageOf(rect) === page) { anchor = range; return; }
+                if (vertical) return;
+            }
+        }
+        // The letters of a chapter are counted through its text as it stands in the document.
+        function offsetOf(range) {
+            var before = document.createRange();
+            before.selectNodeContents(document.body);
+            before.setEnd(range.startContainer, range.startOffset);
+            return before.toString().length;
+        }
+        function rangeAt(offset) {
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            var at = 0, node;
+            while ((node = walker.nextNode())) {
+                if (offset < at + node.length) {
+                    var range = document.createRange();
+                    range.setStart(node, offset - at);
+                    range.collapse(true);
+                    return range;
+                }
+                at += node.length;
+            }
+            return null;
         }
         // The text ends short of its last screen's far edge, and a page cannot be moved past the
         // end of what there is: a mark at that edge lets the last screen be shown whole.
@@ -1017,7 +1060,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             return end;
         }
         function report() {
-            post('fumihaPages', { page: page, pages: pages, load: config.load });
+            post('fumihaPages', {
+                page: page, pages: pages, load: config.load, settled: settled,
+                offset: anchor && anchor !== 'end' ? offsetOf(anchor) : -1
+            });
         }
         // The last screen that holds a line of text or a picture, as a page number. Empty
         // elements, trailing margins and the column gap hold nothing and add no screen.
@@ -1108,6 +1154,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             show();
         };
         window.__fumihaTurn = function(n) {
+            settled = true;
             place(n);
             mark();
             report();
@@ -1121,11 +1168,18 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             fitViewport();
             faceRight();
             if (config.css) setStyle(config.css);
+            if (config.offset >= 0 && document.body) anchor = rangeAt(config.offset);
             show();
-            if (anchor !== 'end') mark();
         }, false);
-        // Pictures and fonts that arrive late move the text; the page is counted again.
-        window.addEventListener('load', show, false);
+        // The publisher's styles, pictures and fonts that arrive late move the text; the page is
+        // counted again. Only then is what stands at its head taken for the place in the book.
+        window.addEventListener('load', function() {
+            show();
+            if (settled) return;
+            settled = true;
+            if (!anchor || anchor === 'end') mark();
+            report();
+        }, false);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(show);
         // A font that arrives after the page is already shown still moves the text, so the
         // pages are counted again once it has loaded.

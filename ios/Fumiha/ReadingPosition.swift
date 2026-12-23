@@ -1,3 +1,12 @@
+/// Where in a chapter of a flowing book its page begins.
+struct ChapterPlace: Equatable, Sendable {
+    /// How far into the chapter, from 0 to 1, counted in screens.
+    var at: Double
+    /// The letter of the chapter's text, which no layout moves. Nil in a place kept before it was
+    /// remembered, and on a screen with no text.
+    var offset: Int?
+}
+
 /// Where the reader is in a book, kept in one place so that the label, the percent and the saved place always agree.
 struct ReadingPosition: Equatable, Sendable {
     /// 1-based: the page of a fixed-layout book, or the chapter of a flowing book.

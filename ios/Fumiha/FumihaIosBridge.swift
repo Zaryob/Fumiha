@@ -1473,6 +1473,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ))
             // Each screen of the chapter keeps its own ink, and every report may bring a new layout.
             guard let position = self.readingPosition else { return }
+            if host.flowWebView.placeSettled {
+                self.rememberChapterPlace(page: position.page, place: ChapterPlace(
+                    at: position.placeInChapter, offset: host.flowWebView.placeOffset
+                ))
+            }
             self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(position.screen))
         }
 
@@ -1543,7 +1548,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             verticalRTL: verticalRTL,
             twoPageSpread: twoPageSpread(state: state, verticalRTL: verticalRTL, size: pageSize(host))
         )
-        let flowStart = pendingFlowStart.flatMap { $0.page == page ? $0.at : nil }
+        let flowStart = pendingFlowStart.flatMap { $0.page == page ? ChapterPlace(at: $0.at) : nil }
         if flowStart != nil { pendingFlowStart = nil }
         host.update(
             openedDocument: doc,
@@ -3846,16 +3851,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func placeKey(_ book: Book) -> String { "fumiha.flow.place.v1.\(book.id)" }
 
     /// The book's saved page is a whole chapter. How far into it the reader was is kept beside it,
-    /// as a share of the chapter, so that it still holds when the type or the screen has changed.
-    private func rememberChapterPlace(page: Int, index: Int, count: Int) {
-        guard let book = bookById[activeBookUiId], count > 0 else { return }
-        defaults.set(["page": page, "at": Double(index) / Double(count)], forKey: placeKey(book))
+    /// as the letter its page begins at, so that it still holds when the type or the screen has changed.
+    private func rememberChapterPlace(page: Int, place: ChapterPlace) {
+        guard let book = bookById[activeBookUiId] else { return }
+        var saved: [String: Any] = ["page": page, "at": place.at]
+        if let offset = place.offset { saved["offset"] = offset }
+        defaults.set(saved, forKey: placeKey(book))
     }
 
-    private func chapterPlace(page: Int) -> Double? {
+    private func chapterPlace(page: Int) -> ChapterPlace? {
         guard let book = bookById[activeBookUiId],
-              let saved = defaults.dictionary(forKey: placeKey(book)), saved["page"] as? Int == page else { return nil }
-        return saved["at"] as? Double
+              let saved = defaults.dictionary(forKey: placeKey(book)), saved["page"] as? Int == page,
+              let at = saved["at"] as? Double else { return nil }
+        return ChapterPlace(at: at, offset: saved["offset"] as? Int)
     }
 
     /// Where a chapter must open for a jump to a note: a share of its text, kept until that page shows.
@@ -4608,9 +4616,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
 
-        if position.isFlowing {
-            rememberChapterPlace(page: position.page, index: position.screen, count: position.screens)
-        }
         saveBookPosition(page: position.page, progress: position.percent, state: controller.currentState())
     }
 
@@ -4634,7 +4639,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return ReadingPosition(page: page, pages: pages, isFlowing: false)
         }
         let grid = 1000
-        let place = chapterPlace(page: page) ?? 0
+        let place = chapterPlace(page: page)?.at ?? 0
         let screen = min(grid - 1, max(0, Int((place * Double(grid)).rounded())))
         return ReadingPosition(page: page, pages: pages, screen: screen, screens: grid, isFlowing: true)
     }
