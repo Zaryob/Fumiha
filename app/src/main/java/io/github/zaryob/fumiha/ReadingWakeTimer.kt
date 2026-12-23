@@ -24,6 +24,25 @@ internal class ReadingWakeTimer(
     /** The screen was let go ahead of time, so that the device's own countdown ends with ours. */
     @Volatile private var letGo = false
 
+    /** The reader is off the screen: the device sleeps, or another app is in front. */
+    private val away = MutableStateFlow(false)
+
+    /**
+     * The reader left the screen. A device that went to sleep by its own time kept the countdown
+     * here running, and it ended the moment the device woke: the light went out in the reader's face.
+     */
+    fun left() {
+        away.value = true
+    }
+
+    /** The reader is on screen again: the countdown starts over, and a light it had put out comes back. */
+    fun returned() {
+        lastActivity.value = clock()
+        if (!away.value) return
+        away.value = false
+        activity()
+    }
+
     /** A touch, key or page turn. Returns true when it woke the screen, so it should do nothing else. */
     fun activity(): Boolean {
         lastActivity.value = clock()
@@ -63,6 +82,7 @@ internal class ReadingWakeTimer(
         try {
             if (sleepAfterMs <= 0) awaitCancellation()
             while (true) {
+                if (away.value) away.first { !it }
                 val idle = clock() - lastActivity.value
                 if (idle >= sleepAfterMs && busy()) {
                     delay(BUSY_CHECK_MS)

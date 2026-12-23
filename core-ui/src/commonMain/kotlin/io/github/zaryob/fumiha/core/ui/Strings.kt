@@ -482,6 +482,7 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "+ Sayfa" to Res.string.p_arti_sayfa,
     "Okurken ekranı açık tut" to Res.string.p_okurken_ekrani_acik_tut,
     "Kitap açıkken ekran kendiliğinden kararmaz" to Res.string.p_ekran_kendiliginden_kararmaz,
+    "Cihaz ekranı açık tutmaya izin vermiyor" to Res.string.p_ekran_acik_tutulamiyor,
     "Uyku zamanlayıcısı" to Res.string.p_uyku_zamanlayicisi,
     "Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır" to Res.string.p_uyku_zamanlayicisi_yardim,
     "10 dk" to Res.string.p_10_dk,

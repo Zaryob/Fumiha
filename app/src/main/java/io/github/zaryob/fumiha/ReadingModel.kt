@@ -744,6 +744,18 @@ internal class ReadingModel(
     }
 
     fun book(id: Int): Book? = books[id]
+    /**
+     * Whether the device let the app hold its screen on. A Boox refuses it to an app its own settings
+     * hold back, and sleeps by its own time whatever is chosen here: that is said once as it happens,
+     * and stays written under the setting for as long as it is so.
+     */
+    fun noteScreenHold(refused: Boolean) {
+        if (state.b("opt.awakeRefused") != refused) state = state.update("opt.awakeRefused" to refused)
+        if (!refused || preferences.getBoolean("screenHoldTold", false)) return
+        preferences.edit { putBoolean("screenHoldTold", true) }
+        report(getApplication<Application>().getString(R.string.tools_screen_hold_refused))
+    }
+
     fun setDisplayCapabilities(refresh: Boolean, temperature: Boolean) {
         state = state.update("r.epd" to refresh, "r.light.temperature" to temperature)
         beside?.setDisplayCapabilities(refresh, temperature)

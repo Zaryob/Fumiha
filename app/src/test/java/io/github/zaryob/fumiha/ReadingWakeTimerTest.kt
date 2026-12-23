@@ -89,6 +89,36 @@ class ReadingWakeTimerTest {
         job.cancel()
     }
 
+    @Test fun aDeviceThatSleptOnItsOwnWakesWithItsLight() = runBlocking {
+        val timer = timer()
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 200) }
+        delay(50)
+        timer.left()
+        delay(400)
+        assertFalse("the countdown stands still while the device sleeps", timer.asleep)
+        timer.returned()
+        delay(100)
+        assertEquals("the light is left alone on waking", emptyList<String>(), events)
+        assertTrue(screenOn)
+        delay(250)
+        assertEquals("and the countdown runs again from there", listOf("sleep"), events)
+        job.cancel()
+    }
+
+    @Test fun aLightTheTimerPutOutIsBackWhenTheDeviceWakes() = runBlocking {
+        val timer = timer()
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 100) }
+        delay(200)
+        assertTrue(timer.asleep)
+        timer.left()
+        delay(50)
+        timer.returned()
+        assertFalse(timer.asleep)
+        assertEquals(listOf("sleep", "wake"), events)
+        assertFalse("the first touch turns the page again", timer.activity())
+        job.cancel()
+    }
+
     @Test fun switchedOffItNeverHoldsTheScreen() = runBlocking {
         val timer = timer()
         timer.run(keepAwake = false, sleepAfterMs = 100)

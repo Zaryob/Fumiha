@@ -879,11 +879,13 @@ class ReadingActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        wakeTimer.returned()
         if (booxDisplay != null) onyxReceiver.register(this)
         primary.onNotificationNeeded = ::askForNotifications
     }
 
     override fun onStop() {
+        wakeTimer.left()
         if (booxDisplay != null) onyxReceiver.unregister(this)
         primary.onNotificationNeeded = null
         // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
@@ -1041,7 +1043,11 @@ class ReadingActivity : FragmentActivity() {
     private fun updateStandbyLock() {
         val lock = standbyLock ?: return
         if (screenKeptOn && readerResumed) {
-            if (!lock.isHeld) lock.acquire()
+            if (!lock.isHeld) {
+                lock.acquire()
+                // Refused, the lock is not held, and the device will sleep by its own time after all.
+                primary.noteScreenHold(refused = !lock.isHeld)
+            }
         } else if (lock.isHeld) {
             lock.release()
         }

@@ -599,7 +599,11 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             options("r.rf.every", "0" to stringResource(Res.string.catalog_device_refresh_default), "1" to "1", "3" to "3", "5" to "5",
                 "10" to "10", "20" to "20", "30" to "30", "50" to "50"),
         ))
-        add(SettingEntry("Okurken ekranı açık tut", tr("Kitap açıkken ekran kendiliğinden kararmaz"), toggle("opt.awake")))
+        add(SettingEntry(
+            "Okurken ekranı açık tut",
+            tr(if (state.b("opt.awakeRefused")) "Cihaz ekranı açık tutmaya izin vermiyor" else "Kitap açıkken ekran kendiliğinden kararmaz"),
+            toggle("opt.awake"),
+        ))
         add(SettingEntry("Hareketi azalt", tr("Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır."), toggle("opt.reduceMotion")))
         add(SettingEntry(
             "Sayfa çevirme hareketi",

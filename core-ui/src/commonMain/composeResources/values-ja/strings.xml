@@ -468,6 +468,7 @@
     <string name="p_arti_sayfa">＋ ページ</string>
     <string name="p_okurken_ekrani_acik_tut">読書中は画面をオンのままにする</string>
     <string name="p_ekran_kendiliginden_kararmaz">本を開いている間は画面が自動で暗くなりません</string>
+    <string name="p_ekran_acik_tutulamiyor">BOOXが許可していないため、画面は端末の設定時間でスリープします。BOOXのアプリ設定でFumihaの電源制限を解除してください。</string>
     <string name="p_uyku_zamanlayicisi">スリープタイマー</string>
     <string name="p_uyku_zamanlayicisi_yardim">この時間操作がないと、ライトを消して端末をスリープに任せます</string>
     <string name="p_10_dk">10分</string>

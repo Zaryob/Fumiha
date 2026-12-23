@@ -104,6 +104,7 @@
     <string name="tools_listen_here">Listen from here</string>
     <string name="read_aloud_channel">Read aloud</string>
     <string name="tools_display_unavailable">Could not change the display on this device.</string>
+    <string name="tools_screen_hold_refused">BOOX is letting the screen sleep by its own time. To keep it on while reading, give Fumiha full power access in the BOOX app settings.</string>
     <string name="tools_pdf_drag_select">Drag across the text to select it.</string>
     <string name="tools_saved_annotation">Saved annotation</string>
     <string name="tools_save_note">Save note</string>

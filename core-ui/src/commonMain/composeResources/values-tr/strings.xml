@@ -468,6 +468,7 @@
     <string name="p_arti_sayfa">+ Sayfa</string>
     <string name="p_okurken_ekrani_acik_tut">Okurken ekranı açık tut</string>
     <string name="p_ekran_kendiliginden_kararmaz">Kitap açıkken ekran kendiliğinden kararmaz</string>
+    <string name="p_ekran_acik_tutulamiyor">BOOX izin vermediği için ekran cihazın kendi süresinde uyuyor. BOOX'un uygulama ayarlarında Fumiha'ya tam güç izni ver.</string>
     <string name="p_uyku_zamanlayicisi">Uyku zamanlayıcısı</string>
     <string name="p_uyku_zamanlayicisi_yardim">Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır</string>
     <string name="p_10_dk">10 dk</string>
