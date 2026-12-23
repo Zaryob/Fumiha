@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -147,6 +149,22 @@ class MenuOverPagesComposeTest {
             assertEquals(button, s.areas["penButton"])
             assertFalse("penBar" in s.areas)
         }
+
+    @Test
+    fun aPageThatOnlyShowsItsHandwritingLeavesEveryTouchToThePageUnderIt() = screen(reading()) { s ->
+        val touched = mutableListOf<Offset>()
+        with(s) {
+            show {
+                Box(Modifier.fillMaxSize().testTag("under").pointerInput(Unit) { detectTapGestures { touched += it } })
+                // The pen is away; the layer stands there for the strokes already written.
+                InkLayer(state, Modifier.fillMaxSize(), bookPen = false)
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("under").performTouchInput { click(Offset(width * .5f, height * .5f)) }
+        waitForIdle()
+        assertEquals(1, touched.size)
+    }
 
     @Test
     fun theNotebooksButtonBesideABookIsKeptFromThePenWithItsBarOpenAndShut() = screen(reading("r.split" to "text")) { s ->

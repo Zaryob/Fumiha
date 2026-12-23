@@ -424,7 +424,8 @@ internal actual fun InkLayer(
     val gate = remember { FingerGate() }
     Box(
         modifier
-            .opensFor(gate)
+            // Only while a pen is out: a page that just shows its handwriting takes no touch at all.
+            .then(if (enabled) Modifier.opensFor(gate) else Modifier)
             .onSizeChanged { canvasSize = it }
             .testTag("reader-ink"),
     ) {
