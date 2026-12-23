@@ -16,6 +16,13 @@ class PenStrokeParamsTest {
     @Test
     fun theSquareNibKeepsItsRatioAndAngle() {
         assertEquals(calligraphyNibRatio(32f) to calligraphyParamAngle("calligraphy"), penStrokeParams("calligraphy", 32f))
-        assertNull(penStrokeParams("pencil", 9f))
+    }
+
+    @Test
+    fun thePencilWidensLessThanTheCharcoalAsThePenLeans() {
+        assertEquals(CHARCOAL_PARAMS.first to 1f, penStrokeParams("pencil", 9f))
+        assertNull(penStrokeParams("charcoal", 9f))
+        assertEquals(CHARCOAL_PARAMS, firmwarePenParams(OnyxPenTool.PENCIL.toTouchHelperStyle()))
+        assertEquals(FOUNTAIN_PARAMS, firmwarePenParams(OnyxPenTool.BALLPOINT.toTouchHelperStyle()))
     }
 }

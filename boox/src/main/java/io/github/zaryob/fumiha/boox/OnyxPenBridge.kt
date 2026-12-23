@@ -51,16 +51,16 @@ enum class OnyxPenTool(val toolId: String) {
 /**
  * The firmware only paints a stroke live for the styles its pen engine knows. The plain pencil
  * style is not one of them: with it the stroke stayed invisible until the page was repainted. The
- * ballpoint therefore uses the engine's fast pen, and the pencil its grained charcoal, which is
- * also what the firmware's own reader draws its pencil with.
+ * ballpoint therefore uses the engine's fast pen, the pencil its fine charcoal, held narrow by
+ * [penStrokeParams], and the charcoal the coarse grained one.
  */
 internal fun OnyxPenTool.toTouchHelperStyle(): Int = when (this) {
     OnyxPenTool.FOUNTAIN,
     OnyxPenTool.BALLPOINT -> TouchHelper.STROKE_STYLE_FOUNTAIN
-    OnyxPenTool.PENCIL -> TouchHelper.STROKE_STYLE_CHARCOAL_V2
+    OnyxPenTool.PENCIL -> TouchHelper.STROKE_STYLE_CHARCOAL
     OnyxPenTool.BRUSH -> TouchHelper.STROKE_STYLE_NEO_BRUSH
     OnyxPenTool.MARKER -> TouchHelper.STROKE_STYLE_MARKER
-    OnyxPenTool.CHARCOAL -> TouchHelper.STROKE_STYLE_CHARCOAL
+    OnyxPenTool.CHARCOAL -> TouchHelper.STROKE_STYLE_CHARCOAL_V2
     OnyxPenTool.CALLIGRAPHY,
     OnyxPenTool.CALLIGRAPHY_LEFT -> TouchHelper.STROKE_STYLE_SQUARE_PEN
     OnyxPenTool.UNDERLINE,
@@ -103,6 +103,19 @@ internal fun isCalligraphyTool(tool: String): Boolean = tool == "calligraphy" ||
 /** How much the firmware's fountain pen follows the hand, and how much it smooths, as it comes. */
 internal val FOUNTAIN_PARAMS = 0.3f to 0.2f
 
+/** How much the firmware's charcoals follow the pressure, and how far they widen as the pen leans. */
+internal val CHARCOAL_PARAMS = 1f to 3f
+
+/** The pencil widens a little as the pen leans, where the charcoal spreads into a broad band. */
+internal const val PENCIL_TILT_SCALE = 1f
+
+/** The settings the firmware's pen of [style] comes with, for the styles this app changes. */
+internal fun firmwarePenParams(style: Int): Pair<Float, Float>? = when (style) {
+    TouchHelper.STROKE_STYLE_FOUNTAIN -> FOUNTAIN_PARAMS
+    TouchHelper.STROKE_STYLE_CHARCOAL -> CHARCOAL_PARAMS
+    else -> null
+}
+
 /**
  * What the firmware's pen for [tool] is told beyond its style and width; null leaves it as it
  * comes. The ballpoint is written with the fountain pen's engine, which would thin and swell it
@@ -111,6 +124,7 @@ internal val FOUNTAIN_PARAMS = 0.3f to 0.2f
 internal fun penStrokeParams(tool: String, widthPx: Float): Pair<Float, Float>? = when {
     isCalligraphyTool(tool) -> calligraphyNibRatio(widthPx) to calligraphyParamAngle(tool)
     tool == "ballpoint" -> 0f to FOUNTAIN_PARAMS.second
+    tool == "pencil" -> CHARCOAL_PARAMS.first to PENCIL_TILT_SCALE
     else -> null
 }
 
@@ -1112,8 +1126,8 @@ class OnyxPenSession(
     private var regionWidth: Float? = null
     private var regionColor: Int? = null
     private var regionParams: FloatArray? = null
-    /** The firmware's fountain pen holds the ballpoint's settings and not its own. */
-    private var fountainChanged = false
+    /** The firmware's pens that hold this app's settings and not the ones they come with. */
+    private val changedStyles = mutableSetOf<Int>()
 
     /** Gives the firmware the pen tip's brush for the drawing region, once all of it is known. */
     private fun pushRegionStyle() {
@@ -1151,9 +1165,9 @@ class OnyxPenSession(
             if (!hardwarePreview) touchHelper.forceSetRawDrawingEnabled(false)
         }
         override fun closeRawDrawing() {
-            // Other apps write with the same fountain pen: it is left as it was found.
-            if (fountainChanged) booxDisplay.restoreFountainPen()
-            fountainChanged = false
+            // Other apps write with the same pens: they are left as they come.
+            changedStyles.forEach(booxDisplay::restoreFirmwarePen)
+            changedStyles.clear()
             helper?.closeRawDrawing()
             helper = null
         }
@@ -1208,10 +1222,11 @@ class OnyxPenSession(
             regionWidth = widthPx
         }
         override fun setStrokeParams(style: Int, params: Pair<Float, Float>?) {
-            regionParams = if (style == TouchHelper.STROKE_STYLE_FOUNTAIN) {
-                // The device keeps the last settings it was given, so the fountain pen is always told its own.
-                fountainChanged = params != null
-                (params ?: FOUNTAIN_PARAMS).let { (sensitivity, smoothing) -> floatArrayOf(sensitivity, smoothing) }
+            val own = firmwarePenParams(style)
+            regionParams = if (own != null) {
+                // The device keeps the last settings it was given, so such a pen is always told which.
+                if (params != null) changedStyles += style else changedStyles -= style
+                (params ?: own).let { (first, second) -> floatArrayOf(first, second) }
             } else params?.let { (ratio, angle) -> booxDisplay.squareNibParameters(style, ratio, angle) }
         }
         override fun setStrokeColor(colorArgb: Int) {

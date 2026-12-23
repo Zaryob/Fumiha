@@ -6,10 +6,11 @@ import android.graphics.Paint
 import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.data.note.ShapeCreateArgs
 import com.onyx.android.sdk.pen.NeoBrushPenWrapper
+import com.onyx.android.sdk.pen.NeoCharcoalPen
 import com.onyx.android.sdk.pen.NeoCharcoalPenV2Wrapper
-import com.onyx.android.sdk.pen.NeoCharcoalPenWrapper
 import com.onyx.android.sdk.pen.NeoFountainPenWrapper
 import com.onyx.android.sdk.pen.NeoMarkerPenWrapper
+import com.onyx.android.sdk.pen.NeoPen
 import com.onyx.android.sdk.pen.NeoPenConfig
 import com.onyx.android.sdk.pen.NeoSquarePen
 import com.onyx.android.sdk.pen.PenRenderArgs
@@ -19,8 +20,8 @@ import io.github.zaryob.fumiha.reader.NativeStrokeRenderer
 /**
  * Redraws saved fountain, brush, charcoal and marker strokes with the same BOOX pen engine that
  * paints the hardware preview, so a stroke keeps its shape when the preview layer is released.
- * The ballpoint shares the fountain pen's engine and the pencil the grained charcoal, as on the
- * firmware. Strokes saved without pressure and any engine failure fall back to the built-in
+ * The pencil is the firmware's fine charcoal held narrow, and the charcoal its coarse one, as they
+ * are written. Strokes saved without pressure and any engine failure fall back to the built-in
  * renderer.
  */
 class OnyxStrokeRenderer(
@@ -101,6 +102,7 @@ class OnyxStrokeRenderer(
         val count = samples.size / NATIVE_SAMPLE_STRIDE
         if (kind == "ballpoint") return drawBallpoint(canvas, samples, count, widthPx, argb)
         if (isCalligraphyTool(kind)) return drawCalligraphy(canvas, kind, samples, count, widthPx, argb)
+        if (kind == "pencil") return drawPencil(canvas, samples, count, widthPx, argb)
         val points = ArrayList<TouchPoint>(count)
         var tilted = false
         for (index in 0 until count) {
@@ -109,7 +111,7 @@ class OnyxStrokeRenderer(
             if (pressure < 0f) return false
             val tiltX = samples[at + 3]
             val tiltY = samples[at + 4]
-            points += if ((kind == "pencil" || kind == "charcoal") && !tiltX.isNaN() && !tiltY.isNaN()) {
+            points += if (kind == "charcoal" && !tiltX.isNaN() && !tiltY.isNaN()) {
                 tilted = true
                 val tx = tiltX.toInt()
                 val ty = tiltY.toInt()
@@ -124,12 +126,9 @@ class OnyxStrokeRenderer(
         return try {
             when (kind) {
                 "brush" -> NeoBrushPenWrapper.drawStroke(canvas, paint, points, widthPx, maxPressure, false)
-                // The firmware's pencil widens as the pen leans; a stroke that kept its tilt is
-                // redrawn the same way so it does not shrink once the page is repainted.
-                "pencil" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
-                // The firmware's charcoal widens as the pen leans too; drawn without the tilt, a stroke
+                // The firmware's charcoal widens as the pen leans; drawn without the tilt, a stroke
                 // written with the pen leaning dropped to a thin line the moment the page was repainted.
-                "charcoal" -> NeoCharcoalPenWrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
+                "charcoal" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
                 else -> {
                     // The firmware's log shows it building the fountain pen three pixels wider
                     // than the width it is given; the saved stroke is drawn as wide as that.
@@ -220,23 +219,62 @@ class OnyxStrokeRenderer(
             maxTouchPressure = maxPressure
         }
         val pen = NeoSquarePen.Companion.create(config) ?: return false
-        return try {
-            val results = listOfNotNull(
-                pen.onPenDown(points.first(), true),
-                if (points.size > 2) pen.onPenMove(points.subList(1, points.size - 1), null, true) else null,
-                pen.onPenUp(points.last(), true),
-            )
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb; style = Paint.Style.FILL }
-            // As the engine's own render does: every step's settled ink, then the tail of the last.
-            results.forEach { it.first?.draw(canvas, fill) }
-            results.lastOrNull()?.second?.draw(canvas, fill)
-            true
-        } catch (error: Throwable) {
-            android.util.Log.w("FumihaInk", "calligraphy redraw failed", error)
-            false
-        } finally {
-            pen.destroy()
+        return drawWith(pen, canvas, points, argb)
+    }
+
+    /**
+     * The pencil, with the settings the firmware is given while it is written: a fine grain that
+     * darkens with the pressure and widens only a little as the pen leans.
+     */
+    private fun drawPencil(canvas: Canvas, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
+        if (count < 2) return false
+        val points = ArrayList<TouchPoint>(count)
+        var tilted = false
+        for (index in 0 until count) {
+            val at = index * NATIVE_SAMPLE_STRIDE
+            val pressure = samples[at + 2]
+            if (pressure < 0f) return false
+            val tiltX = samples[at + 3]
+            val tiltY = samples[at + 4]
+            val leans = !tiltX.isNaN() && !tiltY.isNaN()
+            tilted = tilted || leans
+            points += TouchPoint(samples[at], samples[at + 1], pressure.coerceAtMost(1f), widthPx,
+                if (leans) tiltX.toInt() else 0, if (leans) tiltY.toInt() else 0, index.toLong())
         }
+        val pen = try {
+            NeoCharcoalPen.Companion.create(NeoPenConfig().apply {
+                type = NeoPenConfig.NEOPEN_PEN_TYPE_CHARCOAL
+                color = argb
+                width = widthPx
+                pressureSensitivity = CHARCOAL_PARAMS.first
+                maxTouchPressure = maxPressure
+                setTiltEnabled(tilted)
+                setTiltScale(PENCIL_TILT_SCALE)
+            })
+        } catch (error: Throwable) {
+            android.util.Log.w("FumihaInk", "pencil redraw failed", error)
+            null
+        } ?: return false
+        return drawWith(pen, canvas, points, argb)
+    }
+
+    /** Feeds [pen] the whole stroke, from pen down to up, lays down the ink it makes and lets it go. */
+    private fun drawWith(pen: NeoPen, canvas: Canvas, points: List<TouchPoint>, argb: Int): Boolean = try {
+        val results = listOfNotNull(
+            pen.onPenDown(points.first(), true),
+            if (points.size > 2) pen.onPenMove(points.subList(1, points.size - 1), null, true) else null,
+            pen.onPenUp(points.last(), true),
+        )
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb; style = Paint.Style.FILL }
+        // As the engine's own render does: every step's settled ink, then the tail of the last.
+        results.forEach { it.first?.draw(canvas, fill) }
+        results.lastOrNull()?.second?.draw(canvas, fill)
+        true
+    } catch (error: Throwable) {
+        android.util.Log.w("FumihaInk", "stroke redraw failed", error)
+        false
+    } finally {
+        pen.destroy()
     }
 
     private fun charcoalArgs(canvas: Canvas, points: List<TouchPoint>, widthPx: Float, argb: Int): PenRenderArgs =

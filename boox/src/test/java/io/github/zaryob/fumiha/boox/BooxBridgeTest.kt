@@ -117,10 +117,10 @@ class BooxBridgeTest {
 
     @Test fun mapsAllPenToolsAndRefreshPresetsToOnyxSdkConstants() {
         assertEquals(TouchHelper.STROKE_STYLE_FOUNTAIN, OnyxPenTool.FOUNTAIN.toTouchHelperStyle())
-        assertEquals(TouchHelper.STROKE_STYLE_CHARCOAL_V2, OnyxPenTool.PENCIL.toTouchHelperStyle())
+        assertEquals(TouchHelper.STROKE_STYLE_CHARCOAL, OnyxPenTool.PENCIL.toTouchHelperStyle())
         assertEquals(TouchHelper.STROKE_STYLE_NEO_BRUSH, OnyxPenTool.BRUSH.toTouchHelperStyle())
         assertEquals(TouchHelper.STROKE_STYLE_MARKER, OnyxPenTool.MARKER.toTouchHelperStyle())
-        assertEquals(TouchHelper.STROKE_STYLE_CHARCOAL, OnyxPenTool.CHARCOAL.toTouchHelperStyle())
+        assertEquals(TouchHelper.STROKE_STYLE_CHARCOAL_V2, OnyxPenTool.CHARCOAL.toTouchHelperStyle())
         assertEquals(TouchHelper.STROKE_STYLE_DASH, OnyxPenTool.LASSO.toTouchHelperStyle())
 
         assertEquals(UpdateOption.NORMAL, BooxRefreshPreset.NORMAL.toUpdateOption())
