@@ -471,6 +471,7 @@ internal actual fun NotebookInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    fingerOnly: Boolean,
     onStart: () -> Unit,
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {

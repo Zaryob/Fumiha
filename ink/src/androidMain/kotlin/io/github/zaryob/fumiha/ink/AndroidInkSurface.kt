@@ -46,6 +46,8 @@ fun AndroidInkSurface(
     widthDp: Float,
     projection: InkProjection? = null,
     penOnly: Boolean = LocalPenOnlyDrawing.current,
+    /** The device's pen engine reads the stylus itself: its touches are held here and draw nothing. */
+    fingerOnly: Boolean = false,
     onFingerTap: ((Offset) -> Unit)? = null,
     onStart: () -> Unit = {},
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
@@ -62,7 +64,10 @@ fun AndroidInkSurface(
                 InkView(context, tool, color.toArgb(), widthPx, projection, penOnly, repaint,
                     onStart = { start() }, onStroke = { samples, erasing -> commit(samples, erasing) })
             },
-            update = { it.onFingerTap = tap },
+            update = {
+                it.onFingerTap = tap
+                it.fingerOnly = fingerOnly
+            },
         )
     }
 }
@@ -81,6 +86,7 @@ private class InkView(
     private val onStroke: (List<InkSample>, Boolean) -> Unit,
 ) : View(context) {
     var onFingerTap: ((Offset) -> Unit)? = null
+    var fingerOnly = false
     private val pressurePen = usesPressureWidth(tool)
     private val inkColor = color
     // The tips the app draws itself, drawn while written exactly as they will be kept.
@@ -142,6 +148,7 @@ private class InkView(
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             val source = event.getToolType(index)
             val stylus = source == MotionEvent.TOOL_TYPE_STYLUS || source == MotionEvent.TOOL_TYPE_ERASER
+            if (stylus && fingerOnly) return true
             if (action == MotionEvent.ACTION_POINTER_DOWN && (!stylus || (drawing && type == InputToolType.STYLUS))) return true
             cancel()
             if (!stylus && penOnly && onFingerTap == null) return true

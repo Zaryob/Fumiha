@@ -254,16 +254,17 @@ internal fun ReaderBookPane(
     )
     else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
     else FixedPage(state, book, livePan, pageSurface)
-    // With the device's own pen engine a finger never draws, so the page keeps its taps, long
-    // presses and swipes while the pen is out; only the pen's own touches are set aside.
-    val fingerPage = pen && LocalNativeStylusInput.current
     val notebookPen = LocalNotebookPen.current
     val notebookPanelOpen = sharedPen && notebookPen?.panelOpen == true
     // One rule for every page a pen is out on: there a finger writes, and turns nothing.
     val fingerWrites = fingerWritesWithPen(
         penOut = bookPen || sharedPen, nativeStylus = LocalNativeStylusInput.current,
         penOnly = LocalPenOnlyDrawing.current, touchLock = state.penPalmLock(),
+        besidePen = LocalFingerBesidePen.current,
     )
+    // With the device's own pen engine and its bar folded a finger does not draw, so the page keeps its
+    // taps, long presses and swipes while the pen is out; only the pen's own touches are set aside.
+    val fingerPage = pen && LocalNativeStylusInput.current && !fingerWrites
     if (pageZonesActive(zoneEnabled, bookPen, fingerPage, fingerWrites) && !state.liveNoteOpen() && (!live || (!state.b("r.epub") && !reflowPdf) || menu)) {
         val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
         val penTouches = if (fingerPage) Modifier.pointerInput(Unit) {

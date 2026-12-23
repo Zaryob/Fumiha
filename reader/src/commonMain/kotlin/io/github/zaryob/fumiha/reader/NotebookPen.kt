@@ -199,11 +199,11 @@ fun ScrapbookController.foldPenBar(): Boolean {
 
 /**
  * Whether a touch on a notebook's page is the menu's. With a tool in hand it belongs to the tool;
- * but where the device's own pen writes ([ScrapbookController.nativePen]) a finger has nothing to
- * do with the pen, so it opens the menu there as it does on a book's page.
+ * but where the device's own pen writes ([ScrapbookController.nativePen]) and a finger does not
+ * ([fingerWrites]), the finger opens the menu as it does on a book's page.
  */
-fun ScrapbookController.touchOpensMenu(): Boolean =
-    pending == null && (!penBarOpen || (mode == "pen" && nativePen))
+fun ScrapbookController.touchOpensMenu(fingerWrites: Boolean): Boolean =
+    pending == null && (!penBarOpen || (mode == "pen" && nativePen && !fingerWrites))
 
 /** Closes the pen bar and lays the pen down; Select is what a notebook opens with. */
 fun ScrapbookController.putPenAway() {
@@ -216,10 +216,12 @@ fun ScrapbookController.putPenAway() {
  * notebook and the notebook itself. While a pen is out ([penOut]) the finger is the pen's, and
  * pages are turned and menus opened once it is put away. A device with a pen engine of its own
  * ([nativeStylus]), one where only the stylus draws ([penOnly]) and the reader's touch lock
- * ([touchLock]) leave writing to the stylus, as they always have.
+ * ([touchLock]) leave writing to the stylus, unless the finger is let in beside that pen
+ * ([besidePen], see [LocalFingerBesidePen]).
  */
-fun fingerWritesWithPen(penOut: Boolean, nativeStylus: Boolean, penOnly: Boolean, touchLock: Boolean): Boolean =
-    penOut && !nativeStylus && !penOnly && !touchLock
+fun fingerWritesWithPen(
+    penOut: Boolean, nativeStylus: Boolean, penOnly: Boolean, touchLock: Boolean, besidePen: Boolean = false,
+): Boolean = penOut && !touchLock && (besidePen || (!nativeStylus && !penOnly))
 
 /** The action that undoes on [surface]. */
 fun sharedUndoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "undo:page" else "scrapUndo"

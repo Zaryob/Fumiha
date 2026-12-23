@@ -96,6 +96,13 @@ import org.jetbrains.compose.resources.stringResource
 
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
 
+/**
+ * Whether a finger writes beside a pen the device draws itself: on a BOOX, while the pen bar is open
+ * and the touch lock is off. The bar folds as the pen nears the page, so a hand resting on the page
+ * while the pen writes leaves nothing.
+ */
+val LocalFingerBesidePen = androidx.compose.runtime.compositionLocalOf { false }
+
 /** Whether the device has a pen of its own: then only the pen draws, and a hand only taps. */
 val LocalPenOnlyDrawing get() = io.github.zaryob.fumiha.ink.LocalPenOnlyDrawing
 
@@ -154,6 +161,8 @@ internal expect fun NotebookInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    /** The device's own pen engine takes the stylus here, and this surface only the finger. */
+    fingerOnly: Boolean,
     onStart: () -> Unit,
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 )

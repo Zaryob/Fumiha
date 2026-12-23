@@ -247,6 +247,8 @@ class ReadingActivity : FragmentActivity() {
     private var penHoverNotebooks: List<ScrapbookController> = emptyList()
     private var penHoverOverlays: List<BooxRect> = emptyList()
     private var penHoverFolded = false
+    /** A finger is writing on a page the pen engine holds. */
+    private var fingerOnPenPage = false
     /** The pen came into range over a bar or panel, as it does when it lifts from pressing one. */
     private var penHoverFromBar = false
     /** The page area the pen writes in, and whether the pen engine is taking the pen there now. */
@@ -439,6 +441,7 @@ class ReadingActivity : FragmentActivity() {
                     return true
                 }
                 if (keepPenTouchFromViews(event)) return true
+                handPageToFinger(event)
                 return callback.dispatchTouchEvent(event)
             }
         }
@@ -599,6 +602,7 @@ class ReadingActivity : FragmentActivity() {
                         } else ScrapbookPane(reader, reader.state, placement, modifier, ::dispatch)
                     },
                     LocalNativeStylusInput provides nativeStylusActive,
+                    io.github.zaryob.fumiha.reader.LocalFingerBesidePen provides fingerBesidePen(state),
                     io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
                     io.github.zaryob.fumiha.reader.LocalInkPreviewFrame provides inkPreviewRepaint,
                     io.github.zaryob.fumiha.reader.LocalLiveNotePad provides liveNotePad,
@@ -946,6 +950,35 @@ class ReadingActivity : FragmentActivity() {
                 // over the page: the panel it opened stays until the pen leaves or touches the page.
                 if (penHoverFromBar || overBar || penHoverPages.none { it.holds(0) }) return
                 penHoverFolded = foldPenBar()
+            }
+        }
+    }
+
+    /**
+     * Whether a finger writes beside the BOOX pen: while the pen bar is open, and not under the touch
+     * lock. A notebook that is being written on has the one bar on screen, also beside a book.
+     */
+    private fun fingerBesidePen(state: UiState): Boolean {
+        if (booxDisplay == null || state.penPalmLock()) return false
+        val notebooks = listOfNotNull(primary.scrapbook, model.scrapbook, primary.notebookBeside?.scrapbook).filter { it.penSheet != null }
+        return if (notebooks.isNotEmpty()) notebooks.any { it.penBarOpen }
+        else state.s("screen") == "reader" && state.b("r.pen.on") && state.penExpanded()
+    }
+
+    /** Tells the pen engine when a finger writes on a page it holds, so the finger's line is seen as it is drawn. */
+    private fun handPageToFinger(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val x = event.x.roundToInt()
+                val y = event.y.roundToInt()
+                fun BooxRect.holds() = x in left..right && y in top..bottom
+                fingerOnPenPage = event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && penHoverPages.any { it.holds() } &&
+                    penHoverOverlays.none { it.holds() } && fingerBesidePen(model.state)
+                if (fingerOnPenPage) (notebookPenSession ?: onyxPenSession)?.fingerDown()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (fingerOnPenPage) {
+                fingerOnPenPage = false
+                (notebookPenSession ?: onyxPenSession)?.fingerUp()
             }
         }
     }

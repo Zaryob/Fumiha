@@ -429,6 +429,10 @@ internal class OnyxPenController(
         allowLivePreview: Boolean,
         rawPoint: Pair<Float, Float>? = null,
     ) {
+        // What the finger changed waits for the pen to lift: taken in now it would cost the pen's line.
+        if (syncAfterFinger) syncAfterStroke = true
+        syncAfterFinger = false
+        endFinger()
         isDrawingActive = true
         strokeFirstPoint = startPoint
         strokeFirstRaw = rawPoint
@@ -607,6 +611,48 @@ internal class OnyxPenController(
     /** The pen is near the page, so a stroke is about to begin. */
     fun penHovered() {
         hoveredAt = ops.uptimeMillis()
+        endFinger()
+    }
+
+    /** A finger writes on the page, or did a moment ago: the app draws and the engine waits. */
+    private var fingerWriting = false
+    private var syncAfterFinger = false
+
+    /**
+     * A finger came down to write. The engine reads only the pen, so the app draws the line itself,
+     * and what the app draws shows only while the engine does not hold the screen.
+     */
+    fun fingerDown() {
+        if (!attached || !foreground || isDrawingActive) return
+        ops.cancelPosted(FINGER_TOKEN)
+        fingerWriting = true
+        if (!inputEnabled || !ops.isRawDrawingCreated() || configuredTargets.firstOrNull()?.let(::usesHardwarePreview) != true) return
+        ops.cancelPosted(FLUSH_TOKEN)
+        ops.cancelPosted(REARM_TOKEN)
+        ops.setRawDrawingRenderEnabled(false)
+        ops.enableUiPost()
+        rawRenderPausedForFlush = true
+    }
+
+    /** The finger lifted; the engine takes the screen back once no other line has followed, or as the pen nears. */
+    fun fingerUp() {
+        if (fingerWriting) ops.postDelayed(FINGER_TOKEN, FINGER_REST_MS) { endFinger() }
+    }
+
+    private fun endFinger() {
+        if (!fingerWriting) return
+        fingerWriting = false
+        ops.cancelPosted(FINGER_TOKEN)
+        val page = configuredTargets.firstOrNull()
+        if (rawRenderPausedForFlush && inputEnabled && page != null && usesHardwarePreview(page) && ops.isRawDrawingCreated()) {
+            ops.setRawDrawingRenderEnabled(true)
+            applyHardwareStyle(page)
+            rawRenderPausedForFlush = false
+        }
+        if (syncAfterFinger) {
+            syncAfterFinger = false
+            sync()
+        }
     }
 
     /** Whether the engine holds the pen now, as the last availability report said. */
@@ -666,7 +712,7 @@ internal class OnyxPenController(
         rawRenderPausedForFlush = true
         ops.postDelayed(REARM_TOKEN, PANEL_FLUSH_REARM_MS) {
             val latest = configuredTargets.firstOrNull()
-            if (!isDrawingActive && attached && foreground && latest != null &&
+            if (!isDrawingActive && !fingerWriting && attached && foreground && latest != null &&
                 usesHardwarePreview(latest) && ops.isRawDrawingCreated()
             ) {
                 ops.logInfo("flush over")
@@ -740,6 +786,11 @@ internal class OnyxPenController(
         val page = pages.firstOrNull()
         if (!attached || !foreground || page == null || !ops.isSurfaceReady()) {
             pauseInput()
+            return
+        }
+        // Each line a finger writes changes the page; the engine takes that in once the finger rests.
+        if (fingerWriting) {
+            syncAfterFinger = true
             return
         }
         val (w, h) = ops.surfaceSize()
@@ -932,6 +983,9 @@ internal class OnyxPenController(
     }
 
     private fun pauseInput() {
+        ops.cancelPosted(FINGER_TOKEN)
+        fingerWriting = false
+        syncAfterFinger = false
         ops.cancelPosted(RESUME_TOKEN)
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
@@ -989,6 +1043,8 @@ internal class OnyxPenController(
         const val MARKER_FLUSH_IDLE_MS = 900L
         const val PEN_FLUSH_IDLE_MS = 1200L
         const val PANEL_FLUSH_REARM_MS = 420L
+        /** How long after a finger's line the engine takes the screen back; the line is drawn and shown by then. */
+        const val FINGER_REST_MS = 1_200L
         const val HOVER_FRESH_MS = 250L
         const val HOVER_WAIT_MS = 200L
         /** A pen held over the page for two seconds is resting there, and the page is drawn anyway. */
@@ -999,6 +1055,7 @@ internal class OnyxPenController(
         private val REARM_TOKEN = Any()
         private val HELD_SYNC_TOKEN = Any()
         private val PREVIEW_TOKEN = Any()
+        private val FINGER_TOKEN = Any()
         const val ERASER_FLUSH_DELAY_MS = 120L
         const val PREVIEW_SHAPE_FRAME_MS = 40L
     }
@@ -1316,6 +1373,10 @@ class OnyxPenSession(
     fun requestQuickFlush() = controller.requestQuickFlush()
 
     fun penHovered() = controller.penHovered()
+
+    fun fingerDown() = controller.fingerDown()
+
+    fun fingerUp() = controller.fingerUp()
 
     /** Whether the engine holds the pen now; beside a book the notebook's session reports for both. */
     fun isPenAvailable(): Boolean = controller.isAvailable()

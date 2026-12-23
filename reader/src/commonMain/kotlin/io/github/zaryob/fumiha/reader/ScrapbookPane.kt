@@ -240,10 +240,14 @@ fun ScrapbookPane(
         if (besideBook && state.b("r.menu")) dispatch("set:r.menu:false")
         frame.open(page)
     }
+    val fingerWrites = fingerWritesWithPen(
+        penOut = book.mode == "pen", nativeStylus = book.nativePen, penOnly = LocalPenOnlyDrawing.current,
+        touchLock = state.penPalmLock(), besidePen = LocalFingerBesidePen.current,
+    )
     // A touch on the page, or beside it, is the menu's only while no tool is in hand: with the pen
     // bar open it belongs to the pen, to Select or to Text, and the menu waits on the status line.
     val pageTouch: () -> Unit = {
-        if (frame.menu) frame.close() else if (book.touchOpensMenu()) openMenu("")
+        if (frame.menu) frame.close() else if (book.touchOpensMenu(fingerWrites)) openMenu("")
     }
     val touchPage by rememberUpdatedState(pageTouch)
     val notebookTemplate = active?.template ?: state.noteTemplate()
@@ -353,7 +357,7 @@ fun ScrapbookPane(
                         if (book.loaded) {
                             ScrapSheet(
                                 book, book.page.template ?: notebookTemplate, dispatch, state, frame = false,
-                                held = held, onGround = band > 0.dp,
+                                held = held, onGround = band > 0.dp, fingerWrites = fingerWrites,
                                 onMenu = pageTouch,
                             )
                         } else Text(stringResource(Res.string.scrap_loading), Modifier.padding(24.dp), color = InkSecondary)
@@ -1037,6 +1041,8 @@ private fun ScrapSheet(
     held: Boolean = false,
     /** The sheet stands on ground of its own above and below, and is marked off from it. */
     onGround: Boolean = false,
+    /** A finger writes with the pen in hand, as the stylus does. */
+    fingerWrites: Boolean = false,
     /** A touch on the page that neither writes nor picks anything opens the menu, or shuts it. */
     onMenu: () -> Unit = {},
 ) {
@@ -1064,6 +1070,7 @@ private fun ScrapSheet(
         val sheetHeight = with(density) { (sheetUnitsHigh * scale).toDp() }
         val latest by rememberUpdatedState(book)
         val heldNow by rememberUpdatedState(held)
+        val fingerNow by rememberUpdatedState(fingerWrites)
         val menuNow by rememberUpdatedState(onMenu)
         var band by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
         var movePreview by remember { mutableStateOf<ScrapPage?>(null) }
@@ -1126,8 +1133,8 @@ private fun ScrapSheet(
                             }
                             when (controller.mode) {
                                 "pen" -> {
-                                    // The device's own pen writes here, never a finger: its tap is the menu's.
-                                    if (controller.nativePen && down.type == PointerType.Touch && waitForLift(down.id) != null) menuNow()
+                                    // Only the device's own pen writes here now: the finger's tap is the menu's.
+                                    if (controller.nativePen && !fingerNow && down.type == PointerType.Touch && waitForLift(down.id) != null) menuNow()
                                 }
                                 "text" -> {
                                     val up = waitForLift(down.id) ?: return@awaitEachGesture
@@ -1214,12 +1221,13 @@ private fun ScrapSheet(
                             style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
                     }
                 }
-                if (writable && !book.nativePen) androidx.compose.runtime.key(book.notebookId, book.pageIndex) {
+                if (writable && (!book.nativePen || fingerWrites)) androidx.compose.runtime.key(book.notebookId, book.pageIndex) {
                     val tool = state.notePenTool()
                     val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
                     val color = state.s("r.pen.color", "#1E1D1B")
                     NotebookInkSurface(
                         tool, parsePaperInkColor(notebookInkColor(tool, color)), width,
+                        fingerOnly = book.nativePen,
                         onStart = {
                             penLink?.wrote(PEN_ON_NOTEBOOK)
                             book.penTouches++

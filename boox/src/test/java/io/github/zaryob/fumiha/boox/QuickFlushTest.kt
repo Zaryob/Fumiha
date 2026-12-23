@@ -51,7 +51,7 @@ class QuickFlushTest {
     }
 }
 
-private class FakeQuickFlushOps : PenSessionOps {
+internal class FakeQuickFlushOps : PenSessionOps {
     val ops = mutableListOf<String>()
     private var now = 0L
     private var rawCreated = false
