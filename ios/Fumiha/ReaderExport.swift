@@ -87,24 +87,18 @@ enum ReaderNotesExporter {
         return "\(stem).\(ext)"
     }
 
-    static func writeStudyNotebook(
+    /// A notebook's words as Markdown or plain text. Its PDF is drawn by the shared code, page by page:
+    /// see `exportNotebookPdf` of the controller.
+    static func writeStudyNotebookText(
         to url: URL,
         format: String,
         title: String,
-        fallbackTitle: String = String(localized: "Notebook"),
         entries: [StudyEntryView]
     ) throws {
-        switch format {
-        case "md":
-            let content = renderStudyNotebookMarkdown(title: title, entries: entries)
-            try content.write(to: url, atomically: true, encoding: .utf8)
-        case "txt":
-            let content = renderStudyNotebookPlainText(title: title, entries: entries)
-            try content.write(to: url, atomically: true, encoding: .utf8)
-        default:
-            let data = renderStudyNotebookPdfData(title: title, fallbackTitle: fallbackTitle, entries: entries)
-            try data.write(to: url, options: .atomic)
-        }
+        let content = format == "md"
+            ? renderStudyNotebookMarkdown(title: title, entries: entries)
+            : renderStudyNotebookPlainText(title: title, entries: entries)
+        try content.write(to: url, atomically: true, encoding: .utf8)
     }
 
     static func renderStudyNotebookMarkdown(title: String, entries: [StudyEntryView]) -> String {
@@ -531,161 +525,6 @@ enum ReaderNotesExporter {
                 }
             }
 
-            if !hasStartedPage {
-                beginNewPage()
-            }
-        }
-    }
-
-    static func renderStudyNotebookPdfData(
-        title: String,
-        fallbackTitle: String = String(localized: "Notebook"),
-        entries: [StudyEntryView]
-    ) -> Data {
-        let pageRect = CGRect(x: 0, y: 0, width: 595, height: 842)
-        let margin: CGFloat = 48
-        let textWidth = pageRect.width - 2 * margin
-        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
-
-        let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont(name: "Georgia-Bold", size: 20) ?? UIFont.boldSystemFont(ofSize: 20),
-            .foregroundColor: UIColor.black,
-        ]
-        let bodyAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont(name: "Georgia", size: 11.5) ?? UIFont.systemFont(ofSize: 11.5),
-            .foregroundColor: UIColor.black,
-        ]
-        let quoteAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont(name: "Georgia-Italic", size: 11.5) ?? UIFont.italicSystemFont(ofSize: 11.5),
-            .foregroundColor: UIColor.black,
-        ]
-        let captionAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 9.5, weight: .regular),
-            .foregroundColor: UIColor(white: 0.3, alpha: 1),
-        ]
-
-        return renderer.pdfData { pdfCtx in
-            var hasStartedPage = false
-            var y = margin
-
-            func beginNewPage() {
-                pdfCtx.beginPage()
-                hasStartedPage = true
-                UIColor.white.setFill()
-                pdfCtx.fill(pageRect)
-                y = margin
-            }
-
-            func ensurePage() {
-                if !hasStartedPage { beginNewPage() }
-            }
-
-            func drawText(_ text: String, attrs: [NSAttributedString.Key: Any], indent: CGFloat = 0, quoteRule: Bool = false, after: CGFloat = 6) {
-                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                let width = max(40, textWidth - indent)
-                let attrStr = NSAttributedString(string: trimmed, attributes: attrs)
-                let framesetter = CTFramesetterCreateWithAttributedString(attrStr)
-                var charIndex = 0
-                let totalLen = attrStr.length
-
-                while charIndex < totalLen {
-                    ensurePage()
-                    var availH = pageRect.height - margin - y
-                    if availH < 18 {
-                        beginNewPage()
-                        availH = pageRect.height - margin - y
-                    }
-                    let path = CGPath(rect: CGRect(x: margin + indent, y: 0, width: width, height: availH), transform: nil)
-                    let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: charIndex, length: 0), path, nil)
-                    let visible = CTFrameGetVisibleStringRange(frame)
-                    if visible.length <= 0 {
-                        if y > margin {
-                            beginNewPage()
-                            continue
-                        }
-                        break
-                    }
-                    let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
-                    var drawnHeight: CGFloat = 0
-                    for line in lines {
-                        var ascent: CGFloat = 0
-                        var descent: CGFloat = 0
-                        var leading: CGFloat = 0
-                        CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
-                        drawnHeight += ceil(ascent + descent + max(2, leading))
-                    }
-                    drawnHeight = max(drawnHeight, 14)
-
-                    let cg = pdfCtx.cgContext
-                    cg.saveGState()
-                    cg.translateBy(x: 0, y: y + availH)
-                    cg.scaleBy(x: 1, y: -1)
-                    CTFrameDraw(frame, cg)
-                    cg.restoreGState()
-
-                    if quoteRule {
-                        cg.setFillColor(UIColor(white: 0.7, alpha: 1).cgColor)
-                        cg.fill(CGRect(x: margin + indent - 10, y: y, width: 2, height: drawnHeight))
-                    }
-                    y += drawnHeight
-                    charIndex += visible.length
-                    if charIndex < totalLen {
-                        beginNewPage()
-                    }
-                }
-                y += after
-            }
-
-            func drawRule() {
-                ensurePage()
-                if y + 12 > pageRect.height - margin {
-                    beginNewPage()
-                }
-                y += 4
-                pdfCtx.cgContext.setFillColor(UIColor(white: 0.75, alpha: 1).cgColor)
-                pdfCtx.cgContext.fill(CGRect(x: margin, y: y, width: textWidth, height: 0.75))
-                y += 10
-            }
-
-            func drawInkBlock(_ strokes: [ParsedStroke]) {
-                guard !strokes.isEmpty else { return }
-                let defaultAspect = CGFloat(UiStateKt.READER_INK_WIDTH) / CGFloat(UiStateKt.READER_INK_HEIGHT)
-                let aspect = CGFloat(strokes.first(where: { $0.paperAspect >= 0.1 && $0.paperAspect <= 10.0 })?.paperAspect ?? Float(defaultAspect))
-                let maxH = pageRect.height - 2 * margin - 24
-                let w = min(textWidth, maxH * aspect)
-                let h = w / aspect
-                if !hasStartedPage || y + h + 24 > pageRect.height - margin {
-                    beginNewPage()
-                }
-                let box = CGRect(x: margin + (textWidth - w) / 2, y: y, width: w, height: h)
-                let cg = pdfCtx.cgContext
-                cg.setStrokeColor(UIColor(white: 0.72, alpha: 1).cgColor)
-                cg.setLineWidth(0.75)
-                cg.stroke(box)
-                drawStrokes(strokes, in: box, context: cg)
-                y += h + 12
-            }
-
-            let resolvedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallbackTitle : title
-            drawText(resolvedTitle, attrs: titleAttrs, after: 14)
-            for entry in entries {
-                if !entry.quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    drawText(entry.quote, attrs: quoteAttrs, indent: 14, quoteRule: true, after: 3)
-                }
-                let meta = [
-                    entry.bookTitle.trimmingCharacters(in: .whitespacesAndNewlines),
-                    entry.page > 0 ? String(localized: "p. \(Int(entry.page))") : "",
-                ].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !meta.isEmpty {
-                    drawText(meta, attrs: captionAttrs, after: 6)
-                }
-                if !entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    drawText(entry.body, attrs: bodyAttrs, after: 6)
-                }
-                drawInkBlock(parsedStrokes(from: entry.inkStrokes))
-                drawRule()
-            }
             if !hasStartedPage {
                 beginNewPage()
             }

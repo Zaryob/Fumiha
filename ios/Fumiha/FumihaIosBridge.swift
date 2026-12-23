@@ -3733,10 +3733,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return ["pdf", "md", "txt"].contains(value) ? value : "pdf"
     }
 
+    private var writingNotebookPdf = false
+
     private func exportStudyNotebook(_ activeId: String, format: String) {
         guard let db = try? store.database(),
               let notebook = ((try? db.studyNotebooks(binned: false)) ?? []).first(where: { $0.id == activeId })
         else { return }
+        if format == "pdf" {
+            exportStudyNotebookPdf(notebook)
+            return
+        }
         var exportViews = controller.currentScrapExportViews(notebookId: activeId)
         if exportViews.isEmpty, let legacy = try? db.studyEntries(notebookId: activeId) {
             exportViews = legacy.map { row in
@@ -3768,7 +3774,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             .appendingPathComponent(filename)
         do {
             try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try ReaderNotesExporter.writeStudyNotebook(
+            try ReaderNotesExporter.writeStudyNotebookText(
                 to: tempURL,
                 format: format,
                 title: notebook.title,
@@ -3782,6 +3788,40 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } catch {
             try? FileManager.default.removeItem(at: tempURL.deletingLastPathComponent())
             showMessage(error.localizedDescription)
+        }
+    }
+
+    private func exportStudyNotebookPdf(_ notebook: CatalogStudyNotebook) {
+        // A second touch while the pages are still being written asks for nothing more.
+        guard !writingNotebookPdf else { return }
+        guard controller.notebookHasPages(notebookId: notebook.id) else {
+            showMessage(String(localized: "There is nothing in this notebook to export."))
+            return
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)")
+        let file = folder.appendingPathComponent(ReaderNotesExporter.studyNotebookFilename(title: notebook.title, format: "pdf"))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            showMessage(error.localizedDescription)
+            return
+        }
+        writingNotebookPdf = true
+        controller.exportNotebookPdf(notebookId: notebook.id, path: file.path) { [weak self] written in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.writingNotebookPdf = false
+                guard written.boolValue else {
+                    try? FileManager.default.removeItem(at: folder)
+                    self.showMessage(CocoaError(.fileWriteUnknown).localizedDescription)
+                    return
+                }
+                self.presentPicker(
+                    UIDocumentPickerViewController(forExporting: [file], asCopy: true),
+                    allowsMultiple: false,
+                    mode: .exportFile(folder)
+                )
+            }
         }
     }
 

@@ -841,6 +841,10 @@ enum NotebookWindowExport {
               let notebook = ((try? db.studyNotebooks(binned: false)) ?? []).first(where: { $0.id == id })
         else { return }
         bridge.controller.flushScrapbook()
+        if bridge.exportFormat == "pdf" {
+            exportPdf(bridge: bridge, notebook: notebook)
+            return
+        }
         var views = bridge.controller.currentScrapExportViews(notebookId: id)
         if views.isEmpty, let legacy = try? db.studyEntries(notebookId: id) {
             views = legacy.map { row in
@@ -860,13 +864,28 @@ enum NotebookWindowExport {
             .appendingPathComponent(filename)
         do {
             try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try ReaderNotesExporter.writeStudyNotebook(
+            try ReaderNotesExporter.writeStudyNotebookText(
                 to: tempURL, format: format, title: notebook.title, entries: views
             )
             let picker = UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true)
             bridge.present(picker)
         } catch {
             try? FileManager.default.removeItem(at: tempURL.deletingLastPathComponent())
+        }
+    }
+    private static func exportPdf(bridge: NotebookWindowBridge, notebook: CatalogStudyNotebook) {
+        guard bridge.controller.notebookHasPages(notebookId: notebook.id) else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)")
+        let file = folder.appendingPathComponent(ReaderNotesExporter.studyNotebookFilename(title: notebook.title, format: "pdf"))
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return }
+        bridge.controller.exportNotebookPdf(notebookId: notebook.id, path: file.path) { [weak bridge] written in
+            MainActor.assumeIsolated {
+                guard written.boolValue, let bridge else {
+                    try? FileManager.default.removeItem(at: folder)
+                    return
+                }
+                bridge.present(UIDocumentPickerViewController(forExporting: [file], asCopy: true))
+            }
         }
     }
 }

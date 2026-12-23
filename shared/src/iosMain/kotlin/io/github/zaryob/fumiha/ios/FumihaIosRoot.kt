@@ -150,6 +150,9 @@ import io.github.zaryob.fumiha.reader.SharedReaderToolDialog
 import io.github.zaryob.fumiha.reader.appendEntryToPages
 import io.github.zaryob.fumiha.reader.decodeScrapPage
 import io.github.zaryob.fumiha.reader.decodeScrapPages
+import io.github.zaryob.fumiha.notebook.pagesFromEntries
+import io.github.zaryob.fumiha.reader.writeNotebookPdf
+import io.github.zaryob.fumiha.core.ui.logWarning
 import io.github.zaryob.fumiha.reader.encode
 import io.github.zaryob.fumiha.reader.notebookPreview
 import io.github.zaryob.fumiha.reader.toStudyExportViews
@@ -931,10 +934,13 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         notebookHost.onPendingPdfTemplate(PendingPdfTemplate(handle, displayName, pageCount))
     }
 
-    fun currentScrapExportViews(notebookId: String): List<StudyEntryView> {
+    fun currentScrapExportViews(notebookId: String): List<StudyEntryView> =
+        currentScrapPages(notebookId).toStudyExportViews(notebookId)
+
+    private fun currentScrapPages(notebookId: String): List<ScrapPage> {
         // Of two notebooks side by side, the one asked for is written out as it stands on its page.
         val book = notebookBeside?.notebookHost?.scrapbook?.takeIf { it.notebookId == notebookId } ?: notebookHost.scrapbook
-        val pages = if (notebookId == book.notebookId && book.loaded) {
+        return if (notebookId == book.notebookId && book.loaded) {
             book.finishEditing()
             book.flush()
             book.pages.toList()
@@ -943,7 +949,44 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
             if (rows.isEmpty()) return emptyList()
             decodeScrapPages(rows)
         }
-        return pages.toStudyExportViews(notebookId)
+    }
+
+    /**
+     * Writes the notebook to a PDF at [path], page by page as it looks, away from the main thread.
+     * [onDone] is told on the main thread whether the file was written; [notebookHasPages] tells
+     * beforehand whether there is anything to write.
+     */
+    fun exportNotebookPdf(notebookId: String, path: String, onDone: (Boolean) -> Unit) {
+        val pages = printedScrapPages(notebookId)
+        val template = state.studyNotebooks().firstOrNull { it.id == notebookId }?.template ?: state.noteTemplate()
+        scope.launch {
+            val written = try {
+                withContext(Dispatchers.Default) {
+                    pages.isNotEmpty() && writeNotebookPdf(pages, template, path) { id ->
+                        // The store belongs to the main thread; only the reading of the picture is done here.
+                        val bytes = if (!isCustomTemplateId(id)) null
+                        else withContext(Dispatchers.Main) { notebookBackend?.loadCustomTemplateBytes(id, thumbnail = false) }
+                        bytes?.let(::decodeCoverBitmap)
+                    }
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                logWarning("Notebook PDF was not written: ${error.message}")
+                false
+            }
+            onDone(written)
+        }
+    }
+
+    /** Whether the notebook has anything to print; a page with nothing but its own paper counts. */
+    fun notebookHasPages(notebookId: String): Boolean = printedScrapPages(notebookId).isNotEmpty()
+
+    private fun printedScrapPages(notebookId: String): List<ScrapPage> {
+        // A notebook not opened since it was a list of entries is laid out on pages as opening it would.
+        val pages = currentScrapPages(notebookId).takeIf { pages -> pages.any { !it.isEmpty } }
+            ?: pagesFromEntries(notebookBackend?.loadLegacyStudyEntries(notebookId).orEmpty().map { it.toStudyNoteEntry() })
+        return if (pages.all { it.isEmpty }) emptyList() else pages
     }
 
     fun projectSelection(x1: Float, top: Float, height1: Float, x2: Float, bottom: Float, height2: Float) {

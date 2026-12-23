@@ -3558,11 +3558,21 @@ final class FumihaTests: XCTestCase {
         let views = bridge.controller.currentScrapExportViews(notebookId: nbId)
         XCTAssertFalse(views.isEmpty)
 
-        let pdfData = ReaderNotesExporter.renderStudyNotebookPdfData(title: "Relink Defteri", entries: views)
-        let pdfDoc = try XCTUnwrap(PDFDocument(data: pdfData))
-        XCTAssertGreaterThanOrEqual(pdfDoc.pageCount, 1)
+        // The PDF is the notebook itself: a page for each of its pages, and no title page of its own.
+        XCTAssertTrue(bridge.controller.notebookHasPages(notebookId: nbId))
+        let pdfFile = FileManager.default.temporaryDirectory.appendingPathComponent("relink-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: pdfFile) }
+        let written = expectation(description: "PDF written")
+        bridge.controller.exportNotebookPdf(notebookId: nbId, path: pdfFile.path) { done in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertTrue(done.boolValue)
+            written.fulfill()
+        }
+        await fulfillment(of: [written], timeout: 20)
+        let pdfDoc = try XCTUnwrap(PDFDocument(url: pdfFile))
+        XCTAssertEqual(pdfDoc.pageCount, Int(bridge.controller.scrapbookActivePageCount()))
         let extracted = (0..<pdfDoc.pageCount).compactMap { pdfDoc.page(at: $0)?.string }.joined(separator: "\n")
-        XCTAssertTrue(extracted.contains("Relink Defteri"))
+        XCTAssertFalse(extracted.contains("Relink Defteri"))
         XCTAssertTrue(extracted.contains("Hayri İrdal"))
         XCTAssertTrue(extracted.contains("İhracat notu"))
 
