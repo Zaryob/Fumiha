@@ -90,7 +90,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.InkProjection
+import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
 import io.github.zaryob.fumiha.state.carriedInk
+import io.github.zaryob.fumiha.state.erasedInk
+import io.github.zaryob.fumiha.state.inkPath
 import androidx.compose.ui.graphics.BlendMode
 import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.state.inkStrokeOpacity
@@ -169,6 +172,11 @@ private class PenGesture {
     var activeWidth = 3f
     val points = mutableStateListOf<InkSample>()
     val erased = mutableStateListOf<Int>()
+    // The strokes as they were when the pen came down: what [erased] counts in. The page's lists
+    // can change under the eraser, as when notes of another layout arrive or a sync ends.
+    var strokes: List<StrokeData> = emptyList()
+    var carriedInk: List<Any?> = emptyList()
+    var ownInk: List<Any?> = emptyList()
 }
 
 @Composable
@@ -332,7 +340,7 @@ internal actual fun InkLayer(
                 }
                 if (!gesture.eraseArea) {
                     val radius = penEraserRadius("stroke")
-                    strokes.forEachIndexed { index, stroke ->
+                    gesture.strokes.forEachIndexed { index, stroke ->
                         if (index !in gesture.erased && onStrokeSegment(stroke, prevPaper, point, radius)) {
                             gesture.erased.add(index)
                         }
@@ -349,6 +357,9 @@ internal actual fun InkLayer(
                 gesture.fingerMoved = false
                 gesture.points.clear()
                 gesture.erased.clear()
+                gesture.strokes = strokes
+                gesture.carriedInk = state.list(CARRIED_INK_PATH).takeIf { carried.isNotEmpty() }.orEmpty()
+                gesture.ownInk = state.list(inkPath(book, page))
                 val type = event.getToolType(0)
                 val stylusOrEraser = type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
                 if ((stylusOrEraser && nativeStylus) || (!stylusOrEraser && (state.penPalmLock() || stylusOnly))) {
@@ -438,14 +449,14 @@ internal actual fun InkLayer(
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
                             dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
                         } else if (gesture.erased.isNotEmpty()) {
-                            val (others, mine) = gesture.erased.partition { it < carried.size }
-                            if (others.isNotEmpty()) dispatch("eraseInkCarried:$surface:${others.joinToString(",")}")
-                            if (mine.isNotEmpty()) dispatch("eraseInkBatch:$surface:${mine.joinToString(",") { (it - carried.size).toString() }}")
+                            val gone = erasedInk(gesture.erased, gesture.carriedInk, gesture.ownInk, state.list(inkPath(book, page)))
+                            if (gone.carried.isNotEmpty()) dispatch("eraseInkCarried:$surface:${gone.carried.joinToString(",")}")
+                            if (gone.own.isNotEmpty()) dispatch("eraseInkBatch:$surface:${gone.own.joinToString(",")}")
                         }
                     } else if (tool == "fill") {
                         val surface = "page"
                         val tap = paperPoint(event.x, event.y)
-                        val poly = findEnclosingClosedPolygon(saved, tap.x, tap.y)
+                        val poly = findEnclosingClosedPolygon(own, tap.x, tap.y)
                         if (poly != null) {
                             val pts = poly.joinToString(" ") { (px, py) -> "${px.roundToInt()},${py.roundToInt()}" }
                             dispatch("inkFill:$surface:${gesture.activeColor}:$pts")
@@ -577,7 +588,7 @@ internal actual fun InkLayer(
                     }
                 }
             } else {
-                val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }
+                val shown = if (gesture.erased.isEmpty()) strokes else gesture.strokes.filterIndexed { index, _ -> index !in gesture.erased }
                 clipToPaper { shown.forEach { drawEntry(it, isPreview = false, isLassoPreview = false) } }
             }
         }

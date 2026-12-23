@@ -2,6 +2,9 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.state.EPUB_INK_SNIPPET
 import io.github.zaryob.fumiha.state.EpubInkAnchor
+import io.github.zaryob.fumiha.state.InkNoteBox
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import org.json.JSONObject
 
 /**
@@ -48,26 +51,34 @@ internal const val EPUB_SCREENS_SETTLE_MS = 600L
 /** How long between the further counts that catch an engine still re-counting after a new layout. */
 internal const val EPUB_SCREENS_RETRY_MS = 700L
 
-/**
- * A chapter's text as the reader counts its letters: white space folded, soft hyphens and what is
- * not read aloud left out, with the node and the offset each letter came from.
- */
-private val EPUB_LETTERS_JS = """
-  function letters(selector){
-    var root=null;
-    try{root=selector?document.querySelector(selector):document.body;}catch(e){}
-    if(!root)return null;
-    var text='',nodes=[],offsets=[],space=true;
+/** The pieces of text under an element that are read: furigana and what is not read aloud are left out. */
+private val EPUB_TEXT_JS = """
+  function texts(root){
     var silent=/(?:^|\s)(?:doc-)?(?:$EPUB_SILENT_ROLES)(?=\s|$)/i;
     var aid=/^(?:$EPUB_SILENT_TAGS)$/i;
-    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{
+    return document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{
       acceptNode:function(n){
         if(n.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
         if(aid.test(n.localName))return NodeFilter.FILTER_REJECT;
         return silent.test(n.getAttribute('epub:type')||'')||silent.test(n.getAttribute('role')||'')
           ?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
       }
-    }),node;
+    });
+  }
+""".trim()
+
+/**
+ * A chapter's text as the reader counts its letters: white space folded, soft hyphens and what is
+ * not read aloud left out, with the node and the offset each letter came from.
+ */
+private val EPUB_LETTERS_JS = """
+  $EPUB_TEXT_JS
+  function letters(selector){
+    var root=null;
+    try{root=selector?document.querySelector(selector):document.body;}catch(e){}
+    if(!root)return null;
+    var text='',nodes=[],offsets=[],space=true;
+    var walker=texts(root),node;
     while((node=walker.nextNode())){
       var data=node.data;
       for(var i=0;i<data.length;i++){
@@ -246,27 +257,56 @@ internal fun epubTurnTarget(
 /**
  * What the reader asks a page about the handwriting on it: which text a note was written by, and
  * where the text of notes written on other layouts is now. It is set up once in a page and changes
- * nothing in it. A chapter's letters are counted once and kept until its text changes, so asking
- * again costs a look-up for each note and no pass over the chapter.
+ * nothing in it.
+ *
+ * To name a letter by its number the chapter's text is counted, the same way as for reading aloud,
+ * a piece of text at a time: a few milliseconds of it, then the page has its turn again. It is
+ * kept until the page says its text has changed. The question a page turn waits for never counts:
+ * a page that has not counted yet answers with its screen and says so, and is asked again.
  *
  * Only pages of horizontal lines read left to right answer; any other page says it has no place
  * for a note, and its handwriting stays on the layout it was written in.
  */
 private val EPUB_INK_SCRIPT = """
 if(!window.__fumihaInk){(function(){
-  var I=window.__fumihaInk={},kept=null;
-  $EPUB_LETTERS_JS
-  function chapter(){
-    var size=document.body?document.body.textContent.length:-1;
-    if(!kept||kept.size!==size){
-      var all=letters(null);
-      if(!all)return null;
-      var first=new Map();
-      for(var i=0;i<all.nodes.length;i++)if(!first.has(all.nodes[i]))first.set(all.nodes[i],i);
-      kept={size:size,all:all,first:first};
+  var I=window.__fumihaInk={},kept=null,part=null,due=false;
+  $EPUB_TEXT_JS
+  // Counts for so many milliseconds at most; true once the whole chapter is counted.
+  function count(ms){
+    if(kept)return true;
+    if(!document.body)return false;
+    if(!part)part={walk:texts(document.body),nodes:[],starts:[],lead:[],index:new Map(),texts:[],length:0,space:true};
+    var end=performance.now()+ms,node,n=0;
+    while((node=part.walk.nextNode())){
+      var t=node.data.replace(/\u00AD/g,'').replace(/\s+/g,' ');
+      if(part.space&&t.charAt(0)===' ')t=t.slice(1);
+      if(t){
+        part.index.set(node,part.nodes.length);
+        part.nodes.push(node);part.starts.push(part.length);part.lead.push(part.space);part.texts.push(t);
+        part.length+=t.length;part.space=t.charAt(t.length-1)===' ';
+      }
+      if(++n%16===0&&performance.now()>end)return false;
     }
-    return kept;
+    kept={text:part.texts.join(''),nodes:part.nodes,starts:part.starts,lead:part.lead,index:part.index,at:-1,offsets:null};
+    part=null;
+    return true;
   }
+  function later(){
+    if(due||kept)return;
+    due=true;
+    setTimeout(function(){due=false;if(!count(6))later();},0);
+  }
+  // Marks and underlines the reader lays over a page hold no text and leave the count as it is.
+  function hasText(list){
+    for(var i=0;i<list.length;i++)if(list[i].nodeType===3?list[i].data:list[i].nodeType===1&&list[i].textContent)return true;
+    return false;
+  }
+  new MutationObserver(function(all){
+    for(var i=0;i<all.length;i++)if(all[i].type==='characterData'||hasText(all[i].addedNodes)||hasText(all[i].removedNodes)){
+      kept=null;part=null;later();
+      return;
+    }
+  }).observe(document.documentElement,{childList:true,characterData:true,subtree:true});
   function plain(){
     if(window.__fumihaPages||!document.body)return false;
     var b=getComputedStyle(document.body),d=getComputedStyle(document.documentElement);
@@ -278,13 +318,36 @@ if(!window.__fumihaInk){(function(){
     if(!d||!w||!h)return -1;
     return Math.round(Math.abs(d.scrollLeft)/w)+Math.round(Math.abs(d.scrollTop)/h);
   }
-  function rectOf(all,i){
-    var range=document.createRange();
-    range.setStart(all.nodes[i],all.offsets[i]);range.setEnd(all.nodes[i],all.offsets[i]+1);
+  // Where in the k-th piece of text each of its counted letters is.
+  function offsets(k){
+    if(kept.at===k)return kept.offsets;
+    var data=kept.nodes[k].data,space=kept.lead[k],out=[];
+    for(var i=0;i<data.length;i++){
+      var c=data.charAt(i);
+      if(c==='\u00AD')continue;
+      if(/\s/.test(c)){if(space)continue;space=true;}else space=false;
+      out.push(i);
+    }
+    kept.at=k;kept.offsets=out;
+    return out;
+  }
+  function pieceOf(i){
+    var lo=0,hi=kept.starts.length-1;
+    while(lo<hi){var mid=(lo+hi+1)>>1;if(kept.starts[mid]<=i)lo=mid;else hi=mid-1;}
+    return lo;
+  }
+  function half(i,from,to){var c=kept.text.charCodeAt(i);return c>=from&&c<=to;}
+  // A letter that takes two places is drawn once, at the first of them.
+  function rectOf(i){
+    if(i<0||i>=kept.text.length||half(i,0xDC00,0xDFFF))return null;
+    var k=pieceOf(i),node=kept.nodes[k],o=offsets(k)[i-kept.starts[k]],range=document.createRange();
+    if(o===undefined)return null;
+    range.setStart(node,o);range.setEnd(node,Math.min(node.data.length,o+(half(i,0xD800,0xDBFF)?2:1)));
     var rects=range.getClientRects();
-    for(var k=0;k<rects.length;k++)if(rects[k].width>0&&rects[k].height>0)return rects[k];
+    for(var j=0;j<rects.length;j++)if(rects[j].width>0&&rects[j].height>0)return rects[j];
     return null;
   }
+  function nodeAt(i){return kept.nodes[pieceOf(i)];}
   function fontOf(node){return parseFloat(getComputedStyle(node.parentElement).fontSize)||0;}
   // The column a letter stands in: the part of its paragraph that holds it.
   function column(node,r){
@@ -297,59 +360,105 @@ if(!window.__fumihaInk){(function(){
     }
     return [r.left,r.right];
   }
-  // The head of the line nearest the box l,t,r,b, given as shares of the view.
-  I.anchor=function(l,t,r,b){
-    var ch=plain()?chapter():null,w=window.innerWidth,h=window.innerHeight;
-    if(!ch||!w||!h||!document.caretRangeFromPoint)return 'none';
-    var all=ch.all;
-    function hit(x,y){
-      if(x<0||y<0||x>=w||y>=h)return -1;
-      var range=document.caretRangeFromPoint(x,y),node=range&&range.startContainer;
-      if(!node||node.nodeType!==3)return -1;
-      var i=ch.first.get(node);
-      if(i===undefined)return -1;
-      while(i+1<all.nodes.length&&all.nodes[i+1]===node&&all.offsets[i+1]<=range.startOffset)i++;
-      var box=rectOf(all,i);
-      if(!box||box.right<0||box.left>=w)return -1;
-      // The nearest text can lie far from the point; only a line the note stands by counts.
-      return box.bottom<y-box.height*1.5||box.top>y+box.height*1.5?-1:i;
+  // The number of the letter at a point of the view, or -1 when no line is by it.
+  function hit(x,y){
+    var w=window.innerWidth;
+    if(x<0||y<0||x>=w||y>=window.innerHeight)return -1;
+    var range=document.caretRangeFromPoint(x,y),node=range&&range.startContainer;
+    if(!node||node.nodeType!==3)return -1;
+    var k=kept.index.get(node);
+    if(k===undefined)return -1;
+    var at=offsets(k),j=0;
+    while(j+1<at.length&&at[j+1]<=range.startOffset)j++;
+    var i=kept.starts[k]+j,box=rectOf(i)||rectOf(i-1);
+    if(!box||box.right<0||box.left>=w)return -1;
+    // The nearest text can lie far from the point; only a line the note stands by counts.
+    return box.bottom<y-box.height*1.5||box.top>y+box.height*1.5?-1:i;
+  }
+  // The whole line the i-th letter stands on, from its first letter to its last.
+  function lineOf(i){
+    while(i>0&&!rectOf(i))i--;
+    var home=rectOf(i);
+    if(!home)return null;
+    function walk(step){
+      var last=i,near=home;
+      for(var j=i+step,n=0;j>=0&&j<kept.text.length&&n<300;j+=step,n++){
+        var q=rectOf(j);
+        if(!q)continue;
+        var off=Math.abs(q.top+q.height/2-near.top-near.height/2);
+        if(off>Math.max(near.height,q.height)*0.6||(step<0?q.left>near.left+1:q.left<near.left-1))break;
+        last=j;near=q;
+      }
+      return last;
     }
-    var cx=(l+r)/2*w,cy=(t+b)/2*h,xs=[cx,l*w,r*w],ys=[cy],k;
-    for(k=1;k<=25;k++){xs.push(cx+k*0.04*w);xs.push(cx-k*0.04*w);}
-    for(k=1;k<=8;k++){ys.push(cy+k*12);ys.push(cy-k*12);}
-    var found=-1;
-    for(var yi=0;yi<ys.length&&found<0;yi++)for(var xi=0;xi<xs.length&&found<0;xi++)found=hit(xs[xi],ys[yi]);
-    if(found<0)return 'none';
-    var line=rectOf(all,found),start=found;
-    for(var i=found-1,n=0;i>=0&&n<400;i--,n++){
-      if(all.text.charAt(i)===' ')continue;
-      var q=rectOf(all,i);
-      if(!q)continue;
-      if(Math.abs(q.top-line.top)>line.height*0.6||q.left>line.left+1)break;
-      start=i;line=q;
+    var from=walk(-1),to=walk(1);
+    while(from<to&&kept.text.charAt(from)===' ')from++;
+    while(to>from&&kept.text.charAt(to)===' ')to--;
+    return [from,to];
+  }
+  function near(l,t,r,b){
+    var w=window.innerWidth,h=window.innerHeight,found=[],k;
+    var L=l*w,T=t*h,R=r*w,B=b*h,C=(L+R)/2,size=fontOf(document.body.firstChild||document.body)||16;
+    var y=T+Math.min((B-T)/2,size*1.2);
+    function look(x,y){
+      if(found.length>=6)return;
+      var i=hit(x,y);
+      if(i<0||found.some(function(f){return i>=f[0]&&i<=f[1];}))return;
+      var line=lineOf(i);
+      if(line&&!found.some(function(f){return line[0]===f[0];}))found.push(line);
     }
-    var col=column(all.nodes[start],line);
-    return ['ok',shown(),w,h,start,line.left,line.top,line.width,line.height,fontOf(all.nodes[start]),col[0],col[1],
-      all.text.substr(start,$EPUB_INK_SNIPPET)].join('\n');
+    var ys=[y,y-size*0.8,y+size*0.8,y-size*1.6,y+size*1.6],xs=[L+1,C,R-1];
+    ys.forEach(function(v){xs.forEach(function(u){look(u,v);});});
+    // No text under the note itself: the nearest beside it, then above and below.
+    if(!found.length){
+      for(k=1;k<=25;k++){xs.push(C+k*0.04*w);xs.push(C-k*0.04*w);}
+      for(k=3;k<=8;k++){ys.push(y+k*12);ys.push(y-k*12);}
+      for(k=0;k<ys.length&&!found.length;k++)for(var x=0;x<xs.length&&!found.length;x++)look(xs[x],ys[k]);
+    }
+    if(!found.length)return 'none';
+    function n(v){return Math.round(v*100)/100;}
+    var out=['ok',shown(),w,h];
+    found.forEach(function(f){
+      var letters=[],home=null,where=0,font=0,last=null;
+      for(var i=f[0];i<=f[1];i++){
+        var q=kept.text.charAt(i)===' '?null:rectOf(i);
+        if(!q){letters.push('-');continue;}
+        var node=nodeAt(i);
+        if(node!==last){last=node;font=fontOf(node);}
+        if(!home){home=q;where=i;}
+        letters.push([n(q.left),n(q.top),n(q.width),n(q.height),n(font)].join(','));
+      }
+      var col=home?column(nodeAt(where),home):[0,0];
+      out.push([f[0],n(col[0]),n(col[1])].join(','),letters.join(';'),kept.text.slice(f[0],f[1]+1+$EPUB_INK_SNIPPET));
+    });
+    return out.join('\n');
+  }
+  // The lines of text near each box, [left, top, right, bottom] in shares of the view.
+  I.lines=function(boxes){
+    if(!plain()||!window.innerWidth||!window.innerHeight||!document.caretRangeFromPoint||!count(Infinity))
+      return boxes.map(function(){return 'none';}).join('\f');
+    return boxes.map(function(b){return near(b[0],b[1],b[2],b[3]);}).join('\f');
   };
   // Where each of the anchors in list, [count, letters], is now, on whichever screen of the chapter.
   I.places=function(list){
-    var w=window.innerWidth,h=window.innerHeight,at=shown(),out=[at,w,h];
-    var ch=at>=0&&plain()?chapter():null;
+    var w=window.innerWidth,h=window.innerHeight,at=shown(),fits=plain();
+    var loaded=document.readyState==='complete'&&(!document.fonts||document.fonts.status!=='loading');
+    if(fits&&!kept)later();
+    if(at<0||!loaded||(fits&&!kept))return [at,w,h,'wait'].join('\n');
+    var out=[at,w,h,'ready'];
     for(var k=0;k<list.length;k++){
       var line='-';
-      if(ch){
-        var all=ch.all,i=list[k][0],t=list[k][1];
-        if(all.text.substr(i,t.length)!==t){
-          var best=-1,hit=all.text.indexOf(t);
-          while(hit>=0){if(best<0||Math.abs(hit-i)<Math.abs(best-i))best=hit;hit=all.text.indexOf(t,hit+1);}
-          i=best;
+      if(fits){
+        var i=list[k][0],t=list[k][1];
+        if(!kept.text.startsWith(t,i)){
+          var a=kept.text.lastIndexOf(t,i),b=kept.text.indexOf(t,i);
+          i=a<0?b:b<0||i-a<=b-i?a:b;
         }
-        var r=i>=0?rectOf(all,i):null;
+        var r=i>=0?rectOf(i):null;
         if(r){
           var ox=Math.floor((r.left+r.width/2)/w),oy=Math.floor((r.top+r.height/2)/h);
-          var col=column(all.nodes[i],r);
-          line=[at+ox+oy,r.left-ox*w,r.top-oy*h,r.width,r.height,fontOf(all.nodes[i]),col[0]-ox*w,col[1]-ox*w].join(',');
+          var node=nodeAt(i),col=column(node,r);
+          line=[at+ox+oy,r.left-ox*w,r.top-oy*h,r.width,r.height,fontOf(node),col[0]-ox*w,col[1]-ox*w].join(',');
         }
       }
       out.push(line);
@@ -359,9 +468,11 @@ if(!window.__fumihaInk){(function(){
 })();}
 """.trim()
 
-/** Asks the page which text the box [left], [top], [right], [bottom] stands by, given as shares of the view. */
-internal fun epubInkAnchorScript(left: Float, top: Float, right: Float, bottom: Float): String =
-    "(function(){$EPUB_INK_SCRIPT\nreturn window.__fumihaInk.anchor($left,$top,$right,$bottom);})()"
+/** Asks the page which lines of text the notes with these [boxes] stand by; [parseEpubInkLines] reads the answer. */
+internal fun epubInkLinesScript(boxes: List<InkNoteBox>): String =
+    "(function(){$EPUB_INK_SCRIPT\nreturn window.__fumihaInk.lines([" + boxes.joinToString(",") {
+        "[${it.left / READER_INK_WIDTH},${it.top / READER_INK_HEIGHT},${it.right / READER_INK_WIDTH},${it.bottom / READER_INK_HEIGHT}]"
+    } + "]);})()"
 
 /**
  * Asks the page which screen it shows, as [EPUB_SCREEN_SCRIPT] does, and in the same answer where

@@ -71,52 +71,8 @@ class EpubInkAnchorsTest {
         assertTrue(sameInk(named, listOf(plain[0] + (INK_ID to "a1"))))
     }
 
-    @Test fun strokesCloseInTimeAndPlaceAreOneNote() {
-        val word = listOf(
-            WrittenInk("a", 440f, 660f, 490f, 705f, 1_000),
-            WrittenInk("b", 490f, 660f, 535f, 705f, 1_600),
-            WrittenInk("c", 535f, 660f, 580f, 705f, 2_300),
-        )
-        assertEquals(listOf(listOf("a", "b", "c")), groupWrittenInk(word).map { note -> note.map { it.id } })
-    }
-
-    @Test fun aStrokeWrittenLaterOrElsewhereBeginsAnotherNote() {
-        val first = WrittenInk("a", 440f, 660f, 490f, 705f, 1_000)
-        val late = WrittenInk("b", 490f, 660f, 535f, 705f, 1_000 + EPUB_INK_NOTE_GAP_MS + 1)
-        val far = WrittenInk("c", 490f, 900f, 535f, 940f, 1_500)
-        assertEquals(listOf(listOf("a"), listOf("b")), groupWrittenInk(listOf(first, late)).map { note -> note.map { it.id } })
-        assertEquals(listOf(listOf("a"), listOf("c")), groupWrittenInk(listOf(first, far)).map { note -> note.map { it.id } })
-        // A note takes a stroke that follows it; the box it then has takes the next one further on.
-        val box = first.noteBox()
-        assertTrue(box.takes(WrittenInk("d", 560f, 660f, 600f, 705f, 2_000)))
-        assertFalse(box.takes(WrittenInk("e", 700f, 660f, 740f, 705f, 2_000)))
-        assertTrue(box.with(WrittenInk("d", 560f, 660f, 600f, 705f, 2_000)).takes(WrittenInk("e", 680f, 660f, 740f, 705f, 2_500)))
-    }
-
-    @Test fun thePagesAnswerBecomesTheAnchorOfTheNote() {
-        val answer = "ok\n1\n930\n1185\n3945\n201\n597.6\n8.7\n19\n16\n185\n745\nSabah, limanın ü"
-        val body = InkNoteBox(444f, 666f, 577f, 705f, 0)
-        val found = assertNotNull(parseEpubInkAnchor(answer, "c2.xhtml", body))
-        assertEquals(1, found.screen)
-        assertEquals(anchor, found.anchor)
-        assertNull(parseEpubInkAnchor("none", "c2.xhtml", body))
-        assertNull(parseEpubInkAnchor(null, "c2.xhtml", body))
-        assertNull(parseEpubInkAnchor(answer.replace("\n16\n", "\n0\n"), "c2.xhtml", body))
-    }
-
-    @Test fun aNoteBesideTheColumnIsAMarginNote() {
-        val answer = "ok\n1\n930\n1185\n3945\n201\n597.6\n8.7\n19\n16\n185\n745\nSabah, limanın ü"
-        // 60..160 ink units of a view 930 wide is 55.8..148.8: left of the column that begins at 185.
-        val left = assertNotNull(parseEpubInkAnchor(answer, "c2.xhtml", InkNoteBox(60f, 650f, 160f, 700f, 0))).anchor
-        assertEquals("l", left.margin)
-        near((55.8f - 185f) / 16f, left.marginEm, 0.01f)
-        val right = assertNotNull(parseEpubInkAnchor(answer, "c2.xhtml", InkNoteBox(850f, 650f, 950f, 700f, 0))).anchor
-        assertEquals("r", right.margin)
-        near((790.5f - 745f) / 16f, right.marginEm, 0.01f)
-    }
-
     @Test fun thePagesAnswerSaysWhereEachAnchorIsNow() {
-        val answer = "2\n463\n1185\n3,15,746.5,8.7,19,16,14,449\n-\n2,15,100,8.7,19,16,14,449"
+        val answer = "2\n463\n1185\nready\n3,15,746.5,8.7,19,16,14,449\n-\n2,15,100,8.7,19,16,14,449"
         val places = assertNotNull(parseEpubInkPlaces(answer))
         assertEquals(2, places.screen)
         assertEquals(463f, places.viewWidth)
@@ -124,7 +80,12 @@ class EpubInkAnchorsTest {
         assertEquals(EpubAnchorPlace(3, 15f, 746.5f, 8.7f, 19f, 16f, 14f, 449f), places.places[0])
         assertNull(parseEpubInkPlaces("-1"))
         assertNull(parseEpubInkPlaces(null))
-        assertEquals(emptyList(), parseEpubInkPlaces("0\n930\n1185")?.places)
+        assertTrue(places.ready)
+        assertEquals(emptyList(), parseEpubInkPlaces("0\n930\n1185\nready")?.places)
+        // A page that has not counted its letters says its screen all the same.
+        val early = assertNotNull(parseEpubInkPlaces("2\n930\n1185\nwait"))
+        assertEquals(2, early.screen)
+        assertFalse(early.ready)
     }
 
     private val word = listOf(
@@ -206,6 +167,55 @@ class EpubInkAnchorsTest {
         val all = shown.flatMap(::points)
         assertTrue(all.all { it.first in 0f..1000f })
         assertTrue(shown[0].w < 4f)
+    }
+
+    @Test fun typedTextKeepsItsSizeByTheTypeAndStaysInsideTheView() {
+        // Typed text is drawn 1.9 thousandths of the view's width tall for each step of its size.
+        val typed = DemoStroke(16f, "#1E1D1B", "444,666", "textbox", text = "not: buraya bak")
+        val now = EpubAnchorPlace(0, 300f, 500f, 8.7f, 19f, 16f, 14f, 449f)
+        val shown = projectInkNote(listOf(typed), anchor, now, 465f, 1185f).single()
+        assertEquals(typed.text, shown.text)
+        near(16f * 930f, shown.w * 465f, 1f)
+        // Its one point is far enough from the edge for its letters to be in the view.
+        val right = points(shown).single().first / 1000f * 465f + typed.text.length * shown.w * 1.9f * 0.5f / 1000f * 465f
+        assertTrue(right <= 465f, "was $right")
+    }
+
+    @Test fun answersThatDifferByRoundingAreTheSamePlaces() {
+        val one = mapOf("a" to place(3))
+        assertTrue(sameInkPlaces(one, mapOf("a" to place(3).copy(x = 15.3f))))
+        assertFalse(sameInkPlaces(one, mapOf("a" to place(3).copy(x = 17f))))
+        assertFalse(sameInkPlaces(one, mapOf("a" to place(4))))
+        assertFalse(sameInkPlaces(one, one + ("b" to place(3))))
+    }
+
+    @Test fun aSheetDeletedOnAnotherDeviceIsEmptiedUnlessItHasUnsavedStrokes() {
+        val a = epubInkSheet(wide, 3, 1)
+        val b = epubInkSheet(wide, 4, 0)
+        val c = epubInkSheet(narrow, 3, 3)
+        val d = epubInkSheet(narrow, 5, 0)
+        val ink = listOf(anchored("444,666 489,705", "a"))
+        val more = ink + stroke("5,5 6,6")
+        val open = mapOf(a to ink, b to ink, c to more, d to emptyList<Any?>())
+        val changed = inkSheetsReadAgain(open, mapOf(a to listOf(ink[0].toMap()), c to ink)) { it == c }
+        // One is as it was, one is gone, and one has a stroke that is not saved yet.
+        assertEquals(mapOf<Int, List<Any?>>(b to emptyList()), changed)
+        assertEquals(setOf(b, c), inkSheetsReadAgain(open, mapOf(a to ink, c to ink)) { false }.keys)
+        assertEquals(mapOf<Int, List<Any?>>(a to ink), inkSheetsReadAgain(emptyMap(), mapOf(a to ink)) { false })
+        // The very sheet that is gone is kept while it has a stroke of this device alone.
+        assertEquals(emptyMap(), inkSheetsReadAgain(mapOf(b to ink), emptyMap()) { true })
+    }
+
+    @Test fun onlyInkThatDoesNotKnowItsTextIsBoundToItsLayout() {
+        val own = epubInkSheet(narrow, 3, 3)
+        fun page(vararg ink: Any?) = initialCatalogState().update(
+            "r.book" to 3, "r.epub" to true, "r.page" to 3, "r.inkSheet" to own, inkPath(3, own) to ink.toList(),
+        ).inkBoundToLayout()
+        val known = anchored("444,666 489,705", "a")
+        assertEquals(false to true, page(known))
+        assertEquals(true to false, page(stroke("5,5 6,6")))
+        assertEquals(true to true, page(known, stroke("5,5 6,6")))
+        assertEquals(false to false, page())
     }
 
     private fun place(screen: Int) = EpubAnchorPlace(screen, 15f, 746.5f, 8.7f, 19f, 16f, 14f, 449f)

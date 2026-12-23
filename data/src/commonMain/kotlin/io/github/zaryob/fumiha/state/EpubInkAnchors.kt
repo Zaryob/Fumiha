@@ -21,13 +21,6 @@ const val INK_ID = io.github.zaryob.fumiha.ink.INK_ID
 const val INK_GROUP = io.github.zaryob.fumiha.ink.INK_GROUP
 const val INK_ANCHOR = io.github.zaryob.fumiha.ink.INK_ANCHOR
 
-/** How long after a note's last stroke another stroke still belongs to it. */
-const val EPUB_INK_NOTE_GAP_MS = 8_000L
-
-/** How far from a note, in ink units across and down, a stroke may begin and still belong to it. */
-const val EPUB_INK_NOTE_REACH_X = 90f
-const val EPUB_INK_NOTE_REACH_Y = 70f
-
 /** How much a note may grow or shrink with the type it stands by. */
 const val EPUB_INK_SCALE_MIN = 0.6f
 const val EPUB_INK_SCALE_MAX = 1.6f
@@ -39,8 +32,9 @@ const val EPUB_INK_NOTES_ASKED = 48
 const val EPUB_INK_SNIPPET = 16
 
 /**
- * Where a note stands in its chapter: the letter at the head of the line it was written by, counted
- * in the chapter's text with its white space folded ([index]), and the letters from there on
+ * Where a note stands in its chapter: the letter nearest the note's left end on the line it was
+ * written on (for a note in the margin, the letter at the head of the line beside it), counted in
+ * the chapter's text with its white space folded ([index]), and the letters from there on
  * ([snippet]) to find it again should the count be off. The rest is how the page looked when the
  * note was written, in the page's own units: where that letter was drawn, the size of its type,
  * the size of the view, and the edges of its column. A note in the margin ([margin] "l" or "r")
@@ -111,8 +105,9 @@ fun inkAnchorFields(stroke: Any?): Map<String, String> {
 }
 
 /** [strokes] with the note [group] and its [anchor] written on the ones named in [ids]; the others are the same objects. */
-fun withInkAnchor(strokes: List<Any?>, ids: Set<String>, group: String, anchor: String): List<Any?> =
-    strokes.map { stroke ->
+fun withInkAnchor(strokes: List<Any?>, ids: Set<String>, group: String, anchor: String): List<Any?> {
+    if (strokes.none { inkId(it) in ids }) return strokes
+    return strokes.map { stroke ->
         val id = inkId(stroke)
         if (id == null || id !in ids || stroke !is Map<*, *>) stroke
         else LinkedHashMap<Any?, Any?>(stroke).apply {
@@ -120,87 +115,6 @@ fun withInkAnchor(strokes: List<Any?>, ids: Set<String>, group: String, anchor: 
             put(INK_ANCHOR, anchor)
         }
     }
-
-/** A stroke as it was written: its box in ink units, and when. */
-data class WrittenInk(val id: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val at: Long)
-
-/** The box of a stroke's points in ink units, or null when it has none. */
-fun writtenInk(id: String, points: String, at: Long): WrittenInk? {
-    val samples = parseInkSamples(points)
-    if (samples.isEmpty()) return null
-    return WrittenInk(id, samples.minOf { it.x }, samples.minOf { it.y }, samples.maxOf { it.x }, samples.maxOf { it.y }, at)
-}
-
-/** A note being written: the box of its strokes so far and when the last of them was made. */
-data class InkNoteBox(val left: Float, val top: Float, val right: Float, val bottom: Float, val lastAt: Long) {
-    fun with(stroke: WrittenInk) = InkNoteBox(
-        minOf(left, stroke.left), minOf(top, stroke.top), maxOf(right, stroke.right), maxOf(bottom, stroke.bottom),
-        maxOf(lastAt, stroke.at),
-    )
-
-    /** Whether [stroke] was written soon enough after the note and near enough to it to be part of it. */
-    fun takes(stroke: WrittenInk): Boolean =
-        stroke.at - lastAt in 0..EPUB_INK_NOTE_GAP_MS &&
-            stroke.left <= right + EPUB_INK_NOTE_REACH_X && stroke.right >= left - EPUB_INK_NOTE_REACH_X &&
-            stroke.top <= bottom + EPUB_INK_NOTE_REACH_Y && stroke.bottom >= top - EPUB_INK_NOTE_REACH_Y
-}
-
-fun WrittenInk.noteBox() = InkNoteBox(left, top, right, bottom, at)
-
-/** [written], in the order it was made, as the notes it makes up. */
-fun groupWrittenInk(written: List<WrittenInk>): List<List<WrittenInk>> {
-    val notes = mutableListOf<MutableList<WrittenInk>>()
-    var box: InkNoteBox? = null
-    for (stroke in written) {
-        val open = box
-        if (open != null && open.takes(stroke)) {
-            notes.last() += stroke
-            box = open.with(stroke)
-        } else {
-            notes += mutableListOf(stroke)
-            box = stroke.noteBox()
-        }
-    }
-    return notes
-}
-
-/** What a page answered about the place a note was written at. */
-data class EpubInkAnchorAnswer(val screen: Int, val anchor: EpubInkAnchor)
-
-/**
- * Reads the page's answer to "what text is by this box" for a note whose strokes fill [box] of a
- * view in ink units, in the chapter [href]. The answer is lines: "ok", the screen, the view's
- * width and height, the letter's count, its left, top, width and height, the type size, the
- * column's left and right, and the letters. A note whose middle lies outside the column is a
- * margin note. Null when the page had no answer.
- */
-fun parseEpubInkAnchor(answer: String?, href: String, box: InkNoteBox): EpubInkAnchorAnswer? {
-    val lines = answer?.split('\n', limit = 13)?.takeIf { it.size == 13 && it[0] == "ok" } ?: return null
-    val numbers = lines.subList(1, 12).map { it.toFloatOrNull()?.takeIf(Float::isFinite) ?: return null }
-    val (viewWidth, viewHeight) = numbers[1] to numbers[2]
-    val font = numbers[8]
-    if (viewWidth <= 0f || viewHeight <= 0f || font <= 0f || lines[12].isEmpty() || numbers[3] < 0f) return null
-    val columnLeft = numbers[9]
-    val columnRight = numbers[10]
-    val left = box.left / READER_INK_WIDTH * viewWidth
-    val middle = (box.left + box.right) / 2f / READER_INK_WIDTH * viewWidth
-    val margin = when {
-        middle < columnLeft -> "l"
-        middle > columnRight -> "r"
-        else -> ""
-    }
-    val marginEm = when (margin) {
-        "l" -> (left - columnLeft) / font
-        "r" -> (left - columnRight) / font
-        else -> 0f
-    }
-    return EpubInkAnchorAnswer(
-        numbers[0].toInt(),
-        EpubInkAnchor(
-            numbers[3].toInt(), numbers[4], numbers[5], numbers[6], numbers[7], font, viewWidth, viewHeight,
-            columnLeft, columnRight, margin, marginEm, href, lines[12],
-        ),
-    )
 }
 
 /** Where an anchor's letter is drawn now: on which screen of the chapter, and as that screen shows it. */
@@ -215,26 +129,45 @@ data class EpubAnchorPlace(
     val columnRight: Float,
 )
 
-/** What a page answered about the anchors it was asked for: its screen, its view, and a place for each it found. */
-data class EpubInkPlaces(val screen: Int, val viewWidth: Float, val viewHeight: Float, val places: List<EpubAnchorPlace?>)
+/**
+ * What a page answered about the anchors it was asked for: its screen, its view, and a place for
+ * each it found. A page still loading, or that has not counted its letters yet, says its screen
+ * and is not [ready]; it is asked for the places again.
+ */
+data class EpubInkPlaces(
+    val screen: Int, val viewWidth: Float, val viewHeight: Float, val ready: Boolean, val places: List<EpubAnchorPlace?>,
+)
 
 /**
  * Reads the page's answer to "where are these anchors now": the screen in view, the view's width
- * and height, then a line for each anchor, "-" for one it could not find, else the screen it is
- * on, its left, top, width and height there, the type size and the column's left and right.
+ * and height, "ready" or "wait", then a line for each anchor, "-" for one it could not find, else
+ * the screen it is on, its left, top, width and height there, the type size and the column's left and right.
  */
 fun parseEpubInkPlaces(answer: String?): EpubInkPlaces? {
-    val lines = answer?.split('\n')?.takeIf { it.size >= 3 } ?: return null
+    val lines = answer?.split('\n')?.takeIf { it.size >= 4 } ?: return null
     val screen = lines[0].toIntOrNull() ?: return null
     val viewWidth = lines[1].toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: return null
     val viewHeight = lines[2].toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: return null
-    val places = lines.drop(3).map { line ->
+    val places = lines.drop(4).map { line ->
         val numbers = line.split(',').mapNotNull { it.toFloatOrNull()?.takeIf(Float::isFinite) }
         if (numbers.size != 8 || numbers[0] < 0f || numbers[5] <= 0f) null
         else EpubAnchorPlace(numbers[0].toInt(), numbers[1], numbers[2], numbers[3], numbers[4], numbers[5], numbers[6], numbers[7])
     }
-    return EpubInkPlaces(screen, viewWidth, viewHeight, places)
+    return EpubInkPlaces(screen, viewWidth, viewHeight, lines[3] == "ready", places)
 }
+
+/** Whether two answers put every anchor in the same place, up to what rounding makes of it. */
+fun sameInkPlaces(one: Map<String, EpubAnchorPlace>, other: Map<String, EpubAnchorPlace>): Boolean {
+    fun near(a: Float, b: Float) = kotlin.math.abs(a - b) <= EPUB_INK_PLACE_SLACK
+    return one.keys == other.keys && one.all { (anchor, a) ->
+        val b = other.getValue(anchor)
+        a.screen == b.screen && near(a.x, b.x) && near(a.y, b.y) && near(a.font, b.font) &&
+            near(a.columnLeft, b.columnLeft) && near(a.columnRight, b.columnRight)
+    }
+}
+
+/** How far apart, in the page's units, two answers about one letter may be and still be the same place. */
+private const val EPUB_INK_PLACE_SLACK = 0.6f
 
 /** A saved stroke that says where it stands, with the sheet it is saved on. */
 data class AnchoredInk(val sheet: Int, val id: String, val group: String, val anchorText: String, val anchor: EpubInkAnchor, val stroke: DemoStroke)
@@ -301,14 +234,17 @@ fun projectInkNote(
             toX = now.x
         }
     }
-    val moved = strokes.map { stroke ->
-        parseInkSamples(stroke.pts).map { sample ->
-            val x = sample.x / READER_INK_WIDTH * anchor.viewWidth
-            val y = sample.y / READER_INK_HEIGHT * anchor.viewHeight
-            sample.copy(x = toX + (x - fromX) * scale, y = now.y + (y - anchor.y) * scale)
-        }
+    fun moved(samples: List<io.github.zaryob.fumiha.ink.InkSample>) = samples.map { sample ->
+        val x = sample.x / READER_INK_WIDTH * anchor.viewWidth
+        val y = sample.y / READER_INK_HEIGHT * anchor.viewHeight
+        sample.copy(x = toX + (x - fromX) * scale, y = now.y + (y - anchor.y) * scale)
     }
-    val all = moved.flatten()
+    val moved = strokes.map { moved(parseInkSamples(it.pts)) }
+    // Typed text has one point and takes more room than that.
+    val typed = strokes.filter { it.kind == "textbox" }.mapNotNull { writtenInk("", it, 0) }.flatMap { box ->
+        moved(listOf(io.github.zaryob.fumiha.ink.InkSample(box.left, box.top), io.github.zaryob.fumiha.ink.InkSample(box.right, box.bottom)))
+    }
+    val all = moved.flatten() + typed
     if (all.isEmpty()) return emptyList()
     val left = all.minOf { it.x }
     val top = all.minOf { it.y }
@@ -331,7 +267,8 @@ fun projectInkNote(
             )
         }
         stroke.copy(
-            w = stroke.w * scale * fit,
+            // Typed text is drawn in a size that is a share of the view's width; a pen's width is not.
+            w = stroke.w * scale * fit * if (stroke.kind == "textbox") anchor.viewWidth / viewWidth else 1f,
             pts = encodeInkSamples(points),
             // A mark's width is kept as a share of the view's width.
             pageWidth = stroke.pageWidth * anchor.viewWidth / viewWidth * scale * fit,
@@ -403,4 +340,30 @@ fun UiState.savedInkSheets(book: Int): Map<Int, List<Any?>> {
         sheets[sheet] = strokes as? List<*> ?: continue
     }
     return sheets
+}
+
+/**
+ * The open sheets of a book that change when its handwriting is read again, after a sync or a
+ * restored backup: a sheet in [saved] that is not what is [open], and, emptied, an open sheet that
+ * is no longer saved, as its strokes were deleted on another device. A sheet for which [unsaved]
+ * holds has strokes of this device that the saved ones do not know yet; it is left as it is.
+ */
+fun inkSheetsReadAgain(
+    open: Map<Int, List<Any?>>, saved: Map<Int, List<Any?>>, unsaved: (Int) -> Boolean,
+): Map<Int, List<Any?>> {
+    val changed = mutableMapOf<Int, List<Any?>>()
+    for ((sheet, strokes) in saved) {
+        if (!unsaved(sheet) && open[sheet]?.let { sameInk(it, strokes) } != true) changed[sheet] = strokes
+    }
+    for ((sheet, strokes) in open) {
+        if (strokes.isNotEmpty() && sheet !in saved && !unsaved(sheet)) changed[sheet] = emptyList()
+    }
+    return changed
+}
+
+/** Whether any stroke of the page in view belongs to its layout alone, and whether any stands by its text. */
+fun UiState.inkBoundToLayout(): Pair<Boolean, Boolean> {
+    val strokes = list(inkPath(i("r.book"), inkSheet())).filterNot { io.github.zaryob.fumiha.ink.isInkSheetBreak(it) }
+    val (free, bound) = strokes.partition { decodeEpubInkAnchor(inkAnchorFields(it)[INK_ANCHOR]) != null }
+    return bound.isNotEmpty() to free.isNotEmpty()
 }

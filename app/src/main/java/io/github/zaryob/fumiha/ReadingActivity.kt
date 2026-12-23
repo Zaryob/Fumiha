@@ -134,6 +134,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.zaryob.fumiha.state.inkBoundToLayout
 import io.github.zaryob.fumiha.state.notebookInkColor
 import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_BOTTOM_DEFAULT
@@ -1388,8 +1389,8 @@ class ReadingActivity : FragmentActivity() {
                 model.report(message)
             }
             // Two columns are another layout, and the ink written on the one page belongs to it:
-            // a chapter that has ink asks before the pages move under it. The iOS reader asks the
-            // same question, from the same words, in FumihaIosBridge.warnBeforeLayoutChange.
+            // a chapter with ink that does not know its text asks before the pages move under it.
+            // The iOS reader asks about any ink, in FumihaIosBridge.warnBeforeLayoutChange.
             action.startsWith("set:r.a.cols:") && columnsChangeHidesInk(action.substringAfterLast(':')) -> {
                 val reader = model
                 askBeforeLayoutChange { reader.dispatch(action) }
@@ -1422,15 +1423,18 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
-    /** Whether choosing [value] for the columns would move the pages under ink written on the chapter in view. */
+    /**
+     * Whether choosing [value] for the columns would hide ink of the page in view. Ink that stands
+     * by its text is shown in the new columns too, and needs no question.
+     */
     private fun columnsChangeHidesInk(value: String): Boolean =
         columnsChangeRelaysThePage(value) && model.state.b("r.epub") &&
-            model.state.hasInk()
+            model.state.inkBoundToLayout().first
 
     private fun askBeforeLayoutChange(apply: () -> Unit) {
         android.app.AlertDialog.Builder(this)
             .setTitle(R.string.layout_change_title)
-            .setMessage(R.string.layout_change_message)
+            .setMessage(if (model.state.inkBoundToLayout().second) R.string.layout_change_message_some else R.string.layout_change_message)
             .setPositiveButton(R.string.layout_change_apply) { _, _ -> apply() }
             .setNegativeButton(R.string.layout_change_keep, null)
             .show()

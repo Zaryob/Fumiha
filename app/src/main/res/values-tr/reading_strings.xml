@@ -14,6 +14,7 @@
     <string name="profile_photo_save_failed">Fotoğraf kaydedilemedi.</string>
     <string name="layout_change_title">Yazı düzeni değişsin mi?</string>
     <string name="layout_change_message">Bu bölümdeki çizim geçerli düzene aittir ve değişiklikten sonra görünmez.</string>
+    <string name="layout_change_message_some">Bu sayfadaki çizimin bir kısmı geçerli düzene aittir ve değişiklikten sonra görünmez.</string>
     <string name="layout_change_keep">Kalsın</string>
     <string name="layout_change_apply">Uygula</string>
 </resources>

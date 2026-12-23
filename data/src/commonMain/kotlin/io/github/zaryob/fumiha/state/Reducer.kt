@@ -463,9 +463,12 @@ internal class Reducer(private var state: UiState) {
             }
             "eraseInkBatch" -> {
                 val splitMode = first == "split"
-                val removed = second.split(',').mapNotNull(String::toIntOrNull).toSet()
+                // A stroke is named by its place in the list, or by its own name after a "#".
+                val picked = second.split(',')
+                val removed = picked.mapNotNull(String::toIntOrNull).toSet()
+                val names = picked.filter { it.startsWith("#") }.map { it.drop(1) }.toSet()
                 val before = list(strokeKey(splitMode))
-                commitInkEdit(splitMode, before.filterIndexed { index, _ -> index !in removed })
+                commitInkEdit(splitMode, before.filterIndexed { index, stroke -> index !in removed && inkId(stroke).let { it == null || it !in names } })
             }
             "eraseInkAt" -> {
                 val splitMode = first == "split"

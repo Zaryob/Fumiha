@@ -15,6 +15,7 @@
     <string name="profile_photo_save_failed">写真を保存できませんでした。</string>
     <string name="layout_change_title">レイアウトを変更しますか？</string>
     <string name="layout_change_message">この章の手書きは現在のレイアウトに属しており、変更後は表示されません。</string>
+    <string name="layout_change_message_some">このページの手書きの一部は現在のレイアウトに属しており、変更後は表示されません。</string>
     <string name="layout_change_keep">戻す</string>
     <string name="layout_change_apply">適用</string>
 </resources>

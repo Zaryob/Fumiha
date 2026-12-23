@@ -166,6 +166,7 @@ import io.github.zaryob.fumiha.state.epubInkWaitingSheet
 import io.github.zaryob.fumiha.state.epubInkAfterEdit
 import io.github.zaryob.fumiha.state.epubInkBeforeAnswer
 import io.github.zaryob.fumiha.state.epubInkSharedSheet
+import io.github.zaryob.fumiha.state.epubInkSheetLayout
 import io.github.zaryob.fumiha.state.isEpubInkWaitingSheet
 import io.github.zaryob.fumiha.state.inkJoinedSheet
 import io.github.zaryob.fumiha.state.sameInk
@@ -176,8 +177,11 @@ import io.github.zaryob.fumiha.state.CarriedInk
 import io.github.zaryob.fumiha.state.EpubAnchorPlace
 import io.github.zaryob.fumiha.state.EpubInkPlaces
 import io.github.zaryob.fumiha.state.INK_ID
-import io.github.zaryob.fumiha.state.InkNoteBox
-import io.github.zaryob.fumiha.state.WrittenInk
+import io.github.zaryob.fumiha.state.EpubInkNotes
+import io.github.zaryob.fumiha.state.INK_ANCHOR
+import io.github.zaryob.fumiha.state.InkNote
+import io.github.zaryob.fumiha.state.InkNoteAnchor
+import io.github.zaryob.fumiha.state.InkNotePage
 import io.github.zaryob.fumiha.state.anchoredInkElsewhere
 import io.github.zaryob.fumiha.state.anchorsAsked
 import io.github.zaryob.fumiha.state.carriedInkByScreen
@@ -185,13 +189,18 @@ import io.github.zaryob.fumiha.state.decodeEpubInkAnchor
 import io.github.zaryob.fumiha.state.encodeCarriedInk
 import io.github.zaryob.fumiha.state.encoded
 import io.github.zaryob.fumiha.state.eraseInkById
-import io.github.zaryob.fumiha.state.groupWrittenInk
+import io.github.zaryob.fumiha.state.epubInkAnchorOf
 import io.github.zaryob.fumiha.state.inkId
-import io.github.zaryob.fumiha.state.noteBox
-import io.github.zaryob.fumiha.state.parseEpubInkAnchor
+import io.github.zaryob.fumiha.state.inkAnchorFields
+import io.github.zaryob.fumiha.state.inkFillOutline
+import io.github.zaryob.fumiha.state.inkSheetsReadAgain
+import io.github.zaryob.fumiha.state.nameNewInk
+import io.github.zaryob.fumiha.state.parseDemoStroke
+import io.github.zaryob.fumiha.state.parseEpubInkLines
 import io.github.zaryob.fumiha.state.parseEpubInkPlaces
 import io.github.zaryob.fumiha.state.savedInkSheets
-import io.github.zaryob.fumiha.state.withInkAnchor
+import io.github.zaryob.fumiha.state.sameInkPlaces
+import io.github.zaryob.fumiha.state.withInkAnchors
 import io.github.zaryob.fumiha.state.writtenInk
 import io.github.zaryob.fumiha.state.inkPath
 import io.github.zaryob.fumiha.state.joinInkSheets
@@ -1128,6 +1137,7 @@ internal class ReadingModel(
                     lastWrite?.join()
                     val result = repository.restoreBackup(uri)
                     inkHistories.clear()
+                    carriedErased.clear()
                     refreshOpenBookAttachments()
                     refreshStudyNotebooks(reload = true)
                     report(if (result.unmatched == 0) {
@@ -1150,12 +1160,13 @@ internal class ReadingModel(
     private suspend fun refreshOpenBookAttachments() {
         val book = readingBook ?: return
         val active = document ?: return
+        val since = inkWrites
         val notes = repository.readerNotes(book.id)
         val marks = repository.readerAttachments(book, "bookmark")
         if (document !== active) return
         val id = state.i("r.book")
         updateAnnotations(notes.annotations.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) })
-        restoreInk(id, notes.ink)
+        restoreInk(id, notes.ink, since)
         state = state.update("r.splitText.$id" to notes.text)
         loadBookmarks(marks)
         // A sync or a restored backup may have brought strokes the old drawing split kept.
@@ -1497,6 +1508,8 @@ internal class ReadingModel(
 
     private fun dispatchAction(action: String) {
         val command = action.substringBefore(':')
+        // Whatever is asked for other than more writing may take the page away: it says first what its notes stand by.
+        if (command !in INK_WRITES && command != "undo" && command != "redo") anchorWaitingInk()
         val payload = action.substringAfter(':', "")
         // What the columns were before the book was laid in two, to go back to when the second closes.
         if (action == "set:r.a.cols:2" && state.s("r.a.cols", "auto") != "2") columnsBeforeSpread = state.s("r.a.cols", "auto")
@@ -1864,10 +1877,8 @@ internal class ReadingModel(
                 if (next == "translate") translateCurrentPage()
             }
             "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
-            // Strokes the page only carries from another layout, by their place among the carried ones.
-            "eraseInkCarried" -> eraseCarried(
-                payload.substringAfter(':').split(',').mapNotNull { index -> index.toIntOrNull()?.let { inkId(state.list(CARRIED_INK_PATH).getOrNull(it)) } }.toSet(),
-            )
+            // Strokes the page only carries from another layout, by their names.
+            "eraseInkCarried" -> eraseCarried(payload.substringAfter(':').split(',').filter { it.isNotEmpty() }.toSet())
             // The same, on the page that stands beside the book.
             "side" -> changeSideInk(payload.substringBefore(':'), payload.substringAfter(':', ""))
             "splittext" -> changeNotebook(action, payload)
@@ -2299,7 +2310,7 @@ internal class ReadingModel(
             if (layout != null && counted != null) {
                 val before = epubChapterScreens.put("$layout|${place.file}", counted.second)
                 // The chapter was laid out anew under the page: the notes it carries are asked for again.
-                if (before != null && before != counted.second) askInkPlaces(0, attempts = 1)
+                if (before != null && before != counted.second && !inkPlacesUnsettled) askInkPlaces(0)
             }
         }
         // The engine has just counted this place's screen: the page's own handwriting can be shown by it.
@@ -2483,6 +2494,7 @@ internal class ReadingModel(
         epubAhead = null
         epubAheadFile = null
         if (state.i("r.inkAhead") != 0) state = state.update("r.inkAhead" to null)
+        inkNotes.forgetUnplaced()
         showCarriedInk()
     }
 
@@ -2514,18 +2526,21 @@ internal class ReadingModel(
             // their text is now; a chapter without any is asked exactly what it always was.
             val chapter = carriedChapter()?.takeIf { it.found.isNotEmpty() }
             val asked = chapter?.let { anchorsAsked(it.found) }
+            val layout = chapter?.layout
             val script = asked?.let { texts -> epubInkPlacesScript(texts.mapNotNull(::decodeEpubInkAnchor)) } ?: EPUB_SCREEN_SCRIPT
             // A chapter still being loaded has no page to answer; it is asked again until it has.
             for (attempt in 0 until EPUB_SCREEN_ATTEMPTS) {
                 val answer = navigator?.let {
                     withTimeoutOrNull(EPUB_SCREEN_WAIT_MS) { runCatching { it.evaluateJavascript(script) }.getOrNull() }
                 }
-                if (chapter == null || asked == null) {
+                if (layout == null || chapter == null || asked == null) {
                     screen = answer?.trim('"')?.toIntOrNull()?.takeIf { it >= 0 }
                 } else {
                     val places = parseEpubInkPlaces(epubScriptText(answer))
                     screen = places?.screen?.takeIf { it >= 0 }
-                    if (places != null && screen != null && this@ReadingModel.document === document) takeInkPlaces(chapter, asked, places)
+                    if (places != null && screen != null && this@ReadingModel.document === document && document.current == locator) {
+                        takeTurnedInkPlaces(layout, chapter.file, asked, places)
+                    }
                 }
                 if (screen != null || this@ReadingModel.document !== document || document.current != locator) break
                 // Meanwhile what is written waits on the sheet that stands in, and goes to the
@@ -2541,7 +2556,10 @@ internal class ReadingModel(
         if (this.document !== document || document.current != locator) return
         epubScreen = locator to screen
         val layout = epubLayout ?: return
-        if (screen != null) epubScreenSeen[epubScreenKey(layout, locator)] = screen
+        if (screen != null) {
+            epubScreenSeen[epubScreenKey(layout, locator)] = screen
+            inkNotes.shown(locator.file, locator, screen)
+        }
         epubAhead = null
         val position = state.i("r.page")
         val id = state.i("r.book")
@@ -2583,6 +2601,8 @@ internal class ReadingModel(
         }
         if (sheet != state.i("r.inkSheet")) state = state.update("r.inkSheet" to sheet)
         showCarriedInk()
+        // Notes written before the page had said which screen it is, or left unasked on it, are asked about now.
+        if (inkNotes.waiting && inkAnchorRest?.isActive != true) anchorWaitingInk()
     }
 
     /**
@@ -2593,13 +2613,9 @@ internal class ReadingModel(
         if (this.document !== document || width <= 0 || height <= 0) return
         val layout = epubInkLayout("$preferences|${width}x$height")
         val relaid = layout != epubLayout
-        if (relaid) {
-            // What another layout's notes looked like here was worked out for the layout before.
-            carriedChapters.clear()
-            // A page that is still laid out the old way would answer for the old layout.
-            if (epubLayout != null) inkPlacesNotBefore = SystemClock.elapsedRealtime() + EPUB_SCREENS_SETTLE_MS
-            openInkNote = null
-        }
+        val first = epubLayout == null
+        // What was written and erased on the layout before may show on this one.
+        if (relaid) refindCarried()
         epubLayout = layout
         val projection = InkProjection(0f, 0f, width.toFloat(), height.toFloat())
         // Another layout breaks the chapter into other screens.
@@ -2616,7 +2632,7 @@ internal class ReadingModel(
         }
         showCarriedInk()
         // The notes written on other layouts are asked for once the page has taken its new shape.
-        if (relaid) askInkPlaces(EPUB_SCREENS_SETTLE_MS, attempts = 3)
+        if (relaid) askInkPlaces(INK_PLACES_LAID_MS, relaid = !first)
     }
 
     fun documentError(document: ReadingDocument) {
@@ -3380,6 +3396,7 @@ internal class ReadingModel(
 
     /** [following] is the voice turning the page, which is reading on and not a jump. */
     private fun navigate(action: String, following: Boolean = false) {
+        anchorWaitingInk()
         // Leaving the page puts away the menu of a selection or a mark on it: what it points at is
         // no longer on screen. A note card being written stays.
         if (state.s("r.tool.mode") in listOf("inkMark", "inkMarks", "selection", "annotation")) dismissTool()
@@ -3510,6 +3527,7 @@ internal class ReadingModel(
     /** Sends the book to [target]; a page of vertical lines is asked to show the place itself. */
     fun goEpub(target: EpubPlace): Boolean {
         val navigator = epubNavigator ?: return false
+        anchorWaitingInk()
         (document as? EpubDocument)?.pageGate?.arm(target.gatePage, android.os.SystemClock.elapsedRealtime())
         if (!navigator.go(target)) return false
         (document as? EpubDocument)?.takeIf { !it.vertical }?.let { book ->
@@ -5692,27 +5710,49 @@ internal class ReadingModel(
         }
     }
 
-    private fun restoreInk(id: Int, saved: Map<String, String>) {
-        val paths = saved.mapNotNull { (slot, raw) ->
-            val page = slot.toIntOrNull()
-            if (page == null && slot != "notebook") return@mapNotNull null
-            val path = if (page == null) "r.splitInk.$id" else "r.ink.$id:$page"
-            val strokes = decodeInkFields(raw)
-            path to strokes
+    /**
+     * Shows the handwriting [saved] for the book [id]. When it is read again while the book is open,
+     * [since] is how many sheets this device had saved when it was read: a sheet written later, or
+     * not saved yet, keeps the strokes it has. Any other sheet becomes what is saved, and one that
+     * is no longer saved is emptied, as its strokes were deleted on another device; left here, they
+     * would be saved again by the next change.
+     */
+    private fun restoreInk(id: Int, saved: Map<String, String>, since: Long? = null) {
+        val sheets = saved.mapNotNull { (slot, raw) -> slot.toIntOrNull()?.let { it to decodeInkFields(raw) } }.toMap()
+        val open = state.savedInkSheets(id)
+        val changed = if (since == null) sheets
+        else inkSheetsReadAgain(open, sheets) { sheet -> readingBook?.let { inkUnsaved(it, sheet.toString(), since) } == true }
+        val pad = saved["notebook"]?.let { "r.splitInk.$id" to decodeInkFields(it) }
+        state = state.update(*(changed.map { (sheet, ink) -> inkPath(id, sheet) to ink } + listOfNotNull(pad)).toTypedArray())
+        // The steps taken on a sheet that was deleted elsewhere would only bring its strokes back.
+        if (since != null) for (sheet in changed.keys) if (sheet !in sheets) {
+            val path = inkPath(id, sheet)
+            inkHistories.remove(path)
+            state = state.update("r.inkHistory.$path.undo" to false, "r.inkHistory.$path.redo" to false)
         }
-        state = state.update(*paths.toTypedArray())
-        // The saved strokes are other objects now: what was worked out from the old ones is let go.
-        carriedChapters.clear()
+        for (path in carriedErased.keys) state = state.update("r.inkHistory.$path.undo" to (inkHistories[path]?.canUndo == true))
         carriedErased.clear()
         // The steps taken on this book's pages since the app started can still be taken back.
         for ((path, history) in inkHistories) if (path.startsWith("r.ink.$id:") || path == "r.splitInk.$id") {
             state = state.update("r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo)
         }
+        if (id != state.i("r.book")) return
+        // Notes that did not change stay where they are shown; only ones that are new have to be placed.
+        if (changed.isNotEmpty()) refindCarried()
         // The screen in view may now have ink on the sheet its position shares, or no longer have it.
-        if (id == state.i("r.book")) {
-            refreshEpubSheet()
-            if (document is EpubDocument) askInkPlaces(0, attempts = 3)
-        }
+        refreshEpubSheet()
+        if (carriedChapter()?.placed == false) askInkPlaces(0)
+    }
+
+    /** How many sheets of handwriting were given to be saved, and for each sheet the last of them and the last that was. */
+    private var inkWrites = 0L
+    private val inkWritten = mutableMapOf<String, Long>()
+    private val inkSaved = mutableMapOf<String, Long>()
+
+    /** Whether the sheet [slot] of [book] holds strokes that were not saved when [since] sheets had been. */
+    private fun inkUnsaved(book: Book, slot: String, since: Long): Boolean {
+        val written = inkWritten["${book.id}:$slot"] ?: return false
+        return written > since || written > (inkSaved["${book.id}:$slot"] ?: 0L)
     }
 
     fun commitPageStroke(bookId: Int, page: Int, stroke: DemoStroke) {
@@ -5975,7 +6015,11 @@ internal class ReadingModel(
                 if (changed) updated else before
             }
             else -> {
-                state.reduce("$command:$payload").list(path)
+                val changed = state.reduce("$command:$payload").list(path)
+                // A filled area and typed text stand by the page's text as a stroke of the pen does.
+                val named = !split && document is EpubDocument && kotlin.math.abs(page) >= EPUB_INK_LAYOUT_STRIDE &&
+                    (command == "inkFill" || command == "inkTextCommit")
+                if (named && changed != before) nameNewInk(before, changed, ::newInkId) else changed
             }
         }
         if (next == before) {
@@ -5991,6 +6035,10 @@ internal class ReadingModel(
         )
         if (command == "inkFill") report(null)
         persistInk(book, slot, next)
+        if (!split && (command == "inkFill" || command == "inkTextCommit")) {
+            val known = before.mapNotNull(::inkId).toSet()
+            anchorWrittenInk(next.filter { stroke -> inkId(stroke)?.let { it !in known } == true && INK_ANCHOR !in inkAnchorFields(stroke) }, before)
+        }
     }
 
     /** The book the page beside the one being read belongs to: this book itself, or the second one. */
@@ -6057,16 +6105,10 @@ internal class ReadingModel(
     // it was written in, and stays there untouched; it is also told which text it stands by, so a
     // page laid out another way can show it by that text.
 
-    /** A stroke just written, waiting to be told its text: where and on which layout it was made. */
-    private class InkToAnchor(val written: WrittenInk, val layout: Int, val place: EpubPlace, val view: InkProjection)
-
-    /** The note written last: strokes that follow it close in time and place join it. */
-    private class OpenInkNote(val group: String, val anchor: String, var box: InkNoteBox, val layout: Int, val place: EpubPlace)
-
-    private val inkToAnchor = mutableListOf<InkToAnchor>()
-    private var inkAnchoring: Job? = null
+    /** The notes written since the book was opened, until each has been told its text. */
+    private val inkNotes = EpubInkNotes()
+    private var inkAnchorRest: Job? = null
     private var inkAnchoringSince = 0L
-    private var openInkNote: OpenInkNote? = null
     private var inkIdCount = kotlin.random.Random.nextInt(INK_ID_COUNTS)
 
     /** A name for a stroke, short and its own among the strokes of a book: the time and a count. */
@@ -6076,84 +6118,124 @@ internal class ReadingModel(
     }
 
     /**
-     * Asks, once the pen has rested, which text the strokes just written stand by. Nothing is
+     * Asks, once the pen has rested, which text the [strokes] just written stand by. Nothing is
      * asked on the pen's own path: the stroke is saved first, as it always was, and learns its
-     * text a moment later.
+     * text a moment later. [before] is the page as it was, for a fill to find what it was poured into.
      */
-    private fun anchorWrittenInk(strokes: List<Map<String, Any>>) {
+    private fun anchorWrittenInk(strokes: List<Any?>, before: List<Any?> = emptyList()) {
         val epub = document as? EpubDocument ?: return
         // Pages of vertical lines, or read right to left, keep their handwriting on its own layout.
-        if (epub.vertical || epub.rightToLeft) return
+        if (epub.vertical || epub.rightToLeft || strokes.isEmpty()) return
         val layout = epubLayout ?: return
-        val place = epub.current ?: return
         val view = state.value("r.inkProjection") as? InkProjection ?: return
+        // The page a turn is bringing is written on before the book says it is there.
+        val ahead = epubAheadFile?.takeIf { state.i("r.inkAhead") != 0 }
+        val place = if (ahead == null) epub.current ?: return else null
+        val screen = if (ahead == null) epubScreen?.takeIf { it.first == place }?.second else epubAhead?.second
+        val page = InkNotePage(layout, ahead ?: place?.file ?: return, place, screen, view.width, view.height)
         val now = SystemClock.elapsedRealtime()
-        if (inkToAnchor.isEmpty()) inkAnchoringSince = now
+        if (!inkNotes.waiting) inkAnchoringSince = now
         for (stroke in strokes) {
-            val written = writtenInk(inkId(stroke) ?: continue, stroke["pts"].toString(), now) ?: continue
-            inkToAnchor += InkToAnchor(written, layout, place, view)
+            val written = writtenInk(inkId(stroke) ?: continue, parseDemoStroke(stroke as? Map<*, *> ?: continue), now) ?: continue
+            val outline = inkFillOutline(before, stroke)?.let(::inkId)
+            if (outline == null || !inkNotes.addTo(outline, written)) inkNotes.add(written, page)
         }
-        inkAnchoring?.cancel()
+        inkAnchorRest?.cancel()
         // A hand that keeps writing is not waited on for ever.
         val rest = if (now - inkAnchoringSince >= INK_ANCHOR_LONGEST_MS) 0L else INK_ANCHOR_REST_MS
-        inkAnchoring = viewModelScope.launch {
+        inkAnchorRest = viewModelScope.launch {
             delay(rest)
-            anchorWaitingInk(epub)
+            anchorWaitingInk()
         }
     }
 
-    private suspend fun anchorWaitingInk(epub: EpubDocument) {
-        val waiting = inkToAnchor.toList()
-        inkToAnchor.clear()
-        if (document !== epub) return
-        val layout = epubLayout
-        val place = epub.current
-        // The page that would answer for a stroke of another page or layout is no longer in view:
-        // such a stroke is left as it is, on the layout it was written in.
-        val here = waiting.filter { it.layout == layout && it.place == place }
-        if (layout == null || place == null || here.isEmpty()) return
-        for (note in groupWrittenInk(here.map { it.written })) {
-            val ids = note.map { it.id }.toSet()
-            val box = note.drop(1).fold(note.first().noteBox()) { all, stroke -> all.with(stroke) }
-            val open = openInkNote?.takeIf { it.layout == layout && it.place == place && it.box.takes(note.first()) }
-            if (open != null) {
-                open.box = note.fold(open.box) { all, stroke -> all.with(stroke) }
-                writeInkAnchor(ids, open.group, open.anchor)
-                continue
-            }
-            val view = here.first { it.written.id == note.first().id }.view
-            val script = epubInkAnchorScript(
-                box.left / READER_INK_WIDTH, box.top / READER_INK_HEIGHT, box.right / READER_INK_WIDTH, box.bottom / READER_INK_HEIGHT,
-            )
-            val answer = epubNavigator?.let { withTimeoutOrNull(INK_ANCHOR_WAIT_MS) { runCatching { it.evaluateJavascript(script) }.getOrNull() } }
-            if (document !== epub || epubLayout != layout || epub.current != place) return
-            val found = parseEpubInkAnchor(epubScriptText(answer), place.file, box) ?: continue
-            // An answer from a view of another shape speaks for another layout.
-            if (!sameViewShape(found.anchor.viewWidth, found.anchor.viewHeight, view)) continue
-            val anchor = found.anchor.encoded()
-            openInkNote = OpenInkNote(note.first().id, anchor, box, layout, place)
-            writeInkAnchor(ids, note.first().id, anchor)
-        }
-    }
-
-    /** Writes the note [group] and its [anchor] on the strokes named in [ids], in the list the page shows and on disk. */
-    private fun writeInkAnchor(ids: Set<String>, group: String, anchor: String) {
+    /**
+     * Asks the page in view at once about every note on it that has no anchor yet. It is called
+     * when the pen rests, and before anything that may take the page away (a turn, another layout,
+     * closing the book): the question is then in the page's hands before the change is. An answer
+     * is taken whenever it comes, also when the page or the book has been left by then.
+     */
+    private fun anchorWaitingInk() {
+        if (!inkNotes.waiting) return
+        inkAnchorRest?.cancel()
+        inkAnchorRest = null
         val book = readingBook ?: return
-        val sheet = state.inkSheet()
-        val path = inkPath(state.i("r.book"), sheet)
-        val before = state.list(path)
-        if (before.none { stroke -> inkId(stroke)?.let { it in ids } == true }) return
-        val next = withInkAnchor(before, ids, group, anchor)
-        // The steps to take back lead to lists that hold these strokes too; they stand by the same text there.
-        inkHistories[path]?.rewritten { withInkAnchor(it, ids, group, anchor) }?.let { inkHistories[path] = it }
-        state = state.update(path to next)
-        persistInk(book, sheet.toString(), next)
+        val id = state.i("r.book")
+        saveInkAnchors(book, id, inkNotes.takeAnchored())
+        val epub = document as? EpubDocument ?: return
+        val navigator = epubNavigator ?: return
+        val layout = epubLayout ?: return
+        // While a turn is under way it cannot be told which page would answer.
+        if (state.i("r.inkAhead") != 0) return
+        val place = epub.current ?: return
+        val screen = epubScreen?.takeIf { it.first == place }?.second ?: return
+        val asked = inkNotes.toAsk(layout, place.file, screen)
+        if (asked.isEmpty()) return
+        val boxes = asked.map { it.box }
+        // The reader of a second book ends with its screen; the answer still has to be saved.
+        savingScope.launch {
+            val answer = withTimeoutOrNull(INK_ANCHOR_WAIT_MS) { runCatching { navigator.evaluateJavascript(epubInkLinesScript(boxes)) }.getOrNull() }
+            val found = parseEpubInkLines(epubScriptText(answer))
+            var open = false
+            val anchors = asked.mapIndexedNotNull { index, note ->
+                val lines = found.getOrNull(index)
+                if (found.size != asked.size || lines != null && (lines.screen != note.page.screen || !sameViewShape(lines.viewWidth, lines.viewHeight, note.page.viewWidth, note.page.viewHeight))) {
+                    // No answer; or one from another screen or a view of another shape, which speaks for other text.
+                    inkNotes.unanswered(note)
+                    open = true
+                    null
+                } else inkNotes.answered(note, lines?.let { epubInkAnchorOf(it, note.page.file, boxes[index]) }?.encoded())
+            }
+            saveInkAnchors(book, id, anchors)
+            // The page may only have been busy; it is asked again while it is there.
+            if (open && document === epub && inkAnchorRest?.isActive != true) inkAnchorRest = viewModelScope.launch {
+                delay(INK_ANCHOR_AGAIN_MS)
+                anchorWaitingInk()
+            }
+        }
     }
 
-    private fun sameViewShape(width: Float, height: Float, view: InkProjection): Boolean {
-        if (width <= 0f || height <= 0f || view.width <= 0f || view.height <= 0f) return false
+    /**
+     * Writes [anchors] on their strokes, wherever those are now: on the sheets they are saved on,
+     * in the lists the page shows, and in the steps to take back and bring again, which lead to the
+     * same strokes. The strokes of a book that has been closed are found where they are saved.
+     */
+    private fun saveInkAnchors(book: Book, id: Int, anchors: List<InkNoteAnchor>) {
+        if (anchors.isEmpty()) return
+        if (readingBook?.id != book.id || state.i("r.book") != id || document == null) {
+            write {
+                val names = anchors.flatMap { it.ids }.toSet()
+                for ((slot, raw) in repository.readerAttachments(book, "ink")) {
+                    val before = decodeInkFields(raw)
+                    if (before.none { inkId(it) in names }) continue
+                    repository.saveReaderAttachment(book, "ink", slot, JSONArray(withInkAnchors(before, anchors)).toString())
+                }
+            }
+            return
+        }
+        val saved = state.savedInkSheets(id).filterKeys { it >= EPUB_INK_LAYOUT_STRIDE }
+            .mapNotNull { (sheet, ink) -> withInkAnchors(ink, anchors).takeIf { it !== ink }?.let { sheet to it } }
+        val joined = (state.value("r.inkJoined") as? Map<*, *>).orEmpty().mapNotNull { (key, ink) ->
+            val list = ink as? List<*> ?: return@mapNotNull null
+            if ((key as? String)?.startsWith("$id:") != true) return@mapNotNull null
+            withInkAnchors(list, anchors).takeIf { it !== list }?.let { "r.inkJoined.$key" to it }
+        }
+        for ((path, history) in inkHistories.toMap()) if (path.startsWith("r.ink.$id:") || path.startsWith("r.inkJoined.$id:")) {
+            history.rewritten { withInkAnchors(it, anchors) }?.let { inkHistories[path] = it }
+        }
+        if (saved.isEmpty() && joined.isEmpty()) return
+        state = state.update(*(saved.map { (sheet, ink) -> inkPath(id, sheet) to ink } + joined).toTypedArray())
+        for ((sheet, ink) in saved) persistInk(book, sheet.toString(), ink)
+        // A layout chosen while the page was asked can show these notes from now on; so can any layout come back to.
+        refindCarried()
+        showCarriedInk()
+        if (saved.any { (sheet, _) -> epubInkSheetLayout(sheet) != epubLayout } && carriedChapter()?.placed == false) askInkPlaces(0)
+    }
+
+    private fun sameViewShape(width: Float, height: Float, viewWidth: Float, viewHeight: Float): Boolean {
+        if (width <= 0f || height <= 0f || viewWidth <= 0f || viewHeight <= 0f) return false
         val shape = width / height
-        val shown = view.width / view.height
+        val shown = viewWidth / viewHeight
         return kotlin.math.abs(shape - shown) <= shown * INK_VIEW_SHAPE_SLACK
     }
 
@@ -6164,18 +6246,29 @@ internal class ReadingModel(
      */
     private class CarriedChapter(val layout: Int, val file: String, val position: Int, val found: List<AnchoredInk>, val cut: Boolean) {
         var places: Map<String, EpubAnchorPlace> = emptyMap()
+        /** The anchors the page has been asked about; one it did not find has no place, but is not asked for again. */
+        var known: Set<String> = emptySet()
         var viewWidth = 0f
         var viewHeight = 0f
         var byScreen: Map<Int, List<CarriedInk>> = emptyMap()
+        /** The saved strokes have changed since these were found. */
+        var stale = false
+
+        /** Whether the page has said where every note is, as far as it can. */
+        val placed: Boolean get() = found.all { it.anchorText in known }
 
         fun place() {
             byScreen = if (viewWidth > 0f) carriedInkByScreen(found, places, viewWidth, viewHeight) else emptyMap()
         }
     }
 
-    /** The chapters of the layout in view whose carried notes have been worked out, by file. */
-    private val carriedChapters = mutableMapOf<String, CarriedChapter>()
-    private var inkPlacesNotBefore = 0L
+    /**
+     * The chapters whose carried notes have been worked out, by layout and file. A layout come back
+     * to breaks its lines where it did before, so its notes are shown at once where they were.
+     */
+    private val carriedChapters = mutableMapOf<Pair<Int, String>, CarriedChapter>()
+    /** The page has just been laid out anew: where its text is, is believed only when it says so twice. */
+    private var inkPlacesUnsettled = false
     private var inkPlacesAsk: Job? = null
 
     private fun findCarried(layout: Int, file: String, position: Int, kept: CarriedChapter?): CarriedChapter {
@@ -6186,6 +6279,7 @@ internal class ReadingModel(
             // Where the text is does not change with the strokes that stand by it.
             if (kept != null) {
                 it.places = kept.places
+                it.known = kept.known
                 it.viewWidth = kept.viewWidth
                 it.viewHeight = kept.viewHeight
                 it.place()
@@ -6199,44 +6293,79 @@ internal class ReadingModel(
         if (epub.vertical || epub.rightToLeft) return null
         val layout = epubLayout ?: return null
         val place = epub.current ?: return null
+        return carriedChapter(layout, place.file)
+    }
+
+    private fun carriedChapter(layout: Int, file: String): CarriedChapter {
         val position = state.i("r.page")
-        val kept = carriedChapters[place.file]?.takeIf { it.layout == layout }
+        val kept = carriedChapters[layout to file]
         // A chapter with more notes than a page is asked about takes the ones nearest the page in view.
-        if (kept != null && (!kept.cut || kept.position == position)) return kept
-        return findCarried(layout, place.file, position, kept).also { carriedChapters[place.file] = it }
+        if (kept != null && !kept.stale && (!kept.cut || kept.position == position)) return kept
+        return findCarried(layout, file, position, kept).also { carriedChapters[layout to file] = it }
     }
 
-    /** The saved strokes changed: every chapter worked out so far is found again, keeping where its text is. */
+    /** The saved strokes changed: every chapter is found again when it is next shown, keeping where its text is. */
     private fun refindCarried() {
-        for ((file, chapter) in carriedChapters.toMap()) {
-            carriedChapters[file] = findCarried(chapter.layout, file, chapter.position, chapter)
-        }
+        for (chapter in carriedChapters.values) chapter.stale = true
     }
 
-    /** What the page answered about [asked], the anchors of [chapter]. */
-    private fun takeInkPlaces(chapter: CarriedChapter, asked: List<String>, answer: EpubInkPlaces) {
-        if (carriedChapters[chapter.file] !== chapter || epubLayout != chapter.layout) return
-        if (SystemClock.elapsedRealtime() < inkPlacesNotBefore) return
-        val view = state.value("r.inkProjection") as? InkProjection ?: return
-        if (!sameViewShape(answer.viewWidth, answer.viewHeight, view) || answer.places.size != asked.size) return
-        val places = asked.zip(answer.places).mapNotNull { (text, place) -> place?.let { text to it } }.toMap()
-        if (places == chapter.places && answer.viewWidth == chapter.viewWidth && answer.viewHeight == chapter.viewHeight) return
-        chapter.places = places
+    /** What the page answered about [asked], anchors of the chapter [file] on [layout]. */
+    private fun takeInkPlaces(layout: Int, file: String, asked: List<String>, answer: EpubInkPlaces) {
+        val chapter = carriedChapter(layout, file)
+        val places = placesOf(asked, answer)
+        val sameView = answer.viewWidth == chapter.viewWidth && answer.viewHeight == chapter.viewHeight
+        chapter.known = if (sameView) chapter.known + asked else asked.toSet()
+        // The same places again, but for rounding, are the ones shown already.
+        if (sameView && sameInkPlaces(places, chapter.places.filterKeys { it in places || it in asked })) return
+        chapter.places = if (sameView) chapter.places - asked.toSet() + places else places
         chapter.viewWidth = answer.viewWidth
         chapter.viewHeight = answer.viewHeight
         chapter.place()
     }
 
-    /** Asks the page in view where the notes it carries are, apart from a page turn: after a new layout, or new saved ink. */
-    private fun askInkPlaces(afterMs: Long, attempts: Int) {
+    private fun placesOf(asked: List<String>, answer: EpubInkPlaces): Map<String, EpubAnchorPlace> =
+        asked.zip(answer.places).mapNotNull { (text, place) -> place?.let { text to it } }.toMap()
+
+    /** Whether [answer] speaks for the page as it is laid out now, about all of [asked]. */
+    private fun settledAnswer(answer: EpubInkPlaces, asked: List<String>): Boolean {
+        val view = state.value("r.inkProjection") as? InkProjection ?: return false
+        return answer.ready && answer.screen >= 0 && answer.places.size == asked.size &&
+            sameViewShape(answer.viewWidth, answer.viewHeight, view.width, view.height)
+    }
+
+    /**
+     * The answer that came with a page turn. It is shown at once when these notes had no place yet;
+     * one that moves notes already shown is asked for again first, and they stay until it is sure.
+     */
+    private fun takeTurnedInkPlaces(layout: Int, file: String, asked: List<String>, answer: EpubInkPlaces) {
+        if (epubLayout != layout) return
+        val chapter = carriedChapter(layout, file)
+        val moved = chapter.known.isNotEmpty() && !sameInkPlaces(placesOf(asked, answer), chapter.places.filterKeys { it in asked })
+        if (inkPlacesUnsettled || moved || !settledAnswer(answer, asked)) {
+            // The question put after a new layout is on its way already.
+            if (!inkPlacesUnsettled || inkPlacesAsk?.isActive != true) askInkPlaces(0)
+        } else takeInkPlaces(layout, file, asked, answer)
+    }
+
+    /**
+     * Asks the page in view where the notes it carries are, apart from a page turn: after a new
+     * layout, or new saved ink. Until it is sure, what is shown stays as it is. After a new layout
+     * ([relaid]) or when notes would move, it is sure when the page answers the same twice; and a
+     * new layout is looked at once more, for an engine that lays the page out again a moment later.
+     */
+    private fun askInkPlaces(afterMs: Long, relaid: Boolean = false) {
         inkPlacesAsk?.cancel()
         val epub = document as? EpubDocument ?: return
+        if (relaid) inkPlacesUnsettled = true
         inkPlacesAsk = viewModelScope.launch {
-            repeat(attempts) { attempt ->
-                if (attempt == 0) { if (afterMs > 0) delay(afterMs) } else delay(EPUB_SCREENS_RETRY_MS)
+            if (afterMs > 0) delay(afterMs)
+            var again = inkPlacesUnsettled
+            var last: Map<String, EpubAnchorPlace>? = null
+            repeat(INK_PLACES_ASKS) {
                 if (document !== epub) return@launch
                 val chapter = carriedChapter()?.takeIf { it.found.isNotEmpty() }
                 if (chapter == null) {
+                    inkPlacesUnsettled = false
                     showCarriedInk()
                     return@launch
                 }
@@ -6244,9 +6373,28 @@ internal class ReadingModel(
                 val script = epubInkPlacesScript(asked.mapNotNull(::decodeEpubInkAnchor))
                 val answer = epubNavigator?.let { withTimeoutOrNull(1_500) { runCatching { it.evaluateJavascript(script) }.getOrNull() } }
                 if (document !== epub) return@launch
-                parseEpubInkPlaces(epubScriptText(answer))?.takeIf { it.screen >= 0 }?.let { takeInkPlaces(chapter, asked, it) }
-                showCarriedInk()
+                val said = parseEpubInkPlaces(epubScriptText(answer))
+                    ?.takeIf { settledAnswer(it, asked) && epubLayout == chapter.layout && epub.current?.file == chapter.file }
+                val places = said?.let { placesOf(asked, it) }
+                if (said == null || places == null) {
+                    last = null
+                    delay(INK_PLACES_AGAIN_MS)
+                } else if ((inkPlacesUnsettled || chapter.known.isNotEmpty()) && last?.let { sameInkPlaces(it, places) } != true &&
+                    !sameInkPlaces(places, chapter.places.filterKeys { it in asked })
+                ) {
+                    last = places
+                    delay(INK_PLACES_SURE_MS)
+                } else {
+                    takeInkPlaces(chapter.layout, chapter.file, asked, said)
+                    inkPlacesUnsettled = false
+                    showCarriedInk()
+                    if (!again) return@launch
+                    again = false
+                    last = null
+                    delay(EPUB_SCREENS_RETRY_MS)
+                }
             }
+            inkPlacesUnsettled = false
         }
     }
 
@@ -6265,7 +6413,8 @@ internal class ReadingModel(
             file = place.file
             screen = epubScreen?.takeIf { it.first == place }?.second ?: likelyEpubScreen(layout, place)
         }
-        val chapter = carriedChapters[file]?.takeIf { it.layout == layout } ?: return emptyList()
+        // Nothing is looked for on a turn into a chapter not seen yet; its page is asked when it is there.
+        val chapter = carriedChapters[layout to file]?.let { carriedChapter(layout, file) } ?: return emptyList()
         return encodeCarriedInk(chapter.byScreen[screen ?: return emptyList()].orEmpty())
     }
 
@@ -6341,13 +6490,12 @@ internal class ReadingModel(
     }
 
     private fun forgetCarriedInk() {
-        inkAnchoring?.cancel()
-        inkAnchoring = null
-        inkToAnchor.clear()
-        openInkNote = null
+        inkAnchorRest?.cancel()
+        inkAnchorRest = null
+        inkNotes.clear()
         inkPlacesAsk?.cancel()
         inkPlacesAsk = null
-        inkPlacesNotBefore = 0L
+        inkPlacesUnsettled = false
         carriedChapters.clear()
         carriedErased.clear()
         epubAheadFile = null
@@ -6359,9 +6507,13 @@ internal class ReadingModel(
             persistJoinedInk(book, joined, strokes)
             return
         }
+        val key = "${book.id}:$slot"
+        val turn = ++inkWrites
+        inkWritten[key] = turn
         write {
             val encoded = withContext(Dispatchers.IO) { strokes.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
             repository.saveReaderAttachment(book, "ink", slot, encoded)
+            inkSaved[key] = turn
         }
     }
 
@@ -6434,6 +6586,7 @@ internal class ReadingModel(
     }
 
     fun flushReaderEdits() {
+        anchorWaitingInk()
         beside?.flushReaderEdits()
         notebookBeside?.flushReaderEdits()
         flushPosition()
@@ -7615,6 +7768,7 @@ internal class ReadingModel(
     }
 
     private fun closeDocument() {
+        anchorWaitingInk()
         if (state.s("r.split") == "text") rememberBookNotebook()
         removedMarks = emptyList()
         removedBookmarks = emptyMap()
@@ -8433,6 +8587,16 @@ private const val INK_ANCHOR_REST_MS = 300L
 private const val INK_ANCHOR_LONGEST_MS = 2_000L
 /** How long a page is given to say which text a note stands by. */
 private const val INK_ANCHOR_WAIT_MS = 3_000L
+/** How long before a page that gave no answer about a note is asked about it again. */
+private const val INK_ANCHOR_AGAIN_MS = 700L
+/**
+ * How long a page laid out anew is left before it is asked where its text is, how long before it is
+ * asked again to be sure, and how long before one that cannot answer yet is; and how many times in all.
+ */
+private const val INK_PLACES_LAID_MS = 400L
+private const val INK_PLACES_SURE_MS = 200L
+private const val INK_PLACES_AGAIN_MS = 60L
+private const val INK_PLACES_ASKS = 60
 /** How far the shape of the page's view may be from the shape of the ink's and still be the same view. */
 private const val INK_VIEW_SHAPE_SLACK = 0.02f
 private const val INK_ID_COUNTS = 36 * 36
