@@ -308,6 +308,8 @@ internal fun SidePage(
     book: DemoBook,
     modifier: Modifier,
     ownStatus: Boolean,
+    /** False while a mark's tools take the row's place; its room is kept, see [ownStatus]. */
+    statusShown: Boolean = true,
     corner: Dp,
     comparisonContent: (@Composable (Modifier) -> Unit)?,
     /** Room kept at the head of the page for the divider's handle, where the page is the lower of two. */
@@ -334,7 +336,7 @@ internal fun SidePage(
             "other" -> SideBookChooser(state, book, page)
             "translate" -> SideTranslation(state, page)
         }
-        if (ownStatus) {
+        if (ownStatus && statusShown) {
             val place = Modifier.align(Alignment.BottomCenter)
             when (kind) {
                 "doc" -> PaneStatus(state, place.action("sideMenu").testTag("side-status"), marked = state.menuOnSide(), corner = corner, clearOf = clearOf) {

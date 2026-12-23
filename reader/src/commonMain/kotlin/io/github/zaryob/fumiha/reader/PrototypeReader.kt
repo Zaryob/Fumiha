@@ -497,8 +497,10 @@ private fun ReadingScreen(
     val threePanelsNow = window.threePanels && !fullNotebook && notebook != null && split in listOf("text", "doc", "other")
     val sideHalves = sideBar && split.isNotEmpty() && !fullNotebook && !state.sideAcross() && !threePanelsNow
     // The status line the side bar leaves under the page: thin, and still the way into the menu.
-    val sideStatus: (@Composable () -> Unit)? = if (status && !toolOpen && !sideHalves) {
-        { ReadingStatus(state, Modifier, thin = true) }
+    // The line gives way to a mark's tools but keeps its room: a page laid out again as they open
+    // would move the words from under the finger that is picking them.
+    val sideStatus: (@Composable () -> Unit)? = if (status && !sideHalves) {
+        { if (!toolOpen) ReadingStatus(state, Modifier, thin = true) }
     } else null
 
     // The bar over the page takes this much of it; the page moves down by as much while the bar is
@@ -598,9 +600,10 @@ private fun ReadingScreen(
             val inSidePlace = if (state.readsBeside()) own else readers
             // One of the two books in its place: its page and what rides on it, drawn from its own
             // reader, and under it its half of the status line.
-            val readerPane: @Composable (ReaderCompanion, Modifier, Int, Dp, Boolean) -> Unit = { reader, surface, place, paneCorner, paneRows ->
+            val readerPane: @Composable (ReaderCompanion, Modifier, Int, Dp, Boolean) -> Unit = { reader, surface, place, paneCorner, paneRoom ->
+                val paneRows = paneRoom && !toolOpen
                 val paneBook = reader.state.books.firstOrNull { it.id == reader.state.i("r.book") }
-                val paneFooter = if (paneRows) PaneStatusHeight + paneCorner else 0.dp
+                val paneFooter = if (paneRoom) PaneStatusHeight + paneCorner else 0.dp
                 CompositionLocalProvider(
                     LocalDispatch provides reader.dispatch,
                     LocalMarkSnapper provides (reader.snapMark ?: LocalMarkSnapper.current),
@@ -666,7 +669,7 @@ private fun ReadingScreen(
                     left = { pane ->
                         val bookPane = pane.shutsMenu(menuUp, shutMenus)
                         if (inBookPlace != null) {
-                            readerPane(inBookPlace, bookPane, 0, 0.dp, status && !toolOpen && !sideBar)
+                            readerPane(inBookPlace, bookPane, 0, 0.dp, status && !sideBar)
                         } else Box(bookPane) {
                             renderPage(Modifier.fillMaxSize(), footerHeight)
                             if (status && !toolOpen && !sideBar) {
@@ -677,7 +680,7 @@ private fun ReadingScreen(
                     book = { pane ->
                         val comparePane = if (split == "doc") pane.shutsMenu(menuUp, shutMenus) else pane
                         if (inSidePlace != null) {
-                            readerPane(inSidePlace, comparePane, 1, 0.dp, status && !toolOpen && !sideBar)
+                            readerPane(inSidePlace, comparePane, 1, 0.dp, status && !sideBar)
                         } else {
                             SidePage(state, book, comparePane, ownStatus = true, corner = 0.dp, comparisonContent = comparisonContent)
                         }
@@ -697,12 +700,14 @@ private fun ReadingScreen(
                 // its handle between them, and under each its own half of the status line. Two
                 // pages of one book are one thing on screen, so one line runs under both.
                 val across = state.sideAcross()
-                val rows = status && !toolOpen && (!sideBar || sideHalves)
+                // The rows give way to a mark's tools, and their room stays: the pages keep their lines.
+                val room = status && (!sideBar || sideHalves)
+                val rows = room && !toolOpen
                 val corner = roundCornerRoom()
                 // Stacked, only the lower page reaches the screen's rounded corners.
                 val bookCorner = if (splitHorizontal || splitSwap) corner else 0.dp
                 val sideCorner = if (splitHorizontal || !splitSwap) corner else 0.dp
-                val bookFooter = if (rows && !across) PaneStatusHeight + bookCorner else 0.dp
+                val bookFooter = if (room && !across) PaneStatusHeight + bookCorner else 0.dp
                 val closeSide = sideCloseAction(state)
                 // Beside a notebook only the book's page moves down for the menu's bar, and only
                 // where it stands under it: the notebook's sheet keeps its place and its size.
@@ -718,7 +723,7 @@ private fun ReadingScreen(
                         dragShare = null
                         dispatch("set:r.splitRatio:${stop.storedValue}")
                     },
-                    modifier = pagesMove.padding(bottom = if (rows && across) statusHeight else 0.dp),
+                    modifier = pagesMove.padding(bottom = if (room && across) statusHeight else 0.dp),
                     stacked = !splitHorizontal,
                     onClose = {
                         dragShare = null
@@ -735,7 +740,7 @@ private fun ReadingScreen(
                         // list, so neither page is made again when the other is touched.
                         listOf(inBookPlace, inSidePlace).forEachIndexed { place, reader ->
                             readerPane(reader, if (place == 0) bookSurface else sideSurface, place,
-                                if (place == 0) bookCorner else sideCorner, rows)
+                                if (place == 0) bookCorner else sideCorner, room)
                         }
                     } else {
                     Box(bookSurface.clipToBounds().then(bookMoves)) {
@@ -750,7 +755,8 @@ private fun ReadingScreen(
                     else SidePage(
                         state, book, sideSurface,
                         // What the page's own row holds besides its place is always wanted.
-                        ownStatus = !across && (rows || split != "doc"),
+                        ownStatus = !across && (room || split != "doc"),
+                        statusShown = rows || split != "doc",
                         corner = sideCorner,
                         comparisonContent = comparisonContent,
                         headRoom = if (lowerPlace == 1) StackedHeadRoom else 0.dp,
