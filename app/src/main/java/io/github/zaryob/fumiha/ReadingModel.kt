@@ -1917,7 +1917,7 @@ internal class ReadingModel(
                 }
             }
             "scrapClose" -> closeScrapbookOverlay()
-            "notebookOpen" -> openBookNotebook()
+            "notebookOpen" -> openBookNotebook(asItIs = action == io.github.zaryob.fumiha.reader.NOTEBOOK_STAYS)
             "noteBeside" -> payload.toIntOrNull()?.let(::openBookBesideNotebook)
             io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_OPEN -> openNotebookBeside(payload)
             io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_CLOSE, io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_LEAVE -> closeNotebookBeside()
@@ -8315,8 +8315,9 @@ internal class ReadingModel(
     /**
      * Opens the book's notebook over the book in one step, with the way back to the page on top:
      * the notebook made for this book, else the one last used with it, else the one in use.
+     * [asItIs] keeps the one that stood beside the book until now.
      */
-    private fun openBookNotebook() {
+    private fun openBookNotebook(asItIs: Boolean = false) {
         val book = readingBook ?: return
         // Full screen over the comparison keeps the second book open underneath: when the notebook
         // closes again the three panels return as they were. Elsewhere the comparison makes way.
@@ -8324,6 +8325,7 @@ internal class ReadingModel(
         dismissTool()
         state = state.update("r.scrap.full" to true, "r.scrap.highlights" to false, "r.pen.on" to false,
             "r.menu" to false, "r.panel" to null, "r.split" to state.s("r.split").takeIf { it.isNotEmpty() && it != "text" })
+        if (asItIs) return
         viewModelScope.launch {
             val notebooks = repository.studyNotebooks()
             val id = notebooks.firstOrNull { it.bookId == book.id }?.id

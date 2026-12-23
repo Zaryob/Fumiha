@@ -725,9 +725,27 @@ private fun ReadingScreen(
                     },
                     modifier = pagesMove.padding(bottom = if (room && across) statusHeight else 0.dp),
                     stacked = !splitHorizontal,
-                    onClose = {
+                    onClose = { closed ->
                         dragShare = null
-                        dispatch(closeSide)
+                        // The page dragged over goes and the other one stays, whichever was touched last.
+                        when {
+                            // Asked on the reader that stays: closing is done to the other one.
+                            inBookPlace != null && inSidePlace != null ->
+                                (if (closed == SplitPage.Book) inSidePlace else inBookPlace).dispatch(closeSide)
+                            closed == SplitPage.Side -> dispatch(closeSide)
+                            notebookSplit -> {
+                                dispatch(closeSide)
+                                dispatch(NOTEBOOK_STAYS)
+                            }
+                            // Of two pages of one book the second stays.
+                            split == "doc" -> {
+                                val page = state.i("r.compare.page", 1)
+                                dispatch(closeSide)
+                                dispatch("jump:$page")
+                            }
+                            // The list and the translation are nothing without the book: it keeps its smallest place.
+                            else -> dispatch("set:r.splitRatio:${nearestSplitStop(0f).storedValue}")
+                        }
                     },
                     lineColor = state.pageInkColor(),
                 ) { _, bookPane, sidePane ->

@@ -545,9 +545,10 @@ fun NotebookPair(
                 first.dispatch("set:r.splitRatio:${next.storedValue}")
             },
             stacked = !sideBySide,
-            onClose = {
+            onClose = { closed ->
                 dragShare = null
-                first.dispatch(NOTEBOOK_PAIR_CLOSE)
+                // Asked on the notebook that stays: the one dragged over closes.
+                (if (closed == SplitPage.Book) second else first).dispatch(NOTEBOOK_PAIR_CLOSE)
             },
         ) { _, firstSurface, secondSurface ->
             sides.forEachIndexed { index, side ->

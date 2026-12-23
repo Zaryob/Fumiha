@@ -186,15 +186,14 @@ class SplitLayoutTest {
     }
 
     @Test
-    fun aDividerLetGoAtAnEdgeClosesThePageBesideTheBook() {
-        // Dragged all the way to either edge, one page would be left with no room: the side page closes.
-        assertTrue(splitDragCloses(0.05f))
-        assertTrue(splitDragCloses(0.96f))
-        assertTrue(splitDragCloses(SPLIT_CLOSE_SHARE))
+    fun aDividerLetGoAtAnEdgeClosesThePageItWasDraggedOver() {
+        assertEquals(SplitPage.Book, splitDragCloses(0.05f))
+        assertEquals(SplitPage.Book, splitDragCloses(SPLIT_CLOSE_SHARE))
+        assertEquals(SplitPage.Side, splitDragCloses(0.96f))
         // Anywhere else it settles on the nearest stop, as it always did.
-        assertFalse(splitDragCloses(0.2f))
-        assertFalse(splitDragCloses(0.5f))
-        assertFalse(splitDragCloses(0.8f))
+        assertNull(splitDragCloses(0.2f))
+        assertNull(splitDragCloses(0.5f))
+        assertNull(splitDragCloses(0.8f))
         assertEquals(SplitStop.BookSeventy, nearestSplitStop(0.8f))
     }
 

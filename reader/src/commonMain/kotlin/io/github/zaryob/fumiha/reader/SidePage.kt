@@ -196,6 +196,9 @@ internal fun sideCloseAction(state: UiState): String = when (state.sideKind()) {
     else -> "split:${state.sideKind()}"
 }
 
+/** The notebook beside the book stays on screen, alone, once the book's page has been closed over it. */
+const val NOTEBOOK_STAYS = "notebookOpen:here"
+
 /** [sideCloseAction] for the platforms that close the page beside the book themselves. */
 fun sideCloseActionOf(state: UiState): String = sideCloseAction(state)
 

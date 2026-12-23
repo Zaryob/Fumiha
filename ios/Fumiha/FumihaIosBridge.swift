@@ -3254,7 +3254,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "notebookOpen":
             let activeBook = bookById[activeBookUiId]
-            let targetId = ensureBookNotebookId(in: db, book: activeBook, state: state, nowMs: nowMs)
+            // The notebook that stood beside the book until now stays as it is.
+            let shown = payload == "here" ? state.s(path: "notes.active", default: "") : ""
+            let targetId = shown.isEmpty ? ensureBookNotebookId(in: db, book: activeBook, state: state, nowMs: nowMs) : shown
             // The notebook is in its own window: that window comes forward, rather than this book
             // being covered by a second copy of the same pages.
             if let owner = NotebookWindowCoordinator.shared.owner(targetId) {

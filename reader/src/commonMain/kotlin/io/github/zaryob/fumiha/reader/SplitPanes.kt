@@ -46,18 +46,25 @@ private val DividerLine = 1.5.dp
 private val DividerHandleWidth = 10.dp
 private val DividerHandleLength = 44.dp
 
-/** Dragged this near an edge of the window, the divider closes the page beside the book. */
+/** Dragged this near an edge of the window, the divider closes the page left without room there. */
 internal const val SPLIT_CLOSE_SHARE = 0.12f
 
-/** Whether a divider let go at [bookShare] closes the page beside the book. */
-fun splitDragCloses(bookShare: Float): Boolean = bookShare <= SPLIT_CLOSE_SHARE || bookShare >= 1f - SPLIT_CLOSE_SHARE
+/** One of the two pages a divider stands between: the book's place, or the one beside it. */
+enum class SplitPage { Book, Side }
+
+/** The page a divider let go at [bookShare] closes: the one it was dragged over, or neither. */
+fun splitDragCloses(bookShare: Float): SplitPage? = when {
+    bookShare <= SPLIT_CLOSE_SHARE -> SplitPage.Book
+    bookShare >= 1f - SPLIT_CLOSE_SHARE -> SplitPage.Side
+    else -> null
+}
 
 /**
  * Places the book and the page beside it, side by side or, when [stacked], one above the other,
  * with one thin divider and its handle between them. A separating vertical fold pins the divider
  * to the hinge and keeps the whole hinge, when it occludes, empty; without one the divider can be
- * dragged, settles on a [SplitStop], and closes the page beside the book when it is let go at an
- * edge. [content] receives the geometry and the two pane modifiers, so the caller can place the
+ * dragged, settles on a [SplitStop], and closes the page it was dragged over when it is let go at
+ * an edge. [content] receives the geometry and the two pane modifiers, so the caller can place the
  * page, the page beside it and anything else that has to stay clear of the hinge.
  */
 @Composable
@@ -69,7 +76,7 @@ fun SplitPanes(
     onStop: (SplitStop) -> Unit,
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
-    onClose: () -> Unit = {},
+    onClose: (SplitPage) -> Unit = {},
     lineColor: androidx.compose.ui.graphics.Color = Ink,
     content: @Composable BoxScope.(geometry: SplitGeometry, book: Modifier, notebook: Modifier) -> Unit,
 ) {
@@ -171,7 +178,7 @@ private fun BoxScope.SplitDivider(
     lineColor: androidx.compose.ui.graphics.Color,
     onDragShare: (Float?) -> Unit,
     onStop: (SplitStop) -> Unit,
-    onClose: () -> Unit,
+    onClose: (SplitPage) -> Unit,
 ) {
     val density = LocalDensity.current
     val extentPx = with(density) { extent.toPx() }.coerceAtLeast(1f)
@@ -194,7 +201,7 @@ private fun BoxScope.SplitDivider(
                     onDragStart = { offset -> share = bookShareAt(nodeStart + if (stacked) offset.y else offset.x, extentPx, bookFirst) },
                     onDragEnd = {
                         onDragShare(null)
-                        if (splitDragCloses(share)) onClose() else onStop(nearestSplitStop(share))
+                        splitDragCloses(share)?.let(onClose) ?: onStop(nearestSplitStop(share))
                     },
                     onDragCancel = { onDragShare(null) },
                 ) { change, _ ->
