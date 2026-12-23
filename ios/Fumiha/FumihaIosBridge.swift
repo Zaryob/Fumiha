@@ -2681,25 +2681,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "turn":
-            let delta = Int32(payload) ?? 0
-            if delta != 0 && turnInsideChapter(delta: delta, state: state) { return true }
-            if state.pdfSpread(), activePdfDocument != nil {
-                let page = Int(state.i(path: "r.page", default: 1))
-                let count = Int(state.document.pages)
-                if delta > 0 && page + 1 >= count { return true }
-                controller.reduceAction(action: "jump:\(max(1, min(count, page + 2 * Int(delta))))")
-                persistAndSyncReaderState()
-                return true
-            }
-            if delta != 0 && stepRegionOrTurn(delta: delta, state: state) {
-                persistAndSyncReaderState()
-                return true
-            }
-            controller.reduceAction(action: action)
-            currentRegionIndex = 0
-            if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
-            persistAndSyncReaderState()
-            return true
+            return turningPage(by: Int32(payload) ?? 0, state: state) { performTurn(action: action, payload: payload, state: state) }
 
         case "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
             if (command == "zone" || command == "zact") && state.pdfSpread() && activePdfDocument != nil {
@@ -2798,6 +2780,47 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     // MARK: - Actions
+
+    private func performTurn(action: String, payload: String, state: UiState) -> Bool {
+        let delta = Int32(payload) ?? 0
+        if delta != 0 && turnInsideChapter(delta: delta, state: state) { return true }
+        if state.pdfSpread(), activePdfDocument != nil {
+            let page = Int(state.i(path: "r.page", default: 1))
+            let count = Int(state.document.pages)
+            if delta > 0 && page + 1 >= count { return true }
+            controller.reduceAction(action: "jump:\(max(1, min(count, page + 2 * Int(delta))))")
+            persistAndSyncReaderState()
+            return true
+        }
+        if delta != 0 && stepRegionOrTurn(delta: delta, state: state) {
+            persistAndSyncReaderState()
+            return true
+        }
+        controller.reduceAction(action: action)
+        currentRegionIndex = 0
+        if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
+        persistAndSyncReaderState()
+        return true
+    }
+
+    /// Lets the page that was read leave the new one the way the reader has chosen. The page is a view
+    /// of the system's, which the shared turn cannot picture: a picture of it is taken here instead.
+    private func turningPage(by delta: Int32, state: UiState, _ turn: () -> Bool) -> Bool {
+        let style = PageTurnStyle(rawValue: state.s(path: "r.turnAnim", default: "none"))
+        guard let style, delta != 0, let host = activeHostView,
+              !state.b(path: "opt.reduceMotion", default: false), !UIAccessibility.isReduceMotionEnabled else { return turn() }
+        host.holdPage()
+        let handled = turn()
+        let now = controller.currentState()
+        let moved = now.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
+            || now.i(path: "r.turns", default: 0) != state.i(path: "r.turns", default: 0)
+        if moved {
+            host.letPageLeave(style: style, toLeft: (delta > 0) != state.b(path: "r.rtl", default: false))
+        } else {
+            host.dropHeldPage()
+        }
+        return handled
+    }
 
     private func openBook(uiId: Int32, initialPage: Int? = nil) {
         lastSeekAt = 0

@@ -96,6 +96,9 @@ import org.jetbrains.compose.resources.stringResource
 
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
 
+/** Whether the page is a view of the system's that moves by itself when it is turned, as on iPhone: it cannot be pictured from here. */
+val LocalPageTurnsItself = staticCompositionLocalOf { false }
+
 /**
  * Whether a finger writes beside a pen the device draws itself: on a BOOX, while the pen bar is open
  * and the touch lock is off. The bar folds as the pen nears the page, so a hand resting on the page

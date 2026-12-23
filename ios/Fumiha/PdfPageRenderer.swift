@@ -565,6 +565,9 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     var onProjectPage: ((Int, CGRect) -> Void)?
     var onSelectionEdges: ((CGRect, CGRect) -> Void)?
 
+    /// The page that was read, over the new one, until it has left; see `ReadingPageTurn`.
+    var leavingPage: LeavingPage?
+
     private var currentBookId: Int32 = 0
     private var currentPage: Int32 = 1
     private var currentRegion: Int = 0
