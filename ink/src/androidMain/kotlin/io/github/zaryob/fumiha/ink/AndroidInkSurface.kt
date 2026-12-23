@@ -57,6 +57,7 @@ fun AndroidInkSurface(
     val commit by rememberUpdatedState(onStroke)
     val tap by rememberUpdatedState(onFingerTap)
     val repaint = LocalInkPreviewFrame.current
+    val engine = LocalNativeStrokeRenderer.current
     key(tool, color, widthPx, projection, penOnly, repaint) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -67,6 +68,7 @@ fun AndroidInkSurface(
             update = {
                 it.onFingerTap = tap
                 it.fingerOnly = fingerOnly
+                it.engine = engine
             },
         )
     }
@@ -87,6 +89,8 @@ private class InkView(
 ) : View(context) {
     var onFingerTap: ((Offset) -> Unit)? = null
     var fingerOnly = false
+    /** The device's own pens, which draw the stroke once it is kept: drawn while written too, it does not change. */
+    var engine: NativeStrokeRenderer? = null
     private val pressurePen = usesPressureWidth(tool)
     private val inkColor = color
     // The tips the app draws itself, drawn while written exactly as they will be kept.
@@ -242,7 +246,7 @@ private class InkView(
         if (repaint != null) dirty.union(sx.toInt(), sy.toInt(), sx.toInt() + 1, sy.toInt() + 1)
     }
 
-    private fun drawSoftware(canvas: Canvas) {
+    private fun drawKept(canvas: Canvas): Boolean {
         val packed = FloatArray(samples.size * NATIVE_SAMPLE_STRIDE)
         samples.forEachIndexed { index, sample ->
             val at = index * NATIVE_SAMPLE_STRIDE
@@ -252,7 +256,12 @@ private class InkView(
             packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
             packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
         }
+        // The marker's engine makes a picture of every stroke it is given, too much for each frame.
+        val color = if (recordsInkTilt(tool)) inkColor or 0xFF000000.toInt() else inkColor
+        if (tool != "marker" && engine?.draw(canvas, tool, packed, widthPx, color) == true) return true
+        if (!software) return false
         SoftwareInk.draw(canvas, tool, packed, widthPx, inkColor)
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -264,12 +273,12 @@ private class InkView(
         }
         canvas.save()
         canvas.clipRect(paper.left, paper.top, paper.left + paper.width, paper.top + paper.height)
-        if (software && !erasing && samples.size > 1) drawSoftware(canvas) else renderer.draw(canvas, stroke, identity)
+        if (erasing || samples.size < 2 || !drawKept(canvas)) renderer.draw(canvas, stroke, identity)
         canvas.restore()
         if (repaint != null && !dirty.isEmpty) {
             getLocationInWindow(location)
             // A slanted nib reaches out to twice the pen's width.
-            val margin = (if (software) widthPx * 2f else widthPx).toInt() + 2
+            val margin = (if (software || engine != null) widthPx * 2f else widthPx).toInt() + 2
             dirty.inset(-margin, -margin)
             dirty.offset(location[0], location[1])
             repaint.onPreview(dirty)

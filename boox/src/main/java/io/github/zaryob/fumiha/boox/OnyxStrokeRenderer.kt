@@ -87,7 +87,10 @@ class OnyxStrokeRenderer(
     // Saved ink is drawn on a thread of its own while a stroke's preview is drawn on the main one;
     // the shared paint and the pen engine take one stroke at a time.
     @Synchronized
-    override fun draw(canvas: Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean {
+    override fun draw(canvas: Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean =
+        drawPressed(canvas, kind, withHandPressure(kind, samples, widthPx), widthPx, argb)
+
+    private fun drawPressed(canvas: Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean {
         if (failed || maxPressure <= 0f) return false
         if (kind == "marker") {
             if (!engineMarker) return false
@@ -338,6 +341,77 @@ class OnyxStrokeRenderer(
         const val UNKNOWN_MARKER_PRESSURE = 0.5f
     }
 }
+
+/**
+ * The stroke as a hand would have pressed it, when it was written with a finger, which has no
+ * pressure to give: an ordinary hand's pressure, rising over the first stretch and falling over the
+ * last as a pen set down and lifted does. Without it the engine's pens drew nothing for a finger,
+ * and a plain line of one width stood in for the brush, the pencil and the rest.
+ */
+internal fun withHandPressure(kind: String, samples: FloatArray, widthPx: Float): FloatArray {
+    if (kind !in PRESSED_PENS) return samples
+    val count = samples.size / NATIVE_SAMPLE_STRIDE
+    if (count < 2 || (0 until count).any { samples[it * NATIVE_SAMPLE_STRIDE + 2] >= 0f }) return samples
+    val line = roundedLine(samples, count)
+    val points = line.size / 2
+    val along = FloatArray(points)
+    for (index in 1 until points) {
+        along[index] = along[index - 1] + kotlin.math.hypot(
+            line[index * 2] - line[index * 2 - 2], line[index * 2 + 1] - line[index * 2 - 1])
+    }
+    val total = along[points - 1]
+    val reach = minOf(widthPx * HAND_REACH, total / 2f).coerceAtLeast(0.001f)
+    val pressed = FloatArray(points * NATIVE_SAMPLE_STRIDE) { Float.NaN }
+    for (index in 0 until points) {
+        val at = index * NATIVE_SAMPLE_STRIDE
+        val t = (minOf(along[index], total - along[index]) / reach).coerceIn(0f, 1f)
+        pressed[at] = line[index * 2]
+        pressed[at + 1] = line[index * 2 + 1]
+        pressed[at + 2] = HAND_PRESSURE * (HAND_TOUCH + (1f - HAND_TOUCH) * t * t * (3f - 2f * t))
+    }
+    return pressed
+}
+
+/**
+ * The points of [samples] as x, y after x, y, on a rounded line through them. A finger is reported
+ * far less often than the pen, and a wide band laid straight from point to point showed every corner.
+ */
+private fun roundedLine(samples: FloatArray, count: Int): FloatArray {
+    fun raw(index: Int, axis: Int) = samples[index.coerceIn(0, count - 1) * NATIVE_SAMPLE_STRIDE + axis]
+    // Saved in whole units, the points stand a little to either side of the line; its ends stay put.
+    fun at(index: Int, axis: Int) = if (index <= 0 || index >= count - 1) raw(index, axis)
+    else (raw(index - 1, axis) + 2f * raw(index, axis) + raw(index + 1, axis)) / 4f
+    val out = ArrayList<Float>(count * 4)
+    for (index in 0 until count - 1) {
+        val length = kotlin.math.hypot(at(index + 1, 0) - at(index, 0), at(index + 1, 1) - at(index, 1))
+        val steps = kotlin.math.ceil(length / HAND_STEP_PX).toInt().coerceIn(1, HAND_MOST_STEPS)
+        for (step in 0 until steps) {
+            val t = step / steps.toFloat()
+            for (axis in 0..1) {
+                val before = at(index - 1, axis)
+                val from = at(index, axis)
+                val to = at(index + 1, axis)
+                val after = at(index + 2, axis)
+                out += 0.5f * (2f * from + (to - before) * t + (2f * before - 5f * from + 4f * to - after) * t * t +
+                    (3f * from - before - 3f * to + after) * t * t * t)
+            }
+        }
+    }
+    out += raw(count - 1, 0)
+    out += raw(count - 1, 1)
+    return out.toFloatArray()
+}
+
+/** How near each other the points of the rounded line stand, and how many at most between two of the finger's. */
+private const val HAND_STEP_PX = 3f
+private const val HAND_MOST_STEPS = 40
+
+/** The pens that follow the hand's pressure, and the pressure of an ordinary hand, from 0 to 1. */
+private val PRESSED_PENS = setOf("pen", "brush", "pencil", "charcoal", "calligraphy", "calligraphyLeft")
+private const val HAND_PRESSURE = 0.6f
+/** The share of it a stroke begins and ends with, and over how many of its widths it grows to the whole. */
+private const val HAND_TOUCH = 0.35f
+private const val HAND_REACH = 3f
 
 /**
  * How wide the firmware's fountain pen draws at [pressure], from 0 to 1, when it is [full] wide.
