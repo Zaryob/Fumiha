@@ -251,7 +251,8 @@ internal fun ReaderBookPane(
     if (pageContent != null) pageContent(
         documentSurface.registerOverlayBounds(inkBounds)
             // Where a chapter is one page of the book, "r.turns" counts the turns made inside it.
-            .pageTurn(state.i("r.page") + state.i("r.turns"), state.s("r.turnAnim", "none"), state.b("r.rtl")),
+            // An EPUB on Android says where it is only after its page has turned; its turns are counted as they are made.
+            .pageTurn(if (state.value("r.turned") != null) state.i("r.turned") else state.i("r.page") + state.i("r.turns"), state.s("r.turnAnim", "none"), state.b("r.rtl")),
     )
     else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
     else FixedPage(state, book, livePan, pageSurface)

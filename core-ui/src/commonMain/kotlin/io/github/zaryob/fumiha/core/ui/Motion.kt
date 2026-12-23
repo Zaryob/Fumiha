@@ -9,10 +9,17 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * How things move on the screen, the same everywhere in the app: a few durations and three curves.
@@ -79,53 +86,111 @@ fun Modifier.appearSoftly(rise: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
 }
 
 /**
- * How a new page comes in when [page] changes: "slide", a soft edge sweeping across from the side the
- * page is turned towards, or "curl", a wider shaded leaf crossing it, or nothing at all. The page itself
- * stays where it is and only the edge is drawn over it: moving the page, a web view in an EPUB, made
- * the turn stutter at 60 frames a second on a mid-range phone. [rightToLeft] books turn the other way.
+ * How a new page comes in when [page] changes: "slide", the page that was read sliding off the one
+ * under it, or "curl", the same page wiped away under a wider shade, or nothing at all. What moves is a
+ * picture of the page that was read, taken as a finger touches it or once it has rested: moving the
+ * page itself, a web view in an EPUB, made the turn stutter on a mid-range phone, and an edge swept
+ * over the new page after it had come was only a dark bar crossing it. Without a picture the new page
+ * is simply there. [rightToLeft] books turn the other way.
  */
 @Composable
 fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier {
     if (!LocalMotion.current || style !in setOf("slide", "curl")) return this
-    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-    val last = androidx.compose.runtime.remember { intArrayOf(page) }
-    val direction = androidx.compose.runtime.remember { floatArrayOf(1f) }
-    androidx.compose.runtime.LaunchedEffect(page) {
-        if (page == last[0]) return@LaunchedEffect
-        direction[0] = (if (page > last[0]) 1f else -1f) * (if (rightToLeft) -1f else 1f)
-        last[0] = page
-        progress.snapTo(0f)
-        // The edge holds still while the new page is drawn, which is the heavy part, and only
-        // then sweeps: frames asked for during the drawing were the ones that came late.
-        kotlinx.coroutines.delay(PAGE_DRAW_MS)
-        progress.animateTo(1f, tween(if (style == "curl") Motion.MEDIUM else Motion.SHORT, easing = Motion.Standard))
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val turn = androidx.compose.runtime.remember { PageTurn(page) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    if (turn.page != page) {
+        turn.forward = (page > turn.page) != rightToLeft
+        turn.page = page
+        // The old page covers the new one from the first frame on, before its words change under it.
+        turn.leaving = turn.picture
+        turn.held = true
+        turn.picture = null
     }
-    return drawWithContent {
-        drawContent()
-        val p = progress.value
-        if (p >= 1f) return@drawWithContent
-        val forward = direction[0] > 0
-        // The edge goes from the side the page is turned towards across to the other side.
-        val edge = if (forward) size.width * (1f - p) else size.width * p
-        val band = size.width * if (style == "curl") 0.22f else 0.08f
-        val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = (if (style == "curl") 0.30f else 0.16f) * (1f - p))
-        val clear = androidx.compose.ui.graphics.Color.Transparent
-        val start = if (forward) edge else edge - band
+    androidx.compose.runtime.LaunchedEffect(page, style) {
+        if (turn.leaving != null) {
+            turn.progress.snapTo(0f)
+            turn.held = false
+            // The old page holds still while the new one is drawn, which is the heavy part.
+            kotlinx.coroutines.delay(PAGE_DRAW_MS)
+            turn.progress.animateTo(1f, tween(if (style == "curl") Motion.LONG else Motion.MEDIUM, easing = Motion.Standard))
+            turn.leaving = null
+        }
+        kotlinx.coroutines.delay(PAGE_REST_MS)
+        turn.take(layer)
+    }
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Press && turn.leaving == null) scope.launch { turn.take(layer) }
+            }
+        }
+    }.drawWithContent {
+        if (turn.wanted) {
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+        } else drawContent()
+        val old = turn.leaving ?: return@drawWithContent
+        val p = if (turn.held) 0f else turn.progress.value
+        val forward = turn.forward
+        val shift = size.width * p * if (forward) -1f else 1f
+        val left = if (forward) 0f else shift
+        val right = if (forward) size.width + shift else size.width
+        if (right <= left) return@drawWithContent
+        clipRect(left, 0f, right, size.height) {
+            drawImage(old, topLeft = androidx.compose.ui.geometry.Offset(if (style == "slide") shift else 0f, 0f))
+        }
+        // The shade the leaving page throws on the one under it.
+        val band = size.width * if (style == "curl") 0.10f else 0.03f
+        val shade = Color.Black.copy(alpha = if (style == "curl") 0.28f else 0.18f)
+        val from = if (forward) right else left - band
         drawRect(
             androidx.compose.ui.graphics.Brush.horizontalGradient(
-                if (forward) listOf(shade, clear) else listOf(clear, shade), startX = start, endX = start + band,
+                if (forward) listOf(shade, Color.Transparent) else listOf(Color.Transparent, shade), startX = from, endX = from + band,
             ),
-            topLeft = androidx.compose.ui.geometry.Offset(start, 0f),
+            topLeft = androidx.compose.ui.geometry.Offset(from, 0f),
             size = androidx.compose.ui.geometry.Size(band, size.height),
         )
-        if (style == "curl") {
-            // The part not yet turned lies a little in the leaf's shadow.
-            val dark = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.08f * (1f - p))
-            if (forward) drawRect(dark, size = androidx.compose.ui.geometry.Size(edge, size.height))
-            else drawRect(dark, topLeft = androidx.compose.ui.geometry.Offset(edge, 0f), size = androidx.compose.ui.geometry.Size(size.width - edge, size.height))
+    }
+}
+
+/** One page's turns: the picture kept of the page in view, and the one of the page that is leaving. */
+private class PageTurn(var page: Int) {
+    val progress = androidx.compose.animation.core.Animatable(1f)
+    var forward = true
+    /** The leaving page has not begun to move. */
+    var held = false
+    var picture: androidx.compose.ui.graphics.ImageBitmap? = null
+    var leaving by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var wanted by mutableStateOf(false)
+        private set
+
+    /** Keeps a picture of the page as it is now; a page that cannot be pictured turns without one. */
+    suspend fun take(layer: androidx.compose.ui.graphics.layer.GraphicsLayer) {
+        if (wanted) return
+        val of = page
+        wanted = true
+        try {
+            // The next frame draws the page into the layer.
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            val taken = try {
+                layer.toImageBitmap()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (of == page) picture = taken
+        } finally {
+            wanted = false
         }
     }
 }
+
+/** How long a page rests before it is pictured. */
+private const val PAGE_REST_MS = 350L
 
 /** How long a turned page takes to be drawn before its edge moves, on a mid-range phone. */
 private const val PAGE_DRAW_MS = 140L

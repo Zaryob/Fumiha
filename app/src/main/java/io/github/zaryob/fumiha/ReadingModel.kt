@@ -3339,7 +3339,7 @@ internal class ReadingModel(
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
                     "r.epub" to (opened is EpubDocument),
-                    "r.rtl" to rightToLeft(opened),
+                    "r.rtl" to rightToLeft(opened), "r.turned" to (if (opened is EpubDocument) 0 else null),
                     "r.flowChoice" to ((opened as? EpubDocument)?.flowChoice == true),
                     // The pace is taken once, as the book opens: time spent in it over how much of it has been seen.
                     "r.paceMs" to pace?.first,
@@ -3473,6 +3473,7 @@ internal class ReadingModel(
                         delta > 0 -> navigator.goForward()
                         else -> navigator.goBackward()
                     }
+                    if (moved) state = state.update("r.turned" to state.i("r.turned") + if (delta > 0) 1 else -1)
                     if (moved && !epub.vertical) showEpubTurnAhead(epub, forward = delta > 0)
                     if (!moved) {
                         personMove = false
