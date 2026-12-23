@@ -9,6 +9,9 @@ class InkEditHistory<T> {
     /** How many steps can be taken back now. */
     val undoSteps: Int get() = undo.size
 
+    /** The list a step back would lead to, without taking it. */
+    fun peekUndo(): List<T>? = undo.lastOrNull()
+
     fun record(before: List<T>) {
         pushUndo(before)
         redo.clear()

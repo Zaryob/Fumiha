@@ -403,7 +403,9 @@ internal fun ReaderBookPane(
             )
         }
     }
-    if (!spread && (bookPen || sharedPen || state.ink().isNotEmpty() || state.carriedInk().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
+    // Handwriting comes with the words it stands by, never on a page that is still empty.
+    if (!spread && !(live && state.b("r.epub") && state.b("r.inkHeld")) &&
+        (bookPen || sharedPen || state.ink().isNotEmpty() || state.carriedInk().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
         InkLayer(
             state,
             if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(),

@@ -708,10 +708,13 @@ class ReadingActivity : FragmentActivity() {
                                         onLivePreview = { nativeLivePreview.value = it },
                                     )
                                 }
-                                // Each book's page is drawn by its own reader, from one place in
-                                // the code: touched or not, a page is never made a second time.
-                                val pageOf = remember { { reader: ReadingModel -> bookPage(reader) } }
+                                // Each book's page is drawn by its own reader and made once: touched
+                                // or not, alone or beside another, the same view is moved to its
+                                // place. A book made anew there stood empty and had to find its page again.
+                                val pages = remember { mutableMapOf<ReadingModel, @Composable (Modifier) -> Unit>() }
                                 val second = primary.beside
+                                val pageOf = { reader: ReadingModel -> pages.getOrPut(reader) { bookPage(reader) } }
+                                androidx.compose.runtime.SideEffect { pages.keys.retainAll { it === primary || it === primary.beside } }
                                 val other = second?.let { if (primary.besideFront) primary else it }
                                 val frontPage = remember(model) { pageOf(model) }
                                 val otherPage = remember(other) { other?.let(pageOf) }
@@ -2028,7 +2031,8 @@ class ReadingActivity : FragmentActivity() {
     }
 
     /** The page of [reader]'s book as a piece of the screen: the one place either of two books side by side is drawn from. */
-    private fun bookPage(reader: ReadingModel): @Composable (Modifier) -> Unit = { modifier -> BookPage(reader, modifier) }
+    private fun bookPage(reader: ReadingModel): @Composable (Modifier) -> Unit =
+        androidx.compose.runtime.movableContentOf { modifier: Modifier -> BookPage(reader, modifier) }
 
     /** What is done on [reader]'s notebook, one of two side by side: that notebook is the one touched last from here on. */
     private fun dispatchOnNotebook(reader: ReadingModel, action: String) {
@@ -2536,9 +2540,11 @@ class ReadingActivity : FragmentActivity() {
             settledSize = epubSize
             container?.let(::fitEpubPagesToView)
             if (place == null) return@LaunchedEffect
-            delay(EPUB_RESHAPE_MS)
             val letter = document.firstLetter?.takeIf { it.stillAt(place.file, place.share) }
-            if (letter == null || !model.goEpubLetter(document, view, letter, epubSize.width, epubSize.height)) model.goEpub(place)
+            if (letter == null) {
+                delay(EPUB_RESHAPE_MS)
+                model.goEpub(place)
+            } else if (!model.returnToEpubLetter(document, view, letter, epubSize.width, epubSize.height)) model.goEpub(place)
             settleEpubMarks(model)
             model.keepEpubLetter(document, view, epubSize.width, epubSize.height)
         }
@@ -2652,7 +2658,24 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
         }
-        LaunchedEffect(navigator, preferences) { navigator?.submit(preferences) }
+        // Another type size or margin breaks the chapter into other pages, and the share of it that was
+        // the head of a page lies elsewhere: the book goes back to the letter the page began with. One
+        // step after another, as the size is made larger, all go back to the letter there was before the first.
+        var shownLook by remember(document, navigator) { mutableStateOf<EpubLook?>(null) }
+        var returnTo by remember(document) { mutableStateOf<EpubFirstLetter?>(null) }
+        LaunchedEffect(navigator, preferences) {
+            val view = navigator ?: return@LaunchedEffect
+            val changed = shownLook != null && shownLook != preferences
+            shownLook = preferences
+            if (changed && returnTo == null) returnTo = document.firstLetter?.takeIf { letter ->
+                document.current?.let { letter.stillAt(it.file, it.share) } == true
+            }
+            view.submit(preferences)
+            val letter = returnTo ?: return@LaunchedEffect
+            model.returnToEpubLetter(document, view, letter, epubSize.width, epubSize.height)
+            returnTo = null
+            settleEpubMarks(model)
+        }
         val furigana = !state.b("r.a.noruby")
         // A view that has laid out no chapter yet has none to change; they are laid as they load.
         LaunchedEffect(navigator, furigana) { navigator?.takeIf { it.pageLoaded }?.showFurigana(furigana) }

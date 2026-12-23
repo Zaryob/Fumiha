@@ -706,6 +706,32 @@ internal class ReadingModel(
     var textFocus by mutableStateOf<TextTarget?>(null)
         private set
     var epubNavigator: EpubView? = null
+        set(value) {
+            if (value != null && value !== field) holdEpubInk()
+            field = value
+        }
+
+    private var epubInkHold: Job? = null
+
+    /**
+     * A view just made has no words on it yet, and which screen it will show is only guessed: its
+     * handwriting stood on an empty page, or was another screen's for a moment. It waits until the
+     * page has said where it is, and no longer than [INK_HOLD_MOST_MS] should the page never say.
+     */
+    private fun holdEpubInk() {
+        epubInkHold?.cancel()
+        state = state.update("r.inkHeld" to true)
+        epubInkHold = viewModelScope.launch {
+            delay(INK_HOLD_MOST_MS)
+            state = state.update("r.inkHeld" to false)
+        }
+    }
+
+    private fun showHeldEpubInk() {
+        epubInkHold?.cancel()
+        epubInkHold = null
+        if (state.b("r.inkHeld")) state = state.update("r.inkHeld" to false)
+    }
     val coverChanges = repository.coverUpdates
 
     init {
@@ -2617,6 +2643,7 @@ internal class ReadingModel(
         }
         if (sheet != state.i("r.inkSheet")) state = state.update("r.inkSheet" to sheet)
         showCarriedInk()
+        showHeldEpubInk()
         // Notes written before the page had said which screen it is, or left unasked on it, are asked about now.
         if (inkNotes.waiting && inkAnchorRest?.isActive != true) anchorWaitingInk()
     }
@@ -3572,6 +3599,25 @@ internal class ReadingModel(
         if (kotlin.math.abs((here.share ?: 0.0) - found.share) > 1e-6 && !goEpub(here.atShare(found.share))) return false
         document.firstLetter = letter.copy(share = found.share, screen = found.screen, width = width, height = height)
         return true
+    }
+
+    /**
+     * [goEpubLetter] for a page that is just being laid out anew: it is asked where the letter is
+     * until it says the same twice, so the book is sent once, and as soon as the page has its shape.
+     */
+    suspend fun returnToEpubLetter(document: EpubDocument, view: EpubView, letter: EpubFirstLetter, width: Int, height: Int): Boolean {
+        if (document.vertical || document.rightToLeft) return false
+        delay(EPUB_LETTER_SHAPE_MS)
+        var last: EpubLetterPlace? = null
+        repeat(EPUB_LETTER_ASKS) {
+            val said = epubLetterPlace(withTimeoutOrNull(EPUB_LETTER_WAIT_MS) {
+                runCatching { view.evaluateJavascript(epubLetterScript(letter.letter)) }.getOrNull()
+            })
+            if (said != null && said == last) return goEpubLetter(document, view, letter, width, height)
+            last = said
+            delay(EPUB_LETTER_AGAIN_MS)
+        }
+        return goEpubLetter(document, view, letter, width, height)
     }
 
     /**
@@ -5850,6 +5896,7 @@ internal class ReadingModel(
         state = state.update(path to strokes, "r.pen.surface" to "page",
             "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo)
         persistInk(book, page.toString(), strokes)
+        lastInkSheet = page
         if (named) anchorWrittenInk(fresh)
     }
 
@@ -5925,6 +5972,7 @@ internal class ReadingModel(
             "r.inkHistory.$path.redo" to history.canRedo,
         )
         persistInk(book, page.toString(), next)
+        lastInkSheet = page
         return true
     }
 
@@ -6048,6 +6096,7 @@ internal class ReadingModel(
             "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
         )
         persistInk(book, page.toString(), next)
+        lastInkSheet = page
         return true
     }
 
@@ -6078,6 +6127,7 @@ internal class ReadingModel(
         val path = if (split) "r.splitInk.$id" else inkPath(id, page)
         val history = inkHistories.getOrPut(path) { InkEditHistory() }
         if (!split && command == "undo" && undoCarriedErase(path, history)) return
+        if (!split && (command == "undo" && !history.canUndo || command == "redo" && !history.canRedo) && stepElsewhere(book, id, command)) return
         if (!split && command == "eraseInkAt") eraseCarriedAt(payload, state.s("r.pen.erase", "stroke"))
         val before = state.list(path)
         val next = when (command) {
@@ -6109,6 +6159,7 @@ internal class ReadingModel(
         )
         if (command == "inkFill") report(null)
         persistInk(book, slot, next)
+        if (!split) lastInkSheet = page
         if (!split && (command == "inkFill" || command == "inkTextCommit")) {
             val known = before.mapNotNull(::inkId).toSet()
             anchorWrittenInk(next.filter { stroke -> inkId(stroke)?.let { it !in known } == true && INK_ANCHOR !in inkAnchorFields(stroke) }, before)
@@ -6496,6 +6547,60 @@ internal class ReadingModel(
     private fun showCarriedInk() {
         val shown = carriedShown()
         if (state.list(CARRIED_INK_PATH) != shown) state = state.update(CARRIED_INK_PATH to shown)
+        offerStepElsewhere()
+    }
+
+    /** The sheet of this book written on last; after a change of layout the page in view is another. */
+    private var lastInkSheet: Int? = null
+
+    /** What was taken back from this page off a sheet of another layout can be brought again from it. */
+    private var steppedElsewhere: Pair<String, Int>? = null
+
+    /**
+     * The sheet of another layout whose last step the page in view shows: the type was changed after
+     * the writing, and what was written is still there to take back.
+     */
+    private fun sheetToStepBack(id: Int): Int? {
+        val sheet = lastInkSheet?.takeIf { it != state.inkSheet() && kotlin.math.abs(it) >= EPUB_INK_LAYOUT_STRIDE } ?: return null
+        val path = inkPath(id, sheet)
+        val before = inkHistories[path]?.peekUndo() ?: return null
+        val shown = state.list(CARRIED_INK_PATH).mapNotNull(::inkId).toSet()
+        val now = state.list(path).mapNotNull(::inkId).toSet()
+        val then = before.mapNotNull(::inkId).toSet()
+        return sheet.takeIf { (now - then).any { it in shown } }
+    }
+
+    /** The pen bar's undo and redo, for a page with no steps of its own that shows writing from another layout. */
+    private fun offerStepElsewhere() {
+        if (document !is EpubDocument) return
+        val id = state.i("r.book")
+        val path = inkPath(id, state.inkSheet())
+        val own = inkHistories[path]
+        val undo = own?.canUndo == true || carriedErased[path]?.isNotEmpty() == true || sheetToStepBack(id) != null
+        val redo = own?.canRedo == true || steppedElsewhere?.let { it.first == path && inkHistories[inkPath(id, it.second)]?.canRedo == true } == true
+        if (state.b("r.inkHistory.$path.undo") != undo || state.b("r.inkHistory.$path.redo") != redo) {
+            state = state.update("r.inkHistory.$path.undo" to undo, "r.inkHistory.$path.redo" to redo)
+        }
+    }
+
+    /** Takes a step on the sheet the writing in view is saved on, one of another layout. Returns whether there was one. */
+    private fun stepElsewhere(book: Book, id: Int, command: String): Boolean {
+        if (document !is EpubDocument) return false
+        val here = inkPath(id, state.inkSheet())
+        val sheet = if (command == "undo") sheetToStepBack(id) else steppedElsewhere?.takeIf { it.first == here }?.second
+        val path = inkPath(id, sheet ?: return false)
+        val history = inkHistories[path] ?: return false
+        val before = state.list(path)
+        val next = (if (command == "undo") history.undo(before) else history.redo(before)) ?: return false
+        state = state.update(
+            path to next, "r.pen.surface" to "page",
+            "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
+        )
+        steppedElsewhere = here to sheet
+        persistInk(book, sheet.toString(), next)
+        refindCarried()
+        showCarriedInk()
+        return true
     }
 
     /** Strokes erased from a page that only carried them: the sheets they were on, as they were and as they became. */
@@ -6573,6 +6678,8 @@ internal class ReadingModel(
         inkPlacesUnsettled = false
         carriedChapters.clear()
         carriedErased.clear()
+        lastInkSheet = null
+        steppedElsewhere = null
         epubAheadFile = null
     }
 
@@ -8656,7 +8763,12 @@ internal class ReadingModel(
 
 /** How long a page rests before its first letter is asked for, and how long it is given to answer. */
 private const val EPUB_LETTER_REST_MS = 300L
+private const val INK_HOLD_MOST_MS = 6_000L
 private const val EPUB_LETTER_WAIT_MS = 1_500L
+/** How long a page takes at least to begin its new shape, how often it is then asked, and how long between. */
+private const val EPUB_LETTER_SHAPE_MS = 180L
+private const val EPUB_LETTER_ASKS = 8
+private const val EPUB_LETTER_AGAIN_MS = 120L
 
 /** What the pen does to a page: after one of these, undoing belongs to the page it was done on. */
 /** How long the pen rests before the strokes just written are told their text, and the longest a writing hand is waited on. */
