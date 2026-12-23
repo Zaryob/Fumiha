@@ -1978,7 +1978,7 @@ final class IosCustomPaperTemplateStore: @unchecked Sendable {
 
         let displayName = url.deletingPathExtension().lastPathComponent
             .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty ? "Özel Şablon" : url.deletingPathExtension().lastPathComponent
+            .isEmpty ? String(localized: "Custom template") : url.deletingPathExtension().lastPathComponent
 
         guard let data = try? Data(contentsOf: url), !data.isEmpty else {
             return .failed

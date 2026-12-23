@@ -8,6 +8,8 @@ struct NotesExportOptions: Sendable {
     var includeTime: Bool = true
     var includePage: Bool = true
     var selectedIds: Set<String>? = nil
+    /// The position each mark of an EPUB is shown under; its own page there is a chapter.
+    var positions: [String: Int] = [:]
 
     init(state: UiState, selectedOnly: Bool) {
         self.includeChapter = state.b(path: "opt.expChapter", default: true)
@@ -69,18 +71,18 @@ enum ReaderNotesExporter {
         let rawTitle = book.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let stem = sanitizeFilename(rawTitle.isEmpty ? (book.filename as NSString).deletingPathExtension : rawTitle)
         let ext = ["pdf", "md", "txt"].contains(format) ? format : "pdf"
-        return "\(stem) - Notlar.\(ext)"
+        return "\(stem) - \(String(localized: "Notes")).\(ext)"
     }
 
     static func inkPdfFilename(book: Book) -> String {
         let rawTitle = book.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let stem = sanitizeFilename(rawTitle.isEmpty ? (book.filename as NSString).deletingPathExtension : rawTitle)
-        return "\(stem) - El yazısı.pdf"
+        return "\(stem) - \(String(localized: "Handwriting")).pdf"
     }
 
     static func studyNotebookFilename(title: String, format: String) -> String {
         let raw = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stem = sanitizeFilename(raw.isEmpty ? "Calisma Defteri" : raw)
+        let stem = sanitizeFilename(raw.isEmpty ? String(localized: "Notebook") : raw)
         let ext = ["pdf", "md", "txt"].contains(format) ? format : "pdf"
         return "\(stem).\(ext)"
     }
@@ -89,7 +91,7 @@ enum ReaderNotesExporter {
         to url: URL,
         format: String,
         title: String,
-        fallbackTitle: String = "Çalışma Defteri",
+        fallbackTitle: String = String(localized: "Notebook"),
         entries: [StudyEntryView]
     ) throws {
         switch format {
@@ -106,7 +108,7 @@ enum ReaderNotesExporter {
     }
 
     static func renderStudyNotebookMarkdown(title: String, entries: [StudyEntryView]) -> String {
-        var out = "# \(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Çalışma Defteri" : title)\n\n"
+        var out = "# \(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? String(localized: "Notebook") : title)\n\n"
         for entry in entries {
             let quote = entry.quote.trimmingCharacters(in: .whitespacesAndNewlines)
             if !quote.isEmpty {
@@ -117,7 +119,7 @@ enum ReaderNotesExporter {
             }
             let meta = [
                 entry.bookTitle.trimmingCharacters(in: .whitespacesAndNewlines),
-                entry.page > 0 ? "s. \(entry.page)" : "",
+                entry.page > 0 ? String(localized: "p. \(Int(entry.page))") : "",
             ].filter { !$0.isEmpty }.joined(separator: " · ")
             if !meta.isEmpty {
                 out += "*\(meta)*\n\n"
@@ -137,7 +139,7 @@ enum ReaderNotesExporter {
     }
 
     static func renderStudyNotebookPlainText(title: String, entries: [StudyEntryView]) -> String {
-        var out = "\(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Çalışma Defteri" : title)\n\n"
+        var out = "\(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? String(localized: "Notebook") : title)\n\n"
         for entry in entries {
             let quote = entry.quote.trimmingCharacters(in: .whitespacesAndNewlines)
             if !quote.isEmpty {
@@ -145,7 +147,7 @@ enum ReaderNotesExporter {
             }
             let meta = [
                 entry.bookTitle.trimmingCharacters(in: .whitespacesAndNewlines),
-                entry.page > 0 ? "s. \(entry.page)" : "",
+                entry.page > 0 ? String(localized: "p. \(Int(entry.page))") : "",
             ].filter { !$0.isEmpty }.joined(separator: " · ")
             if !meta.isEmpty {
                 out += "[\(meta)]\n"
@@ -155,7 +157,7 @@ enum ReaderNotesExporter {
                 out += "\(body)\n"
             }
             if !entry.inkStrokes.isEmpty {
-                out += "[El yazısı]\n"
+                out += "[\(String(localized: "Handwriting"))]\n"
             }
             out += "\n"
         }
@@ -232,7 +234,7 @@ enum ReaderNotesExporter {
 
         let marks = filteredMarks(annotations, selectedIds: options.selectedIds)
         if !marks.isEmpty {
-            out += "## Notlar ve Vurgular\n\n"
+            out += "## \(String(localized: "Notes and highlights"))\n\n"
             for mark in marks {
                 let heading = noteHeading(book: book, mark: mark, chapters: chapters, options: options)
                 if !heading.isEmpty {
@@ -259,15 +261,15 @@ enum ReaderNotesExporter {
         if options.selectedIds == nil {
             let trimmedNb = notebookText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmedNb.isEmpty {
-                out += "## Not defteri\n\n\(trimmedNb)\n\n"
+                out += "## \(String(localized: "Notebook"))\n\n\(trimmedNb)\n\n"
             }
             let pages = orderedInkPages(inkBySlot: inkBySlot)
             if !pages.isEmpty {
-                out += "## El yazısı\n\n"
+                out += "## \(String(localized: "Handwriting"))\n\n"
                 for page in pages {
                     let label = page.slot == "notebook"
-                        ? "Not defteri"
-                        : (options.includePage ? "Sayfa \(page.displayNumber)" : "")
+                        ? String(localized: "Notebook")
+                        : (options.includePage ? String(localized: "Page \(page.displayNumber)") : "")
                     if !label.isEmpty {
                         out += "### \(label)\n\n"
                     }
@@ -301,7 +303,7 @@ enum ReaderNotesExporter {
 
         let marks = filteredMarks(annotations, selectedIds: options.selectedIds)
         if !marks.isEmpty {
-            out += "Notlar ve Vurgular\n\n"
+            out += "\(String(localized: "Notes and highlights"))\n\n"
             for mark in marks {
                 let heading = noteHeading(book: book, mark: mark, chapters: chapters, options: options)
                 if !heading.isEmpty {
@@ -313,7 +315,7 @@ enum ReaderNotesExporter {
                     out += "\(note)\n"
                 }
                 if !decodeStrokeDicts(mark.ink).isEmpty {
-                    out += "[El yazısı]\n"
+                    out += "[\(String(localized: "Handwriting"))]\n"
                 }
                 out += "\n"
             }
@@ -322,16 +324,16 @@ enum ReaderNotesExporter {
         if options.selectedIds == nil {
             let trimmedNb = notebookText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmedNb.isEmpty {
-                out += "Not defteri\n\n\(trimmedNb)\n\n"
+                out += "\(String(localized: "Notebook"))\n\n\(trimmedNb)\n\n"
             }
             let pages = orderedInkPages(inkBySlot: inkBySlot)
             if !pages.isEmpty {
-                out += "El yazısı\n\n"
+                out += "\(String(localized: "Handwriting"))\n\n"
                 for page in pages {
                     let pagePart = page.slot == "notebook"
-                        ? "Not defteri"
-                        : (options.includePage ? "Sayfa \(page.displayNumber)" : nil)
-                    let header = [pagePart, "\(page.strokes.count) çizim"].compactMap { $0 }.joined(separator: " · ")
+                        ? String(localized: "Notebook")
+                        : (options.includePage ? String(localized: "Page \(page.displayNumber)") : nil)
+                    let header = [pagePart, String(localized: "\(page.strokes.count) strokes")].compactMap { $0 }.joined(separator: " · ")
                     out += "[\(header)]\n"
                     for stroke in page.strokes where stroke.kind == "textbox" && !stroke.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         out += "\(stroke.text.trimmingCharacters(in: .whitespacesAndNewlines))\n"
@@ -496,7 +498,7 @@ enum ReaderNotesExporter {
 
             let marks = filteredMarks(annotations, selectedIds: options.selectedIds)
             if !marks.isEmpty {
-                drawText("Notlar ve Vurgular", attrs: headingAttrs, after: 8)
+                drawText(String(localized: "Notes and highlights"), attrs: headingAttrs, after: 8)
                 for mark in marks {
                     let heading = noteHeading(book: book, mark: mark, chapters: chapters, options: options)
                     drawText(heading, attrs: subheadingAttrs, after: 3)
@@ -513,17 +515,17 @@ enum ReaderNotesExporter {
             if options.selectedIds == nil {
                 if !notebookText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     y += 6
-                    drawText("Not defteri", attrs: headingAttrs, after: 8)
+                    drawText(String(localized: "Notebook"), attrs: headingAttrs, after: 8)
                     drawText(notebookText, attrs: bodyAttrs, after: 10)
                 }
                 let pages = orderedInkPages(inkBySlot: inkBySlot)
                 if !pages.isEmpty {
                     y += 6
-                    drawText("El yazısı", attrs: headingAttrs, after: 8)
+                    drawText(String(localized: "Handwriting"), attrs: headingAttrs, after: 8)
                     for page in pages {
                         let label = page.slot == "notebook"
-                            ? "Not defteri"
-                            : (options.includePage ? "Sayfa \(page.displayNumber)" : nil)
+                            ? String(localized: "Notebook")
+                            : (options.includePage ? String(localized: "Page \(page.displayNumber)") : nil)
                         drawInkBlock(page.strokes, label: label)
                     }
                 }
@@ -537,7 +539,7 @@ enum ReaderNotesExporter {
 
     static func renderStudyNotebookPdfData(
         title: String,
-        fallbackTitle: String = "Çalışma Defteri",
+        fallbackTitle: String = String(localized: "Notebook"),
         entries: [StudyEntryView]
     ) -> Data {
         let pageRect = CGRect(x: 0, y: 0, width: 595, height: 842)
@@ -673,7 +675,7 @@ enum ReaderNotesExporter {
                 }
                 let meta = [
                     entry.bookTitle.trimmingCharacters(in: .whitespacesAndNewlines),
-                    entry.page > 0 ? "s. \(entry.page)" : "",
+                    entry.page > 0 ? String(localized: "p. \(Int(entry.page))") : "",
                 ].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !meta.isEmpty {
                     drawText(meta, attrs: captionAttrs, after: 6)
@@ -727,7 +729,7 @@ enum ReaderNotesExporter {
                     in: CGRect(x: 36, y: 28, width: 523, height: 22),
                     withAttributes: headerAttrs
                 )
-                let label = page.slot == "notebook" ? "Not defteri" : "Sayfa \(page.displayNumber)"
+                let label = page.slot == "notebook" ? String(localized: "Notebook") : String(localized: "Page \(page.displayNumber)")
                 NSString(string: label).draw(
                     in: CGRect(x: 36, y: 50, width: 523, height: 22),
                     withAttributes: headerAttrs
@@ -799,14 +801,14 @@ enum ReaderNotesExporter {
         chapters: [DocumentChapter],
         options: NotesExportOptions
     ) -> String {
-        let label = mark.style == "underline" || mark.style == "strike" || mark.style == "wavy" ? "Altı çizili" : "Vurgu"
+        let label = mark.style == "underline" || mark.style == "strike" || mark.style == "wavy" ? String(localized: "Underlined") : String(localized: "Highlight")
         let pageNum = Int(mark.page)
         var chapterName: String? = mark.chapter.trimmingCharacters(in: .whitespacesAndNewlines)
         if chapterName?.isEmpty != false, pageNum > 0 {
             chapterName = chapters.last(where: { Int($0.page) <= pageNum })?.title.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let pageLabel: String? = pageNum > 0
-            ? (book.format.uppercased() == "PDF" ? "Sayfa \(pageNum)" : "Konum \(pageNum)")
+            ? (book.format.uppercased() == "PDF" ? String(localized: "Page \(pageNum)") : String(localized: "Position \(options.positions[mark.id] ?? pageNum)"))
             : nil
         var timeLabel: String? = nil
         if mark.createdAt > 0 {

@@ -302,7 +302,7 @@ final class CbrBook {
         } catch {
             if Self.isCompressedRarError(error) {
                 throw BookDocumentError.unreadable(
-                    "Sıkıştırılmış CBR arşivleri özel UnRAR gerektirdiği için GPLv3 altında açılamaz."
+                    String(localized: "Compressed CBR archives need the proprietary UnRAR code, which GPLv3 does not allow here.")
                 )
             }
             throw BookDocumentError.unreadable(error.localizedDescription)

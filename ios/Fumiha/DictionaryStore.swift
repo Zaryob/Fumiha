@@ -144,8 +144,8 @@ final class DictionaryStore: @unchecked Sendable {
         }
 
         let fallbackDef = sysAvailable
-            ? "Yerel sözlükte eşleşme yok; aşağıdaki iOS Sözlük düğmesiyle sistem tanımını açabilirsiniz."
-            : (stored.isEmpty ? "" : "“\(clean)” için eşleşen kayıt bulunamadı.")
+            ? String(localized: "No match in your own dictionaries. The iOS Dictionary button below shows the system's definition.")
+            : (stored.isEmpty ? "" : String(localized: "No entry was found for “\(clean)”."))
         return LookupResult(
             definition: fallbackDef,
             sources: publicSources,

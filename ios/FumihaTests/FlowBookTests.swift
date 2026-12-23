@@ -518,6 +518,26 @@ final class FlowBookTests: XCTestCase {
         XCTAssertEqual(left, "")
     }
 
+    // MARK: - Words of the app
+
+    /// What the app says is said in each of its languages: a text missing from one shows its English key.
+    func testEveryTextIsInAllThreeLanguages() throws {
+        func texts(_ language: String) throws -> [String: String] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language))
+            return try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: String])
+        }
+        let english = try texts("en")
+        XCTAssertNotNil(english["Dictionary removed."])
+        func gaps(_ text: String) -> [String] {
+            text.matches(of: /%(?:lld|d|@)/).map { String($0.output) }.sorted()
+        }
+        for language in ["tr", "ja"] {
+            let other = try texts(language)
+            XCTAssertEqual(Set(other.keys).symmetricDifference(english.keys), [], language)
+            for (key, text) in other { XCTAssertEqual(gaps(text), gaps(key), "\(language): \(key)") }
+        }
+    }
+
     // MARK: - Marks
 
     /// A mark over a word with a reading above it colours the word, not only the small letters.

@@ -4694,7 +4694,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func handleNotesExportAction(selectedOnly: Bool, state: UiState) {
         guard let book = bookById[activeBookUiId],
               let db = try? store.database() else { return }
-        let options = NotesExportOptions(state: state, selectedOnly: selectedOnly)
+        var options = NotesExportOptions(state: state, selectedOnly: selectedOnly)
+        if positions != nil, let shown = state.value(path: "r.pos.marks") as? [String: Any] {
+            options.positions = shown.compactMapValues { ($0 as? NSNumber)?.intValue }
+        }
         let inkBySlot = (try? db.readerAttachments(bookId: book.id, kind: "ink")) ?? [:]
         let notebookText = state.s(path: "r.splitText.\(activeBookUiId)", default: "")
         let annotations = (try? db.annotations(bookId: book.id)) ?? []
@@ -5383,7 +5386,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
                         state: controller.currentState(),
                         updates: [
-                            "dictionaryImportStatus": "Sözlük eklendi: \(imported.name)",
+                            "dictionaryImportStatus": String(localized: "Dictionary added: \(imported.name)"),
                             "r.tool.dictionary": imported.id,
                         ]
                     ))
@@ -6809,7 +6812,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                 "dictionaryPendingRemoval": NSNull(),
                 "dictionaryRemoving": false,
-                "dictionaryImportStatus": "Sözlük silindi.",
+                "dictionaryImportStatus": String(localized: "Dictionary removed."),
             ]))
             return true
 
