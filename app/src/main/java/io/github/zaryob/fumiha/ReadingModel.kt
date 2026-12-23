@@ -2262,15 +2262,16 @@ internal class ReadingModel(
     fun onEpubPageChanged(document: EpubDocument) {
         if (this.document !== document) return
         askEpubScreens(document)
+        val counted = document.current?.let { epubNavigator?.screensAt(it, document.vertical) }
         document.current?.let { place ->
             val layout = epubLayout
-            val counted = epubNavigator?.screensAt(place, document.vertical)
             if (layout != null && counted != null) epubChapterScreens["$layout|${place.file}"] = counted.second
         }
         // The engine has just counted this place's screen: the page's own handwriting can be shown by it.
         if (epubScreen?.first != document.current) refreshEpubSheet()
-        // The chapter was not there to answer when its place was first reported; now it is.
-        if (epubScreen?.second == null) document.current?.let { askEpubScreen(document, it) }
+        // The chapter was not there to answer when its place was first reported, or it answered
+        // before it had been moved to that place and named its first screen; now it is asked again.
+        if (epubScreenAskedAgain(epubScreen?.second, counted?.first)) document.current?.let { askEpubScreen(document, it) }
     }
 
     private var epubBlankGuard: Job? = null

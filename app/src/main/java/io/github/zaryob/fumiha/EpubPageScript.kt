@@ -25,6 +25,13 @@ internal const val EPUB_SCREEN_SCRIPT =
         "if(!d||!w||!h)return -1;" +
         "return Math.round(Math.abs(d.scrollLeft)/w)+Math.round(Math.abs(d.scrollTop)/h);})()"
 
+/**
+ * Whether the page has to be asked again which screen it shows: it has not [answered], or the
+ * engine has since [counted] another screen for the same place.
+ */
+internal fun epubScreenAskedAgain(answered: Int?, counted: Int?): Boolean =
+    answered == null || (counted != null && counted != answered)
+
 /** How long the sheet named ahead of a turn stands without the book saying where it is. */
 internal const val EPUB_AHEAD_MS = 1_500L
 /** How often a page that could not yet say its screen is asked again, and how long between. */
