@@ -103,6 +103,7 @@ class OnyxStrokeRenderer(
         if (kind == "ballpoint") return drawBallpoint(canvas, samples, count, widthPx, argb)
         if (isCalligraphyTool(kind)) return drawCalligraphy(canvas, kind, samples, count, widthPx, argb)
         if (kind == "pencil") return drawPencil(canvas, samples, count, widthPx, argb)
+        if (kind == "pen" && engineMarker) return drawFountain(canvas, samples, count, widthPx, argb)
         val points = ArrayList<TouchPoint>(count)
         var tilted = false
         for (index in 0 until count) {
@@ -129,12 +130,8 @@ class OnyxStrokeRenderer(
                 // The firmware's charcoal widens as the pen leans; drawn without the tilt, a stroke
                 // written with the pen leaning dropped to a thin line the moment the page was repainted.
                 "charcoal" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
-                else -> {
-                    // The firmware's log shows it building the fountain pen three pixels wider
-                    // than the width it is given; the saved stroke is drawn as wide as that.
-                    val width = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
-                    NeoFountainPenWrapper.drawStroke(canvas, paint, points, 1f, width, maxPressure, false)
-                }
+                // A fountain stroke the app painted itself.
+                else -> NeoFountainPenWrapper.drawStroke(canvas, paint, points, 1f, widthPx, maxPressure, false)
             }
             true
         } catch (error: Throwable) {
@@ -150,44 +147,79 @@ class OnyxStrokeRenderer(
      * the app paints the live stroke itself, the line thins a little under a light hand.
      */
     private fun drawBallpoint(canvas: Canvas, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
-        if (count < 2) return false
         val full = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
-        // The pressure is evened out along the stroke first, so the width swells and thins
-        // gradually instead of jumping.
-        val raw = FloatArray(count) { index -> samples[index * NATIVE_SAMPLE_STRIDE + 2] }
-        val radius = FloatArray(count) { index ->
-            var sum = 0f
-            var weight = 0
-            for (near in (index - BALLPOINT_SMOOTHING)..(index + BALLPOINT_SMOOTHING)) {
-                val pressure = raw.getOrNull(near) ?: continue
-                if (pressure < 0f) continue
-                sum += pressure.coerceIn(0f, 1f)
-                weight++
+        return drawDabs(canvas, samples, count, argb) { pressure ->
+            if (engineMarker) full else full * (1f - BALLPOINT_PRESSURE_SENSITIVITY * (1f - pressure))
+        }
+    }
+
+    /**
+     * The fountain pen at the widths the firmware wrote it, see [fastPenWidth]. The older engine
+     * this was drawn with halved the middle of the stroke the moment the pen was lifted. The
+     * firmware's own engine is not used either: it takes each step between two points for a turn
+     * of the pen, and the saved points, close together and in whole units, gave a ragged edge.
+     */
+    private fun drawFountain(canvas: Canvas, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
+        // Strokes saved without pressure are the built-in renderer's.
+        for (index in 0 until count) if (samples[index * NATIVE_SAMPLE_STRIDE + 2] < 0f) return false
+        val full = widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX
+        return drawDabs(canvas, samples, count, argb) { pressure -> fastPenWidth(full, pressure) }
+    }
+
+    /**
+     * Lays a stroke down as a band of overlapping round dabs, [widthAt] each pressure, close enough
+     * that its edge stays smooth however the width changes from one point to the next.
+     */
+    private inline fun drawDabs(canvas: Canvas, samples: FloatArray, count: Int, argb: Int, widthAt: (Float) -> Float): Boolean {
+        if (count < 2) return false
+        val xs = FloatArray(count)
+        val ys = FloatArray(count)
+        val radius = FloatArray(count)
+        for (index in 0 until count) {
+            val x = samples[index * NATIVE_SAMPLE_STRIDE]
+            val y = samples[index * NATIVE_SAMPLE_STRIDE + 1]
+            // The pressure is evened out along the stroke, so the width swells and thins gradually
+            // instead of jumping. The points were saved in whole units, and a thin line showed every
+            // step of that: each is set in the middle of the ones right beside it, none of them far
+            // enough to round a corner off.
+            var pressures = 0f
+            var pressed = 0
+            var sumX = 0f
+            var sumY = 0f
+            var beside = 0
+            val reach = minOf(DAB_SMOOTHING, index, count - 1 - index)
+            for (near in maxOf(index - DAB_SMOOTHING, 0)..minOf(index + DAB_SMOOTHING, count - 1)) {
+                val at = near * NATIVE_SAMPLE_STRIDE
+                if (samples[at + 2] >= 0f) {
+                    pressures += samples[at + 2].coerceAtMost(1f)
+                    pressed++
+                }
+                if (kotlin.math.abs(near - index) <= reach &&
+                    kotlin.math.hypot(samples[at] - x, samples[at + 1] - y) <= SAVED_STEP_PX
+                ) {
+                    sumX += samples[at]
+                    sumY += samples[at + 1]
+                    beside++
+                }
             }
-            val pressure = if (weight > 0) sum / weight else 1f
-            (if (engineMarker) full else full * (1f - BALLPOINT_PRESSURE_SENSITIVITY * (1f - pressure))) / 2f
+            xs[index] = sumX / beside
+            ys[index] = sumY / beside
+            radius[index] = widthAt(if (pressed > 0) pressures / pressed else 1f) / 2f
         }
         paint.color = argb
         val style = paint.style
         paint.style = Paint.Style.FILL
-        // A band of overlapping round dabs, close enough that its edge stays smooth however the
-        // width changes from one point to the next.
         for (index in 1 until count) {
-            val fromX = samples[(index - 1) * NATIVE_SAMPLE_STRIDE]
-            val fromY = samples[(index - 1) * NATIVE_SAMPLE_STRIDE + 1]
-            val toX = samples[index * NATIVE_SAMPLE_STRIDE]
-            val toY = samples[index * NATIVE_SAMPLE_STRIDE + 1]
-            val length = kotlin.math.hypot(toX - fromX, toY - fromY)
+            val length = kotlin.math.hypot(xs[index] - xs[index - 1], ys[index] - ys[index - 1])
             val step = (minOf(radius[index - 1], radius[index]) * 0.5f).coerceAtLeast(0.5f)
             val dabs = (length / step).toInt().coerceAtLeast(1)
             for (dab in 0 until dabs) {
                 val t = dab / dabs.toFloat()
-                canvas.drawCircle(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t,
+                canvas.drawCircle(xs[index - 1] + (xs[index] - xs[index - 1]) * t, ys[index - 1] + (ys[index] - ys[index - 1]) * t,
                     radius[index - 1] + (radius[index] - radius[index - 1]) * t, paint)
             }
         }
-        canvas.drawCircle(samples[(count - 1) * NATIVE_SAMPLE_STRIDE], samples[(count - 1) * NATIVE_SAMPLE_STRIDE + 1],
-            radius[count - 1], paint)
+        canvas.drawCircle(xs[count - 1], ys[count - 1], radius[count - 1], paint)
         paint.style = style
         return true
     }
@@ -294,12 +326,23 @@ class OnyxStrokeRenderer(
         const val SQUARE_NIB_MIN_WIDTH = 0.001f
         const val SQUARE_NIB_PRESSURE_SENSITIVITY = 0.375f
         const val SQUARE_NIB_SMOOTH_LEVEL = 0.6f
+        // The firmware's log shows it building the fountain pen three pixels wider than it is given.
         const val FIRMWARE_FOUNTAIN_EXTRA_PX = 3f
         // How much a ballpoint the app paints itself thins under a light hand.
         const val BALLPOINT_PRESSURE_SENSITIVITY = 0.3f
-        // How many points either side even out the ballpoint's pressure.
-        const val BALLPOINT_SMOOTHING = 4
+        // How many points either side even out a point's pressure and place.
+        const val DAB_SMOOTHING = 4
+        // Points this near each other differ by little more than the whole units they were saved in.
+        const val SAVED_STEP_PX = 3f
         const val MAX_MARKER_PIXELS = 6_000_000L
         const val UNKNOWN_MARKER_PRESSURE = 0.5f
     }
 }
+
+/**
+ * How wide the firmware's fountain pen draws at [pressure], from 0 to 1, when it is [full] wide.
+ * Measured from its engine with the settings the firmware logs, at widths from 5 to 33 pixels: the
+ * line follows the pressure to the power of 0.6 and never gets thinner than two pixels.
+ */
+internal fun fastPenWidth(full: Float, pressure: Float): Float =
+    (full * 0.987f * Math.pow(pressure.coerceIn(0f, 1f).toDouble(), 0.6).toFloat()).coerceAtLeast(minOf(2f, full))
