@@ -18,6 +18,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -202,13 +204,16 @@ fun Modifier.consumeBackgroundTaps(): Modifier = pointerInput(Unit) {
 /**
  * Registers this composable's root bounds with the nearest Onyx `TouchHelper` host so floating
  * toolbars and live cards become finger-clickable `excludeRect` regions when stylus scribble is active.
+ * One [key] names one thing on screen: two registered under the same name take each other's place.
+ * While it is not [settled], as when it is being dragged, the place it was last at rest is kept.
  */
-fun Modifier.registerOverlayBounds(key: String): Modifier = composed {
+fun Modifier.registerOverlayBounds(key: String, settled: Boolean = true): Modifier = composed {
     val report = LocalOverlayBounds.current
+    val atRest by rememberUpdatedState(settled)
     DisposableEffect(key) {
         onDispose { report(key, null) }
     }
     onGloballyPositioned { coords ->
-        if (coords.isAttached) report(key, coords.boundsInRoot())
+        if (coords.isAttached && atRest) report(key, coords.boundsInRoot())
     }
 }

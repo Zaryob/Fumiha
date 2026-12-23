@@ -236,7 +236,9 @@ internal fun BoxScope.FloatingTools(
         content = {
             Box(
                 Modifier
-                    .registerOverlayBounds("penBar")
+                    // Named apart from the bar it opens: under one name only the one laid out last was
+                    // kept from the pen engine, and the pen could not press the other.
+                    .registerOverlayBounds("penButton", settled = drag == null)
                     .testTag(if (penOn && tool == "eraser") "reader-eraser" else "reader-pen")
                     .pointerInput(right, savedY) {
                         detectDragGestures(
@@ -757,11 +759,18 @@ fun PenBarWordButton(icon: String, label: String, selected: Boolean, tag: String
 
 /** The round button a pen bar opens from, the same wherever a page can be written on. */
 @Composable
-fun PenRoundButton(label: String, modifier: Modifier = Modifier, active: Boolean = false, onClick: () -> Unit) {
+fun PenRoundButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    /** False while the button is being dragged: the pen engine is told where it comes to rest. */
+    settled: Boolean = true,
+    onClick: () -> Unit,
+) {
     val compact = LocalWindowLayout.current.isSmallScreen
     Box(
         modifier
-            .registerOverlayBounds("penBar")
+            .registerOverlayBounds("penButton", settled)
             .testTag("reader-pen")
             .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
             .size(48.dp)

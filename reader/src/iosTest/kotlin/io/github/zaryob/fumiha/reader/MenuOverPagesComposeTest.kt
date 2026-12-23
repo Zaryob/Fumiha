@@ -1,0 +1,300 @@
+package io.github.zaryob.fumiha.reader
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import io.github.zaryob.fumiha.core.ui.LocalOverlayBounds
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.WindowLayout
+import io.github.zaryob.fumiha.engine.DocumentChapter
+import io.github.zaryob.fumiha.engine.DocumentTimeline
+import io.github.zaryob.fumiha.notebook.CustomPaperTemplate
+import io.github.zaryob.fumiha.notebook.NotebookHost
+import io.github.zaryob.fumiha.notebook.NotebookPreview
+import io.github.zaryob.fumiha.notebook.PendingPdfTemplate
+import io.github.zaryob.fumiha.notebook.ScrapItem
+import io.github.zaryob.fumiha.notebook.ScrapPage
+import io.github.zaryob.fumiha.notebook.ScrapbookController
+import io.github.zaryob.fumiha.state.CatalogView
+import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.initialCatalogState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/** A menu open over one page, two books, a book with a notebook, or a notebook: what shuts it and what it moves. */
+@OptIn(ExperimentalTestApi::class)
+class MenuOverPagesComposeTest {
+    private val book = DemoBook(
+        id = 1, t = "Kış Bahçesi", a = "Suleyman", f = "EPUB", p = 42, series = "", sn = 0,
+        tags = emptyList(), mb = 1.0, dir = "", last = 1, added = 1, pages = 300,
+        // A page of fixed size whose picture is not there yet: the pen's own native view, which a test has none of, waits for it.
+        fixed = true,
+    )
+    private val otherBook = book.copy(id = 2, t = "Sisli Liman")
+    private val tablet = WindowLayout(widthDp = 900, heightDp = 700)
+    private val phone = WindowLayout(widthDp = 400, heightDp = 740)
+
+    private fun reading(vararg changes: Pair<String, Any?>): UiState = initialCatalogState()
+        .withCatalog(listOf(book, otherBook), CatalogView())
+        .update("screen" to "reader", "r.book" to book.id, "r.page" to 30, "r.splitStyle" to "h", "r.touch" to true,
+            "r.inkPage" to 0, "r.quick" to false, "r.menu" to false)
+        .withDocument(DocumentTimeline(pages = 300, chapters = listOf(DocumentChapter("Bahar", 1)), passages = emptyList()))
+        .update(*changes)
+
+    private class Host : NotebookHost {
+        override val scrapbook = ScrapbookController(
+            CoroutineScope(Dispatchers.Unconfined), loadPages = { emptyList() }, loadLegacy = { emptyList() },
+            savePages = { _, _ -> }, loadPosition = { 0 }, savePosition = { _, _ -> }, onStorageError = { throw it },
+        ).also { it.open("n") }
+        override val notebookPreviews = emptyMap<String, NotebookPreview>()
+        override val customTemplates = emptyList<CustomPaperTemplate>()
+        override val recentTemplates = emptyList<String>()
+        override val templateBitmapRevision = 0
+        override val pendingPdfTemplate: PendingPdfTemplate? = null
+        override val pdfNotebookProgress: Pair<Int, Int>? = null
+        override fun createNotebook(title: String, paperTemplate: String, cloth: String, firstPages: List<ScrapPage>, landscape: Boolean) = Unit
+        override fun applyTemplateToCurrentPage(template: String?) = Unit
+        override fun applyTemplateToNotebook(template: String, everyPage: Boolean) = Unit
+        override fun deleteCustomTemplate(id: String) = Unit
+        override fun customTemplateThumbnail(id: String): ImageBitmap? = null
+        override suspend fun renderPdfTemplateThumb(handle: String, pageIndex: Int): ImageBitmap? = null
+        override fun confirmPdfTemplatePage(pageIndex: Int) = Unit
+        override fun makeNotebookFromPdf(onMade: () -> Unit) = Unit
+        override fun dismissPdfTemplateChoice() = Unit
+        override fun requestCustomTemplateImport(onImported: (String) -> Unit) = Unit
+        override fun currentScrapHighlights() = emptyList<ScrapItem>()
+        override suspend fun libraryScrapHighlights() = emptyList<ScrapItem>()
+        override fun stageScrapQuote(item: ScrapItem) = Unit
+    }
+
+    /** The screen with everything it keeps from the pen engine, as the platform is told of it. */
+    private inner class Screen(first: UiState, val window: WindowLayout) {
+        var state by mutableStateOf(first)
+        var secondState by mutableStateOf<UiState?>(null)
+        val sent = mutableListOf<String>()
+        val areas = mutableMapOf<String, Rect>()
+        val host = Host()
+        val link = NotebookPenLink()
+        val dispatch: (String) -> Unit = { sent += it; state = state.reduce(it) }
+
+        fun ComposeUiTest.show(content: @androidx.compose.runtime.Composable () -> Unit) = setContent {
+            CompositionLocalProvider(
+                LocalWindowLayout provides window,
+                LocalDispatch provides dispatch,
+                LocalNotebookPen provides link,
+                LocalOverlayBounds provides { key, rect -> if (rect == null) areas.remove(key) else areas[key] = rect },
+                LocalNotebookPane provides { modifier, placement -> ScrapbookPane(host, state, placement, modifier, dispatch) },
+            ) { Box(Modifier.size(window.widthDp.dp, window.heightDp.dp)) { content() } }
+        }
+
+        fun ComposeUiTest.showReader() = show {
+            PrototypeReader(
+                state,
+                pageContent = { modifier -> Text("page", modifier.testTag("book-page")) },
+                companion = secondState?.let { ReaderCompanion(it, { sent += "second:$it" }, { modifier -> Text("side", modifier) }) },
+            )
+        }
+    }
+
+    private fun screen(first: UiState, window: WindowLayout = tablet, block: ComposeUiTest.(Screen) -> Unit) =
+        runComposeUiTest { block(Screen(first, window)) }
+
+    private fun ComposeUiTest.touch(x: Float, y: Float) {
+        onNodeWithTag("reader").performTouchInput { click(Offset(width * x, height * y)) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.shown(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theOpenPenBarAndItsRoundButtonAreBothKeptFromThePen() =
+        screen(reading("r.pen.on" to true, "r.pen.expanded" to true, "r.pen.tool" to "pen")) { s ->
+            with(s) { showReader() }
+            waitForIdle()
+            val button = s.areas.getValue("penButton")
+            val bar = s.areas.getValue("penBar")
+            assertTrue(button.width > 0f && bar.height > button.height)
+            // The bar opens beside the button; neither rectangle stands for the other.
+            assertFalse(bar.contains(button.center))
+            s.state = s.state.update("r.pen.expanded" to false)
+            waitForIdle()
+            assertEquals(button, s.areas["penButton"])
+            assertFalse("penBar" in s.areas)
+        }
+
+    @Test
+    fun theNotebooksButtonBesideABookIsKeptFromThePenWithItsBarOpenAndShut() = screen(reading("r.split" to "text")) { s ->
+        with(s) { showReader() }
+        waitForIdle()
+        val button = s.areas.getValue("penButton")
+        s.host.scrapbook.takePen()
+        waitForIdle()
+        assertEquals(button, s.areas["penButton"])
+        assertTrue("notePenBar" in s.areas)
+    }
+
+    @Test
+    fun aTouchOnEitherPageShutsTheBooksMenuBesideANotebook() {
+        for (x in listOf(.2f, .8f)) screen(reading("r.split" to "text", "r.menu" to true)) { s ->
+            with(s) { showReader() }
+            // With the pen taken the notebook's sheet answered no touch, and the menu stayed.
+            s.host.scrapbook.takePen()
+            waitForIdle()
+            touch(x, .3f)
+            assertFalse(s.state.b("r.menu"))
+            assertFalse(s.link.frame.menu, "the notebook opened its own menu instead")
+            assertEquals(listOf("zact:menu"), s.sent)
+        }
+    }
+
+    @Test
+    fun aTouchOnEitherPageShutsTheNotebooksMenuBesideABook() {
+        for (x in listOf(.2f, .8f)) screen(reading("r.split" to "text")) { s ->
+            with(s) { showReader() }
+            s.link.frame.open()
+            waitForIdle()
+            assertTrue(shown("notebook-menu"))
+            touch(x, .3f)
+            assertFalse(s.link.frame.menu)
+            assertFalse(s.state.b("r.menu"), "the book opened its own menu instead")
+            assertEquals(emptyList(), s.sent)
+        }
+    }
+
+    @Test
+    fun aTouchOnTheOtherBookOnlyShutsTheMenuEvenWhileThatBookLoads() {
+        for (loading in listOf(false, true)) for (x in listOf(.2f, .8f)) {
+            screen(reading("r.split" to "doc", "r.compare.reader" to true, "r.menu" to true)) { s ->
+                s.secondState = reading("r.book" to otherBook.id, "r.loading" to loading)
+                with(s) { showReader() }
+                waitForIdle()
+                touch(x, .3f)
+                assertFalse(s.state.b("r.menu"))
+                assertEquals(listOf("zact:menu"), s.sent)
+            }
+        }
+    }
+
+    @Test
+    fun theGroundOfTheBookListShutsTheMenu() = screen(reading("r.split" to "other", "r.menu" to true)) { s ->
+        with(s) { showReader() }
+        waitForIdle()
+        touch(.99f, .3f)
+        assertFalse(s.state.b("r.menu"))
+    }
+
+    @Test
+    fun theRoundButtonOverAMenuShutsItAndOpensThePenBarAtOnce() {
+        screen(reading("r.menu" to true)) { s ->
+            with(s) { showReader() }
+            waitForIdle()
+            onNodeWithTag("reader-pen", useUnmergedTree = true).performTouchInput { click() }
+            waitForIdle()
+            assertFalse(s.state.b("r.menu"))
+            assertTrue(s.state.b("r.pen.on") && s.state.penExpanded())
+        }
+        for (notebooks in listOf(true, false)) screen(reading("r.split" to "text", "r.menu" to !notebooks)) { s ->
+            with(s) { showReader() }
+            if (notebooks) s.link.frame.open()
+            waitForIdle()
+            onNodeWithTag("reader-pen", useUnmergedTree = true).performTouchInput { click() }
+            waitForIdle()
+            assertFalse(s.state.b("r.menu") || s.link.frame.menu)
+            assertTrue(s.host.scrapbook.penBarOpen)
+            assertTrue(shown("note-pen-bar"))
+        }
+    }
+
+    @Test
+    fun theSheetStaysOnTheSamePixelsWhenTheMenuOpens() {
+        for (window in listOf(tablet, phone)) {
+            screen(reading("screen" to "notes"), window) { s ->
+                with(s) { show { ScrapbookPane(host, state, "full", Modifier.fillMaxSize(), dispatch) } }
+                sheetStays(s, window) { s.link.frame.open(it) }
+                // The pen bar along a phone's foot goes with the menu; the sheet waits for it as it was.
+                s.link.frame.close()
+                s.host.scrapbook.takePen()
+                sheetStays(s, window) { s.link.frame.open(it) }
+            }
+            screen(reading("r.split" to "text"), window) { s ->
+                with(s) { showReader() }
+                sheetStays(s, window) { s.link.frame.open(it) }
+                s.link.frame.close()
+                sheetStays(s, window) { s.state = s.state.update("r.menu" to true) }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.sheetStays(s: Screen, window: WindowLayout, open: (String) -> Unit) {
+        waitForIdle()
+        val before = checkNotNull(s.host.scrapbook.sheetBounds)
+        assertTrue(before.height > 0f)
+        open("")
+        waitForIdle()
+        assertEquals(before, s.host.scrapbook.sheetBounds, "$window")
+        open("more")
+        waitForIdle()
+        assertEquals(before, s.host.scrapbook.sheetBounds, "$window")
+        assertEquals(null, s.host.scrapbook.penSheet, "nothing is written under an open menu")
+    }
+
+    @Test
+    fun theSheetLeavesTheBarsHeightAboveAndAsMuchBelow() = screen(reading("screen" to "notes")) { s ->
+        with(s) { show { ScrapbookPane(host, state, "full", Modifier.fillMaxSize(), dispatch) } }
+        waitForIdle()
+        val sheet = checkNotNull(s.host.scrapbook.sheetBounds)
+        s.link.frame.open()
+        waitForIdle()
+        val bar = s.areas.getValue("notebookTopBar")
+        assertTrue(sheet.top >= bar.bottom, "$sheet under $bar")
+    }
+
+    @Test
+    fun twoNotebooksShareOneMenuAndATouchOnEitherShutsIt() {
+        for (x in listOf(.2f, .8f)) screen(reading("screen" to "notes")) { s ->
+            val second = Host()
+            var secondFront by mutableStateOf(false)
+            with(s) {
+                show {
+                    Box(Modifier.fillMaxSize().testTag("reader")) {
+                        NotebookPair(NotebookSide(host, state, dispatch), NotebookSide(second, state, dispatch), secondFront, { secondFront = it })
+                    }
+                }
+            }
+            waitForIdle()
+            val sheets = listOf(s.host.scrapbook.sheetBounds, second.scrapbook.sheetBounds)
+            assertNotEquals(sheets[0], sheets[1])
+            touch(.2f, .3f)
+            assertTrue(shown("notebook-menu"))
+            assertEquals(sheets, listOf(s.host.scrapbook.sheetBounds, second.scrapbook.sheetBounds))
+            touch(x, .3f)
+            assertFalse(shown("notebook-menu"))
+        }
+    }
+}

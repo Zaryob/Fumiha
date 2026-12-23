@@ -115,6 +115,7 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
@@ -133,7 +134,7 @@ import kotlin.math.roundToInt
  * out and no other notebook to switch to, because the window's owner holds this one notebook until
  * it is released. Beside a book the reader draws what lies across both pages, and asks for each
  * part by name: "pen" for the one pen, "menu" and "menuTop" for the notebook's menu, "source" for
- * the book's highlights. "pair" is one of two notebooks side by side: its sheet and its line only,
+ * the book's highlights, and "menuPen" for the round pen button while a menu is open. "pair" is one of two notebooks side by side: its sheet and its line only,
  * with the menu kept in [pairFrame], since [NotebookPair] draws the menu and the one pen across
  * both. [canOpenWindow] adds "Open in a New Window" to the menu where the system makes windows.
  */
@@ -146,6 +147,10 @@ fun ScrapbookPane(
     dispatch: (String) -> Unit,
     canOpenWindow: Boolean = false,
     pairFrame: NotebookFrameState? = null,
+    /** Of two notebooks side by side, a menu is open for either: neither sheet is written on meanwhile. */
+    pairMenu: Boolean = false,
+    /** Of two notebooks side by side, this one stands where the menu's bar opens (see [sheetBand]). */
+    pairOnTop: Boolean = true,
 ) {
     if (placement == "source") {
         ScrapbookSourcePane(host, state, modifier, dispatch)
@@ -163,6 +168,13 @@ fun ScrapbookPane(
     if (placement == "menu" || placement == "menuTop") {
         if (frame.menu && !state.b("notes.elsewhere")) {
             NotebookMenu(host, state, frame, "split", top = placement == "menuTop", modifier, dispatch, canOpenWindow)
+        }
+        return
+    }
+    if (placement == "menuPen") {
+        NotebookMenuPen(host, state, modifier) {
+            frame.close()
+            if (state.b("r.menu")) dispatch("zact:menu")
         }
         return
     }
@@ -198,11 +210,13 @@ fun ScrapbookPane(
         }
     }
     val besideBook = placement == "split"
+    // A menu open over the pages, this notebook's or the one beside it, holds the pen off both.
+    val held = frame.menu || pairMenu || (besideBook && state.b("r.menu"))
     // Beside a book the notebook's bar is the one pen menu: it tells the page when its pen is
     // picked, and remembers the order the two were written in so undo goes back through both.
-    LaunchedEffect(penLink, besideBook, book.loaded, book.mode, frame.menu) {
+    LaunchedEffect(penLink, besideBook, book.loaded, book.mode, held) {
         if (penLink == null) return@LaunchedEffect
-        penLink.penPicked = besideBook && book.loaded && book.mode == "pen" && !frame.menu
+        penLink.penPicked = besideBook && book.loaded && book.mode == "pen" && !held
     }
     DisposableEffect(penLink, besideBook) {
         onDispose {
@@ -247,6 +261,18 @@ fun ScrapbookPane(
     }
     val corner = roundCornerRoom()
     var topBarHeight by remember { mutableStateOf(0) }
+    var menuHeight by remember(frame.menu) { mutableStateOf(0) }
+    val band = sheetBand(
+        smallScreen = LocalWindowLayout.current.isSmallScreen,
+        underTopBar = when {
+            paired -> pairOnTop
+            besideBook -> LocalWindowLayout.current.threePanels || paneReachesTop(
+                stacked = state.s("r.splitStyle") != "h" || pagesStackOnly(),
+                bookFirst = !state.b("r.splitSwap"), inBookPlace = false,
+            )
+            else -> true
+        },
+    )
     // No keyboard padding here: it would shrink and move the whole sheet each time the keyboard
     // opens. The sheet lifts the box being typed in clear of the keyboard instead.
     // Beside a book the pen bar along a small screen's foot is this page's: the pen is told where the page lies.
@@ -278,16 +304,14 @@ fun ScrapbookPane(
                 val narrow = with(LocalDensity.current) { paneWidth.toDp() } < 340.dp
                 val step = if (narrow) Modifier.width(36.dp) else Modifier
                 val above = with(LocalDensity.current) { NotebookStatusHeight.roundToPx() }
-                // The bar over the page takes this much of it; the sheet moves down by as much while
-                // the bar is there, so the head of the page is not hidden under it. Beside a book
-                // the reader moves both pages.
-                val underTopBar = if (!besideBook && !paired && frame.menu) topBarHeight else 0
                 Column(Modifier.fillMaxSize().onSizeChanged { paneWidth = it.width }) {
                     val pending = book.pending
                     // A quote waiting to be placed says so over the sheet's head: nothing else is done until it has a place.
                     if (pending != null) {
+                        // Where the sheet leaves ground above itself the line stands on that ground.
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp).testTag("scrapbook-placing"),
+                            Modifier.fillMaxWidth().heightIn(min = MenuTopBarHeight).bottomRule(1.dp, Ink)
+                                .padding(horizontal = 14.dp).testTag("scrapbook-placing"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -301,30 +325,34 @@ fun ScrapbookPane(
                                 modifier = Modifier.testTag("scrapbook-place-here")) { book.placeAuto() }
                             BarButton(null, stringResource(Res.string.scrap_cancel), text = true) { book.pending = null }
                         }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
                     }
                     // A pen bar lying along the foot of this page stands on ground the sheet leaves free
                     // for it: the sheet is drawn above the bar, whole, so the pen reaches all of it.
                     var sheetPlace by remember { mutableStateOf<Rect?>(null) }
-                    val footRoom = with(LocalDensity.current) {
+                    val barRoom = with(LocalDensity.current) {
                         sheetPlace?.let { pageFootRoom(it, penLink?.footBar) }?.takeIf { it > 0f }?.let { it.toDp() + PenBarGap } ?: 0.dp
                     }
+                    // The bar is out of sight while the menu is open and comes back after it; the
+                    // sheet waits for it as it was instead of growing and shrinking again.
+                    val keptRoom = remember { arrayOf(0.dp) }
+                    if (!held && (penLink?.footBar != null || !book.penBarOpen)) keptRoom[0] = barRoom
+                    val footRoom = keptRoom[0]
                     Box(
                         // Beside the sheet, where the page is narrower than its place, a touch is a touch on the page.
                         Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { sheetPlace = it.boundsInRoot() }
-                            .clipToBounds().offset { IntOffset(0, underTopBar) }.pointerInput(Unit) {
+                            .clipToBounds().pointerInput(Unit) {
                             // A touch that stays where it fell; a drag here is nothing, never a touch.
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = true)
                                 if (waitForLift(down.id) != null) touchPage()
                             }
-                        }.padding(bottom = footRoom),
+                        }.padding(top = if (pending == null) band else 0.dp, bottom = maxOf(footRoom, band)),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         if (book.loaded) {
                             ScrapSheet(
                                 book, book.page.template ?: notebookTemplate, dispatch, state, frame = false,
-                                held = frame.menu,
+                                held = held, onGround = band > 0.dp,
                                 onMenu = pageTouch,
                             )
                         } else Text(stringResource(Res.string.scrap_loading), Modifier.padding(24.dp), color = InkSecondary)
@@ -424,7 +452,11 @@ fun ScrapbookPane(
         if (!besideBook && !paired && frame.menu) {
             NotebookMenu(host, state, frame, placement, top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, dispatch, canOpenWindow)
-            NotebookMenu(host, state, frame, placement, top = false, Modifier.align(Alignment.BottomCenter), dispatch, canOpenWindow)
+            NotebookMenu(host, state, frame, placement, top = false,
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }, dispatch, canOpenWindow)
+            PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner) { place ->
+                NotebookMenuPen(host, state, place) { frame.close() }
+            }
         }
     }
 }
@@ -490,6 +522,9 @@ fun NotebookPair(
     val stop = splitStopOf(state.s("r.splitRatio"))
     var dragShare by remember { mutableStateOf<Float?>(null) }
     var topBarHeight by remember { mutableStateOf(0) }
+    val menuUp = frames.any { it.menu }
+    val menuUpNow by rememberUpdatedState(menuUp)
+    var menuHeight by remember(menuUp, front) { mutableStateOf(0) }
     val menu = frontFrame.menu && !frontSide.state.b("notes.elsewhere")
     val corner = roundCornerRoom()
     Box(modifier.background(Paper).clipToBounds().testTag("notebook-pair")) {
@@ -502,8 +537,6 @@ fun NotebookPair(
                 dragShare = null
                 first.dispatch("set:r.splitRatio:${next.storedValue}")
             },
-            // The bar over the pages takes this much of them; both move down by as much while it is there.
-            modifier = Modifier.offset { IntOffset(0, if (menu) topBarHeight else 0) },
             stacked = !sideBySide,
             onClose = {
                 dragShare = null
@@ -515,17 +548,19 @@ fun NotebookPair(
                     ScrapbookPane(
                         side.host, side.state, "pair",
                         (if (index == 0) firstSurface else secondSurface)
+                            .shutsMenu(menuUp) { frames.forEach { it.close() } }
                             // Whatever is touched on a page makes its notebook the one the menu and the bar belong to.
                             .pointerInput(index) {
                                 awaitPointerEventScope {
                                     while (true) {
                                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                                        if (event.changes.any { it.pressed && !it.previousPressed }) touched(index == 1)
+                                        if (!menuUpNow && event.changes.any { it.pressed && !it.previousPressed }) touched(index == 1)
                                     }
                                 }
                             }
                             .testTag(if (index == 0) "notebook-pair-first" else "notebook-pair-second"),
-                        side.dispatch, pairFrame = frames[index],
+                        side.dispatch, pairFrame = frames[index], pairMenu = menuUp,
+                        pairOnTop = paneReachesTop(!sideBySide, bookFirst = !state.b("r.splitSwap"), inBookPlace = index == 0),
                     )
                 }
             }
@@ -534,7 +569,10 @@ fun NotebookPair(
             NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, frontSide.dispatch, canOpenWindow = false)
             NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = false,
-                Modifier.align(Alignment.BottomCenter), frontSide.dispatch, canOpenWindow = false)
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }, frontSide.dispatch, canOpenWindow = false)
+            PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner) { place ->
+                NotebookMenuPen(frontSide.host, frontSide.state, place) { frames.forEach { it.close() } }
+            }
         } else if (inHand.pending == null && other.pending == null && frames.none { it.asked.isNotEmpty() }) {
             val books = sides.map { it.host.scrapbook }
             val undoOn = notebookPairStepTarget(written, front, books.map { it.canUndo })
@@ -571,6 +609,17 @@ private fun ScrapbookSourcePane(host: NotebookHost, state: UiState, modifier: Mo
     Box(modifier) {
         ScrapbookHighlights(host, state, Modifier.fillMaxSize(), allowDrag = true,
             onClose = { dispatch("scrapHighlights") }, onPick = { })
+    }
+}
+
+/** The round pen button while a menu is open: one touch puts the menu away ([shut]) and opens the pen bar. */
+@Composable
+private fun NotebookMenuPen(host: NotebookHost, state: UiState, modifier: Modifier, shut: () -> Unit) {
+    val book = host.scrapbook
+    if (!book.loaded || state.b("notes.elsewhere")) return
+    PenRoundButton(stringResource(Res.string.reader_pen_sphere), modifier, active = book.penBarOpen || book.mode == "pen") {
+        shut()
+        book.takePen()
     }
 }
 
@@ -635,15 +684,12 @@ private fun NotebookPagePen(
                             drag = Offset(at.x.coerceIn(0f, travelX), at.y.coerceIn(0f, travelY))
                         }
                     },
-                active = book.penBarOpen || book.mode == "pen",
+                active = book.penBarOpen || book.mode == "pen", settled = drag == null,
             ) {
                 if (book.penBarOpen) {
                     book.selection = emptySet()
                     book.penBarOpen = false
-                } else {
-                    take("pen")
-                    book.penBarOpen = true
-                }
+                } else book.takePen()
             }
         }
         if (!book.penBarOpen) return@BoxWithConstraints
@@ -988,6 +1034,8 @@ private fun ScrapSheet(
     frame: Boolean = true,
     /** The menu is open over the page: nothing is written or moved, and a touch shuts the menu. */
     held: Boolean = false,
+    /** The sheet stands on ground of its own above and below, and is marked off from it. */
+    onGround: Boolean = false,
     /** A touch on the page that neither writes nor picks anything opens the menu, or shuts it. */
     onMenu: () -> Unit = {},
 ) {
@@ -1236,12 +1284,18 @@ private fun ScrapSheet(
         }
         // Where the page's place is taller than the page, a line marks the sheet's head and its
         // foot; what lies beyond them is the plain ground the sheet rests on, not paper to write on.
-        if (!frame && !tall && maxHeight - sheetHeight > 8.dp) {
+        if (!frame && !tall && (onGround || maxHeight - sheetHeight > 8.dp)) {
             val edge = Ink.copy(alpha = 0.35f)
+            // On ground of its own the sheet can be narrower than its place: its sides are marked too.
+            val sides = onGround && maxWidth - sheetWidth > 8.dp
             Box(
                 Modifier.graphicsLayer { translationY = -lift }.size(sheetWidth, sheetHeight).drawBehind {
                     drawLine(edge, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
                     drawLine(edge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                    if (sides) {
+                        drawLine(edge, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+                        drawLine(edge, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
+                    }
                 }.testTag("scrapbook-sheet-foot"),
             )
         }

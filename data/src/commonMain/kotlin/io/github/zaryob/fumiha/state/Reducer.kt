@@ -640,6 +640,10 @@ internal class Reducer(private var state: UiState) {
                 flag("r.exitConfirm") -> save("r.exitConfirm", false)
                 flag("r.live.open") -> save("r.live.open", false)
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
+                // The open menu is on top of all that follows. The pen in hand used to be put down
+                // first, out of sight under the menu, and Back seemed to do nothing. A page inside one
+                // of the menu's pages goes back to that page; any other is shut with the menu.
+                flag("r.menu") -> if (text("r.more").isNotEmpty()) save("r.more", null) else menu(false)
                 int("r.pdf.grid") > 1 -> save("r.pdf.grid", 1)
                 flag("r.pen.on") -> {
                     save("r.pen.on", false)
@@ -647,7 +651,6 @@ internal class Reducer(private var state: UiState) {
                 }
                 text("r.more").isNotEmpty() -> save("r.more", null)
                 text("r.panel").isNotEmpty() -> save("r.panel", null)
-                flag("r.menu") -> save("r.menu", false)
                 flag("r.ttsOptions") -> save("r.ttsOptions", false)
                 flag("r.tts") -> save("r.tts", false)
                 flag("opt.exitConfirm") -> save("r.exitConfirm", true)

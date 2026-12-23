@@ -181,6 +181,14 @@ fun pageFootRoom(page: Rect, bar: Rect?): Float {
     return (page.bottom - bar.top).coerceIn(0f, page.height)
 }
 
+/** Takes the pen and opens its bar. */
+internal fun ScrapbookController.takePen() {
+    finishEditing()
+    selection = emptySet()
+    mode = "pen"
+    penBarOpen = true
+}
+
 /** Closes the pen bar and lays the pen down; Select is what a notebook opens with. */
 fun ScrapbookController.putPenAway() {
     penBarOpen = false

@@ -35,7 +35,7 @@ class NotebookPairPenTargetsTest {
     @Test
     fun bothSheetsAreGivenToTheEngineWithTheirOwnBounds() {
         val rig = Rig()
-        rig.configure(listOf(first, second), notebookAloneExcludedAreas(mapOf("penBar" to penButton)))
+        rig.configure(listOf(first, second), notebookAloneExcludedAreas(mapOf("penButton" to penButton)))
         val limits = rig.fake.ops.filter { it.startsWith("setLimitRect") }
         assertTrue(limits.toString(), limits.any { firstSheet.toString() in it && secondSheet.toString() in it })
     }
@@ -43,7 +43,7 @@ class NotebookPairPenTargetsTest {
     @Test
     fun aStrokeIsSavedToTheNotebookWhoseSheetThePenCameDownOn() {
         val rig = Rig()
-        rig.configure(listOf(first, second), notebookAloneExcludedAreas(mapOf("penBar" to penButton)))
+        rig.configure(listOf(first, second), notebookAloneExcludedAreas(mapOf("penButton" to penButton)))
         deliver(rig, first, InkSample(100f, 600f), InkSample(300f, 700f))
         deliver(rig, second, InkSample(900f, 600f), InkSample(1100f, 700f))
         assertEquals(
@@ -58,7 +58,7 @@ class NotebookPairPenTargetsTest {
     @Test
     fun theSecondNotebookAloneIsWrittenOnWhenTheFirstCannotBe() {
         val rig = Rig()
-        rig.configure(listOf(second), notebookAloneExcludedAreas(mapOf("penBar" to penButton)))
+        rig.configure(listOf(second), notebookAloneExcludedAreas(mapOf("penButton" to penButton)))
         deliver(rig, second, InkSample(900f, 600f), InkSample(1100f, 700f))
         assertEquals(listOf(NOTEBOOK_BESIDE_PEN_TARGET), rig.delivered.map { it.first.book })
     }

@@ -151,14 +151,14 @@ class ReducerTest {
         state = reduce(state, "back")
         assertNull(state.value("r.sel"))
         assertTrue(state.b("r.pen.on"))
-        state = reduce(state, "back")
-        assertFalse(state.b("r.pen.on"))
-        assertEquals("toc", state.s("r.panel"))
-        state = reduce(state, "back")
-        assertNull(state.value("r.panel"))
-        assertTrue(state.b("r.menu"))
+        // The menu lies over the page, so it goes before the pen that is in hand under it, whichever
+        // of its pages is open.
         state = reduce(state, "back")
         assertFalse(state.b("r.menu"))
+        assertNull(state.value("r.panel"))
+        assertTrue(state.b("r.pen.on"))
+        state = reduce(state, "back")
+        assertFalse(state.b("r.pen.on"))
         assertEquals("reader", state.s("screen"))
         assertEquals("library", reduce(state, "back").s("screen"))
     }

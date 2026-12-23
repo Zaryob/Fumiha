@@ -122,7 +122,7 @@ internal fun NotebookMenu(
         MirroredRow(
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = MenuTopBarHeight)
                 .registerOverlayBounds("notebookTopBar")
                 .background(Paper)
                 .consumeBackgroundTaps()

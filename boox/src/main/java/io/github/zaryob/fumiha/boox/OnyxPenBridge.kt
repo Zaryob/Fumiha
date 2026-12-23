@@ -253,7 +253,7 @@ fun notebookSheetTarget(
 fun notebookAloneExcludedAreas(overlays: Map<String, BooxRect>): List<BooxRect> =
     overlays.filterKeys { it in NOTEBOOK_ALONE_AREAS }.values.toList()
 
-private val NOTEBOOK_ALONE_AREAS = setOf("notePenBar", "penPanel", "penBar", "notebookMenu", "notebookTopBar")
+private val NOTEBOOK_ALONE_AREAS = setOf("notePenBar", "penPanel", "penButton", "notebookMenu", "notebookTopBar")
 
 /**
  * A page's paper as the screen sees it. [paper] is measured inside the page's own [area], which
@@ -833,14 +833,18 @@ internal class OnyxPenController(
             }
             val renderPreview = usesHardwarePreview(page)
             ops.enableFingerTouch(false)
+            // The engine takes new areas only while it is off: a pen button dragged elsewhere was
+            // still written over at its new place, so it is switched off for them as for a fold.
+            val moved = wasInputEnabled && regionChanged
+            if (moved) ops.setRawDrawingEnabled(false)
             applyLimits(region)
             // The firmware builds its brush from the style it holds when raw drawing is switched on.
             // A style set while raw drawing stays on is not picked up and the next stroke is painted
             // with the old brush, so a change of tool, width or colour turns raw drawing off first.
             // The firmware's own reader does the same on every toolbar change.
             val restyle = renderPreview && styleChanged && wasInputEnabled
-            if (restyle) ops.setRawDrawingEnabled(false)
-            if (!wasInputEnabled || restyle) {
+            if (restyle && !moved) ops.setRawDrawingEnabled(false)
+            if (!wasInputEnabled || restyle || moved) {
                 if (renderPreview) applyHardwareStyle(page)
                 ops.setRawDrawingEnabled(true)
             }

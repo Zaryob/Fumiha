@@ -30,13 +30,13 @@ class NotebookAlonePenAreasTest {
 
     @Test
     fun theRoundPenButtonIsKeptFromThePenSoItCanBeTouched() {
-        val excluded = notebookAloneExcludedAreas(mapOf("penBar" to penButton))
+        val excluded = notebookAloneExcludedAreas(mapOf("penButton" to penButton))
         assertEquals(listOf(penButton), excluded)
     }
 
     @Test
     fun theOpenBarAndItsPanelAreKeptFromThePenAsTheyAlwaysWere() {
-        val excluded = notebookAloneExcludedAreas(mapOf("penBar" to penButton, "notePenBar" to penBar, "penPanel" to penPanel))
+        val excluded = notebookAloneExcludedAreas(mapOf("penButton" to penButton, "notePenBar" to penBar, "penPanel" to penPanel))
         assertEquals(setOf(penButton, penBar, penPanel), excluded.toSet())
     }
 
@@ -44,7 +44,7 @@ class NotebookAlonePenAreasTest {
     fun whatTheReaderRegisteredUnderTheNotebookDoesNotKeepThePenFromTheSheet() {
         // A notebook opened over a book leaves the book's page, and the pane a page once stood in, registered.
         val excluded = notebookAloneExcludedAreas(
-            mapOf(BOOK_PAGE_AREA to bookPage, SIDE_PANE_AREA to bookPage, SIDE_PAGE_AREA to bookPage, "penBar" to penButton),
+            mapOf(BOOK_PAGE_AREA to bookPage, SIDE_PANE_AREA to bookPage, SIDE_PAGE_AREA to bookPage, "penButton" to penButton),
         )
         assertFalse(bookPage in excluded)
         assertEquals(listOf(penButton), excluded)
@@ -58,7 +58,7 @@ class NotebookAlonePenAreasTest {
 
     @Test
     fun theSheetIsTheEnginesOneAreaWithTheButtonAndBarCutOut() {
-        val excluded = notebookAloneExcludedAreas(mapOf("penBar" to penButton, "notePenBar" to penBar))
+        val excluded = notebookAloneExcludedAreas(mapOf("penButton" to penButton, "notePenBar" to penBar))
         val rig = Rig()
         rig.configure(listOf(notebookPage), excluded)
         assertTrue(rig.fake.ops.any { it.startsWith("setLimitRect($sheet, ") && penButton.toString() in it && penBar.toString() in it })
@@ -68,7 +68,7 @@ class NotebookAlonePenAreasTest {
     @Test
     fun aStrokeOnTheSheetIsSavedToTheNotebooksOpenPage() {
         val rig = Rig()
-        rig.configure(listOf(notebookPage), notebookAloneExcludedAreas(mapOf("penBar" to penButton)))
+        rig.configure(listOf(notebookPage), notebookAloneExcludedAreas(mapOf("penButton" to penButton)))
         rig.controller.beginStrokeFor(notebookPage, InkSample(100f, 100f), allowLivePreview = true)
         rig.controller.callbacks.onRawDrawingTouchPointListReceived(listOf(InkSample(100f, 100f), InkSample(200f, 200f)), isErasing = false)
         assertEquals(listOf(-1 to 2), rig.delivered.map { it.first.book to it.first.page })

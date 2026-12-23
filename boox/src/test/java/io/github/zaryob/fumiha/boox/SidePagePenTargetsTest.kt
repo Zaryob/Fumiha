@@ -50,6 +50,36 @@ class SidePagePenTargetsTest {
     }
 
     @Test
+    fun theRoundPenButtonIsKeptFromThePenBesideItsOpenBarWhateverIsOnScreen() {
+        val button = BooxRect(1250, 1500, 1404, 1654)
+        val alone = mapOf(BOOK_PAGE_AREA to bookArea, "penBar" to penBar, "penButton" to button)
+        val split = registered + ("penButton" to button)
+        val notebook = mapOf(BOOK_PAGE_AREA to bookArea, SIDE_PANE_AREA to sidePane, "notePenBar" to penBar, "penButton" to button)
+        for (excluded in listOf(
+            penExcludedAreas(alone),
+            penExcludedAreas(split, sidePageWritable = true),
+            penExcludedAreas(notebook, notebookWritable = true),
+            notebookAloneExcludedAreas(notebook),
+        )) {
+            assertTrue("$excluded", button in excluded)
+            assertTrue("$excluded", penBar in excluded)
+        }
+    }
+
+    @Test
+    fun aButtonDraggedElsewhereIsGivenToTheEngineWhileItIsOff() {
+        val rig = Rig()
+        val before = BooxRect(1250, 1500, 1404, 1654)
+        val after = BooxRect(100, 300, 254, 454)
+        rig.configure(listOf(bookPage), listOf(before))
+        rig.configure(listOf(bookPage), listOf(after))
+        val taken = rig.fake.ops.indexOfFirst { it.startsWith("setLimitRect(") && after.toString() in it }
+        val off = rig.fake.ops.indexOfFirst { it == "setRawDrawingEnabled(false)" }
+        val on = rig.fake.ops.indexOfLast { it == "setRawDrawingEnabled(true)" }
+        assertTrue("${rig.fake.ops}", off in 0 until taken && taken < on)
+    }
+
+    @Test
     fun twoPagesOfTheSameBookAreBothWrittenOnAndEachKeepsItsOwnPageNumber() {
         val excluded = penExcludedAreas(registered, sidePageWritable = true)
         // The pane of the second page and the page's own area are where the pen writes, so neither

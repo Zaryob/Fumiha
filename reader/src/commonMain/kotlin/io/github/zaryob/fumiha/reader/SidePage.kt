@@ -316,11 +316,14 @@ internal fun SidePage(
     clearOf: androidx.compose.ui.geometry.Rect? = null,
 ) {
     val kind = state.sideKind()
+    val dispatch = sideDispatch()
+    val menuOpen = state.b("r.menu")
     Box(
         modifier
             .registerOverlayBounds("splitPane")
             .background(state.pagePaper())
-            .consumeBackgroundTaps()
+            // A touch no row or button of the page takes is on its ground, and shuts an open menu.
+            .pointerInput(menuOpen) { detectTapGestures { if (menuOpen) dispatch("zact:menu") } }
             .clipToBounds()
             .testTag("reader-split-$kind"),
     ) {
