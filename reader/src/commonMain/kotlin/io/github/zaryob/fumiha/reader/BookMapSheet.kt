@@ -229,7 +229,8 @@ fun SharedExportedFileBanner(
 ) {
     Row(
         modifier
-            .padding(horizontal = 16.dp, vertical = 20.dp)
+            // Above the menu's strip and the pages' status lines, never over their words.
+            .padding(start = 16.dp, end = 16.dp, bottom = 108.dp)
             .widthIn(max = 520.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Paper)

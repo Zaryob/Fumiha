@@ -18,3 +18,18 @@ fun touchZoneIndex(xFraction: Float, yFraction: Float): Int {
     val row = (yFraction.coerceIn(0f, 1f) * 3).toInt().coerceAtMost(2)
     return row * 3 + column
 }
+
+/** How much of the page's width at either side is for turning it, also where a mark reaches there. */
+private const val MARK_EDGE = 0.18f
+
+/** A mark at least this wide, as a share of the page, leaves no side of its lines to turn the page by. */
+private const val MARK_WIDE = 0.6f
+
+/**
+ * What a tap on a mark is for, all as shares of the page's width: the tap [x], and the mark from
+ * [left] to [right]. A page marked from end to end left nowhere to turn it by, so at its sides a tap
+ * on a wide mark is the page's; a marked word opens wherever it stands. While this mark's own tools
+ * are open ([toolsOpen]) the next tap on it is the page's as well, so the menu is never out of reach.
+ */
+fun markTapIsPages(x: Float, left: Float, right: Float, toolsOpen: Boolean): Boolean =
+    toolsOpen || (right - left >= MARK_WIDE && (x < MARK_EDGE || x > 1f - MARK_EDGE))

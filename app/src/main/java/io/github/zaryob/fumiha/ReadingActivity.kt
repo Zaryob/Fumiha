@@ -770,7 +770,8 @@ class ReadingActivity : FragmentActivity() {
                             Row(
                                 Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                                    // Above the menu's strip and the pages' status lines, never over their words.
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 108.dp)
                                     .widthIn(max = 520.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color(0xFFFAF8F4))
@@ -2617,7 +2618,18 @@ class ReadingActivity : FragmentActivity() {
                     dispatch("zone:${touchZoneIndex(tap.x / tap.width, tap.y / tap.height)}")
                     true
                 }
-                fragment.onMarkTap { id, bounds ->
+                fragment.onMarkTap { id, bounds, at ->
+                    val now = model.state
+                    val width = host.width.toFloat()
+                    if (at != null && bounds != null && width > 0f && host.height > 0 && now.readerTouchEnabled() &&
+                        io.github.zaryob.fumiha.state.markTapIsPages(at.x / width, bounds.left / width, bounds.right / width,
+                            toolsOpen = now.s("r.tool.mode") == "annotation" && now.s("r.tool.id") == id)
+                    ) {
+                        if (now.s("r.tool.mode") == "annotation") model.dispatch("dismissTool")
+                        // The tools' own place on the page opens the menu, and the sides turn the page.
+                        dispatch("zone:${touchZoneIndex(at.x / width, at.y / host.height)}")
+                        return@onMarkTap true
+                    }
                     val rect = bounds?.let {
                         androidx.compose.ui.geometry.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom).translate(latestOrigin)
                     }

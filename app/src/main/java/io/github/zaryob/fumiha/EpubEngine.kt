@@ -243,11 +243,11 @@ internal class EpubView private constructor(
         })
     }
 
-    /** [act] is told the mark a tap fell on and where it is drawn in the book view. */
-    fun onMarkTap(act: (id: String, bounds: RectF?) -> Boolean) {
+    /** [act] is told the mark a tap fell on, where it is drawn in the book view, and where the tap was. */
+    fun onMarkTap(act: (id: String, bounds: RectF?, at: android.graphics.PointF?) -> Boolean) {
         val listener = object : DecorableNavigator.Listener {
             override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean =
-                act(event.decoration.id, event.rect)
+                act(event.decoration.id, event.rect, event.point)
         }
         fragment.addDecorationListener("marks", listener)
         markTaps = listener

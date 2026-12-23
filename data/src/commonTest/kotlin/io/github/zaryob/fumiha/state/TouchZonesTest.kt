@@ -4,6 +4,17 @@ import kotlin.test.assertEquals
 import kotlin.test.Test
 
 class TouchZonesTest {
+    @Test fun aPageMarkedFromEndToEndIsStillTurnedAtItsSides() {
+        assertEquals(true, markTapIsPages(0.05f, 0.04f, 0.96f, toolsOpen = false))
+        assertEquals(true, markTapIsPages(0.95f, 0.04f, 0.96f, toolsOpen = false))
+        assertEquals(false, markTapIsPages(0.5f, 0.04f, 0.96f, toolsOpen = false))
+        // A marked word at the head of a line opens where it stands.
+        assertEquals(false, markTapIsPages(0.08f, 0.04f, 0.15f, toolsOpen = false))
+        assertEquals(false, markTapIsPages(0.93f, 0.88f, 0.96f, toolsOpen = false))
+        // With its tools open, a second tap in the middle is the menu's.
+        assertEquals(true, markTapIsPages(0.5f, 0.04f, 0.96f, toolsOpen = true))
+    }
+
     @Test fun eachPresetMirrorsEveryRow() {
         for (preset in listOf("classic", "one", "all")) {
             val right = touchZonePreset(preset, leftHand = false)
