@@ -247,6 +247,11 @@ class ReducerTest {
         assertFalse(folded.penExpanded())
         assertTrue(folded.b("r.pen.on"))
         assertTrue(folded.reduce("penSphere").penExpanded())
+        // A pen that nears the page to write folds the bar as the button does, and stays in hand.
+        val nearing = open.reduce("penFoldBar")
+        assertFalse(nearing.penExpanded())
+        assertTrue(nearing.b("r.pen.on"))
+        assertTrue(nearing.reduce("penSphere").penExpanded())
         assertFalse(open.reduce("pendone").b("r.pen.on"))
         // A shortcut that takes the pen opens the same bar.
         assertTrue(initialCatalogState().reduce("zact:pen").penExpanded())

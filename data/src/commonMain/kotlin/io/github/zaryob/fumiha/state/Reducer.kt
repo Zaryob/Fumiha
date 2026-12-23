@@ -201,6 +201,11 @@ internal class Reducer(private var state: UiState) {
             }
             // A touch on the page shuts the panel beside the pen bar; the bar stays until it is closed.
             "penFold" -> penFold()
+            // The pen comes near the page to write: the whole bar makes way, and the pen stays in hand.
+            "penFoldBar" -> {
+                penFold()
+                save("r.pen.expanded", false)
+            }
             "penDock" -> {
                 // Keep an explicit side choice while the button moves between edges.
                 save("r.pen.dock", first.takeIf { it in listOf("side", "top", "bottom") })

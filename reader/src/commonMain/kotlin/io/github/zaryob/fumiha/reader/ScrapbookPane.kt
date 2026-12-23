@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -242,7 +243,7 @@ fun ScrapbookPane(
     // A touch on the page, or beside it, is the menu's only while no tool is in hand: with the pen
     // bar open it belongs to the pen, to Select or to Text, and the menu waits on the status line.
     val pageTouch: () -> Unit = {
-        if (frame.menu) frame.close() else if (!book.penBarOpen && book.pending == null) openMenu("")
+        if (frame.menu) frame.close() else if (book.touchOpensMenu()) openMenu("")
     }
     val touchPage by rememberUpdatedState(pageTouch)
     val notebookTemplate = active?.template ?: state.noteTemplate()
@@ -1124,7 +1125,10 @@ private fun ScrapSheet(
                                 return@awaitEachGesture
                             }
                             when (controller.mode) {
-                                "pen" -> return@awaitEachGesture
+                                "pen" -> {
+                                    // The device's own pen writes here, never a finger: its tap is the menu's.
+                                    if (controller.nativePen && down.type == PointerType.Touch && waitForLift(down.id) != null) menuNow()
+                                }
                                 "text" -> {
                                     val up = waitForLift(down.id) ?: return@awaitEachGesture
                                     val at = up / scale

@@ -169,6 +169,7 @@ import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.reader.LocalNativeLiveInkPreview
 import io.github.zaryob.fumiha.reader.LocalNativeStrokeRenderer
 import io.github.zaryob.fumiha.reader.LocalNativeStylusInput
+import io.github.zaryob.fumiha.reader.foldPenBar
 import io.github.zaryob.fumiha.reader.NativeInkPreview
 import io.github.zaryob.fumiha.reader.PrototypeReader
 import io.github.zaryob.fumiha.core.ui.LocalOverlayBounds
@@ -241,7 +242,9 @@ class ReadingActivity : FragmentActivity() {
     /** The touch that woke the screen goes no further, so it does not also turn the page. */
     private var swallowingWakeTouch = false
     /** Where the pen writes on the page, and the bars and panels over it, for the pen's hover. */
-    private var penHoverPage: BooxRect? = null
+    private var penHoverPages: List<BooxRect> = emptyList()
+    /** The notebooks on screen whose pen bar folds as the pen nears a page. */
+    private var penHoverNotebooks: List<ScrapbookController> = emptyList()
     private var penHoverOverlays: List<BooxRect> = emptyList()
     private var penHoverFolded = false
     /** The pen came into range over a bar or panel, as it does when it lifts from pressing one. */
@@ -919,7 +922,7 @@ class ReadingActivity : FragmentActivity() {
     }
 
     /**
-     * Folds the pen bar and its panels as the pen comes near the page, before it writes: once the
+     * Folds the pen bar and its panels as the pen comes near a page, before it writes: once the
      * pen engine holds the screen, a panel folded at the first touch only went away when the pen
      * lifted. A pen held over a bar or panel leaves it open, so its buttons can still be pressed.
      */
@@ -931,10 +934,9 @@ class ReadingActivity : FragmentActivity() {
                 penHoverFromBar = false
             }
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
-                // Beside a notebook its session owns the pen input and writes on the page too.
-                (sharedPenSession ?: onyxPenSession)?.penHovered()
+                // On a notebook, alone or beside a book, its session owns the pen input.
+                (notebookPenSession ?: onyxPenSession)?.penHovered()
                 if (penHoverFolded) return
-                val page = penHoverPage ?: return
                 val x = event.x.roundToInt()
                 val y = event.y.roundToInt()
                 fun BooxRect.holds(margin: Int) = x in (left - margin)..(right + margin) && y in (top - margin)..(bottom + margin)
@@ -942,13 +944,23 @@ class ReadingActivity : FragmentActivity() {
                 if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) penHoverFromBar = overBar
                 // A pen that has just pressed a button on the bar stays in range as it lifts and passes
                 // over the page: the panel it opened stays until the pen leaves or touches the page.
-                if (penHoverFromBar || !page.holds(0) || overBar) return
-                if (!model.state.penToolsOpen()) return
-                penHoverFolded = true
-                (sharedPenSession ?: onyxPenSession)?.expectFold()
-                dispatch("penFold")
+                if (penHoverFromBar || overBar || penHoverPages.none { it.holds(0) }) return
+                penHoverFolded = foldPenBar()
             }
         }
+    }
+
+    /** Folds the bar the pen was picked from, the reader's or the notebook's. False when none was open. */
+    private fun foldPenBar(): Boolean {
+        val state = model.state
+        val reader = !state.b("r.menu") && (state.penToolsOpen() || (state.b("r.pen.on") && state.penExpanded()))
+        val notebooks = penHoverNotebooks.any { it.mode == "pen" && it.penBarOpen }
+        if (!reader && !notebooks) return false
+        // The engine takes the larger page without pausing.
+        (notebookPenSession ?: onyxPenSession)?.expectFold()
+        if (reader) dispatch("penFoldBar")
+        penHoverNotebooks.forEach { it.foldPenBar() }
+        return true
     }
 
     /**
@@ -1596,6 +1608,7 @@ class ReadingActivity : FragmentActivity() {
                     // Each sheet counts its own touches: that tells two notebooks side by side which was written on.
                     val written = currentBeside?.takeIf { touched.book == NOTEBOOK_BESIDE_PEN_TARGET } ?: notebook
                     written.penTouches++
+                    runOnUiThread { foldPenBar() }
                 })
         }
         DisposableEffect(session) {
@@ -1603,10 +1616,13 @@ class ReadingActivity : FragmentActivity() {
             session.attach()
             updateNativePenFocus()
             onDispose {
-                if (notebookPenSession === session) notebookPenSession = null
+                if (notebookPenSession === session) {
+                    notebookPenSession = null
+                    penHoverPages = emptyList()
+                    penHoverNotebooks = emptyList()
+                }
                 if (sharedPenSession === session) {
                     sharedPenSession = null
-                    penHoverPage = null
                     penSurface = null
                     if (currentBookTarget != null) onPagePenAvailability(false)
                 }
@@ -1623,15 +1639,15 @@ class ReadingActivity : FragmentActivity() {
         // Hovering over the page folds the notebook's bar as it does over the sheet: this is the
         // session that owns the pen input while the book stands beside the notebook.
         SideEffect {
+            penHoverPages = targets.map { it.bounds }
+            penHoverNotebooks = listOfNotNull(notebook, besideNotebook)
+            penHoverOverlays = overlays
             if (bookTarget != null) {
                 sharedPenSession = session
-                penHoverPage = bookTarget.bounds
-                penHoverOverlays = overlays
                 penSurface = bookRegion
                 onPagePenAvailability(session.isPenAvailable())
             } else if (sharedPenSession === session) {
                 sharedPenSession = null
-                penHoverPage = null
                 penSurface = null
                 onPagePenAvailability(false)
             }
@@ -1646,7 +1662,7 @@ class ReadingActivity : FragmentActivity() {
         LaunchedEffect(session, targets, revision, overlays) { session.configure(targets, overlays, revision, 0) }
         // As on a book page: the engine lets a panel that opens or folds through faint and see-through,
         // so once it has taken the new bounds it hands the screen back with the handwriting repaint.
-        val barKey = notebook.penPanel to pen.tool
+        val barKey = listOf(notebook.penPanel, notebook.penBarOpen, pen.tool)
         val previousBars = remember { arrayOf(barKey) }
         LaunchedEffect(session, barKey) {
             val changed = previousBars[0] != barKey
@@ -1846,7 +1862,7 @@ class ReadingActivity : FragmentActivity() {
         // Beside a notebook, its session owns the pen and the page, and sets these for both.
         androidx.compose.runtime.SideEffect {
             if (!notebookBeside) {
-                penHoverPage = target?.bounds
+                penHoverPages = targets.map { it.bounds }
                 penHoverOverlays = overlays
                 penSurface = region.takeIf { target != null }
             }
@@ -1857,16 +1873,13 @@ class ReadingActivity : FragmentActivity() {
         val host = surface ?: return
         val session = remember(host, boox) {
             OnyxPenSession(host, boox, { target, samples, erasing -> commitNativeInk(target, samples, erasing) }, onAvailabilityChanged, onLivePreview,
-                // A panel open beside the pen bar folds as soon as the pen writes on the page, as in a
-                // notebook; the engine takes the new screen once the pen lifts. The bar itself stays.
+                // The pen bar folds as soon as the pen writes on the page, as in a notebook; the engine
+                // takes the new screen once the pen lifts.
                 onPenDown = {
                     runOnUiThread {
-                        if (model.state.penToolsOpen()) {
-                            // Folding at the touch is the same fold as at the hover: the engine takes the
-                            // larger page without pausing, which lost the next touches for a moment.
-                            onyxPenSession?.expectFold()
-                            dispatch("penFold")
-                        }
+                        // Folding at the touch is the same fold as at the hover: the engine takes the
+                        // larger page without pausing, which lost the next touches for a moment.
+                        foldPenBar()
                     }
                 })
         }

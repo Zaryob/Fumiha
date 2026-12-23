@@ -189,6 +189,22 @@ internal fun ScrapbookController.takePen() {
     penBarOpen = true
 }
 
+/** Folds the pen bar with whatever stands open beside it; the pen stays in hand. False when none was open. */
+fun ScrapbookController.foldPenBar(): Boolean {
+    if (mode != "pen" || !penBarOpen) return false
+    penBarOpen = false
+    penPanel = null
+    return true
+}
+
+/**
+ * Whether a touch on a notebook's page is the menu's. With a tool in hand it belongs to the tool;
+ * but where the device's own pen writes ([ScrapbookController.nativePen]) a finger has nothing to
+ * do with the pen, so it opens the menu there as it does on a book's page.
+ */
+fun ScrapbookController.touchOpensMenu(): Boolean =
+    pending == null && (!penBarOpen || (mode == "pen" && nativePen))
+
 /** Closes the pen bar and lays the pen down; Select is what a notebook opens with. */
 fun ScrapbookController.putPenAway() {
     penBarOpen = false
