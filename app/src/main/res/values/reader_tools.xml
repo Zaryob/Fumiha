@@ -177,7 +177,6 @@
     <string name="scrap_page_of">Page %1$d / %2$d</string>
     <string name="scrap_add_page_short">+ Page</string>
     <string name="tools_study_export_pdf_filename">%1$s.pdf</string>
-    <string name="tools_study_export_untitled">Study notebook</string>
     <string name="scrap_template_summary">Paper: %1$s  ·  Cover: %2$s</string>
     <string name="scrap_custom_import_failed">The template could not be imported</string>
     <string name="scrap_pdf_notebook_failed">The PDF could not be made into a notebook</string>

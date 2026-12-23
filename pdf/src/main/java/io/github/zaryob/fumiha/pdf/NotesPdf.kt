@@ -15,7 +15,6 @@ import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.state.shapeDashIntervals
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
-import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.state.inkStrokeOpacity
 import io.github.zaryob.fumiha.state.parseStrokePoints
@@ -249,29 +248,6 @@ fun writeReaderNotesPdf(
             flow.space(6f)
             flow.text(context.getString(R.string.tools_notes_export_ink), headingPaint, after = 8f)
             for (sheet in inkSheets) flow.ink(sheet.strokes, sheet.label)
-        }
-        flow.finish()
-    } catch (error: Throwable) {
-        flow.close()
-        throw error
-    }
-}
-
-/** A study notebook's entries: each quotation with its source, the reader's own text and sketches. */
-fun writeStudyNotebookPdf(title: String, fallbackTitle: String, entries: List<StudyEntryView>, output: OutputStream) {
-    val flow = PdfFlow(output)
-    try {
-        flow.text(title.ifBlank { fallbackTitle }, titlePaint, after = 14f)
-        for (entry in entries) {
-            val meta = listOfNotNull(
-                entry.bookTitle.takeIf { it.isNotBlank() },
-                entry.page.takeIf { it > 0 }?.let { "s. $it" },
-            ).joinToString(" · ")
-            if (entry.quote.isNotBlank()) flow.text(entry.quote.trim(), quotePaint, indent = 14f, quoteRule = true, after = 3f)
-            if (meta.isNotEmpty()) flow.text(meta, captionPaint, after = 6f)
-            if (entry.body.isNotBlank()) flow.text(entry.body.trim(), bodyPaint, after = 6f)
-            flow.ink(entry.inkStrokes, null)
-            flow.rule()
         }
         flow.finish()
     } catch (error: Throwable) {

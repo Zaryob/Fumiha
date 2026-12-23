@@ -43,7 +43,7 @@ import io.github.zaryob.fumiha.notebook.SPLIT_PAD_SLOT
 import io.github.zaryob.fumiha.notebook.SplitPadPage
 import io.github.zaryob.fumiha.notebook.planSplitPadCopy
 import io.github.zaryob.fumiha.pdf.writeReaderNotesPdf
-import io.github.zaryob.fumiha.pdf.writeStudyNotebookPdf
+import io.github.zaryob.fumiha.pdf.writeNotebookPdf
 import io.github.zaryob.fumiha.engine.SpeechProgress
 import io.github.zaryob.fumiha.engine.speechOffset
 import io.github.zaryob.fumiha.engine.speechPageTurns
@@ -3120,18 +3120,22 @@ internal class ReadingModel(
             scrapbook.pages.toList()
         } else null
         val cachedEntries = state.studyEntries().filter { it.noteId == activeId }
+        val paper = state.studyNotebooks().firstOrNull { it.id == activeId }?.template ?: state.noteTemplate()
         val app = getApplication<Application>()
         write {
             try {
-                val pageViews = (openPages ?: decodeScrapPages(repository.studyPages(activeId))).toStudyExportViews(activeId)
-                val entries = pageViews.ifEmpty { cachedEntries }
-                if (entries.isEmpty()) {
+                val savedPages = openPages ?: decodeScrapPages(repository.studyPages(activeId))
+                val entries = savedPages.toStudyExportViews(activeId).ifEmpty { cachedEntries }
+                // A notebook not opened since it was a list of entries is laid out on pages as opening it would.
+                val pages = if (savedPages.any { !it.isEmpty }) savedPages else pagesFromEntries(repository.studyEntries(activeId))
+                // A page with nothing but its paper is still a page of the PDF.
+                if (if (format == "pdf") pages.all { it.isEmpty } else entries.isEmpty()) {
                     report(app.getString(R.string.tools_study_export_empty))
                     return@write
                 }
                 withContext(Dispatchers.IO) {
                     val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open study export")
-                    if (format == "pdf") output.use { writeStudyNotebookPdf(title, app.getString(R.string.tools_study_export_untitled), entries, it) }
+                    if (format == "pdf") output.use { writeNotebookPdf(app, pages, paper, customTemplateStore::load, it) }
                     else output.bufferedWriter(Charsets.UTF_8).use { writer ->
                         if (format == "txt") writer.writeStudyNotebookPlainText(title, entries, app.getString(R.string.notes_export_handwriting))
                         else writer.writeStudyNotebookMarkdown(title, entries)

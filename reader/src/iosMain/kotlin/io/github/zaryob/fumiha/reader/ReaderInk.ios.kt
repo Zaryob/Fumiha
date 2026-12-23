@@ -709,47 +709,6 @@ internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
     sheetHeight: Float,
 ) -> Unit = remember {
     { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight ->
-        if (samples.isNotEmpty()) {
-            val safeW = sheetWidth.coerceAtLeast(1f)
-            val safeH = sheetHeight.coerceAtLeast(1f)
-            val rawColor = resolveDisplayInkColor(color, colorScreen, nightMode = false)
-            val displayWidth = (width / safeW * size.width).coerceAtLeast(1f)
-            val widthDp = displayWidth / density
-            val baseOpacity = inkStrokeOpacity(kind, widthDp)
-            val drawColor = rawColor.copy(alpha = baseOpacity)
-            val multiplyStroke = !isWhiteInkHex(color) && inkMultipliesOntoPage(kind)
-            val displayed = samples.map { sample ->
-                Offset(sample.x / safeW * size.width, sample.y / safeH * size.height) to sample.pressure
-            }
-            var drawnBySoftware = false
-            if (CommonSoftwareInk.draws(kind) && displayed.size > 1) {
-                val packed = FloatArray(displayed.size * CommonSoftwareInk.SAMPLE_STRIDE)
-                displayed.forEachIndexed { index, (point, pressure) ->
-                    val at = index * CommonSoftwareInk.SAMPLE_STRIDE
-                    val sample = samples[index]
-                    packed[at] = point.x
-                    packed[at + 1] = point.y
-                    packed[at + 2] = pressure ?: -1f
-                    packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
-                    packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
-                }
-                val engineColor = if (kind == "pencil" || kind == "charcoal") rawColor else drawColor
-                val rolls = FloatArray(samples.size) { samples[it].roll?.toFloat() ?: Float.NaN }
-                drawnBySoftware = CommonSoftwareInk.draw(this, kind, packed, displayWidth, engineColor, multiply = multiplyStroke, rolls = rolls)
-            }
-            if (!drawnBySoftware) {
-                val entry = StrokeData(widthDp, color, samples, kind)
-                drawVectorStrokeEntry(
-                    entry = entry,
-                    displayed = displayed,
-                    displayWidth = displayWidth,
-                    color = drawColor,
-                    multiplyStroke = multiplyStroke,
-                    effect = null,
-                    shapeDash = null,
-                    isLassoPreview = false,
-                )
-            }
-        }
+        drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight)
     }
 }

@@ -850,7 +850,7 @@ fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onClick: () 
 }
 
 /** A stroke on a sheet shown at [scale] pixels to the unit. */
-private fun DrawScope.drawScrapStroke(
+internal fun DrawScope.drawScrapStroke(
     stroke: ScrapStroke,
     scale: Float,
     colorScreen: Boolean,
@@ -1339,29 +1339,29 @@ private fun QuoteCard(
     font: (Float) -> TextUnit,
     openSource: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(unit(14f))
+    val shape = RoundedCornerShape(unit(ScrapMeasures.CARD_CORNER))
     Row(
         Modifier.fillMaxWidth().clip(shape).background(PaperLift)
             .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else HairlineStrong, shape)
-            .padding(unit(18f)),
-        horizontalArrangement = Arrangement.spacedBy(unit(12f)),
+            .padding(unit(ScrapMeasures.CARD_PADDING)),
+        horizontalArrangement = Arrangement.spacedBy(unit(ScrapMeasures.CARD_COLUMN_GAP)),
     ) {
-        Icon("drag", Modifier.padding(top = unit(6f)).size(unit(26f)), InkSecondary)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(unit(10f))) {
-            Text(item.text, color = Ink, fontFamily = FontFamily.Serif, fontSize = font(30f), lineHeight = font(42f))
+        Icon("drag", Modifier.padding(top = unit(ScrapMeasures.GRIP_TOP)).size(unit(ScrapMeasures.GRIP)), InkSecondary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(unit(ScrapMeasures.CARD_ROW_GAP))) {
+            Text(item.text, color = Ink, fontFamily = FontFamily.Serif, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Row(
                 Modifier.fillMaxWidth().clip(ControlShape).testTag("scrapbook-source")
-                    .clickable(role = Role.Button, onClick = openSource).padding(vertical = unit(6f)),
-                horizontalArrangement = Arrangement.spacedBy(unit(8f)),
+                    .clickable(role = Role.Button, onClick = openSource).padding(vertical = unit(ScrapMeasures.SOURCE_PADDING)),
+                horizontalArrangement = Arrangement.spacedBy(unit(ScrapMeasures.SOURCE_GAP)),
             ) {
                 Text(item.bookTitle.ifBlank { stringResource(Res.string.scrap_source) }, Modifier.weight(1f),
-                    color = InkSecondary, fontSize = font(22f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    color = InkSecondary, fontSize = font(ScrapMeasures.SOURCE), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val pageBadge = item.pageLabel.ifBlank { if (item.page > 0) stringResource(Res.string.scrap_page_short, item.page) else "" }
                 if (pageBadge.isNotEmpty()) {
-                    Text(pageBadge, color = InkSecondary, fontSize = font(22f), maxLines = 1, softWrap = false)
+                    Text(pageBadge, color = InkSecondary, fontSize = font(ScrapMeasures.SOURCE), maxLines = 1, softWrap = false)
                 }
-                Text("↗", color = InkSecondary, fontSize = font(22f), maxLines = 1, softWrap = false)
+                Text("↗", color = InkSecondary, fontSize = font(ScrapMeasures.SOURCE), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -1376,13 +1376,13 @@ private fun TextBox(
     font: (Float) -> TextUnit,
 ) {
     val editing = book.editing == item.id
-    val style = TextStyle(color = Ink, fontSize = font(30f), lineHeight = font(42f))
+    val style = TextStyle(color = Ink, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
     val frame = when {
         editing -> Modifier.border(1.5.dp, Ink, ControlShape)
         selected -> Modifier.border(2.5.dp, Ink, ControlShape)
         else -> Modifier
     }
-    Box(Modifier.fillMaxWidth().then(frame).padding(unit(8f))) {
+    Box(Modifier.fillMaxWidth().then(frame).padding(unit(ScrapMeasures.BOX_PADDING))) {
         if (editing) {
             val focus = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current

@@ -624,6 +624,9 @@ class ScrapbookTest {
                 while (pdfExport.length() == 0L) delay(25)
             }
             assertTrue(pdfExport.readBytes().decodeToString(0, 5) == "%PDF-")
+            android.graphics.pdf.PdfRenderer(
+                android.os.ParcelFileDescriptor.open(pdfExport, android.os.ParcelFileDescriptor.MODE_READ_ONLY),
+            ).use { assertEquals("A page of the PDF for each page of the notebook", model.scrapbook.pages.size, it.pageCount) }
 
             model.dispatch("set:opt.exp:md")
             assertNotNull(model.beginStudyExport())
