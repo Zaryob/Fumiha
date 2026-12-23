@@ -187,6 +187,16 @@ class BooxDisplay private constructor(private val context: Context) {
         params
     }.getOrNull()
 
+    /** Gives the firmware's fountain pen its own settings back, after the ballpoint wrote with it. */
+    fun restoreFountainPen() {
+        runCatching {
+            Class.forName("android.onyx.ViewUpdateHelper")
+                .getMethod("setStrokeParameters", Int::class.javaPrimitiveType, FloatArray::class.java)
+                .invoke(null, com.onyx.android.sdk.pen.TouchHelper.STROKE_STYLE_FOUNTAIN,
+                    floatArrayOf(FOUNTAIN_PARAMS.first, FOUNTAIN_PARAMS.second))
+        }
+    }
+
     fun hardwareInkDebugSummary(): String = runCatching {
         val device = com.onyx.android.sdk.device.Device.currentDevice()
         val cls = device::class.java

@@ -100,6 +100,20 @@ internal fun calligraphyRedrawWidth(widthPx: Float): Float = widthPx * 2f
 
 internal fun isCalligraphyTool(tool: String): Boolean = tool == "calligraphy" || tool == "calligraphyLeft"
 
+/** How much the firmware's fountain pen follows the hand, and how much it smooths, as it comes. */
+internal val FOUNTAIN_PARAMS = 0.3f to 0.2f
+
+/**
+ * What the firmware's pen for [tool] is told beyond its style and width; null leaves it as it
+ * comes. The ballpoint is written with the fountain pen's engine, which would thin and swell it
+ * with the hand like a fountain pen: told not to follow the pressure, it draws one even line.
+ */
+internal fun penStrokeParams(tool: String, widthPx: Float): Pair<Float, Float>? = when {
+    isCalligraphyTool(tool) -> calligraphyNibRatio(widthPx) to calligraphyParamAngle(tool)
+    tool == "ballpoint" -> 0f to FOUNTAIN_PARAMS.second
+    else -> null
+}
+
 // The device's reader gives a 0.5 mm nib a width of 31.8 px and a ratio of 5.9.
 private const val CALLIGRAPHY_PX_PER_RATIO = 5.383f
 
@@ -898,8 +912,7 @@ internal class OnyxPenController(
         // For the eraser the target's shape carries its mode.
         val style = if (tool == OnyxPenTool.ERASER) eraserTrackStyle(page.shape) else tool.toTouchHelperStyle()
         ops.setStrokeStyle(style)
-        ops.setStrokeParams(style,
-            if (isCalligraphyTool(page.tool)) calligraphyNibRatio(page.widthPx) to calligraphyParamAngle(page.tool) else null)
+        ops.setStrokeParams(style, penStrokeParams(page.tool, page.widthPx))
         ops.setStrokeWidth(page.widthPx)
         ops.setStrokeColor(page.colorArgb)
     }
@@ -1099,6 +1112,8 @@ class OnyxPenSession(
     private var regionWidth: Float? = null
     private var regionColor: Int? = null
     private var regionParams: FloatArray? = null
+    /** The firmware's fountain pen holds the ballpoint's settings and not its own. */
+    private var fountainChanged = false
 
     /** Gives the firmware the pen tip's brush for the drawing region, once all of it is known. */
     private fun pushRegionStyle() {
@@ -1136,6 +1151,9 @@ class OnyxPenSession(
             if (!hardwarePreview) touchHelper.forceSetRawDrawingEnabled(false)
         }
         override fun closeRawDrawing() {
+            // Other apps write with the same fountain pen: it is left as it was found.
+            if (fountainChanged) booxDisplay.restoreFountainPen()
+            fountainChanged = false
             helper?.closeRawDrawing()
             helper = null
         }
@@ -1190,7 +1208,11 @@ class OnyxPenSession(
             regionWidth = widthPx
         }
         override fun setStrokeParams(style: Int, params: Pair<Float, Float>?) {
-            regionParams = params?.let { (ratio, angle) -> booxDisplay.squareNibParameters(style, ratio, angle) }
+            regionParams = if (style == TouchHelper.STROKE_STYLE_FOUNTAIN) {
+                // The device keeps the last settings it was given, so the fountain pen is always told its own.
+                fountainChanged = params != null
+                (params ?: FOUNTAIN_PARAMS).let { (sensitivity, smoothing) -> floatArrayOf(sensitivity, smoothing) }
+            } else params?.let { (ratio, angle) -> booxDisplay.squareNibParameters(style, ratio, angle) }
         }
         override fun setStrokeColor(colorArgb: Int) {
             ensureHelper().setStrokeColor(colorArgb)

@@ -145,17 +145,16 @@ class OnyxStrokeRenderer(
     }
 
     /**
-     * The firmware writes the ballpoint with its fast fountain pen at a low pressure sensitivity
-     * and three pixels wider than asked, so the line it shows is nearly even. The saved stroke is
-     * drawn as that even line; the full-pressure fountain engine made a thin ballpoint visibly
-     * thinner or fatter once the page was repainted.
+     * A ballpoint draws one even line however hard it is pressed, as the firmware is told to write
+     * it, see [penStrokeParams]; the fountain pen is the one that follows the hand. The firmware
+     * builds the pen three pixels wider than asked, and the saved line is as wide as that. Where
+     * the app paints the live stroke itself, the line thins a little under a light hand.
      */
     private fun drawBallpoint(canvas: Canvas, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
         if (count < 2) return false
         val full = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
-        // The firmware's fast pen follows pressure a little (its sensitivity is 0.3), and smoothly:
-        // its line sits between seven tenths and all of its full width. The pressure is evened out
-        // along the stroke first, so the width swells and thins gradually instead of jumping.
+        // The pressure is evened out along the stroke first, so the width swells and thins
+        // gradually instead of jumping.
         val raw = FloatArray(count) { index -> samples[index * NATIVE_SAMPLE_STRIDE + 2] }
         val radius = FloatArray(count) { index ->
             var sum = 0f
@@ -167,7 +166,7 @@ class OnyxStrokeRenderer(
                 weight++
             }
             val pressure = if (weight > 0) sum / weight else 1f
-            full * (1f - BALLPOINT_PRESSURE_SENSITIVITY * (1f - pressure)) / 2f
+            (if (engineMarker) full else full * (1f - BALLPOINT_PRESSURE_SENSITIVITY * (1f - pressure))) / 2f
         }
         paint.color = argb
         val style = paint.style
@@ -258,7 +257,7 @@ class OnyxStrokeRenderer(
         const val SQUARE_NIB_PRESSURE_SENSITIVITY = 0.375f
         const val SQUARE_NIB_SMOOTH_LEVEL = 0.6f
         const val FIRMWARE_FOUNTAIN_EXTRA_PX = 3f
-        // The pressure sensitivity the firmware's log shows for its fast pen, which the ballpoint uses.
+        // How much a ballpoint the app paints itself thins under a light hand.
         const val BALLPOINT_PRESSURE_SENSITIVITY = 0.3f
         // How many points either side even out the ballpoint's pressure.
         const val BALLPOINT_SMOOTHING = 4
