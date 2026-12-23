@@ -159,6 +159,19 @@ class EpubInkAnchorsTest {
         assertEquals(points(shown[0]).last(), points(shown[1]).first())
     }
 
+    @Test fun aNoteByAWordThatNowEndsItsLineDoesNotHangInTheMargin() {
+        // Written over a word of 48 in a column from 20 to 445; the line now breaks after its first letters, at 735 of 745.
+        val word = listOf(DemoStroke(3f, "#1E1D1B", "300,1088 390,1109", "pen"))
+        val at = anchor.copy(x = 139.7f, y = 969.6f, viewWidth = 465f, columnLeft = 20f, columnRight = 445f)
+        val now = EpubAnchorPlace(1, 727f, 520f, 8.7f, 19f, 16f, 185f, 745f)
+        val shown = points(projectInkNote(word, at, now, 930f, 1185f).single())
+        near((745f + 8f) / 930f * 1000f, shown.maxOf { it.first })
+        // It is as wide as it was, and one that reached into the margin when written still does.
+        near(90f / 2f, shown.maxOf { it.first } - shown.minOf { it.first })
+        val out = points(projectInkNote(word, at.copy(columnRight = 160f), now, 930f, 1185f).single())
+        near((745f + 390f * 0.465f - 160f) / 930f * 1000f, out.maxOf { it.first })
+    }
+
     @Test fun aNoteLargerThanTheViewIsMadeToFitNotCut() {
         val banner = listOf(DemoStroke(4f, "#1E1D1B", "20,600 980,640", "pen"), DemoStroke(4f, "#1E1D1B", "20,640 980,600", "pen"))
         val now = EpubAnchorPlace(0, 15f, 500f, 8.7f, 19f, 16f, 14f, 449f)

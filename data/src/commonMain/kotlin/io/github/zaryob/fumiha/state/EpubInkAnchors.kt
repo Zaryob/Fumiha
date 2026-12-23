@@ -257,7 +257,16 @@ fun projectInkNote(
     val fit = minOf(1f, if (right - left > roomX) roomX / (right - left) else 1f, if (bottom - top > roomY) roomY / (bottom - top) else 1f)
     val width = (right - left) * fit
     val height = (bottom - top) * fit
-    val originX = left.coerceIn(edge, maxOf(edge, viewWidth - edge - width))
+    // A note written within its column stays within it: by a word that now ends its line, or is
+    // broken there, it moves in from the margin. What reached past an edge of the column when it
+    // was written may reach as far past it now, and any note a little.
+    val within = if (anchor.margin.isNotEmpty()) left else {
+        val pastLeft = maxOf(now.font / 2, toX + (anchor.columnLeft - fromX) * scale - left)
+        val pastRight = maxOf(now.font / 2, right - toX - (anchor.columnRight - fromX) * scale)
+        val from = now.columnLeft - pastLeft
+        left.coerceIn(from, maxOf(from, now.columnRight + pastRight - width))
+    }
+    val originX = within.coerceIn(edge, maxOf(edge, viewWidth - edge - width))
     val originY = top.coerceIn(edge, maxOf(edge, viewHeight - edge - height))
     return strokes.mapIndexed { index, stroke ->
         val points = moved[index].map { sample ->
