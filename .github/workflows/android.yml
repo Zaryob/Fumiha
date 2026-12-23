@@ -43,7 +43,8 @@ jobs:
 
   ios:
     name: iOS app and shared code
-    runs-on: macos-15
+    # The app asks for the reserved regions of iOS 27.1, which older Xcodes do not know.
+    runs-on: xcode-27
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +92,7 @@ jobs:
             /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/local/share/powershell
           df -h /
       - name: Build the app and its tests
-        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :pdf:assembleDebugAndroidTest
       - name: Enable emulator hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -106,4 +107,6 @@ jobs:
           # The tests need far less than the image's default data partition.
           disk-size: 4096M
           disable-animations: true
-          script: ./gradlew --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.PdfiumTextTest,io.github.zaryob.fumiha.ReaderToolsTest,io.github.zaryob.fumiha.ReaderIntegrationTest
+          script: |
+            ./gradlew --console=plain :pdf:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.pdf.PdfiumTextTest
+            ./gradlew --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.ReaderToolsTest,io.github.zaryob.fumiha.ReaderIntegrationTest
