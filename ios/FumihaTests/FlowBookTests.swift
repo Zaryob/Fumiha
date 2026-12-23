@@ -457,9 +457,8 @@ final class FlowBookTests: XCTestCase {
         let id = try await awaitBook("Deneme en", in: controller)
         controller.dispatch(action: "compare:\(id)")
         let second = try XCTUnwrap(controller.beside)
-        try await inWindow(bridge) { _ in
-            let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?
-                .windows.first { $0.windowLevel == .normal + 1 })
+        try await inWindow(bridge) { web in
+            let window = try XCTUnwrap(web.window)
             func pages(in view: UIView) -> [FlowWebReaderView] {
                 (view as? FlowWebReaderView).map { [$0] } ?? view.subviews.flatMap { pages(in: $0) }
             }
