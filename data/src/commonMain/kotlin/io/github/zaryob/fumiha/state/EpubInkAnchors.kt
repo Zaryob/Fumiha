@@ -260,7 +260,12 @@ fun projectInkNote(
     // A note written within its column stays within it: by a word that now ends its line, or is
     // broken there, it moves in from the margin. What reached past an edge of the column when it
     // was written may reach as far past it now, and any note a little.
-    val within = if (anchor.margin.isNotEmpty()) left else {
+    // Of two columns side by side, the margin between them ends where the other begins: twice the outer one.
+    val within = if (anchor.margin == "l" && now.columnLeft > viewWidth / 2) {
+        maxOf(left, now.columnLeft - 2 * (viewWidth - now.columnRight))
+    } else if (anchor.margin == "r" && now.columnRight < viewWidth / 2) {
+        minOf(left, now.columnRight + 2 * now.columnLeft - width)
+    } else if (anchor.margin.isNotEmpty()) left else {
         val pastLeft = maxOf(now.font / 2, toX + (anchor.columnLeft - fromX) * scale - left)
         val pastRight = maxOf(now.font / 2, right - toX - (anchor.columnRight - fromX) * scale)
         val from = now.columnLeft - pastLeft

@@ -148,6 +148,18 @@ class EpubInkAnchorsTest {
         assertTrue(kept.all { it.first >= 0f && it.first <= 1000f })
     }
 
+    @Test fun aMarginNoteDoesNotLieOverTheOtherColumn() {
+        // Two columns of a view 1240 wide, from 50 to 570 and from 670 to 1190, 100 apart.
+        val left = listOf(DemoStroke(3f, "#1E1D1B", "40,650 100,700", "pen"))
+        val beforeSecond = EpubAnchorPlace(0, 690f, 300f, 8.7f, 19f, 16f, 670f, 1190f)
+        val shown = points(projectInkNote(left, anchor.copy(margin = "l", marginEm = -9f), beforeSecond, 1240f, 875f).single())
+        near(570f / 1240f * 1000f, shown.first().first)
+        val right = listOf(DemoStroke(3f, "#1E1D1B", "900,650 960,700", "pen"))
+        val pastFirst = EpubAnchorPlace(0, 70f, 300f, 8.7f, 19f, 16f, 50f, 570f)
+        val past = points(projectInkNote(right, anchor.copy(margin = "r", marginEm = 5f), pastFirst, 1240f, 875f).single())
+        near(670f / 1240f * 1000f, past.last().first)
+    }
+
     @Test fun aNoteThatWouldLeaveTheViewIsPushedBackInsideWhole() {
         // The line head is at the far right of a narrow page: written 212 to its right, the note would hang off.
         val now = EpubAnchorPlace(0, 400f, 1170f, 8.7f, 19f, 16f, 14f, 449f)
