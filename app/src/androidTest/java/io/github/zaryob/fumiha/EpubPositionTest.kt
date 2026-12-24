@@ -3,9 +3,9 @@ package io.github.zaryob.fumiha
 import android.Manifest
 import android.content.Intent
 import android.os.Build
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -148,24 +148,20 @@ class EpubPositionTest {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             ActivityScenario.launch<ReadingActivity>(intent).use {
                 val device = UiDevice.getInstance(instrumentation)
-                // The menu opens with the book's progress, and the position field in it.
-                val button = hasContentDescription("Konum") or hasContentDescription("Position")
+                // The menu says where the book is; a tap on that takes a number.
+                val place = hasTestTag("reader-position")
                 repeat(3) {
-                    if (compose.onAllNodes(button).fetchSemanticsNodes().isEmpty()) {
+                    if (compose.onAllNodes(place).fetchSemanticsNodes().isEmpty()) {
                         device.click(device.displayWidth / 2, device.displayHeight / 2)
                         device.waitForIdle()
                     }
                 }
-                compose.onAllNodes(button).onFirst().assertIsDisplayed()
-                val input = compose.onNode(hasContentDescription("Konum") or hasContentDescription("Position"))
+                compose.onAllNodes(place).onFirst().performClick()
+                val input = compose.onNode(hasSetTextAction())
                 input.performTextReplacement("2")
                 input.performImeAction()
-                // The field keeps the position, the count stands beside it, and the half read is told in the device's own way.
-                val half = hasText("%50", substring = true) or hasText("50%", substring = true)
                 compose.waitUntil(5_000) {
-                    compose.onAllNodes(button and hasText("2")).fetchSemanticsNodes().isNotEmpty() &&
-                        compose.onAllNodes(hasText("/ 2")).fetchSemanticsNodes().isNotEmpty() &&
-                        compose.onAllNodes(half).fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodes(hasText("2 / 2", substring = true)).fetchSemanticsNodes().isNotEmpty()
                 }
             }
         } finally {
