@@ -1,4 +1,10 @@
 package io.github.zaryob.fumiha
+import kotlinx.coroutines.NonCancellable
+import io.github.zaryob.fumiha.core.ui.litStrength
+import io.github.zaryob.fumiha.core.ui.LocalMotion
+import io.github.zaryob.fumiha.core.ui.LIT_STILL_MS
+import io.github.zaryob.fumiha.core.ui.LIT_SETTLE_MS
+import io.github.zaryob.fumiha.core.ui.LIT_BLINKS_MS
 import io.github.zaryob.fumiha.core.ui.LONG_MESSAGE_MS
 import io.github.zaryob.fumiha.boox.BooxDisplay
 import io.github.zaryob.fumiha.boox.BooxRect
@@ -2188,6 +2194,8 @@ class ReadingActivity : FragmentActivity() {
                     state = state,
                     marks = model.annotations,
                     focus = model.textFocus,
+                    litPlace = model.litPlace,
+                    onLitOver = model::unlight,
                     renderHandle = pagedHandle(model),
                     onMetrics = model::onPagedTextMetrics,
                     onPageDisplayed = { doc, pg, offset ->
@@ -2383,7 +2391,9 @@ class ReadingActivity : FragmentActivity() {
             // A night page is black: lines are drawn light on it, and washes laid on thicker to show at all.
             val night = !comparison && state.readingBackground() == "night"
             val line = if (night) Color.White else Color.Black
-            if (marks.isNotEmpty() || focus != null) Canvas(Modifier.fillMaxSize()) {
+            val lit = model.litPlace?.takeIf { it.target.page == frame.page && it.fresh }
+            val litNow = litStrength(lit) { lit?.let(model::unlight) }
+            if (marks.isNotEmpty() || focus != null || lit != null) Canvas(Modifier.fillMaxSize()) {
                 fun drawMark(target: TextTarget, style: String, tint: Color) {
                     val stroke = 2.dp.toPx()
                     for (box in target.boxes) {
@@ -2433,6 +2443,7 @@ class ReadingActivity : FragmentActivity() {
                     } else line.copy(alpha = if (night) .28f else .18f)
                     drawMark(mark.target, mark.style, if (mark.id == newest?.id) markColor.copy(alpha = markColor.alpha * freshAlpha.value) else markColor)
                 }
+                lit?.let { drawMark(it.target, "highlight", Color.Gray.copy(alpha = .5f * litNow)) }
                 // The sentence being read aloud is underlined, as in an EPUB; a place just found is washed grey.
                 focus?.let { if (state.b("r.tts")) drawMark(it, "underline", line) else drawMark(it, "highlight", line.copy(alpha = if (night) .32f else .26f)) }
             }
@@ -2822,6 +2833,21 @@ class ReadingActivity : FragmentActivity() {
             // onPageLoaded, so the opening page is not asked to lay them out twice before it is drawn.
             if (navigator?.pageLoaded == true) settleEpubMarks(model)
         }
+        val lit = model.litPlace
+        val motion = LocalMotion.current
+        LaunchedEffect(navigator, lit) {
+            val view = navigator ?: return@LaunchedEffect
+            val words = lit?.takeIf { it.fresh }?.let { document.restore(it.target.locator) } ?: return@LaunchedEffect
+            withTimeoutOrNull(LIT_WAIT_MS) { while (!view.pageLoaded) delay(40) } ?: return@LaunchedEffect
+            delay(LIT_SETTLE_MS)
+            try {
+                view.showLit(words, blinks = motion)
+                delay(if (motion) LIT_BLINKS_MS else LIT_STILL_MS)
+            } finally {
+                withContext(NonCancellable) { view.showLit(null, blinks = false) }
+                model.unlight(lit)
+            }
+        }
         // A mark saved, a note begun or the strip closed: the selection on the page has been used.
         val toolMode = state.s("r.tool.mode")
         LaunchedEffect(toolMode) {
@@ -2980,3 +3006,6 @@ private const val SHORTCUT_GROUP = 0x5f10
 
 /** The commands that no touch or key stands behind. */
 private val UNASKED = setOf("messageOver", "dictionaryMessageOver")
+
+/** How long the words gone to wait for their chapter to be drawn before they are not lit at all. */
+private const val LIT_WAIT_MS = 5_000L

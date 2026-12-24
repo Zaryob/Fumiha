@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.core.ui.LIT_BLINKS_MS
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.html.HtmlDecorationTemplate
 
@@ -81,6 +82,34 @@ internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Deco
     }
 }
 
+/** Words just gone to: a grey over them and their own marks, which goes by itself. */
+internal class EpubLitStyle(val blinks: Boolean) : org.readium.r2.navigator.Decoration.Style {
+    override fun describeContents() = 0
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = dest.writeInt(if (blinks) 1 else 0)
+    override fun equals(other: Any?) = other is EpubLitStyle && other.blinks == blinks
+    override fun hashCode() = blinks.hashCode()
+
+    companion object {
+        @JvmField val CREATOR = object : android.os.Parcelable.Creator<EpubLitStyle> {
+            override fun createFromParcel(source: android.os.Parcel) = EpubLitStyle(source.readInt() == 1)
+            override fun newArray(size: Int) = arrayOfNulls<EpubLitStyle>(size)
+        }
+
+        fun element(decoration: org.readium.r2.navigator.Decoration): String {
+            val still = (decoration.style as? EpubLitStyle)?.blinks != true
+            return "<div class=\"fumiha-lit${if (still) " fumiha-lit-still" else ""}\" " +
+                "style=\"background-image:linear-gradient(rgba(128,128,128,.5),rgba(128,128,128,.5))\"></div>"
+        }
+
+        const val STYLESHEET = "@keyframes fumiha-lit{0%,100%{opacity:0}40%{opacity:1}}" +
+            ".fumiha-lit{box-sizing:border-box;pointer-events:none;opacity:0;mix-blend-mode:multiply;" +
+            "animation:fumiha-lit ${LIT_BLINKS_MS / 2}ms ease-in-out 2;}" +
+            ".fumiha-lit-still{opacity:1;animation:none;}" +
+            // Multiplied, the letters stay as dark as they were; on a black page there is nothing to multiply.
+            "$EPUB_NIGHT .fumiha-lit{mix-blend-mode:normal;}"
+    }
+}
+
 /** An EPUB page in night colours, as the EPUB engine marks it on the page itself. */
 private const val EPUB_NIGHT = ":root[style*='readium-night-on']"
 
@@ -109,4 +138,6 @@ internal fun EpubNavigatorFragment.Configuration.drawOwnMarks() {
         boxes, wrap, { EpubWavyStyle.ELEMENT }, EpubWavyStyle.STYLESHEET))
     decorationTemplates.set(EpubHighlightStyle::class, HtmlDecorationTemplate(
         boxes, wrap, EpubHighlightStyle::element, EpubHighlightStyle.STYLESHEET))
+    decorationTemplates.set(EpubLitStyle::class, HtmlDecorationTemplate(
+        boxes, wrap, EpubLitStyle::element, EpubLitStyle.STYLESHEET))
 }

@@ -233,6 +233,11 @@ internal class EpubView private constructor(
         fragment.applyDecorations(listOfNotNull(selected), "focus")
     }
 
+    /** Lights the words at [place] up over whatever marks they have, in two blinks or still, or puts the light out. */
+    suspend fun showLit(place: EpubPlace?, blinks: Boolean) {
+        fragment.applyDecorations(listOfNotNull(place?.let { Decoration("lit", it, EpubLitStyle(blinks)) }), "lit")
+    }
+
     /** [act] is asked about every tap on the page and says whether it took it. */
     fun onTap(act: (EpubTap) -> Boolean) {
         fragment.addInputListener(object : InputListener {

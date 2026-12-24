@@ -1,4 +1,5 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.core.ui.litStrength
 import io.github.zaryob.fumiha.pdf.TextTarget
 
 import android.graphics.Paint
@@ -98,6 +99,9 @@ internal fun PagedTextPage(
     state: UiState,
     marks: List<ReaderAnnotation>,
     focus: TextTarget?,
+    /** Words just gone to, and what is told once they have been lit. */
+    litPlace: LitPlace? = null,
+    onLitOver: (LitPlace) -> Unit = {},
     renderHandle: PagedTextRenderHandle,
     onMetrics: (PagedTextDocument, List<IntRange>) -> Unit,
     onPageDisplayed: (PagedTextDocument, Int, Int) -> Unit,
@@ -231,7 +235,10 @@ internal fun PagedTextPage(
 
         val night = state.readingBackground() == "night"
         val speaking = state.b("r.tts")
-        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, state.color, night, speaking) {
+        val lit = litPlace?.takeIf { it.fresh }
+        // In a few steps: each one sets the page's text anew.
+        val litNow = (litStrength(lit) { lit?.let(onLitOver) } * 5).roundToInt() / 5f
+        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, lit, litNow, state.color, night, speaking) {
             buildPagedAnnotatedString(
                 document = document,
                 slice = slice,
@@ -239,6 +246,7 @@ internal fun PagedTextPage(
                 sliceEnd = safeEndExclusive,
                 marks = marks,
                 focus = focus,
+                lit = lit?.takeIf { litNow > 0f }?.let { it.target to litNow },
                 colorEnabled = state.markColors,
                 night = night,
                 speaking = speaking,
@@ -370,6 +378,12 @@ internal fun savedMarkRange(slice: String, sliceStart: Int, locator: String?, qu
     return if (end > start) start until end else null
 }
 
+/** Washes the words at [target] grey, as [strongly] as asked from 0 to 1. The marks they have stay under it. */
+internal fun AnnotatedString.Builder.lightUp(slice: String, sliceStart: Int, target: TextTarget, strongly: Float) {
+    val range = savedMarkRange(slice, sliceStart, target.locator, target.text.trim()) ?: return
+    addStyle(SpanStyle(background = Color.Gray.copy(alpha = .5f * strongly)), range.first, range.last + 1)
+}
+
 private fun buildPagedAnnotatedString(
     document: PagedTextDocument,
     slice: String,
@@ -377,6 +391,7 @@ private fun buildPagedAnnotatedString(
     sliceEnd: Int,
     marks: List<ReaderAnnotation>,
     focus: TextTarget?,
+    lit: Pair<TextTarget, Float>?,
     colorEnabled: Boolean,
     night: Boolean,
     speaking: Boolean,
@@ -417,6 +432,7 @@ private fun buildPagedAnnotatedString(
         }
         addStyle(style, range.first, range.last + 1)
     }
+    if (lit != null) lightUp(slice, sliceStart, lit.first, lit.second)
     val needle = focus?.text?.trim().orEmpty()
     if (needle.isNotEmpty() && (speaking || needle.length <= 200)) {
         // A sentence read aloud may run over the page's end; what is on this page of it is marked.

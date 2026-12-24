@@ -709,6 +709,13 @@ internal class ReadingModel(
         private set
     var textFocus by mutableStateOf<TextTarget?>(null)
         private set
+    /** The words just gone to, while they light up. */
+    var litPlace by mutableStateOf<LitPlace?>(null)
+        private set
+
+    fun unlight(place: LitPlace) {
+        if (litPlace === place) litPlace = null
+    }
     var epubNavigator: EpubView? = null
         set(value) {
             if (value != null && value !== field) holdEpubInk()
@@ -1675,7 +1682,7 @@ internal class ReadingModel(
                     state = state.update("r.menu" to false, "r.panel" to null)
                 }
             } else {
-                searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let(::openSearchResult)
+                searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let { openTarget(it, found = true) }
             }
             "pdfPreview" -> if (document is FixedPageDocument) {
                 bookMap = null
@@ -1767,7 +1774,7 @@ internal class ReadingModel(
                 "annotation" -> state = state.update("r.tool.mode" to "annotationNote")
             }
             "annotationInspect" -> inspectMark(payload)
-            "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openSearchResult(it.target) }
+            "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openTarget(it.target) }
             "annotationEdit" -> editMark(payload)
             "annotationDelete" -> deleteMark(payload)
             "annotationDeleteBatch" -> deleteMarkBatch()
@@ -3252,7 +3259,7 @@ internal class ReadingModel(
             // The view is not reloaded, so onPageLoaded will not fire again: the page it already
             // shows is drawn, and the cover held over it may go now.
             BookOpening.pageShown(id)
-            if (citationTarget != null) openSearchResult(citationTarget)
+            if (citationTarget != null) openTarget(citationTarget)
             else if (citationPage != null) navigate("jump:$citationPage")
             onOpened?.invoke()
             return
@@ -3421,7 +3428,8 @@ internal class ReadingModel(
                     "r.ttsHere" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument),
                     "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument || opened is DjvuDocument),
                 )
-                textFocus = focusTarget
+                textFocus = null
+                litPlace = focusTarget?.let(::LitPlace)
                 if (opened is FixedPageDocument) pendingPdfReveal = focusTarget
                 if (opened is PdfDocument && state.s("r.pdf.layout") == "reflow") loadPdfReflow()
                 refreshBookScrapQuotes(book.id)
@@ -3789,7 +3797,7 @@ internal class ReadingModel(
         val epub = document as? EpubDocument
         val target = entry.locator
         bookMap = null
-        if (entry.annotation != null) openSearchResult(entry.annotation)
+        if (entry.annotation != null) openTarget(entry.annotation)
         else if (epub == null) navigate("jump:${entry.page}")
         else if (target != null) jumpEpub(epub, target)
     }
@@ -4092,7 +4100,11 @@ internal class ReadingModel(
         )
     }
 
-    private fun openSearchResult(target: TextTarget) {
+    /**
+     * Turns to the words at [target]. Those a search has [found] stay marked until the page is left;
+     * a highlight, a note's or a quote's words light up for a moment and are then as they were.
+     */
+    private fun openTarget(target: TextTarget, found: Boolean = false) {
         val epub = document as? EpubDocument
         val paged = document as? PagedTextDocument
         when {
@@ -4113,15 +4125,15 @@ internal class ReadingModel(
                 if (state.s("r.pdf.layout") == "columns" && target.boxes.isNotEmpty()) {
                     state = state.update("r.pdf.layout" to "crop", "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
                 }
-                focusPdfTarget(target)
+                revealPdfTarget(target)
             }
         }
-        textFocus = target
+        textFocus = target.takeIf { found }
+        if (!found) litPlace = LitPlace(target)
         state = state.update("r.menu" to false, "r.panel" to null)
     }
 
-    private fun focusPdfTarget(target: TextTarget) {
-        textFocus = target
+    private fun revealPdfTarget(target: TextTarget) {
         pendingPdfReveal = target.takeIf { it.boxes.isNotEmpty() }
         currentPdf(includePan = true)?.let { (viewport, frame) -> revealPdfAnchor(viewport, frame) }
     }
@@ -8689,7 +8701,7 @@ internal class ReadingModel(
         val entry = books.entries.firstOrNull { (_, candidate) -> candidate.id == item.bookKey }
         if (inline) {
             state = state.update("r.returnNote" to null)
-            openSearchResult(target)
+            openTarget(target)
         } else if (entry == null) {
             showRelinkDialog(request)
         } else {
@@ -8888,6 +8900,14 @@ private const val INK_VIEW_SHAPE_SLACK = 0.02f
 private const val INK_ID_COUNTS = 36 * 36
 
 private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "eraseInkCarried", "clearink")
+
+/** One going to the words at [target]: a new one each time, so the same words light up again. */
+class LitPlace(val target: TextTarget) {
+    private val at = android.os.SystemClock.uptimeMillis()
+
+    /** Whether they are still to be lit. Left before they were, they are not lit at a later visit. */
+    val fresh: Boolean get() = android.os.SystemClock.uptimeMillis() - at < 6_000
+}
 
 /** The line of things waiting to be saved; two readers side by side share one. */
 private class WriteQueue {
