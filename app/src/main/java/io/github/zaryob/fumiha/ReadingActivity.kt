@@ -1379,7 +1379,8 @@ class ReadingActivity : FragmentActivity() {
                 val landscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                 // A PDF has its own direction setting, which is what turns the screen; turning it
                 // behind that setting's back left the panel showing a direction the screen was not in.
-                if (model.document is FixedPageDocument) {
+                // On a notebook's own screen the book left open behind it has no say.
+                if (model.document is FixedPageDocument && model.state.s("screen") == "reader") {
                     model.dispatch("set:r.pdf.direction:${if (landscapeNow) "portrait" else "landscape"}")
                 } else {
                     requestedOrientation = if (landscapeNow) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT

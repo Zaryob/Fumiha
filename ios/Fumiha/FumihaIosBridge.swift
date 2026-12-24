@@ -2641,6 +2641,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             let isLandscape = windowScene?.interfaceOrientation.isLandscape
                 ?? (UIScreen.main.bounds.width > UIScreen.main.bounds.height)
+            // A PDF that holds the screen one way has a setting for it, and turning changes that.
+            let held = state.s(path: "r.pdf.direction", default: "system")
+            if state.s(path: "screen", default: "") == "reader", activeOpenedDocument?.isFixedLayout == true,
+               ["portrait", "landscape"].contains(held) {
+                controller.dispatch(action: "set:r.pdf.direction:\(isLandscape ? "portrait" : "landscape")")
+                controller.reduceAction(action: "set:r.menu:false")
+                return true
+            }
             let targetOrientations: UIInterfaceOrientationMask = isLandscape ? .portrait : .landscapeRight
             windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: targetOrientations)) { _ in }
             controller.reduceAction(action: "set:r.menu:false")

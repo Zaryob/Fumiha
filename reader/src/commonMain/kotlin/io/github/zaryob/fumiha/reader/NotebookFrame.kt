@@ -164,6 +164,10 @@ internal fun NotebookMenu(
             action.startsWith("set:r.more:") -> frame.sub = action.substringAfterLast(':')
             // A list that opens on the page itself needs the menu out of its way.
             action == "set:r.menu:false" -> frame.close()
+            action == "rotateScreen" -> {
+                frame.close()
+                dispatch(action)
+            }
             !action.startsWith("nb:") -> dispatch(action)
             own.startsWith("panel:") -> frame.show(own.substringAfter(':'))
             own.startsWith("sub:") -> frame.sub = own.substringAfter(':')
@@ -582,6 +586,13 @@ private fun NotebookMorePage(
         }
         return
     }
+    if (sub == "settings") {
+        // The rows a book's settings page has, as far as they mean something on a notebook's page.
+        SubListBackRow(tr("Ayarlar"))
+        MenuListRow(tr("Döndür"), "rotateScreen", Modifier.testTag("notebook-rotate"))
+        MenuListRow(tr("Tüm ayarlar"), "nb:settings", Modifier.testTag("notebook-all-settings"), lastRow = true)
+        return
+    }
     val window = placement == "window"
     val rows = buildList<@Composable (Boolean) -> Unit> {
         add { last -> MenuListRow(stringResource(Res.string.scrap_export), "nb:export", lastRow = last) }
@@ -595,7 +606,7 @@ private fun NotebookMorePage(
             add { last -> MenuListRow(stringResource(Res.string.scrap_open_window), "nb:window", Modifier.testTag("scrapbook-open-window"), lastRow = last) }
         }
         if (!window) {
-            add { last -> MenuListRow(tr("Ayarlar"), "nb:settings", lastRow = last) }
+            add { last -> MenuListRow(tr("Ayarlar"), "nb:sub:settings", Modifier.testTag("notebook-settings"), lastRow = last) }
             add { last ->
                 MenuListRow(stringResource(Res.string.scrap_close_notebook), "nb:leave", Modifier.testTag("notebook-close"), trailing = "✕", lastRow = last)
             }

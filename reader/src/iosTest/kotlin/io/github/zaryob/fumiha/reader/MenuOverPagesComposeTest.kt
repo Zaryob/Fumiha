@@ -20,6 +20,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -291,6 +293,21 @@ class MenuOverPagesComposeTest {
         waitForIdle()
         val bar = s.areas.getValue("notebookTopBar")
         assertTrue(sheet.top >= bar.bottom, "$sheet under $bar")
+    }
+
+    @Test
+    fun theNotebooksMoreHoldsTheSettingsABooksDoes() = screen(reading("r.split" to "text")) { s ->
+        with(s) { showReader() }
+        s.link.frame.open("more")
+        waitForIdle()
+        onNodeWithTag("notebook-settings").performScrollTo().performClick()
+        waitForIdle()
+        assertTrue(shown("notebook-all-settings"))
+        assertEquals(emptyList(), s.sent)
+        onNodeWithTag("notebook-rotate").performClick()
+        waitForIdle()
+        assertEquals(listOf("rotateScreen"), s.sent)
+        assertFalse(s.link.frame.menu)
     }
 
     @Test
