@@ -50,6 +50,34 @@ class ConvertedFormatsTest {
         }
     }
 
+    /** An iPhone cuts the same book into other chapters and names them its own way. */
+    @Test fun aPlaceKeptOnAnIPhoneIsFoundByItsWords() = runBlocking {
+        val fb2 = files.newFile("isaretli.fb2")
+        val sections = (1..12).joinToString("") { part ->
+            "<section><title><p>Kısım $part</p></title>" +
+                (1..20).joinToString("") { "<p>Kısım $part, satır $it: deniz fenere vuruyordu.</p>" } + "</section>"
+        }
+        fb2.writeText("""<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+            <description><title-info><book-title>Fener</book-title><lang>tr</lang></title-info></description><body>$sections</body></FictionBook>""")
+        fun place(file: String, share: Double, words: String = "", before: String = "") = org.json.JSONObject()
+            .put("href", file).put("type", "application/xhtml+xml")
+            .put("locations", org.json.JSONObject().put("progression", 0.2).put("position", 900).put("totalProgression", share))
+            .apply { if (words.isNotEmpty()) put("text", org.json.JSONObject().put("highlight", words).put("before", before)) }.toString()
+        engine.open(AndroidBookSource(Uri.fromFile(fb2), null), BookFormat.FB2).use { document ->
+            val epub = document as EpubDocument
+            val mark = place("fumiha/part3", 0.7, "deniz fenere vuruyordu", "Kısım 9, satır 4: ")
+            val left = place("fumiha/part3", 0.5)
+            epub.learn(listOf(mark, left, null, epub.positions.first().toJSON().toString()))
+            val found = checkNotNull(epub.restore(mark))
+            assertTrue("${found.href}", found.href in epub.positions.map { it.href })
+            val ninth = checkNotNull(epub.mapChapters.firstOrNull { it.first == "Kısım 9" }).second
+            org.junit.Assert.assertEquals(ninth.href, found.href)
+            org.junit.Assert.assertEquals("deniz fenere vuruyordu", found.text.highlight)
+            org.junit.Assert.assertEquals(epub.foreignPosition(mark), found.locations.position)
+            org.junit.Assert.assertEquals(50, epub.progress(checkNotNull(epub.restore(left))))
+        }
+    }
+
     @Test fun downloadedSamplesOpen() = runBlocking {
         val samples = listOf(File(context.filesDir, "samples"), File(context.getExternalFilesDir(null), "samples"))
             .flatMap { it.listFiles().orEmpty().toList() }

@@ -4215,7 +4215,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     /// The page the open book was left on. A place this app cannot read, as another format's on
     /// Android, leaves the share of the book that was read.
     private func keptPage(of book: Book, pages: Int) -> Int {
-        guard let location = book.location else { return book.page }
+        guard let location = book.location else {
+            // A MOBI book used to be cut into other chapters: the share that was read still holds.
+            if book.pages != pages, let share = book.progress, activeFlow?.words != nil, let positions {
+                return positions.place(share: Double(share) / 100).page
+            }
+            return book.page
+        }
         if let place = activeFlow?.place(of: BookLocator(location)) { return place.page }
         return min(pages, Int(Double(max(0, book.progress ?? 0)) / 100 * Double(pages)) + 1)
     }
@@ -4224,6 +4230,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func bringPlacesForward(of book: inout Book, page: Int) {
         guard let flow = activeFlow, flow.positions != nil else { return }
         if book.location == nil {
+            if flow.words != nil, book.pages != flow.pageCount { book.page = page }
             let at = chapterPlace(page: book.page)?.at ?? 0
             book.location = flow.locator(page: book.page, at: at)?.json
             // The letter this device kept is still that place's.
@@ -6153,6 +6160,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard let flow = activeFlow, flow.positions != nil else { return rows }
         return rows.map { row in
             var row = row
+            if flow.words != nil, let own = flow.own(row.locator) { row.fields["locator"] = own.json }
             row.chapterPage = flow.place(of: row.locator).map { Int32($0.page) }
             return row
         }.sorted { $0.page != $1.page ? $0.page < $1.page : $0.createdAt > $1.createdAt }

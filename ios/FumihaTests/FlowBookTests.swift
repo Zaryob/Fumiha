@@ -942,6 +942,44 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    /// Android reads an FB2 book as an EPUB it makes from it, and names the files its own way: a place
+    /// kept there is found by its words, and one kept here names the words it lies on.
+    func testAPlaceKeptOnAndroidInAnFb2BookIsFoundByItsWords() async throws {
+        let sections = (1...12).map { part in
+            "<section><title><p>Kısım \(part)</p></title>" + (1...20).map { "<p>Kısım \(part), satır \($0): deniz fenere vuruyordu.</p>" }.joined() + "</section>"
+        }.joined()
+        let url = try XCTUnwrap(tempRoot).appending(path: "fener.fb2")
+        try """
+        <?xml version="1.0" encoding="utf-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+        <description><title-info><book-title>Fener</book-title><lang>tr</lang></title-info></description><body>\(sections)</body></FictionBook>
+        """.write(to: url, atomically: true, encoding: .utf8)
+        let book = try await store.importBook(from: url)
+        guard case let .flow(flow) = try BookDocumentLoader.open(url: try XCTUnwrap(store.bookFile(book)), format: .fb2) else { return XCTFail("no flow") }
+        let ninth = try XCTUnwrap(flow.chapters.firstIndex { $0.plainText.contains("Kısım 9,") }) + 1
+        var kept = BookLocator(file: "text/part0011.xhtml", share: 0.2, number: 4, bookShare: 0.7)
+        (kept.before, kept.words) = ("Kısım 9, satır 4: ", "deniz fenere vuruyordu")
+        let place = try XCTUnwrap(flow.place(of: BookLocator(kept.json)))
+        XCTAssertEqual(place.page, ninth)
+        XCTAssertEqual(place.at, 0.18, accuracy: 0.06)
+        XCTAssertEqual(flow.own(kept)?.file, flow.chapters[ninth - 1].path)
+        XCTAssertEqual(flow.own(kept)?.words, kept.words)
+        let half = try XCTUnwrap(flow.place(of: BookLocator(file: "text/part0002.xhtml", share: 0, number: 2, bookShare: 0.5)))
+        XCTAssertEqual(try XCTUnwrap(flow.positions).share(page: half.page, through: half.at), 0.5, accuracy: 0.03)
+
+        // A mark made on the tablet is on its words here.
+        let db = try store.database()
+        let mark: [String: Any] = ["v": 1, "page": 4, "text": kept.words, "locator": kept.json, "style": "highlight", "createdAt": 5]
+        try db.saveReaderAttachment(bookId: book.id, kind: "annotation", slot: "m1",
+                                    payload: String(decoding: JSONSerialization.data(withJSONObject: mark), as: UTF8.self))
+        let bridge = try await openKept("Fener")
+        try await inWindow(bridge) { web in
+            bridge.controller.dispatch(action: "annotationGo:m1")
+            try await self.awaitState(bridge.controller) { Int($0.i(path: "r.page", default: 0)) == ninth }
+            let shown = try await self.awaitScript(web, "return String((window.__fumihaMarkRanges || []).length)")
+            XCTAssertEqual(shown, "1")
+        }
+    }
+
     func testPlacesKeptByChapterTakeTheSharedForm() async throws {
         let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
         func chapter(_ name: String) -> String { (1...80).map { "<p>\(name) \($0). \(line)</p>" }.joined() }

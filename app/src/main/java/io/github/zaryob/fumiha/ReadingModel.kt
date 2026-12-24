@@ -1205,9 +1205,11 @@ internal class ReadingModel(
         val since = inkWrites
         val notes = repository.readerNotes(book.id)
         val marks = repository.readerAttachments(book, "bookmark")
+        val brought = notes.annotations.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) }
+        (active as? EpubDocument)?.learn(brought.map { it.target.locator } + marks.values)
         if (document !== active) return
         val id = state.i("r.book")
-        updateAnnotations(notes.annotations.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) })
+        updateAnnotations(brought)
         restoreInk(id, notes.ink, since)
         state = state.update("r.splitText.$id" to notes.text)
         loadBookmarks(marks)
@@ -3308,6 +3310,7 @@ internal class ReadingModel(
                 (opened as? EpubDocument)?.flow = state.s("r.flow", "auto")
                 val marks = savedMarks.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) }
                 val mark = note?.mark?.let { requested -> marks.firstOrNull { it.id == requested.id } }
+                (opened as? EpubDocument)?.learn(marks.map { it.target.locator } + savedBookmarks.values + location + citationTarget?.locator)
                 val focusTarget = mark?.target ?: citationTarget
                 val resolvedCitationPage = citationTarget?.page?.takeIf { it > 0 } ?: citationPage
                 val pdfPosition = if (opened is FixedPageDocument) PdfReadingPosition.decode(location) else null
@@ -3365,6 +3368,10 @@ internal class ReadingModel(
                 migrateSplitPad(book, ink, notebook)
                 document = opened
                 created = null
+                if ((opened as? EpubDocument)?.hasForeign == true) {
+                    updateAnnotations(marks)
+                    loadBookmarks(savedBookmarks)
+                }
                 if (opened is EpubDocument) preferences.edit { putInt(BOOK_LENGTH + book.id, opened.timeline.pages) }
                 val pace = bookPace(
                     readMillis, visited, if (opened is EpubDocument) EPUB_COVERAGE_SLOTS else opened.timeline.pages, opened.timeline.pages,
@@ -5124,6 +5131,7 @@ internal class ReadingModel(
 
     /** The page a note is on now, for a book whose pages move with the type. */
     private fun currentNotePage(target: TextTarget): Int {
+        (document as? EpubDocument)?.let { return it.foreignPosition(target.locator) ?: target.page }
         if (document !is PagedTextDocument) return target.page
         return notePage(target, pagedVisualPages)
     }
@@ -7645,7 +7653,19 @@ internal class ReadingModel(
 
     private fun loadBookmarks(saved: Map<String, String>) {
         bookmarks.clear()
-        saved.forEach { (slot, position) -> slot.toIntOrNull()?.let { bookmarks[it] = position } }
+        val epub = document as? EpubDocument
+        saved.forEach { (slot, position) ->
+            val number = slot.toIntOrNull() ?: return@forEach
+            val here = epub?.foreignPosition(position) ?: number
+            bookmarks[here] = position
+            // One put on an iPhone in a book each cuts its own way is numbered as this book numbers it.
+            if (here != number) readingBook?.let { book ->
+                write {
+                    repository.saveReaderAttachment(book, "bookmark", slot, null)
+                    repository.saveReaderAttachment(book, "bookmark", here.toString(), position)
+                }
+            }
+        }
         state = state.update("r.bms" to bookmarks.keys.sorted())
     }
 

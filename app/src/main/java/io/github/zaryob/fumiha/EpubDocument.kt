@@ -53,6 +53,7 @@ import org.readium.r2.shared.util.http.HttpError
 import org.readium.r2.shared.util.toAbsoluteUrl
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.epub.EpubParser
+import io.github.zaryob.fumiha.state.BookWords
 import io.github.zaryob.fumiha.pdf.READER_SEARCH_LIMIT
 import io.github.zaryob.fumiha.pdf.ReadingDocument
 import io.github.zaryob.fumiha.pdf.TextTarget
@@ -152,7 +153,7 @@ internal class EpubDocument private constructor(
     fun resourceStart(locator: Locator): Locator? = resourcePositions[locator.href]?.let { positions.getOrNull(it.first) }
 
     fun restore(location: String?): Locator? =
-        location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }?.let(::inThisBook)
+        location?.let { foreign[it] ?: parse(it)?.let(::inThisBook) }
 
     /**
      * Where a book kept at [location] opens. A device that showed a whole chapter on one screen kept 1
@@ -162,6 +163,52 @@ internal class EpubDocument private constructor(
         if ((place.locations.progression ?: 0.0) < 1.0 || place.href in fixedResources) place
         else place.copyWithLocations(progression = 0.0)
     }
+
+    /** Places kept by a device that cuts this book into other files, by how they were written; see [learn]. */
+    private val foreign = java.util.concurrent.ConcurrentHashMap<String, Locator>()
+
+    private fun parse(location: String): Locator? = runCatching { Locator.fromJSON(JSONObject(location)) }.getOrNull()
+
+    private fun isForeign(place: Locator) =
+        place.href !in resourcePositions && filesByPath[place.href.path?.trimStart('/')] == null
+
+    /**
+     * Finds the places among [locations] that name no file of this book. A MOBI or FB2 book is read here
+     * as an EPUB made from it, and an iPhone cuts it its own way: such a place is found by its words, or
+     * by how far through the book it was. [restore] knows them from then on.
+     */
+    suspend fun learn(locations: Collection<String?>) {
+        val unknown = locations.filterNotNull().distinct().filterNot { foreign.containsKey(it) }
+            .mapNotNull { raw -> parse(raw)?.takeIf(::isForeign)?.let { raw to it } }
+        if (unknown.isEmpty()) return
+        val files = resourcePositions.keys.toList()
+        val words = if (unknown.none { (_, place) -> !place.text.highlight.isNullOrBlank() }) null else withContext(Dispatchers.IO) {
+            BookWords(files.map { file ->
+                publication.get(file)?.let { resource ->
+                    try {
+                        resource.read().getOrNull()?.decodeToString()?.let { searchText(it).plain }
+                    } finally {
+                        resource.close()
+                    }
+                }.orEmpty()
+            })
+        }
+        for ((raw, place) in unknown) {
+            val share = place.locations.totalProgression?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+            val found = words?.find(place.text.highlight.orEmpty(), place.text.before.orEmpty(), place.text.after.orEmpty(), share)
+            val resource = found?.let { resourcePositions.getValue(files[it.chapter]) }
+            foreign[raw] = if (found != null && resource != null) {
+                val into = resource.first + (found.at * (resource.last - resource.first + 1)).toInt().coerceAtMost(resource.last - resource.first)
+                positions[into].copyWithLocations(progression = found.at, position = into + 1).copy(text = place.text)
+            } else locatorForProgress((share * 100).roundToInt()).copy(text = Locator.Text())
+        }
+    }
+
+    /** Whether any place of this book was kept by a device that cuts it into other files. */
+    val hasForeign: Boolean get() = foreign.isNotEmpty()
+
+    /** The position a place kept by another device stands at in this book, when its own number says nothing here. */
+    fun foreignPosition(location: String?): Int? = location?.let { foreign[it] }?.locations?.position
 
     private val filesByPath by lazy { resourcePositions.keys.associateBy { it.path?.trimStart('/') } }
 

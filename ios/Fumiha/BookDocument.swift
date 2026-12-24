@@ -22,17 +22,18 @@ struct FlowChapter: Sendable {
     let index: Int
     let baseURL: URL?
     let fileURL: URL?
-    /// The chapter's file as an EPUB names it; nil in a book of another format.
+    /// The chapter's file as an EPUB names it. A MOBI or FB2 book has no files, and its chapters are
+    /// given names of their own; nil in a book of another format.
     let path: String?
     private let titleValue: String?
     private let content: FlowChapterContent
 
     /// A chapter whose text is already in hand, as the plain-text formats have it.
-    init(index: Int, title: String, html: String, plainText: String, baseURL: URL?, fileURL: URL?) {
+    init(index: Int, title: String, html: String, plainText: String, baseURL: URL?, fileURL: URL?, path: String? = nil) {
         self.index = index
         self.baseURL = baseURL
         self.fileURL = fileURL
-        self.path = nil
+        self.path = path
         self.titleValue = title
         self.content = FlowChapterContent(html: html, plainText: plainText, fallbackTitle: title)
     }
@@ -120,8 +121,23 @@ struct FlowBook {
     let cacheDir: URL?
     /// A book of rows whose next page lies to the left, as an Arabic one says of itself.
     var isHorizontalRTL = false
-    /// The book's positions, which an EPUB has.
+    /// The book's positions, which an EPUB has; a MOBI or FB2 book is counted the same way.
     var positions: BookPositions?
+    /// The words of a book whose files are not the ones Android has, to find a place kept there.
+    var words: BookWords?
+
+    /// Counts the positions of a book that has no files of its own, and lets places from Android be
+    /// found in it by their words. Android reads such a book as an EPUB it makes from it.
+    func countedByText() -> FlowBook {
+        var book = self
+        // A chapter takes about two fifths of its text's size in such an EPUB.
+        book.positions = BookPositions(counts: chapters.map { BookPositions.count(bytes: $0.html.utf8.count * 2 / 5) })
+        book.words = BookWords(chapters: chapters.map(\.plainText))
+        return book
+    }
+
+    /// The name of a chapter in a book that has no files.
+    static func partName(_ index: Int) -> String { "fumiha/part\(index + 1)" }
 
     /// Whether the next page lies to the left, in vertical lines or in rows.
     var isRightToLeft: Bool { isVerticalRTL || isHorizontalRTL }
@@ -154,7 +170,24 @@ struct FlowBook {
             // Android says 1 of a chapter it shows whole on one screen: no screen begins at a chapter's end.
             return (index + 1, locator.share < 1 ? locator.share : 0)
         }
+        if let words {
+            if let found = words.find(words: locator.words, before: locator.before, after: locator.after, share: locator.bookShare ?? 0) {
+                return (Int(found.chapter) + 1, found.at)
+            }
+            if let share = locator.bookShare { return positions.place(share: share) }
+        }
         return locator.number.map { positions.place(of: $0) }
+    }
+}
+
+extension FlowBook {
+    /// [locator] as a place in this book's own chapters: one kept by Android in a MOBI or FB2 book
+    /// names a file of the EPUB made there.
+    func own(_ locator: BookLocator?) -> BookLocator? {
+        guard let locator, words != nil, !chapters.contains(where: { $0.path == locator.file }),
+              let place = place(of: locator), var own = self.locator(page: place.page, at: place.at) else { return locator }
+        (own.before, own.words, own.after) = (locator.before, locator.words, locator.after)
+        return own
     }
 }
 
@@ -669,9 +702,9 @@ enum BookDocumentLoader {
         case .txt:
             document = .flow(try TxtParser.parse(url: url, fallbackTitle: baseTitle, encoding: textEncoding))
         case .fb2:
-            document = .flow(try Fb2Parser.parse(url: url, fallbackTitle: baseTitle))
+            document = .flow(try Fb2Parser.parse(url: url, fallbackTitle: baseTitle).countedByText())
         case .mobi:
-            document = .flow(try MobiParser.parse(url: url, fallbackTitle: baseTitle))
+            document = .flow(try MobiParser.parse(url: url, fallbackTitle: baseTitle).countedByText())
         case .cbz:
             document = .cbz(try CbzBook(url: url))
         case .cbr:
@@ -1375,7 +1408,8 @@ private enum Fb2Parser {
             let bodyHtml = section.paragraphs.map { "<p>\(TxtParser.escapeHtml($0))</p>" }.joined(separator: "\n")
             let html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>\(headingHtml)\(bodyHtml)</body></html>"
             let plain = ([sectionTitle] + section.paragraphs).joined(separator: "\n\n")
-            chapters.append(FlowChapter(index: idx, title: sectionTitle, html: html, plainText: plain, baseURL: nil, fileURL: nil))
+            chapters.append(FlowChapter(index: idx, title: sectionTitle, html: html, plainText: plain, baseURL: nil, fileURL: nil,
+                                       path: FlowBook.partName(idx)))
             toc.append(DocumentChapter(title: sectionTitle, page: Int32(idx), level: 0))
         }
 
@@ -1641,7 +1675,8 @@ private enum MobiParser {
                 : "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>\(fragment)</body></html>"
             let plain = HtmlTextExtractor.extractPlainText(from: fragment)
             let title = plain.split(separator: "\n").first.map { String($0.prefix(48)) } ?? "Chapter \(idx + 1)"
-            chapters.append(FlowChapter(index: idx, title: title, html: html, plainText: plain, baseURL: nil, fileURL: nil))
+            chapters.append(FlowChapter(index: idx, title: title, html: html, plainText: plain, baseURL: nil, fileURL: nil,
+                                       path: FlowBook.partName(idx)))
             toc.append(DocumentChapter(title: title, page: Int32(idx), level: 0))
         }
 
@@ -1743,7 +1778,7 @@ private enum MobiParser {
             let candidate = raw.index(start, offsetBy: maxLen, limitedBy: raw.endIndex) ?? raw.endIndex
             var split = candidate
             if candidate < raw.endIndex,
-               let closeP = raw.range(of: "</p>", options: .caseInsensitive, range: start..<candidate)
+               let closeP = raw.range(of: "</p>", options: [.caseInsensitive, .backwards], range: start..<candidate)
             {
                 split = closeP.upperBound
             }
