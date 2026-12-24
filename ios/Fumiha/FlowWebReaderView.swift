@@ -678,6 +678,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         let quote: String
         let offset: Int
         let style: String
+        /// What tells the words from the same words elsewhere, in a mark made on another device.
+        var before = ""
+        var after = ""
+        var share = 0.0
 
         init(spokenText: String, offset: Int) {
             id = ""
@@ -698,6 +702,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             id = row.id
             quote = row.quote
             offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
+            if let place = row.locator {
+                before = place.before
+                after = place.after
+                share = place.share
+            }
             style = ["underline", "strike", "wavy"].contains(row.style)
                 ? row.style : String((0...3).contains(row.colorIndex) ? row.colorIndex : 0)
         }
@@ -978,7 +987,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     private func renderMarks(speechOnly: Bool = false) {
         // Keep the document's text nodes intact so selection offsets survive font and layout changes.
         let active = speechOnly ? [speech].compactMap { $0 } : marks
-        let rows: [[String: Any]] = active.map { ["id": $0.id, "quote": $0.quote, "offset": $0.offset, "style": $0.style] }
+        let rows: [[String: Any]] = active.map {
+            ["id": $0.id, "quote": $0.quote, "offset": $0.offset, "style": $0.style,
+             "before": $0.before, "after": $0.after, "share": $0.share]
+        }
         webView.callAsyncJavaScript("""
             if (!CSS.highlights || !document.body) return;
             const keys = speechOnly ? ['speech'] : ['0', '1', '2', '3', 'underline', 'strike', 'wavy'];
@@ -996,11 +1008,16 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 text += node.data;
             }
             const norm = s => s.replace(/\\s+/g, ' ').trim();
-            for (const {id, quote, offset, style} of rows) {
+            for (const {id, quote, offset, style, before, after, share} of rows) {
                 if (!quote) continue;
                 let start = offset;
                 let matchLen = quote.length;
-                if (start < 0 || !text.startsWith(quote, start)) {
+                const found = !speechOnly && (start < 0 || !text.startsWith(quote, start)) && (before || after)
+                    && window.__fumihaFind && window.__fumihaFind(text, {quote, before, after, share, offset: -1});
+                if (found) {
+                    start = found.start;
+                    matchLen = found.end - found.start;
+                } else if (start < 0 || !text.startsWith(quote, start)) {
                     start = text.indexOf(quote);
                     if (start < 0 && norm(quote)) {
                         // Fallback for DOM nodes whose whitespace/line-breaks differ from plainText.
@@ -1227,6 +1244,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         \(findScript)
         \(turkishScript)
         window.__fumihaInstalled = true;
+        window.__fumihaFind = fumihaFind;
         var config = window.__fumihaConfig || {};
         var root = document.documentElement;
         var vertical = !!config.vertical;
@@ -1562,7 +1580,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             if (vertical) end.style.top = (pages * laidOut - 1) + 'px';
             else end.style.left = (rtl ? -(pages - 1) * laidOut : pages * laidOut - 1) + 'px';
             var rect = anchor && anchor !== 'end' ? rectOf(anchor) : null;
-            place(anchor === 'end' ? pages - 1 : rect ? pageOf(rect) : wanted >= 0 ? wanted : start > 0 ? Math.round(start * pages) : page);
+            // A place kept in other type or on another device lies on the screen it falls in, not the nearest.
+            place(anchor === 'end' ? pages - 1 : rect ? pageOf(rect) : wanted >= 0 ? wanted : start > 0 ? Math.floor(start * pages + 0.01) : page);
             report();
             return true;
         }

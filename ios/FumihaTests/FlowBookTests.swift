@@ -653,18 +653,21 @@ final class FlowBookTests: XCTestCase {
             XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
             XCTAssertGreaterThan(controller.currentState().i(path: "r.part", default: 0), 1)
             let screen = controller.currentState().i(path: "r.part", default: 0)
+            let screens = controller.currentState().i(path: "r.parts", default: 0)
 
-            // What is kept, and goes to other devices, is the chapter, as it always was.
+            // What is kept, and goes to other devices, is the place as Android keeps it.
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
                 state: controller.currentState(),
                 updates: ["r.tool.mode": "selection", "r.tool.text": "80. Sabahın", "r.tool.flowOffset": Int32(-1)]
             ))
             controller.dispatch(action: "markSelection:underline")
             let row = try XCTUnwrap(try self.store.database().annotations(bookId: key).first)
-            XCTAssertEqual(row.page, 2)
+            XCTAssertGreaterThan(row.page, 0)
             controller.dispatch(action: "bm")
             XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [2])
-            XCTAssertEqual(try self.store.database().books().first?.page, 2)
+            let kept = try XCTUnwrap(BookLocator(try self.store.database().readingPosition(bookId: key)))
+            XCTAssertEqual(kept.file, "OEBPS/c1.xhtml")
+            XCTAssertEqual(kept.number, Int(controller.currentState().shownPage))
 
             // Leaving for the last position and going back returns to the same screen.
             controller.dispatch(action: "epubPage:\(counts.reduce(0, +))")
@@ -674,13 +677,120 @@ final class FlowBookTests: XCTestCase {
             controller.dispatch(action: "backpos")
             try await self.awaitState(controller) {
                 $0.i(path: "r.page", default: 0) == 2 && $0.i(path: "r.part", default: 0) == screen
+                    && $0.i(path: "r.parts", default: 0) == screens
             }
+            try await self.awaitLaidOut(web)
             // A jump inside the chapter can be undone too.
             controller.dispatch(action: "epubPage:\(counts[0] + 1)")
             try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == 1 }
             controller.dispatch(action: "backpos")
             try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == screen }
         }
+    }
+
+    // MARK: - Places kept on another device
+
+    func testAPlaceIsReadAndWrittenAsAndroidDoes() throws {
+        let android = #"{"href":"OEBPS/B%C3%B6l%C3%BCm%201.xhtml#a","type":"application/xhtml+xml","title":"Bir","# +
+            #""locations":{"position":7,"progression":0.25,"totalProgression":0.5,"cssSelector":"p"},"# +
+            #""text":{"before":"önce ","highlight":"söz","after":" sonra"}}"#
+        let place = try XCTUnwrap(BookLocator(android))
+        XCTAssertEqual(place.file, "OEBPS/Bölüm 1.xhtml")
+        XCTAssertEqual(place.number, 7)
+        XCTAssertEqual(place.share, 0.25)
+        XCTAssertEqual([place.before, place.words, place.after], ["önce ", "söz", " sonra"])
+        XCTAssertEqual(BookLocator(place.json), place)
+        XCTAssertTrue(place.json.contains(#""href":"OEBPS/B%C3%B6l%C3%BCm%201.xhtml""#), place.json)
+        // A notebook keeps the place inside the record of its quote.
+        XCTAssertEqual(BookLocator(place.citation(text: "söz")), place)
+        for other in [nil, "", "pdf2:3:page:fit:100:0:0:0", "txt1:40:2", "{}", "[]"] { XCTAssertNil(BookLocator(other)) }
+    }
+
+    func testAnEpubReadOnAndroidGoesOnWhereItWasLeft() async throws {
+        let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
+        func chapter(_ name: String) -> String { (1...80).map { "<p>\(name) \($0). \(line)</p>" }.joined() }
+        let url = try epub(language: "tr", chapters: [chapter("Bir"), chapter("İki"), chapter("Üç")])
+        let title = try await store.importBook(from: url).title
+        let db = try store.database()
+        let key = try XCTUnwrap(try db.books().first).id
+        func place(_ share: Double, words: String = "", before: String = "", after: String = "") -> String {
+            var place = BookLocator(file: "OEBPS/c1.xhtml", share: share, number: 14, bookShare: 0.5)
+            place.words = words; place.before = before; place.after = after
+            return place.json
+        }
+        let left = place(0.62)
+        try db.saveReadingPosition(bookId: key, location: left, progress: 54)
+        let mark: [String: Any] = [
+            "v": 1, "page": 14, "text": "martılar bir süre", "style": "highlight", "hlc": 1, "note": "", "createdAt": 5,
+            "locator": place(0.3, words: "martılar bir süre", before: "İki 24. Sabahın ilk vapuru iskeleden ayrıldı, ", after: " peşinden geldi."),
+        ]
+        let raw = String(decoding: try JSONSerialization.data(withJSONObject: mark), as: UTF8.self)
+        try db.saveReaderAttachment(bookId: key, kind: "annotation", slot: "m1", payload: raw)
+        try db.saveReaderAttachment(bookId: key, kind: "bookmark", slot: "13", payload: place(0.4))
+
+        let bridge = try await openKept(title)
+        let controller = bridge.controller
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
+        XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [2])
+        try await inWindow(bridge) { web in
+            try await self.awaitLaidOut(web)
+            try await self.awaitState(controller) { $0.i(path: "r.parts", default: 0) > 3 }
+            let state = controller.currentState()
+            let part = Double(state.i(path: "r.part", default: 0) - 1), parts = Double(state.i(path: "r.parts", default: 1))
+            XCTAssertLessThanOrEqual(abs(part / parts - 0.62), 1.01 / parts)
+            // Opening the book moves nothing the other device kept.
+            XCTAssertEqual(try db.readingPosition(bookId: key), left)
+            XCTAssertEqual(try db.readerAttachments(bookId: key, kind: "bookmark"), ["13": place(0.4)])
+            XCTAssertEqual(try db.readerAttachments(bookId: key, kind: "annotation"), ["m1": raw])
+            // Of the same words the ones marked are coloured.
+            let marked = try await self.awaitScript(web, """
+                const r = (window.__fumihaMarkRanges || [])[0];
+                return r ? r.range.startContainer.parentElement.closest('p').textContent.slice(0, 7) + '|' + r.range.toString() : ''
+                """)
+            XCTAssertEqual(marked, "İki 24.|martılar bir süre")
+
+            // A page turned is a new place, in the same form.
+            controller.dispatch(action: "turn:1")
+            try await self.awaitState(controller) { Double($0.i(path: "r.part", default: 0)) == part + 2 }
+            let now = try XCTUnwrap(BookLocator(try db.readingPosition(bookId: key)))
+            XCTAssertEqual(now.file, "OEBPS/c1.xhtml")
+            XCTAssertGreaterThan(now.share, 0.6)
+            XCTAssertNotEqual(now.json, left)
+        }
+    }
+
+    func testPlacesKeptByChapterTakeTheSharedForm() async throws {
+        let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
+        func chapter(_ name: String) -> String { (1...80).map { "<p>\(name) \($0). \(line)</p>" }.joined() }
+        let url = try epub(language: "tr", chapters: [chapter("Bir"), chapter("İki"), chapter("Üç")])
+        let title = try await store.importBook(from: url).title
+        let db = try store.database()
+        let key = try XCTUnwrap(try db.books().first).id
+        try db.saveReadingPosition(bookId: key, location: "pdf2:2:page:fit:100:0:0:0", progress: 40)
+        for slot in [2, 3] {
+            try db.saveReaderAttachment(bookId: key, kind: "bookmark", slot: "\(slot)", payload: "pdf2:\(slot):page:fit:100:0:0:0")
+        }
+        try db.saveReaderAttachment(bookId: key, kind: "annotation", slot: "m1",
+                                    payload: #"{"v":1,"page":3,"text":"Üç 40. Sabahın","style":"highlight","hlc":0,"flowOffset":3300,"note":"not"}"#)
+        let bridge = try await openKept(title)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
+        XCTAssertEqual(bridge.controller.currentState().ints(path: "r.bms").map(\.intValue), [2, 3])
+        XCTAssertEqual(BookLocator(try db.readingPosition(bookId: key))?.file, "OEBPS/c1.xhtml")
+        let marks = try db.readerAttachments(bookId: key, kind: "bookmark")
+        XCTAssertEqual(Set(marks.values.compactMap { BookLocator($0)?.file }), ["OEBPS/c1.xhtml", "OEBPS/c2.xhtml"])
+        for (slot, raw) in marks { XCTAssertEqual(BookLocator(raw)?.number, Int(slot)) }
+        var row = try XCTUnwrap(try db.annotations(bookId: key).first)
+        for _ in 0..<60 where row.locator == nil {
+            try await Task.sleep(for: .milliseconds(50))
+            row = try XCTUnwrap(try db.annotations(bookId: key).first)
+        }
+        let place = try XCTUnwrap(row.locator)
+        XCTAssertEqual(place.file, "OEBPS/c2.xhtml")
+        XCTAssertEqual(place.words, "Üç 40. Sabahın")
+        XCTAssertTrue(place.after.hasPrefix(" ilk vapuru"), place.after)
+        XCTAssertEqual(place.share, 0.49, accuracy: 0.03)
+        XCTAssertEqual(Int(row.page), place.number)
+        XCTAssertEqual(row.note, "not")
     }
 
     // MARK: - The sleep timer
@@ -885,9 +995,13 @@ final class FlowBookTests: XCTestCase {
     }
 
     private func open(_ url: URL) async throws -> FumihaIosBridge {
-        let book = try await store.importBook(from: url)
+        try await openKept(store.importBook(from: url).title)
+    }
+
+    /// Opens a book that is on the shelf already, with whatever has been kept of it.
+    private func openKept(_ title: String) async throws -> FumihaIosBridge {
         let bridge = FumihaIosBridge(store: store, defaults: prefs)
-        let id = try await awaitBook(book.title, in: bridge.controller)
+        let id = try await awaitBook(title, in: bridge.controller)
         bridge.controller.dispatch(action: "open:\(id)")
         XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
         return bridge

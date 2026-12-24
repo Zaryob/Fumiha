@@ -152,7 +152,14 @@ internal class EpubDocument private constructor(
     fun resourceStart(locator: Locator): Locator? = resourcePositions[locator.href]?.let { positions.getOrNull(it.first) }
 
     fun restore(location: String?): Locator? =
-        location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
+        location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }?.let(::inThisBook)
+
+    private val filesByPath by lazy { resourcePositions.keys.associateBy { it.path?.trimStart('/') } }
+
+    /** [place] with its file named as this book names it: another device may escape the same name differently. */
+    private fun inThisBook(place: Locator): Locator =
+        if (place.href in resourcePositions) place
+        else filesByPath[place.href.path?.trimStart('/')]?.let { place.copy(href = it) } ?: place
 
     @OptIn(ExperimentalReadiumApi::class)
     fun speechIterator(start: Locator? = current): EpubSpeechIterator? =

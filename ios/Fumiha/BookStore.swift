@@ -18,6 +18,10 @@ struct Book: Identifiable, Equatable, Sendable {
     var page: Int
     var progress: Int?
     var bookmarks: Set<Int>
+    /// Where the reader is, in the form both apps keep, when [page] alone does not say it.
+    var location: String?
+    /// The places of the bookmarks that are more than a page, by their numbers in [bookmarks].
+    var bookmarkPlaces: [Int: String]
     var lastOpened: Date
     var favorite: Bool
     var shelfId: Int64?
@@ -37,6 +41,8 @@ struct Book: Identifiable, Equatable, Sendable {
         page: Int = 1,
         progress: Int? = nil,
         bookmarks: Set<Int> = [],
+        location: String? = nil,
+        bookmarkPlaces: [Int: String] = [:],
         lastOpened: Date = Date(),
         favorite: Bool = false,
         shelfId: Int64? = nil,
@@ -55,6 +61,8 @@ struct Book: Identifiable, Equatable, Sendable {
         self.page = page
         self.progress = progress
         self.bookmarks = bookmarks
+        self.location = location
+        self.bookmarkPlaces = bookmarkPlaces
         self.lastOpened = lastOpened
         self.favorite = favorite
         self.shelfId = shelfId

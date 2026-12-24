@@ -22,6 +22,8 @@ struct FlowChapter: Sendable {
     let index: Int
     let baseURL: URL?
     let fileURL: URL?
+    /// The chapter's file as an EPUB names it; nil in a book of another format.
+    let path: String?
     private let titleValue: String?
     private let content: FlowChapterContent
 
@@ -30,16 +32,19 @@ struct FlowChapter: Sendable {
         self.index = index
         self.baseURL = baseURL
         self.fileURL = fileURL
+        self.path = nil
         self.titleValue = title
         self.content = FlowChapterContent(html: html, plainText: plainText, fallbackTitle: title)
     }
 
     /// A chapter read from the archive the first time its HTML or text is asked for, so that
     /// opening a book does not parse every chapter. A nil title is the HTML's, read on demand.
-    init(index: Int, title: String?, baseURL: URL?, fileURL: URL?, loadHTML: @escaping @Sendable () -> String) {
+    init(index: Int, title: String?, baseURL: URL?, fileURL: URL?, path: String? = nil,
+         loadHTML: @escaping @Sendable () -> String) {
         self.index = index
         self.baseURL = baseURL
         self.fileURL = fileURL
+        self.path = path
         self.titleValue = title
         self.content = FlowChapterContent(loadHTML: loadHTML, fallbackTitle: "Chapter \(index + 1)")
     }
@@ -126,6 +131,60 @@ struct FlowBook {
     func plainText(page index: Int) -> String {
         guard index >= 0, index < chapters.count else { return "" }
         return chapters[index].plainText
+    }
+
+    /// The place [at], from 0 to 1, in the chapter that is [page], in the form both apps keep.
+    /// Nil in a book that is not an EPUB, whose place only this app reads.
+    func locator(page: Int, at: Double) -> BookLocator? {
+        guard let positions, chapters.indices.contains(page - 1) else { return nil }
+        return positions.locator(page: page, chapter: chapters[page - 1], at: at)
+    }
+
+    /// The chapter [locator] lies in and how far into it; nil when it is no place of this book.
+    func place(of locator: BookLocator?) -> (page: Int, at: Double)? {
+        guard let locator, let positions else { return nil }
+        if let index = chapters.firstIndex(where: { $0.path == locator.file }) { return (index + 1, locator.share) }
+        return locator.number.map { positions.place(of: $0) }
+    }
+}
+
+extension BookPositions {
+    /// The place [at], from 0 to 1, in [chapter], which is [page] of the book.
+    func locator(page: Int, chapter: FlowChapter, at: Double) -> BookLocator? {
+        guard let file = chapter.path else { return nil }
+        return BookLocator(file: file, share: at, number: number(page: page, at: at), bookShare: share(page: page, through: at))
+    }
+
+    /// The place of the words of a mark. [offset] is the letter they were picked at on the page, whose
+    /// text differs from the chapter's own in its spaces: of the same words, the nearest are taken.
+    func locator(page: Int, chapter: FlowChapter, quote: String, offset: Int) -> BookLocator? {
+        guard chapter.path != nil else { return nil }
+        let text = chapter.plainText as NSString
+        var found: NSRange?
+        var from = 0
+        while from < text.length {
+            let next = text.range(of: quote, options: .literal, range: NSRange(location: from, length: text.length - from))
+            guard next.location != NSNotFound else { break }
+            if found.map({ abs(next.location - offset) < abs($0.location - offset) }) ?? true { found = next }
+            from = next.location + max(1, next.length)
+        }
+        let begin = found?.location ?? max(0, offset)
+        var place = locator(page: page, chapter: chapter,
+                            at: text.length > 0 ? min(0.999, Double(begin) / Double(text.length)) : 0)
+        place?.words = quote
+        if let found {
+            // Whole letters only: a pair of units cut in two is no text.
+            let end = NSMaxRange(found)
+            if begin > 0 {
+                let lead = NSRange(location: max(0, begin - 48), length: min(48, begin))
+                place?.before = text.substring(with: text.rangeOfComposedCharacterSequences(for: lead))
+            }
+            if end < text.length {
+                let tail = NSRange(location: end, length: min(48, text.length - end))
+                place?.after = text.substring(with: text.rangeOfComposedCharacterSequences(for: tail))
+            }
+        }
+        return place
     }
 }
 
@@ -800,6 +859,7 @@ private enum EpubParser {
                     title: tocTitleByChapter[idx],
                     baseURL: baseURL,
                     fileURL: fileURL,
+                    path: zipPath,
                     loadHTML: {
                         if let probed { return probed }
                         return (try? archive.extractString(named: zipPath)) ?? ""

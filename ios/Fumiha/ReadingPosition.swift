@@ -1,3 +1,5 @@
+import Foundation
+
 /// Where in a chapter of a flowing book its page begins.
 struct ChapterPlace: Equatable, Sendable {
     /// How far into the chapter, from 0 to 1, counted in screens.
@@ -117,5 +119,69 @@ struct ReadingPosition: Equatable, Sendable {
     /// True on the last screen of the last page.
     var isAtEnd: Bool {
         page == pages && screen == screens - 1
+    }
+}
+
+/// A place in an EPUB in the form Android keeps it, which both apps write and read: the chapter's file
+/// in the book, how far into it the place lies, and the words it picks out with the ones around them.
+struct BookLocator: Equatable, Sendable {
+    /// The chapter's file as the book names it, its letters not escaped.
+    var file: String
+    /// How far into the file, from 0 to 1.
+    var share: Double
+    /// The number of the place in the book; see [BookPositions].
+    var number: Int?
+    /// How far into the whole book, from 0 to 1.
+    var bookShare: Double?
+    var before = ""
+    var words = ""
+    var after = ""
+
+    init(file: String, share: Double, number: Int?, bookShare: Double?) {
+        self.file = file
+        self.share = share
+        self.number = number
+        self.bookShare = bookShare
+    }
+
+    /// Reads a place either app kept. A quote in a notebook keeps its place inside a record of its own.
+    init?(_ raw: String?) {
+        func read(_ text: String?) -> [String: Any]? {
+            text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        }
+        guard let outer = read(raw), let fields = outer["href"] == nil ? read(outer["locator"] as? String) : outer,
+              let href = fields["href"] as? String else { return nil }
+        let path = href.prefix { $0 != "#" && $0 != "?" }
+        file = String((path.removingPercentEncoding ?? String(path)).drop { $0 == "/" })
+        let places = fields["locations"] as? [String: Any] ?? [:]
+        let inside = (places["progression"] as? NSNumber)?.doubleValue ?? 0
+        share = inside.isFinite ? min(1, max(0, inside)) : 0
+        number = (places["position"] as? NSNumber)?.intValue
+        bookShare = (places["totalProgression"] as? NSNumber)?.doubleValue
+        let text = fields["text"] as? [String: Any] ?? [:]
+        before = text["before"] as? String ?? ""
+        words = text["highlight"] as? String ?? ""
+        after = text["after"] as? String ?? ""
+    }
+
+    var json: String {
+        var places: [String: Any] = ["progression": share]
+        if let number { places["position"] = number }
+        if let bookShare { places["totalProgression"] = bookShare }
+        var fields: [String: Any] = [
+            "href": file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? file,
+            "type": "application/xhtml+xml",
+            "locations": places,
+        ]
+        if !words.isEmpty { fields["text"] = ["before": before, "highlight": words, "after": after] }
+        let data = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// The place of a quote in a notebook, as Android keeps it beside the quote.
+    func citation(text: String) -> String {
+        let fields: [String: Any] = ["page": number ?? 1, "text": text, "locator": json, "boxes": [Any]()]
+        let data = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 }

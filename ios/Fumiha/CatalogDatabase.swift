@@ -26,8 +26,14 @@ enum CatalogDatabaseError: Error, LocalizedError {
 struct CatalogAnnotationRecord {
     let id: String
     var fields: [String: Any]
+    /// The chapter of the open EPUB the mark is in. The page both apps keep is its position in the book.
+    var chapterPage: Int32?
 
-    var page: Int32 { (fields["page"] as? NSNumber)?.int32Value ?? 0 }
+    var page: Int32 { chapterPage ?? keptPage }
+    var keptPage: Int32 { (fields["page"] as? NSNumber)?.int32Value ?? 0 }
+    var locator: BookLocator? { BookLocator(fields["locator"] as? String) }
+    /// The mark's place as a quote in a notebook keeps it; empty where the page says it all.
+    var citation: String { locator?.citation(text: quote) ?? "" }
     var quote: String { fields["text"] as? String ?? fields["quote"] as? String ?? "" }
     var note: String { fields["note"] as? String ?? "" }
     var chapter: String { fields["chapter"] as? String ?? "" }
@@ -255,11 +261,21 @@ final class CatalogDatabase: @unchecked Sendable {
                     ]
                 )
 
-                let location = Self.encodePdfPosition(page: clampedPage)
-                try execute(
-                    "INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
-                    bindings: [.text(book.id), .text(location)]
-                )
+                let kept = try query("SELECT location FROM reading_positions WHERE book = ?", bindings: [.text(book.id)]) { stmt in
+                    columnText(stmt, 0) ?? ""
+                }.first
+                // A place that has not moved stays as it was written, by whichever device wrote it.
+                let moved = book.location.map { $0 != kept } ?? (Self.decodePdfPage(from: kept) != clampedPage)
+                if moved {
+                    try execute(
+                        "INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
+                        bindings: [.text(book.id), .text(book.location ?? Self.encodePdfPosition(page: clampedPage))]
+                    )
+                    try execute(
+                        "INSERT OR REPLACE INTO reading_position_times (book, saved_at) VALUES (?, ?)",
+                        bindings: [.text(book.id), .int64(Int64((Date().timeIntervalSince1970 * 1000.0).rounded()))]
+                    )
+                }
 
                 try execute(
                     "DELETE FROM reader_attachments WHERE book = ? AND kind = 'bookmark'",
@@ -268,7 +284,8 @@ final class CatalogDatabase: @unchecked Sendable {
                 for mark in book.bookmarks.sorted() where mark > 0 {
                     try execute(
                         "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, 'bookmark', ?, ?)",
-                        bindings: [.text(book.id), .text(String(mark)), .text(Self.encodePdfPosition(page: mark))]
+                        bindings: [.text(book.id), .text(String(mark)),
+                                   .text(book.bookmarkPlaces[mark] ?? Self.encodePdfPosition(page: mark))]
                     )
                 }
             }
@@ -1733,19 +1750,22 @@ final class CatalogDatabase: @unchecked Sendable {
         }
         let positions = Dictionary(posRows, uniquingKeysWith: { _, new in new })
 
-        let markRows = try query("SELECT book, slot FROM reader_attachments WHERE kind = 'bookmark'") { stmt in
-            (columnText(stmt, 0) ?? "", Int(columnText(stmt, 1) ?? ""))
+        let markRows = try query("SELECT book, slot, payload FROM reader_attachments WHERE kind = 'bookmark'") { stmt in
+            (columnText(stmt, 0) ?? "", Int(columnText(stmt, 1) ?? ""), columnText(stmt, 2) ?? "")
         }
         var marksByBook: [String: Set<Int>] = [:]
-        for (bookId, page) in markRows {
+        var markPlaces: [String: [Int: String]] = [:]
+        for (bookId, page, place) in markRows {
             if let page, page > 0 {
                 marksByBook[bookId, default: []].insert(page)
+                if !place.isEmpty, Self.decodePdfPage(from: place) == nil { markPlaces[bookId, default: [:]][page] = place }
             }
         }
 
         return rows.map { row in
             let totalPages = max(1, row.pages ?? 1)
-            let decodedPage = Self.decodePdfPage(from: positions[row.id]) ?? 1
+            let keptPage = Self.decodePdfPage(from: positions[row.id])
+            let decodedPage = keptPage ?? 1
             let page = max(1, min(decodedPage, totalPages))
             let openedDate: Date
             if let openedMs = row.opened {
@@ -1766,6 +1786,8 @@ final class CatalogDatabase: @unchecked Sendable {
                 page: page,
                 progress: row.progress,
                 bookmarks: marksByBook[row.id] ?? [],
+                location: keptPage == nil ? positions[row.id].flatMap { $0.isEmpty ? nil : $0 } : nil,
+                bookmarkPlaces: markPlaces[row.id] ?? [:],
                 lastOpened: openedDate,
                 favorite: row.favorite,
                 shelfId: row.shelfId,

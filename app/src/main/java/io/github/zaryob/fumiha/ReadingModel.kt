@@ -3274,8 +3274,10 @@ internal class ReadingModel(
                 val previous = when (opened) {
                     is FixedPageDocument -> resolvedCitationPage ?: pdfPosition?.page ?: location?.toIntOrNull() ?: 1
                     is EpubDocument -> {
-                        // MOBI and FB2 books read before they were converted kept a plain-text position.
-                        val saved = opened.restore(location) ?: book.progress?.takeIf { it > 0 && decodePagedOffset(location) != null }
+                        // MOBI and FB2 books read before they were converted kept a plain-text position, and
+                        // an iPhone kept the chapter alone: how much of the book was read is what they share.
+                        val saved = opened.restore(location)
+                            ?: book.progress?.takeIf { it > 0 && (decodePagedOffset(location) != null || PdfReadingPosition.decode(location) != null) }
                             ?.let(opened::locatorForProgress)
                         val exact = focusTarget?.let { opened.restore(it.locator) }
                         val target = exact ?: focusTarget?.let { opened.locator(it.page) }

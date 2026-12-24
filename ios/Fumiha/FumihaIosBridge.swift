@@ -203,6 +203,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var removedBookId: String?
     private var removedMarks: [CatalogAnnotationRecord] = []
     private var removedBookmarks: [Int] = []
+    private var removedBookmarkPlaces: [Int: String] = [:]
     private var pageMarks: [PDFAnnotation] = []
     private var markedPages: [Int] = []
     private var selectionTask: Task<Void, Never>?
@@ -242,9 +243,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let page: Int
         let entryId: String
         let scrapPage: Int?
+        var location = ""
     }
     private var pendingRelink: PendingRelink?
-    private var catalogNoteTargets: [String: (bookUiId: Int32, page: Int)] = [:]
+    private var catalogNoteTargets: [String: (bookUiId: Int32, page: Int, location: String)] = [:]
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
     private static let calibreAddressKey = "fumiha.calibre.address.v1"
@@ -915,8 +917,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     /// A quote's book opens in the main window, which owns the reader and its position.
-    func openScrapSourceFromNotebookWindow(bookKey: String, bookTitle: String, page: Int) {
-        openScrapSourceInReader(bookKey: bookKey, bookTitle: bookTitle, page: page)
+    func openScrapSourceFromNotebookWindow(bookKey: String, bookTitle: String, page: Int, location: String = "") {
+        openScrapSourceInReader(bookKey: bookKey, bookTitle: bookTitle, page: page, location: location)
         if let scene = SceneRoleRegistry.shared.mainScene() {
             UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil, errorHandler: nil)
         }
@@ -1493,21 +1495,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         host.flowWebView.onPages = { [weak self, weak host] index, count in
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
             let state = self.controller.currentState()
-            self.applyReadingPosition(ReadingPosition(
+            let position = ReadingPosition(
                 page: Int(state.i(path: "r.page", default: 1)),
                 pages: Int(state.document.pages),
                 screen: index,
                 screens: count,
                 isFlowing: true,
                 positions: self.positions
-            ))
-            // Each screen of the chapter keeps its own ink, and every report may bring a new layout.
-            guard let position = self.readingPosition else { return }
-            if host.flowWebView.placeSettled {
-                self.rememberChapterPlace(page: position.page, place: ChapterPlace(
-                    at: position.placeInChapter, offset: host.flowWebView.placeOffset
-                ))
+            )
+            let moved = host.flowWebView.placeSettled
+                && self.rememberChapterPlace(position, offset: host.flowWebView.placeOffset)
+            if moved, position == self.readingPosition, let book = self.bookById[self.activeBookUiId] {
+                try? self.store.save(book)
             }
+            self.applyReadingPosition(position)
+            // Each screen of the chapter keeps its own ink, and every report may bring a new layout.
             self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(position.screen))
         }
 
@@ -2267,11 +2269,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let currentBms = state.ints(path: "r.bms").map { Int($0.int32Value) }
             guard currentBms.contains(targetPage) else { return true }
             let updatedBms = currentBms.filter { $0 != targetPage }.sorted()
+            let places = book.bookmarkPlaces.filter { bookmarkPage($0.key, in: book) == targetPage }
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.bms": updatedBms.map { KotlinInt(value: Int32($0)) },
             ]))
             persistAndSyncReaderState()
             rememberRemoved(bookId: book.id, bookmarks: [targetPage])
+            removedBookmarkPlaces = places
             return true
 
         case "bookMap", "bookMapSeek", "bookMapEntry", "bookMapReturn", "closeBookMap":
@@ -2349,7 +2353,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "openNote":
             guard let target = catalogNoteTargets[payload] else { return true }
-            openBook(uiId: target.bookUiId, initialPage: target.page > 0 ? target.page : nil)
+            openBook(uiId: target.bookUiId, initialPage: target.page > 0 ? target.page : nil, location: target.location)
             // A flowing book opens at the words the note was put on, not at the head of their chapter.
             if activeBookUiId == target.bookUiId,
                let row = annotations.first(where: { "\(target.bookUiId):\($0.id)" == payload }), let place = flowTarget(of: row) {
@@ -2822,12 +2826,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return handled
     }
 
-    private func openBook(uiId: Int32, initialPage: Int? = nil) {
+    /// Opens a book where it was left, at [initialPage], or at [location], a place in the form both apps keep.
+    private func openBook(uiId: Int32, initialPage: Int? = nil, location: String = "") {
         lastSeekAt = 0
         // One book is never open in both readers: asked of the reader that does not hold it, the
         // side book closes and the first reader shows the book alone.
         if let first = besideOf, first.activeBookUiId == uiId {
-            first.showAlone(page: initialPage)
+            first.showAlone(page: initialPage, location: location)
             return
         }
         if let reader = besideBridge, reader.activeBookUiId == uiId {
@@ -2881,8 +2886,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let totalCount = max(1, opened.pageCount)
         let chapters = opened.chapters()
         let totalPages = Int32(totalCount)
-        let page = Int32(max(1, min(totalCount, initialPage ?? book.page)))
-        let bookmarks = book.bookmarks.sorted().map { KotlinInt(value: Int32($0)) }
+        let asked = BookLocator(location)
+        let askedPlace = activeFlow?.place(of: asked)
+        let page = Int32(max(1, min(totalCount, askedPlace?.page ?? initialPage ?? keptPage(of: book, pages: totalCount))))
+        if let asked, let askedPlace { pendingFlowTarget = (page, flowTarget(of: asked, at: askedPlace.at)) }
+        bringPlacesForward(of: &book, page: Int(page))
+        let bookmarks = Set(book.bookmarks.map { bookmarkPage($0, in: book) }).sorted().map { KotlinInt(value: Int32($0)) }
+        bookById[uiId] = book
         let isFlowing = !opened.isFixedLayout
         let opening = openingReadingPosition(page: Int(page), pages: totalCount, isFlowing: isFlowing)
         readingPosition = opening
@@ -3877,7 +3887,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard now.s(path: "screen", default: "") == "reader",
               now.i(path: "r.page", default: 1) != page || pendingFlowTarget != nil else { return }
         if case .flow = activeOpenedDocument {
-            returnPlace = chapterPlace(page: Int(page)).map { (page, $0) }
+            // A chapter still being laid out has no place kept yet: the screen it shows is the one left.
+            let shown = readingPosition.flatMap { $0.page == Int(page) ? ChapterPlace(at: $0.placeInChapter, offset: nil) : nil }
+            let settled = activeHostView?.flowWebView.placeSettled ?? true
+            returnPlace = (settled ? chapterPlace(page: Int(page)) : shown).map { (page, $0) }
         }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
             "r.prev": page,
@@ -4072,18 +4085,95 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     /// The book's saved page is a whole chapter. How far into it the reader was is kept beside it,
     /// as the letter its page begins at, so that it still holds when the type or the screen has changed.
-    private func rememberChapterPlace(page: Int, place: ChapterPlace) {
-        guard let book = bookById[activeBookUiId] else { return }
-        var saved: [String: Any] = ["page": page, "at": place.at]
-        if let offset = place.offset { saved["offset"] = offset }
+    /// An EPUB's place also goes into the book's own record, for the other devices. Says whether that moved.
+    private func rememberChapterPlace(_ position: ReadingPosition, offset: Int?) -> Bool {
+        guard var book = bookById[activeBookUiId] else { return false }
+        let at = position.placeInChapter
+        var location = book.location
+        if let flow = activeFlow, let place = flow.locator(page: position.page, at: at) {
+            // A place that lies on the screen shown has not moved: opening a book leaves the place
+            // another device kept as it is.
+            let kept = flow.place(of: BookLocator(location))
+            let screen = (at - 0.0005)..<(at + 1 / Double(position.screens) - 0.0005)
+            if kept.map({ $0.page != position.page || !screen.contains($0.at) }) ?? true { location = place.json }
+        }
+        var saved: [String: Any] = ["page": position.page, "at": at]
+        if let offset { saved["offset"] = offset }
+        if let location { saved["location"] = location }
         defaults.set(saved, forKey: placeKey(book))
+        guard location != book.location else { return false }
+        book.location = location
+        bookById[activeBookUiId] = book
+        return true
     }
 
     private func chapterPlace(page: Int) -> ChapterPlace? {
-        guard let book = bookById[activeBookUiId],
-              let saved = defaults.dictionary(forKey: placeKey(book)), saved["page"] as? Int == page,
-              let at = saved["at"] as? Double else { return nil }
+        guard let book = bookById[activeBookUiId] else { return nil }
+        let saved = defaults.dictionary(forKey: placeKey(book)).flatMap { $0["page"] as? Int == page ? $0 : nil }
+        // The letter kept on this device belongs to the place it was kept with, not to one reached on another.
+        if let location = book.location, saved?["location"] as? String != location,
+           let place = activeFlow?.place(of: BookLocator(location)) {
+            return place.page == page ? ChapterPlace(at: place.at, offset: nil) : nil
+        }
+        guard let saved, let at = saved["at"] as? Double else { return nil }
         return ChapterPlace(at: at, offset: saved["offset"] as? Int)
+    }
+
+    private var activeFlow: FlowBook? {
+        guard case let .flow(flow) = activeOpenedDocument else { return nil }
+        return flow
+    }
+
+    /// The page the open book was left on. A place this app cannot read, as another format's on
+    /// Android, leaves the share of the book that was read.
+    private func keptPage(of book: Book, pages: Int) -> Int {
+        guard let location = book.location else { return book.page }
+        if let place = activeFlow?.place(of: BookLocator(location)) { return place.page }
+        return min(pages, Int(Double(max(0, book.progress ?? 0)) / 100 * Double(pages)) + 1)
+    }
+
+    /// Gives an EPUB's place and bookmarks, kept by chapter until now, the form both apps read.
+    private func bringPlacesForward(of book: inout Book, page: Int) {
+        guard let flow = activeFlow, flow.positions != nil else { return }
+        if book.location == nil {
+            let at = chapterPlace(page: book.page)?.at ?? 0
+            book.location = flow.locator(page: book.page, at: at)?.json
+            // The letter this device kept is still that place's.
+            if let location = book.location, var saved = defaults.dictionary(forKey: placeKey(book)), saved["page"] as? Int == book.page {
+                saved["location"] = location
+                defaults.set(saved, forKey: placeKey(book))
+            }
+        }
+        for slot in book.bookmarks.subtracting(book.bookmarkPlaces.keys) {
+            guard let place = flow.locator(page: slot, at: 0), let number = place.number else { continue }
+            book.bookmarks.remove(slot)
+            book.bookmarkPlaces[number] = book.bookmarkPlaces[number] ?? place.json
+        }
+        book.bookmarks.formUnion(book.bookmarkPlaces.keys)
+    }
+
+    /// The page of the open book that a kept bookmark is on: in an EPUB, its chapter.
+    private func bookmarkPage(_ slot: Int, in book: Book) -> Int {
+        activeFlow?.place(of: BookLocator(book.bookmarkPlaces[slot]))?.page ?? slot
+    }
+
+    /// Takes the bookmarks shown, which are pages of the open book, into its record. One already kept
+    /// keeps its place; a new one in an EPUB takes the place shown.
+    private func keepBookmarks(_ pages: Set<Int>, in book: inout Book) {
+        guard let flow = activeFlow, flow.positions != nil else {
+            book.bookmarks = pages
+            book.bookmarkPlaces = book.bookmarkPlaces.filter { pages.contains($0.key) }
+            return
+        }
+        var places = book.bookmarkPlaces.filter { pages.contains(bookmarkPage($0.key, in: book)) }
+        let kept = Set(places.keys.map { bookmarkPage($0, in: book) })
+        for page in pages.subtracting(kept) {
+            let at = readingPosition.flatMap { $0.page == page ? $0.placeInChapter : nil } ?? 0
+            guard let place = flow.locator(page: page, at: at), let number = place.number else { continue }
+            places[number] = place.json
+        }
+        book.bookmarkPlaces = places
+        book.bookmarks = Set(places.keys)
     }
 
     /// The place inside a chapter a jump goes to, kept until that chapter shows.
@@ -4099,8 +4189,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func flowTarget(of row: CatalogAnnotationRecord) -> FlowWebReaderView.Target? {
         guard case let .flow(flow) = activeOpenedDocument, !row.quote.isEmpty else { return nil }
         let offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
+        if let place = row.locator {
+            return .init(quote: row.quote, offset: offset, before: place.before, after: place.after, share: place.share)
+        }
         return .init(quote: row.quote, offset: offset,
                      share: Self.flowShare(offset: offset, letters: flow.plainText(page: Int(row.page) - 1).utf16.count))
+    }
+
+    /// The words, or the place alone, that a kept [locator] stands for in its chapter.
+    private func flowTarget(of locator: BookLocator, at share: Double) -> FlowWebReaderView.Target {
+        .init(quote: locator.words, before: locator.before, after: locator.after, share: share)
     }
 
     /// The screen a sheet of handwriting was written on, while its chapter is laid out as it was then.
@@ -4117,8 +4215,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.reduceAction(action: "jump:\(page)")
     }
 
-    /// The positions of the open EPUB. They are what a place is shown as and asked for by; what is
-    /// kept and sent to other devices stays the chapter and the letter in it.
+    /// The positions of the open EPUB. They are what a place is shown as and asked for by.
     private var positions: BookPositions? {
         guard case let .flow(book) = activeOpenedDocument else { return nil }
         return book.positions
@@ -4273,9 +4370,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     /// The book this reader has open is wanted alone: the one beside it goes, and the book turns to [page].
-    private func showAlone(page: Int?) {
+    private func showAlone(page: Int?, location: String = "") {
         closeComparison(state: controller.currentState())
-        if let page {
+        if let asked = BookLocator(location), let place = activeFlow?.place(of: asked) {
+            jump(to: Int32(place.page), target: flowTarget(of: asked, at: place.at))
+            persistAndSyncReaderState()
+        } else if let page {
             controller.reduceAction(action: "jump:\(page)")
             persistAndSyncReaderState()
         }
@@ -4775,7 +4875,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         let inkBySlot = (try? db.readerAttachments(bookId: book.id, kind: "ink")) ?? [:]
         let notebookText = state.s(path: "r.splitText.\(activeBookUiId)", default: "")
-        let annotations = (try? db.annotations(bookId: book.id)) ?? []
+        let annotations = keptAnnotations(of: book)
         guard ReaderNotesExporter.hasNotesToExport(
             annotations: annotations,
             inkBySlot: inkBySlot,
@@ -4946,7 +5046,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func saveBookPosition(page: Int, progress: Int, state: UiState) {
         let uiId = state.i(path: "r.book", default: 0)
         guard uiId > 0, var book = bookById[uiId] else { return }
-        let bookmarks = Set(state.ints(path: "r.bms").map { Int($0.int32Value) })
+        if uiId == activeBookUiId {
+            keepBookmarks(Set(state.ints(path: "r.bms").map { Int($0.int32Value) }), in: &book)
+            if book.page != page {
+                // Until the new chapter is laid out its head is the place; other formats keep the page alone.
+                let at = readingPosition.flatMap { $0.page == page ? $0.placeInChapter : nil } ?? 0
+                book.location = activeFlow?.locator(page: page, at: at)?.json
+            }
+        }
         if book.page != page {
             selectionTask?.cancel()
             recordVisitedPageToday(bookId: book.id, page: page)
@@ -4956,7 +5063,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         book.page = page
         book.progress = progress
-        book.bookmarks = bookmarks
         book.lastOpened = Date()
         bookById[uiId] = book
         visitedPagesByBook[book.id, default: []].insert(page)
@@ -5681,6 +5787,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         removedBookId = nil
         removedMarks = []
         removedBookmarks = []
+        removedBookmarkPlaces = [:]
         let cur = controller.currentState()
         if cur.value(path: "r.removed") != nil {
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
@@ -5696,6 +5803,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         let marks = removedMarks
         let bookmarksToRestore = removedBookmarks
+        let places = removedBookmarkPlaces
         forgetRemoved()
         if !marks.isEmpty {
             do {
@@ -5710,6 +5818,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
         if !bookmarksToRestore.isEmpty {
+            bookById[activeBookUiId]?.bookmarkPlaces.merge(places) { kept, _ in kept }
             let current = Set(controller.currentState().ints(path: "r.bms").map { Int($0.int32Value) })
             let merged = current.union(bookmarksToRestore).sorted()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
@@ -5770,7 +5879,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func syncBookAnnotations(for book: Book) {
-        annotations = (try? store.database().annotations(bookId: book.id)) ?? []
+        annotations = keptAnnotations(of: book)
         let mapped = annotations.map { row in
             let note = row.note.isEmpty && !row.ink.isEmpty ? "✎" : row.note
             return ReaderResult(
@@ -5794,24 +5903,46 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         activeHostView?.invalidateMarks()
     }
 
-    /// Gives each mark in an EPUB the position it is shown under. That takes the length of its
-    /// chapter's text, which is read away from the screen; until then a mark shows its chapter's first.
+    /// The book's marks. In the open EPUB each is given the chapter it lies in, whichever device made it.
+    private func keptAnnotations(of book: Book) -> [CatalogAnnotationRecord] {
+        let rows = (try? store.database().annotations(bookId: book.id)) ?? []
+        guard let flow = activeFlow, flow.positions != nil else { return rows }
+        return rows.map { row in
+            var row = row
+            row.chapterPage = flow.place(of: row.locator).map { Int32($0.page) }
+            return row
+        }.sorted { $0.page != $1.page ? $0.page < $1.page : $0.createdAt > $1.createdAt }
+    }
+
+    /// Gives each mark in an EPUB the position it is shown under, and one kept by its chapter alone
+    /// the place both apps read. That takes the chapter's text, which is read away from the screen;
+    /// until then such a mark shows its chapter's first position.
     private func numberMarks() {
         markNumbersTask?.cancel()
         guard let positions, case let .flow(flow) = activeOpenedDocument, !annotations.isEmpty else { return }
         let bookId = activeBookUiId
-        let marks = annotations.map { (id: $0.id, page: Int($0.page), offset: ($0.fields["flowOffset"] as? NSNumber)?.intValue ?? -1) }
+        let marks = annotations.map {
+            (id: $0.id, page: Int($0.page), quote: $0.quote, offset: ($0.fields["flowOffset"] as? NSNumber)?.intValue ?? -1, place: $0.locator)
+        }
         let chapters = Dictionary(uniqueKeysWithValues: Set(marks.map(\.page)).compactMap { page in
             flow.chapters.indices.contains(page - 1) ? (page, flow.chapters[page - 1]) : nil
         })
         markNumbersTask = Task { [weak self] in
-            let numbers = await Task.detached(priority: .utility) {
-                let letters = chapters.mapValues { $0.plainText.utf16.count }
-                return Dictionary(marks.map { mark in
-                    (mark.id, Int32(positions.number(page: mark.page, at: Self.flowShare(offset: mark.offset, letters: letters[mark.page] ?? 0))))
-                }, uniquingKeysWith: { first, _ in first })
+            let (numbers, found) = await Task.detached(priority: .utility) {
+                var numbers: [String: Int32] = [:]
+                var found: [String: BookLocator] = [:]
+                for mark in marks {
+                    var place = mark.place
+                    if place == nil, let chapter = chapters[mark.page] {
+                        place = positions.locator(page: mark.page, chapter: chapter, quote: mark.quote, offset: mark.offset)
+                        found[mark.id] = place
+                    }
+                    numbers[mark.id] = Int32(place?.number ?? positions.number(page: mark.page, at: place?.share ?? 0))
+                }
+                return (numbers, found)
             }.value
             guard let self, !Task.isCancelled, self.activeBookUiId == bookId else { return }
+            self.keepPlaces(found)
             self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
                 state: self.controller.currentState(), updates: ["r.pos.marks": numbers]
             ))
@@ -5819,6 +5950,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private var markNumbersTask: Task<Void, Never>?
+
+    /// Writes the places found for marks that were kept by their chapter alone.
+    private func keepPlaces(_ found: [String: BookLocator]) {
+        guard !found.isEmpty, let book = bookById[activeBookUiId], let db = try? store.database() else { return }
+        for index in annotations.indices {
+            guard let place = found[annotations[index].id], let number = place.number else { continue }
+            var row = annotations[index]
+            row.chapterPage = row.page
+            row.fields["page"] = number
+            row.fields["locator"] = place.json
+            guard (try? db.saveAnnotation(row, bookId: book.id)) != nil else { continue }
+            annotations[index] = row
+        }
+    }
 
     private func saveMark(_ record: CatalogAnnotationRecord, book: Book) {
         do {
@@ -6002,7 +6147,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !quote.isEmpty, let db = try? store.database() else { return true }
             let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
             let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
-            let page = Int32(max(1, state.i(path: "r.page", default: 1)))
+            let chapter = Int(max(1, state.i(path: "r.page", default: 1)))
+            let place = activeFlow.flatMap { flow in
+                flow.chapters.indices.contains(chapter - 1) ? flow.positions?.locator(
+                    page: chapter, chapter: flow.chapters[chapter - 1], quote: quote,
+                    offset: Int(state.i(path: "r.tool.flowOffset", default: -1))
+                ) : nil
+            }
+            let page = Int32(place?.number ?? chapter)
+            let location = place?.citation(text: quote) ?? ""
             let pageLabel = state.b(path: "r.epub", default: false) ? "\(state.shownPage)" : "s. \(page)"
             // The notebook a window owns receives the quote there; this window keeps none of it.
             if NotebookWindowCoordinator.shared.isTaken(activeId) {
@@ -6012,7 +6165,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     bookKey: book?.id ?? "",
                     bookTitle: book?.title ?? "",
                     page: page,
-                    location: "",
+                    location: location,
                     pageLabel: pageLabel
                 )))
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
@@ -6031,7 +6184,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 bookKey: book?.id ?? "",
                 bookTitle: book?.title ?? "",
                 page: page,
-                location: "",
+                location: location,
                 pageLabel: pageLabel
             )
             if payload == "split" {
@@ -6238,7 +6391,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
 
-        for bm in book.bookmarks.sorted() where bm >= 1 && bm <= pages {
+        for bm in Set(book.bookmarks.map { bookmarkPage($0, in: book) }).sorted() where bm >= 1 && bm <= pages {
             entries.append(SharedBookMapEntry(
                 kind: .bookmark,
                 progress: normProgress(bm),
@@ -6359,7 +6512,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let haystack = "\(entry.record.quote) \(entry.record.note) \(bookTitle)"
             guard terms.allSatisfy({ haystack.localizedCaseInsensitiveContains($0) }) else { continue }
             let key = "\(uiId):\(entry.record.id)"
-            catalogNoteTargets[key] = (uiId, Int(entry.record.page))
+            catalogNoteTargets[key] = (uiId, Int(entry.record.page), entry.record.citation)
             noteResults.append(FumihaIosRootKt.makeCatalogNoteResult(
                 id: key,
                 book: uiId,
@@ -7222,14 +7375,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 return bridge.annotations.compactMap { row in
                     let quote = row.quote.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !quote.isEmpty else { return nil }
-                    let page = max(1, Int(row.page))
+                    let page = max(1, Int(row.keptPage))
                     return IosScrapHighlightSnapshot(
                         id: row.id,
                         text: quote,
                         bookKey: book.id,
                         bookTitle: book.title,
                         page: Int32(page),
-                        location: "",
+                        location: row.citation,
                         pageLabel: "s. \(page)"
                     )
                 }
@@ -7251,7 +7404,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                         bookKey: pair.bookId,
                         bookTitle: bookTitle,
                         page: Int32(page),
-                        location: "",
+                        location: pair.record.citation,
                         pageLabel: "s. \(page)"
                     )
                 }
@@ -7264,7 +7417,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         func openScrapSource(bookKey: String, bookTitle: String, page: Int32, location: String) {
             _ = onMain { bridge in
-                bridge.openScrapSourceInReader(bookKey: bookKey, bookTitle: bookTitle, page: Int(page))
+                bridge.openScrapSourceInReader(bookKey: bookKey, bookTitle: bookTitle, page: Int(page), location: location)
             }
         }
     }
@@ -7329,12 +7482,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
     #endif
 
-    private func openScrapSourceInReader(bookKey: String, bookTitle: String = "", page: Int) {
+    private func openScrapSourceInReader(bookKey: String, bookTitle: String = "", page: Int, location: String = "") {
         if let uiId = idByBookKey[bookKey],
            let book = bookById[uiId],
            FileManager.default.fileExists(atPath: store.bookFile(book).path) {
             if uiId != activeBookUiId || controller.currentState().s(path: "screen", default: "") != "reader" {
-                openBook(uiId: uiId, initialPage: page)
+                openBook(uiId: uiId, initialPage: page, location: location)
+            } else if let asked = BookLocator(location), let place = activeFlow?.place(of: asked) {
+                jump(to: Int32(place.page), target: flowTarget(of: asked, at: place.at))
+                persistAndSyncReaderState()
             } else {
                 controller.reduceAction(action: "jump:\(page)")
                 persistAndSyncReaderState()
@@ -7353,7 +7509,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 oldBookTitle: bookTitle,
                 page: max(1, page),
                 entryId: entryId,
-                scrapPage: scrapPage
+                scrapPage: scrapPage,
+                location: location
             ))
         }
     }
@@ -7425,7 +7582,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         _ = handleAnnotationAction(command: "dismissTool", payload: "", state: controller.currentState())
         let noteTitle = controller.currentState().studyNotebooks().first(where: { $0.id == request.noteId })?.title ?? ""
-        openBook(uiId: uiId, initialPage: request.page)
+        openBook(uiId: uiId, initialPage: request.page, location: request.location)
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
             "r.scrap.full": false,
             "r.returnNote": [

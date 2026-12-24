@@ -825,7 +825,7 @@ private final class NotebookWindowBackend: NSObject, FumihaIosNotebookBackend {
         // A quote's book opens in the main window, which owns the reader; this window never does.
         _ = onMain { _ in
             NotebookWindowCoordinator.shared.mainBridge()?.openScrapSourceFromNotebookWindow(
-                bookKey: bookKey, bookTitle: bookTitle, page: Int(page)
+                bookKey: bookKey, bookTitle: bookTitle, page: Int(page), location: location
             )
         }
     }
