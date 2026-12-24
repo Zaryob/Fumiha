@@ -980,6 +980,33 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    /// Books put in a watched folder come with the next scan; one removed from the library does not come back.
+    func testAWatchedFolderBringsWhatIsPutInItLater() async throws {
+        let folder = try XCTUnwrap(tempRoot).appending(path: "Kitaplar", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "Birinci kitap.".write(to: folder.appending(path: "bir.txt"), atomically: true, encoding: .utf8)
+        let first = try await store.importFolder(folder)
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(store.folders.map(\.name), ["Kitaplar"])
+        let none = await store.scanFolders()
+        XCTAssertEqual(none, 0)
+        let before = try await store.books()
+        try store.remove(XCTUnwrap(before.first))
+        try "İkinci kitap.".write(to: folder.appending(path: "iki.txt"), atomically: true, encoding: .utf8)
+        let added = await store.scanFolders()
+        XCTAssertEqual(added, 1)
+        let books = try await store.books()
+        XCTAssertEqual(books.count, 1)
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        _ = try await awaitBook(XCTUnwrap(books.first).title, in: bridge.controller)
+        XCTAssertEqual(bridge.controller.currentState().catalog?.sources.map(\.bookCount), [1])
+        bridge.controller.dispatch(action: "catalog:removeSource:\(try XCTUnwrap(store.folders.first).id)")
+        XCTAssertTrue(store.folders.isEmpty)
+        // Chosen again, it brings back what was removed.
+        let back = try await store.importFolder(folder)
+        XCTAssertEqual(back, 2)
+    }
+
     func testPlacesKeptByChapterTakeTheSharedForm() async throws {
         let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
         func chapter(_ name: String) -> String { (1...80).map { "<p>\(name) \($0). \(line)</p>" }.joined() }

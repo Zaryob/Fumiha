@@ -2075,7 +2075,7 @@ private fun decodeCoverBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
 }.getOrNull()
 
 fun initialIosState(): UiState = initialCatalogState()
-    .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0", removeDeletesBook = true))
+    .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0", removeDeletesBook = true, supportsVolumeKeys = false))
     // Each of two notebooks side by side has a reader of its own here, so they are offered.
     .update("screen" to "library", "lib.view" to "cover", "r.quick" to false, "notes.pairs" to true)
 
@@ -2086,6 +2086,7 @@ fun applyCatalogSnapshot(
     recent: List<DemoBook>,
     loading: Boolean,
     appVersion: String,
+    sources: List<io.github.zaryob.fumiha.state.CatalogSource> = emptyList(),
 ): UiState = state.withCatalog(
     books = books,
     catalog = CatalogView(
@@ -2093,6 +2094,9 @@ fun applyCatalogSnapshot(
         recent = recent,
         loading = loading,
         appVersion = appVersion,
+        sources = sources,
+        hasSources = sources.isNotEmpty(),
+        supportsVolumeKeys = false,
         // Removing a book here takes it and its marks away for good, unlike Android's hide.
         removeDeletesBook = true,
     ),

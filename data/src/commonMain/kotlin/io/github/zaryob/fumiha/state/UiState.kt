@@ -72,6 +72,8 @@ data class CatalogView(
     val removeDeletesBook: Boolean = false,
     /** Whether the settings' sleep timer is honoured here; where it is not, its row is not shown. */
     val supportsSleepTimer: Boolean = true,
+    /** Whether the volume keys may turn pages here; Apple keeps them for the volume alone. */
+    val supportsVolumeKeys: Boolean = true,
 )
 /** Minutes the screen may be left untouched before it sleeps; 0 is off. Settings and the reader offer the same ones. */
 val screenSleepMinutes = listOf(0, 15, 30, 45, 60, 90)

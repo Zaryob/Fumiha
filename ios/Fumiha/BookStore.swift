@@ -118,6 +118,18 @@ private struct LegacyBookRecord: Decodable {
     let lastOpened: Date
 }
 
+/// A folder of the reader's own, in Files or iCloud Drive, watched for books.
+struct BookFolder: Codable, Sendable {
+    let id: String
+    var name: String
+    /// The system's leave to read the folder again.
+    var bookmark: Data
+    /// The files read so far, by their path in the folder, with their size and date.
+    var seen: [String: String] = [:]
+    /// The book each of them became.
+    var books: [String: String] = [:]
+}
+
 /// Each book's PDF and cover live under its own SHA-256 directory, while catalog metadata,
 /// reading positions, shelves, bookmarks, and study notebooks live in the v10 SQLite catalog.
 final class BookStore: @unchecked Sendable {
@@ -225,15 +237,47 @@ final class BookStore: @unchecked Sendable {
         try database().restoreBackupJSON(raw)
     }
 
-    /// The folder grant is valid only for this import. Keep local copies, as for a single file.
+    /// Imports a folder's books and keeps watching it: what is put in it later comes with the next scan.
+    /// The library keeps copies of its own, as for a single file.
     func importFolder(_ folder: URL) async throws -> Int {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        let kept = folders.first { known in
+            var stale = false
+            let url = try? URL(resolvingBookmarkData: known.bookmark, bookmarkDataIsStale: &stale)
+            return url?.standardizedFileURL == folder.standardizedFileURL
+        }
+        var watched = try kept ?? BookFolder(id: UUID().uuidString, name: folder.lastPathComponent, bookmark: folder.bookmarkData())
+        // Chosen again by hand, a folder brings back the books removed from the library meanwhile.
+        watched.seen = [:]
+        let ids = try await readFolder(folder, into: &watched)
+        keepFolder(watched)
+        return ids.count
+    }
+
+    /// Looks through every watched folder and copies the books that are new in it. Returns how many came.
+    func scanFolders() async -> Int {
+        var added = 0
+        for var folder in folders {
+            var stale = false
+            guard !Task.isCancelled, let url = try? URL(resolvingBookmarkData: folder.bookmark, bookmarkDataIsStale: &stale) else { continue }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if stale, let fresh = try? url.bookmarkData() { folder.bookmark = fresh }
+            added += ((try? await readFolder(url, into: &folder)) ?? []).count
+            // One let go of meanwhile is not taken up again.
+            if folders.contains(where: { $0.id == folder.id }) { keepFolder(folder) }
+        }
+        return added
+    }
+
+    private func readFolder(_ folder: URL, into watched: inout BookFolder) async throws -> Set<String> {
         let db = try database()
         try migrateLegacyBookJsonIfNeeded(using: db)
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
         guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys),
             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { throw BookError.unreadable }
+        let base = folder.standardizedFileURL.path
         var ids = Set<String>()
         while let url = files.nextObject() as? URL {
             try Task.checkCancellation()
@@ -241,11 +285,35 @@ final class BookStore: @unchecked Sendable {
             guard Self.isSupportedOnIos(format),
                   let info = try? url.resourceValues(forKeys: keys),
                   info.isRegularFile == true, info.isSymbolicLink != true else { continue }
+            // A file already read is passed over while it stays as it was, also when its book has been removed here.
+            let name = String(url.standardizedFileURL.path.dropFirst(base.count))
+            let stamp = "\(info.fileSize ?? 0):\(Int(info.contentModificationDate?.timeIntervalSince1970 ?? 0))"
+            guard watched.seen[name] != stamp else { continue }
             if let book = try? autoreleasepool(invoking: { try copyBook(from: url, into: db, requiredFormat: nil) }) {
                 ids.insert(book.id)
+                watched.seen[name] = stamp
+                watched.books[name] = book.id
             }
         }
-        return ids.count
+        return ids
+    }
+
+    private func foldersURL() -> URL { root.appending(path: "folders.json") }
+
+    /// The folders watched for books. Each one's books are copied into the library.
+    var folders: [BookFolder] {
+        (try? Data(contentsOf: foldersURL())).flatMap { try? JSONDecoder().decode([BookFolder].self, from: $0) } ?? []
+    }
+
+    private func keepFolder(_ folder: BookFolder) {
+        var all = folders
+        if let at = all.firstIndex(where: { $0.id == folder.id }) { all[at] = folder } else { all.append(folder) }
+        try? JSONEncoder().encode(all).write(to: foldersURL(), options: .atomic)
+    }
+
+    /// Stops watching a folder. The books that came from it are the library's own copies and stay.
+    func forgetFolder(id: String) {
+        try? JSONEncoder().encode(folders.filter { $0.id != id }).write(to: foldersURL(), options: .atomic)
     }
 
     func importPDF(from source: URL) async throws -> Book {

@@ -327,7 +327,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 self?.handleWatchRemoteCommand(command) ?? .empty
             }
         }
-        refreshCatalog()
+        if controller.currentState().b(path: "opt.autoScan", default: true) { scanFolders() } else { refreshCatalog() }
     }
 
     deinit {
@@ -572,7 +572,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             shelves: demoShelves,
             recent: Array(demoRecent),
             loading: false,
-            appVersion: appVersion
+            appVersion: appVersion,
+            sources: store.folders.map { folder in
+                CatalogSource(uri: folder.id, name: folder.name,
+                              bookCount: Int32(Set(folder.books.values).filter { idByBookKey[$0] != nil }.count))
+            }
         )
         if let stats = try? store.database().readingStatsSnapshot() {
             next = applyStats(stats, to: next)
@@ -632,6 +636,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let now = ["tabs": keys("r.tabs"), "used": keys("r.tabsUsed")]
         if defaults.dictionary(forKey: Self.tabsKey) as? [String: [String]] != now { defaults.set(now, forKey: Self.tabsKey) }
     }
+
+    /// Brings in what was put in the watched folders since they were last looked through.
+    private func scanFolders() {
+        refreshCatalog()
+        guard !store.folders.isEmpty, folderScan == nil else { return }
+        folderScan = Task { @MainActor [weak self, store] in
+            let added = await Task.detached(priority: .utility) { await store.scanFolders() }.value
+            guard let self else { return }
+            self.folderScan = nil
+            if added > 0 { self.refreshCatalog() }
+        }
+    }
+
+    private var folderScan: Task<Void, Never>?
 
     func refreshStudyNotebooks(preferredActiveId: String? = nil) {
         guard let db = try? store.database(),
@@ -3306,6 +3324,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if let shelfId = Int64(arg) {
                 try? store.deleteShelf(id: shelfId)
                 // The shelf is gone, so its sheet must go with it. Leaving it open would show the
+            scanFolders()
+            return true
+
+        case "removeSource":
+            store.forgetFolder(id: arg)
                 // shelf that took its place in the list, and a second tap would delete that one.
                 controller.reduceAction(action: "set:lib.shelf:null")
                 controller.reduceAction(action: "set:lib.page:0")
@@ -4864,6 +4887,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.qbStyle": state.s(path: "r.qbStyle", default: "v"),
             "r.qbSize": Int(state.i(path: "r.qbSize", default: 100)),
             "r.splitRatio": state.s(path: "r.splitRatio", default: "50"),
+            "opt.autoScan": state.b(path: "opt.autoScan", default: true),
             "r.splitSwap": state.b(path: "r.splitSwap", default: false),
             "r.splitStyle": state.s(path: "r.splitStyle", default: "h"),
             "r.pen.tool": state.s(path: "r.pen.tool", default: "pen"),

@@ -544,6 +544,9 @@ internal fun showsRemovedBooks(catalog: CatalogView?): Boolean = catalog?.remove
 /** Whether the sleep timer is honoured here; a platform that leaves sleeping to the system shows no row. */
 internal fun showsSleepTimer(catalog: CatalogView?): Boolean = catalog?.supportsSleepTimer != false
 
+/** Whether the volume keys can turn pages here; where they cannot, their rows are not shown. */
+internal fun showsVolumeKeys(catalog: CatalogView?): Boolean = catalog?.supportsVolumeKeys != false
+
 @Composable
 private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
     profileCategory(state),
@@ -570,21 +573,23 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Yayıncı stilini yok say", control = toggle("r.a.nopub")),
         SettingEntry("Yazı tipi klasörü", state.s("r.f.customName").ifEmpty { "TTF / OTF" }, button("Seç", "importFont")),
     )),
-    SettingsCategory("Dokunma ve tuşlar", listOf(
-        SettingEntry("El tercihi", tr("Tüm yerleşimi ve dokunma bölgelerini aynalar"), options("hand", "left" to "Sol el", "right" to "Sağ el")),
-        SettingEntry(
+    SettingsCategory("Dokunma ve tuşlar", buildList {
+        add(SettingEntry("El tercihi", tr("Tüm yerleşimi ve dokunma bölgelerini aynalar"), options("hand", "left" to "Sol el", "right" to "Sağ el")))
+        add(SettingEntry(
             "Dokunma bölgeleri",
             stringResource(Res.string.lib_zones_help, tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
             button("Düzenle", "go:zones"),
-        ),
-        SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
-        SettingEntry(stringResource(Res.string.catalog_reverse_volume_keys), control = toggle("opt.invKeys")),
-        SettingEntry(
+        ))
+        if (showsVolumeKeys(state.catalog)) {
+            add(SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")))
+            add(SettingEntry(stringResource(Res.string.catalog_reverse_volume_keys), control = toggle("opt.invKeys")))
+        }
+        add(SettingEntry(
             stringResource(Res.string.catalog_exit_confirm),
             stringResource(Res.string.catalog_exit_confirm_help),
             toggle("opt.exitConfirm"),
-        ),
-    )),
+        ))
+    }),
     SettingsCategory("Ekran ve yenileme", buildList {
         add(SettingEntry(
             "Düğme etiketleri",

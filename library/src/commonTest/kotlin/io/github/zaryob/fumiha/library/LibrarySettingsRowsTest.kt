@@ -21,4 +21,10 @@ class LibrarySettingsRowsTest {
         assertTrue(showsSleepTimer(CatalogView(supportsSleepTimer = true)))
         assertTrue(showsSleepTimer(null))
     }
+
+    @Test
+    fun theVolumeKeysAreOfferedOnlyWhereTheyTurnPages() {
+        assertFalse(showsVolumeKeys(CatalogView(supportsVolumeKeys = false)))
+        assertTrue(showsVolumeKeys(CatalogView()))
+    }
 }
