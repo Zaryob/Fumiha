@@ -1366,12 +1366,20 @@ internal class ReadingModel(
         lastWritten = reader
     }
 
+    /** The page of the book beside, kept on the screen while its book opens in this reader. */
+    var heldPage by mutableStateOf<io.github.zaryob.fumiha.reader.HeldPage?>(null)
+
+    /** Takes the picture of a reader's page, given the number of its book; the screen's to do. */
+    var pagePicture: ((ReadingModel, Int) -> io.github.zaryob.fumiha.reader.HeldPage?)? = null
+
     /** The book beside takes this reader's place, alone; [then] is done once it has opened. */
     private fun promoteBeside(then: String?) {
         val second = beside ?: return
         val book = second.readingBook
+        val id = book?.let { uiIds[it.id] }
+        heldPage = id?.let { pagePicture?.invoke(second, it) }
         closeComparison()
-        val id = book?.let { uiIds[it.id] } ?: return
+        if (book == null || id == null) return
         open(book, id, onOpened = then?.let { action -> { dispatch(action) } })
     }
 

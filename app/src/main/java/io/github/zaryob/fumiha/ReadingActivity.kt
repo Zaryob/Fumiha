@@ -756,6 +756,7 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             }
                         }
+                        io.github.zaryob.fumiha.reader.HeldPageOverlay(primary.state, primary.heldPage) { primary.heldPage = null }
                         io.github.zaryob.fumiha.library.BookOpeningOverlay()
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                         io.github.zaryob.fumiha.library.SyncOfferDialog(state, primary.syncOfferGate)
@@ -886,12 +887,14 @@ class ReadingActivity : FragmentActivity() {
         wakeTimer.returned()
         if (booxDisplay != null) onyxReceiver.register(this)
         primary.onNotificationNeeded = ::askForNotifications
+        primary.pagePicture = ::pictureOfEpubPage
     }
 
     override fun onStop() {
         wakeTimer.left()
         if (booxDisplay != null) onyxReceiver.unregister(this)
         primary.onNotificationNeeded = null
+        primary.pagePicture = null
         // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
         primary.setNotificationPromptOpen(false)
         readerResumed = false
@@ -2373,6 +2376,21 @@ class ReadingActivity : FragmentActivity() {
 
     private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
+    /** The view each reader's EPUB is shown in. */
+    private val epubHosts = HashMap<ReadingModel, View>()
+
+    /** The EPUB page [model] shows, as it stands on the screen; null for a book that is there at once. */
+    private fun pictureOfEpubPage(model: ReadingModel, book: Int): io.github.zaryob.fumiha.reader.HeldPage? {
+        val view = epubHosts[model]?.takeIf { it.isAttachedToWindow && it.width > 0 && it.height > 0 } ?: return null
+        return runCatching {
+            val picture = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(picture))
+            val at = IntArray(2).also(view::getLocationInWindow)
+            val paper = androidx.compose.ui.graphics.Color(picture.getPixel(0, picture.height - 1))
+            io.github.zaryob.fumiha.reader.HeldPage(book, picture.asImageBitmap(), Offset(at[0].toFloat(), at[1].toFloat()), paper)
+        }.getOrNull()
+    }
+
     /** Lays the loaded chapters the way [document] is read, with or without their furigana. */
     private fun layEpubLines(model: ReadingModel, document: EpubDocument, container: Int) =
         layEpubLines(supportFragmentManager, document, furigana = !model.state.b("r.a.noruby"), container = container)
@@ -2557,6 +2575,10 @@ class ReadingActivity : FragmentActivity() {
             model.keepEpubLetter(document, view, epubSize.width, epubSize.height)
         }
         val host = container ?: return
+        DisposableEffect(host, model) {
+            epubHosts[model] = host
+            onDispose { epubHosts.remove(model, host) }
+        }
         val customFontName = state.s("r.f.customName")
         val customFontPath = state.s("r.f.customPath")
         val encodedFaces = state.s("r.f.customFaces")
@@ -2600,6 +2622,7 @@ class ReadingActivity : FragmentActivity() {
                             // The cover over this view waits for this: the sheet under it is blank
                             // until the first page is laid out, and that must not be seen.
                             BookOpening.pageShown(bookId)
+                            if (model === primary) primary.heldPage?.takeIf { it.book == bookId }?.drawn = true
                             settleEpubMarks(model)
                             // No path may leave the page empty until it is touched.
                             model.guardEpubFirstPage(document) {
