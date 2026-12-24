@@ -93,10 +93,11 @@
     <string name="tools_speech_error">Sesli okumaya devam edilemedi.</string>
     <string name="prepare_channel">Ses hazırlama</string>
     <string name="prepare_running">Bölüm hazırlanıyor, %%%1$d</string>
+    <string name="prepare_running_time">Bölüm hazırlanıyor, %%%1$d, yaklaşık %2$d dk kaldı</string>
     <string name="prepare_started">Bölüm hazırlanıyor. Kitabı kapatabilir, ekranı söndürebilirsin.</string>
     <string name="prepare_started_time">Bölüm hazırlanıyor, yaklaşık %1$d dk sürer. Kitabı kapatabilir, ekranı söndürebilirsin.</string>
     <string name="prepare_done">Bölüm hazır, kesintisiz dinleyebilirsin.</string>
-    <string name="prepare_advice">Bu cihaz sese yetişemiyor. Kesintisiz dinlemek için Diğer’den bölümü hazırla.</string>
+    <string name="prepare_advice">Bu cihaz doğal sese yetişemiyor. Kesintisiz dinlemek için Diğer’den bölümü hazırla ya da Sesler’den cihazın kendi sesini seç.</string>
     <string name="prepare_clear">Saklanan sesi sil (%1$d MB)</string>
     <string name="voice_speed">Bu cihaz sesi konuşmadan %1$s kat hızlı üretiyor.</string>
     <string name="voice_speed_slow">Bu cihaz sese yetişemiyor (konuşma hızının %1$s katı). Dinlemeden önce bölümü hazırla.</string>

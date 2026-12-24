@@ -549,9 +549,14 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
             MenuListRow(label = stringResource(Res.string.reader_export), action = "set:r.more:export")
             if (state.b("r.ttsSupported") && state.b("r.prep.offered")) {
                 val making = state.b("r.prep.running")
+                val minutes = state.i("r.prep.minutes")
                 MenuListRow(
                     label = stringResource(if (making) Res.string.tools_prepare_stop else Res.string.tools_prepare_chapter), action = "ttsPrepare",
-                    trailing = if (making) percent(state.i("r.prep.percent")) else "›",
+                    trailing = when {
+                        !making -> "›"
+                        minutes > 0 -> "${percent(state.i("r.prep.percent"))} · ${stringResource(Res.string.tools_prepare_left, minutes)}"
+                        else -> percent(state.i("r.prep.percent"))
+                    },
                 )
             }
             if (book.f == "PDF") {

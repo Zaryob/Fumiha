@@ -1,6 +1,9 @@
 package io.github.zaryob.fumiha
 
+import android.content.SharedPreferences
+import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,5 +31,26 @@ class VoicePaceTest {
         assertEquals(4, strongCores(List(8) { 0 }))
         assertEquals(2, strongCores(List(4) { 0 }))
         assertEquals(1, strongCores(listOf(0)))
+    }
+
+    /** A device whose speed was measured as [fixed] and [step], or not yet. */
+    private fun pace(fixed: Float = 0f, step: Float = 0f): VoicePace {
+        val kept = mapOf("speech.cost.fixed" to fixed, "speech.cost.step" to step)
+        return VoicePace(Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+            if (method.name == "getFloat") kept[args[0]] ?: args[1] else error(method.name)
+        } as SharedPreferences)
+    }
+
+    @Test fun aSlowDevicePreparesInNoMoreStepsThanItReadsIn() {
+        assertEquals(VoiceCost.FULL_STEPS, pace(.1f, .05f).preparingSteps)
+        assertEquals(VoiceCost.LIVE_STEPS, pace(.5f, .4f).preparingSteps)
+        assertNull(pace().preparingSteps)
+    }
+
+    @Test fun whatIsLeftIsToldInMinutes() {
+        // Ten minutes of speech at two and a half times their length.
+        assertEquals(25, pace(.5f, .4f).minutes(9_000f))
+        assertEquals(0, pace(.5f, .4f).minutes(0f))
+        assertNull(pace().minutes(9_000f))
     }
 }

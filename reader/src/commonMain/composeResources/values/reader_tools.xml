@@ -29,6 +29,7 @@
     <string name="tools_speech_speed">Speed</string>
     <string name="tools_prepare_chapter">Prepare this chapter for listening</string>
     <string name="tools_prepare_stop">Stop preparing the chapter</string>
+    <string name="tools_prepare_left">%1$d min</string>
     <string name="tools_speech_making">Preparing</string>
     <string name="tools_speech_back">Back</string>
     <string name="tools_speech_ahead">Ahead</string>

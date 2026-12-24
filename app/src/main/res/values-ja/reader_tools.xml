@@ -94,10 +94,11 @@
     <string name="tools_speech_error">読み上げを続けられませんでした。</string>
     <string name="prepare_channel">音声の準備</string>
     <string name="prepare_running">章を準備中 %1$d%%</string>
+    <string name="prepare_running_time">章を準備中 %1$d%%、残り約%2$d分</string>
     <string name="prepare_started">章を準備しています。本を閉じても画面を消しても続きます。</string>
     <string name="prepare_started_time">章を準備しています。約%1$d分かかります。本を閉じても画面を消しても続きます。</string>
     <string name="prepare_done">章の準備ができました。途切れずに聴けます。</string>
-    <string name="prepare_advice">この端末では声の生成が追いつきません。「その他」から章を準備してください。</string>
+    <string name="prepare_advice">この端末では自然な声の生成が追いつきません。「その他」から章を準備するか、「音声」から端末の声を選んでください。</string>
     <string name="prepare_clear">保存した音声を削除（%1$d MB）</string>
     <string name="voice_speed">この端末は発話の%1$s倍の速さで声を生成します。</string>
     <string name="voice_speed_slow">この端末は声の生成が追いつきません（発話の%1$s倍）。聴く前に章を準備してください。</string>

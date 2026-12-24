@@ -4600,7 +4600,7 @@ internal class ReadingModel(
         // A book without contents is taken twenty pages at a time.
         val lastPage = state.document.chapters.firstOrNull { it.page > firstPage }?.let { it.page - 1 } ?: (firstPage + 19)
         val chapterPage = state.document.chapters.lastOrNull { it.page <= firstPage }?.page ?: firstPage
-        state = state.update("r.prep.running" to true, "r.prep.percent" to 0)
+        state = state.update("r.prep.running" to true, "r.prep.percent" to 0, "r.prep.minutes" to 0)
         gathering = viewModelScope.launch {
             val locale = learnSpeechLocale(active, firstPage)
             val texts = ArrayList<String>()
@@ -4630,7 +4630,7 @@ internal class ReadingModel(
                     texts.subList(behind, texts.size).removeAll(ahead)
                 }
                 // What an earlier start made is not made again.
-                left = withContext(Dispatchers.IO) { preparedSpeech(app).lettersLeft(texts, speechVoice(), locale) }
+                left = withContext(Dispatchers.IO) { preparedSpeech(app).lettersLeft(texts, speechVoice(), locale, draft = voicePace.behind) }
             } catch (error: CancellationException) {
                 state = state.update("r.prep.running" to false)
                 throw error
@@ -4642,8 +4642,7 @@ internal class ReadingModel(
                 report(app.getString(R.string.tools_no_readable_text))
                 return@launch
             }
-            // Letters to seconds of speech, as the voice speaks them on the whole.
-            val minutes = voicePace.cost?.let { (left / 15f * it.load(VoiceCost.FULL_STEPS) / 60).roundToInt() } ?: 0
+            val minutes = voicePace.minutes(left.toFloat()) ?: 0
             notice(if (minutes > 1) app.getString(R.string.prepare_started_time, minutes) else app.getString(R.string.prepare_started))
             onNotificationNeeded?.invoke()
             VoicePrepare.start(app, preferences, speechVoice(), locale,
@@ -4660,7 +4659,7 @@ internal class ReadingModel(
     private fun followPreparing() = viewModelScope.launch {
         var running = false
         VoicePrepare.now.collect { now ->
-            state = state.update("r.prep.running" to (now?.running == true), "r.prep.percent" to (now?.percent ?: 0))
+            state = state.update("r.prep.running" to (now?.running == true), "r.prep.percent" to (now?.percent ?: 0), "r.prep.minutes" to (now?.minutes ?: 0))
             if (running && now?.finished == true) notice(R.string.prepare_done)
             if (running && now?.failed == true) report(getApplication<Application>().getString(R.string.tools_speech_error))
             running = now?.running == true
@@ -4927,7 +4926,8 @@ internal class ReadingModel(
      */
     private suspend fun openSpeech(locale: Locale, onWaiting: (Boolean) -> Unit): SpeechEngine {
         val app = getApplication<Application>()
-        fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), ::softVoice, onWaiting = onWaiting)
+        fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), ::softVoice,
+            hot = { deviceIsHot(app, android.os.PowerManager.THERMAL_STATUS_MODERATE) }, onWaiting = onWaiting)
         if (speaksNaturally()) return natural()
         val device = deviceSpeech()
         if (!neuralVoice.installed) return device

@@ -29,6 +29,7 @@
     <string name="tools_speech_speed">Hız</string>
     <string name="tools_prepare_chapter">Bölümü dinlemeye hazırla</string>
     <string name="tools_prepare_stop">Bölümü hazırlamayı durdur</string>
+    <string name="tools_prepare_left">%1$d dk</string>
     <string name="tools_speech_making">Hazırlık</string>
     <string name="tools_speech_back">Geri</string>
     <string name="tools_speech_ahead">İleri</string>

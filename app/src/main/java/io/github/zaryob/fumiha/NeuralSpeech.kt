@@ -46,12 +46,13 @@ internal val neuralVoices = listOf("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3
 
 private fun neuralVoice(preferred: String) = preferred.removePrefix(NEURAL_VOICE).takeIf { it in neuralVoices } ?: neuralVoices.first()
 
-/** How many letters of [texts] are still to be made in full quality; the rest was prepared before. */
-internal fun PreparedSpeech.lettersLeft(texts: List<String>, preferred: String, locale: Locale): Int = texts.sumOf { text ->
+/** How many letters of [texts] are still to be prepared, a [draft] made while listening being enough or not. */
+internal fun PreparedSpeech.lettersLeft(texts: List<String>, preferred: String, locale: Locale, draft: Boolean = false): Int = texts.sumOf { text ->
     val parts = breaths(text, breathLetters(locale))
     parts.withIndex().sumOf { (index, part) ->
         val last = index == parts.lastIndex
-        if (has(key(neuralVoice(preferred), neuralPrompt(part, locale, continuing = !last), last))) 0 else part.length
+        val key = key(neuralVoice(preferred), neuralPrompt(part, locale, continuing = !last), last)
+        if (has(key) || draft && has(key, draft = true)) 0 else part.length
     }
 }
 
@@ -98,13 +99,15 @@ internal fun untaughtLetters(prompt: String, known: LongArray): String =
  * so another speed is heard at once and nothing that was kept is lost to it.
  *
  * [onWaiting] tells the main thread when the voice falls silent to make more and when it goes on;
- * [soft] whether sharp hissing is to be taken back a little.
+ * [soft] whether sharp hissing is to be taken back a little; [hot] whether the device has grown so
+ * warm that what nobody waits for is better made later.
  */
 internal class NeuralSpeech(
     private val store: NeuralVoiceStore,
     private val pace: VoicePace,
     private val prepared: PreparedSpeech,
     private val soft: () -> Boolean = { false },
+    private val hot: () -> Boolean = { false },
     private val onWaiting: (Boolean) -> Unit = {},
 ) : SpeechEngine {
     override var volume: Float = 1f
@@ -325,11 +328,16 @@ internal class NeuralSpeech(
             if (queue.isEmpty()) queue += later.receiveCatching().getOrNull() ?: return
             while (true) queue += later.tryReceive().getOrNull() ?: break
             val (text, wanted) = queue.first()
-            val parts = breaths(text)
+            // Cut as the reading cuts it, or what is made here is never found there.
+            val parts = breaths(text, breathLetters(locale))
             val at = parts.indices.firstOrNull { !has(parts[it], it == parts.lastIndex) }
             if (at == null || !wanted() || failures == 3) {
                 queue.removeFirst()
                 failures = 0
+                continue
+            }
+            if (hot()) {
+                delay(COOLING_MS)
                 continue
             }
             opening?.await()
@@ -421,7 +429,7 @@ internal class NeuralSpeech(
             return lane.withLock {
                 val began = SystemClock.elapsedRealtime()
                 val ready = recent[key]
-                (ready ?: wave(part, last, VoiceCost.LIVE_STEPS, measured = true, dropped)?.also { keep(mapOf(key to it)) }).also {
+                (ready ?: wave(part, last, VoiceCost.LIVE_STEPS, measured = true, dropped = dropped)?.also { keep(mapOf(key to it)) }).also {
                     told(Making(VoiceCost.LIVE_STEPS, SystemClock.elapsedRealtime() - if (ready != null) asked else began))
                 }
             }
@@ -431,34 +439,44 @@ internal class NeuralSpeech(
     }
 
     /**
-     * Makes [texts] ahead of their reading, in as many steps as make the voice better. [onMade] hears
-     * how many are done; the caller's job ends it between steps.
+     * Makes [texts] ahead of their reading, in as many steps as [VoicePace.preparingSteps] tells. [onMade]
+     * hears how many letters are made, step by step, without those kept before; the caller's job ends
+     * it between steps.
      */
-    suspend fun prepareAll(texts: List<String>, onMade: (Int) -> Unit) {
+    suspend fun prepareAll(texts: List<String>, onMade: (Float) -> Unit) {
         val caller = currentCoroutineContext()
         opening?.await()
-        for ((index, text) in texts.withIndex()) {
+        // The same for the whole chapter, once the speed is known, so that the voice does not change within it.
+        var chosen = pace.preparingSteps
+        var made = 0f
+        for (text in texts) {
             val parts = breaths(text, breathLetters(locale))
             for ((at, part) in parts.withIndex()) {
                 caller.ensureActive()
+                while (hot()) delay(COOLING_MS)
+                val steps = chosen ?: pace.preparingSteps?.also { chosen = it } ?: VoiceCost.LIVE_STEPS
+                val draft = steps < VoiceCost.FULL_STEPS
                 scope.async {
                     val last = at == parts.lastIndex
                     val key = key(part, last)
-                    if (!prepared.has(key)) {
-                        lane.withLock { wave(part, last, VoiceCost.FULL_STEPS, measured = true) { !caller.isActive } }?.let { prepared.write(key, it, rate) }
+                    if (!prepared.has(key) && !(draft && prepared.has(key, draft = true))) {
+                        val before = made
+                        lane.withLock { wave(part, last, steps, measured = true, { onMade(before + part.length * it) }) { !caller.isActive } }
+                            ?.let { prepared.write(key, it, rate, draft) }
+                        made += part.length
+                        onMade(made)
                     }
                 }.await()
             }
-            onMade(index + 1)
         }
     }
 
     /**
      * One breath as the networks make it, exactly as long as they say it lasts. Its first and last
      * few thousandths of a second rise from silence and fall back to it, so that no edge is heard.
-     * What it cost is told to [pace] when it is [measured].
+     * What it cost is told to [pace] when it is [measured], and [onStep] how much of it is done.
      */
-    private fun wave(text: String, last: Boolean, steps: Int, measured: Boolean, dropped: () -> Boolean): ShortArray? {
+    private fun wave(text: String, last: Boolean, steps: Int, measured: Boolean, onStep: (Float) -> Unit = {}, dropped: () -> Boolean): ShortArray? {
         val voice = checkNotNull(style)
         val prompt = neuralPrompt(text, locale, continuing = !last)
         val ids = neuralLetters(prompt, letters)
@@ -500,6 +518,7 @@ internal class NeuralSpeech(
                     previous?.close()
                     previous = next
                     latent = next[0] as OnnxTensor
+                    onStep((step + 1f) / (steps + 1))
                 }
                 val shaped = System.nanoTime()
                 if (dropped()) return null
@@ -681,6 +700,9 @@ internal class NeuralSpeech(
         /** A minute and a half of sound. */
         const val RECENT_SAMPLES = 4_000_000
         const val BLOCK = 2_048
+
+        /** How long a device that has grown hot is left alone before it is asked again. */
+        const val COOLING_MS = 5_000L
 
         /** Added after a sentence. The voice itself leaves nearly a second silent between two. */
         const val PAUSE_SECONDS = 0.1f

@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.io.File
+import kotlin.math.ceil
 
 /**
  * What the natural voice costs this device, as seconds of work for a second of sound: a part that is
@@ -35,11 +36,20 @@ internal data class VoiceCost(val fixed: Float, val step: Float) {
  * done without in another, and whichever took less is kept to.
  */
 internal class VoicePace(private val preferences: SharedPreferences) {
-    @Volatile var cost: VoiceCost? = preferences.getFloat(STEP, 0f).takeIf { it > 0f }?.let { VoiceCost(preferences.getFloat(FIXED, 0f), it) }
-        private set
+    /** Read anew each time: a chapter prepared beside the open book measures the same device. */
+    val cost: VoiceCost? get() = preferences.getFloat(STEP, 0f).takeIf { it > 0f }?.let { VoiceCost(preferences.getFloat(FIXED, 0f), it) }
 
     /** Whether the voice is made so slowly that a pause is better used to make what comes next. */
     val behind: Boolean get() = (cost?.ratio ?: 9f) < 1.25f
+
+    /**
+     * Steps a chapter is prepared in: more than while somebody listens, unless this device is so slow
+     * that they would only add to an hour of work and heat. Null until its speed is known.
+     */
+    val preparingSteps: Int? get() = cost?.let { if (behind) VoiceCost.LIVE_STEPS else VoiceCost.FULL_STEPS }
+
+    /** Minutes it takes to prepare [letters], or null until the speed is known. */
+    fun minutes(letters: Float): Int? = cost?.let { ceil(letters / LETTERS_A_SECOND * it.load(preparingSteps ?: VoiceCost.LIVE_STEPS) / 60).toInt() }
 
     val threads: Int by lazy { strongCores(coreSpeeds()) }
 
@@ -53,7 +63,6 @@ internal class VoicePace(private val preferences: SharedPreferences) {
 
     fun record(measured: VoiceCost, accelerated: Boolean) {
         val now = cost?.after(measured) ?: measured
-        cost = now
         val way = if (accelerated) WITH else WITHOUT
         val count = preferences.getInt(way + COUNT, 0)
         val before = preferences.getFloat(way, 0f)
@@ -77,6 +86,9 @@ internal class VoicePace(private val preferences: SharedPreferences) {
         const val WITH = "speech.xnnpack.step"
         const val WITHOUT = "speech.cpu.step"
         const val COUNT = ".count"
+
+        /** Letters the voice speaks in a second, on the whole. */
+        const val LETTERS_A_SECOND = 15f
 
         /** Breaths after which one way of running is known well enough. */
         const val ENOUGH = 8

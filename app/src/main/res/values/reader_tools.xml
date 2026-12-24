@@ -93,10 +93,11 @@
     <string name="tools_speech_error">Could not continue reading aloud.</string>
     <string name="prepare_channel">Preparing speech</string>
     <string name="prepare_running">Preparing the chapter, %1$d%%</string>
+    <string name="prepare_running_time">Preparing the chapter, %1$d%%, about %2$d min left</string>
     <string name="prepare_started">The chapter is being prepared. You can close the book or turn the screen off.</string>
     <string name="prepare_started_time">The chapter is being prepared, which takes about %1$d min. You can close the book or turn the screen off.</string>
     <string name="prepare_done">The chapter is ready to be heard without a pause.</string>
-    <string name="prepare_advice">This device makes the voice more slowly than it speaks. Prepare the chapter first: More.</string>
+    <string name="prepare_advice">This device makes the natural voice more slowly than it speaks. Prepare the chapter first (More), or choose one of the device\'s own voices (Voices).</string>
     <string name="prepare_clear">Delete kept speech (%1$d MB)</string>
     <string name="voice_speed">This device makes the voice %1$s times faster than it speaks.</string>
     <string name="voice_speed_slow">This device cannot keep up with the voice (%1$s times its speed). Prepare the chapter before you listen.</string>

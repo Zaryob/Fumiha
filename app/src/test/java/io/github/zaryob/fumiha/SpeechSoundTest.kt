@@ -99,6 +99,8 @@ class SpeechSoundTest {
         // A draft made while it was listened to is made again in full quality.
         kept.write(kept.key("M3", neuralPrompt(texts[1], tr), true), ShortArray(10), rate, draft = true)
         assertEquals(texts[1].length + texts[2].length, kept.lettersLeft(texts, NEURAL_VOICE + "M3", tr))
+        // On a slow device the draft is good enough.
+        assertEquals(texts[2].length, kept.lettersLeft(texts, NEURAL_VOICE + "M3", tr, draft = true))
         assertEquals(texts.sumOf { it.length }, kept.lettersLeft(texts, NEURAL_VOICE + "F1", tr))
     }
 }

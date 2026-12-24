@@ -29,9 +29,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** How far the making ahead of one chapter is. */
+/** How far the making ahead of one chapter is, and the [minutes] it still takes, 0 until that is known. */
 internal data class VoicePreparing(
-    val title: String, val percent: Int = 0, val running: Boolean = true, val finished: Boolean = false, val failed: Boolean = false,
+    val title: String, val percent: Int = 0, val minutes: Int = 0, val running: Boolean = true, val finished: Boolean = false, val failed: Boolean = false,
 )
 
 /**
@@ -59,18 +59,21 @@ internal object VoicePrepare {
             }
             try {
                 val prepared = preparedSpeech(app)
-                NeuralSpeech(NeuralVoiceStore(app), VoicePace(preferences), prepared).use { engine ->
+                val pace = VoicePace(preferences)
+                // What an earlier start made counts from the beginning, so a chapter is gone on with where it was left.
+                val left = withContext(Dispatchers.IO) { prepared.lettersLeft(texts, voice, locale, draft = pace.behind) }
+                val whole = texts.sumOf { it.length }.coerceAtLeast(1)
+                fun tell(made: Float) = now.update {
+                    val share = ((whole - left + made) * 100 / whole).toInt().coerceIn(0, 99)
+                    it?.copy(percent = share, minutes = pace.minutes((left - made).coerceAtLeast(0f)) ?: 0)
+                }
+                tell(0f)
+                NeuralSpeech(NeuralVoiceStore(app), pace, prepared, hot = { deviceIsHot(app, PowerManager.THERMAL_STATUS_SEVERE) }).use { engine ->
                     check(engine.prepare(locale, voice))
-                    // Weighed by length: a long paragraph is not one step of a hundred short ones.
-                    val whole = texts.sumOf { it.length }.coerceAtLeast(1)
-                    var done = 0
-                    engine.prepareAll(texts) { count ->
-                        done += texts[count - 1].length
-                        now.update { it?.copy(percent = (done * 100L / whole).toInt()) }
-                    }
+                    engine.prepareAll(texts, ::tell)
                 }
                 withContext(Dispatchers.IO) { prepared.trim() }
-                now.update { it?.copy(percent = 100, running = false, finished = true) }
+                now.update { it?.copy(percent = 100, minutes = 0, running = false, finished = true) }
             } catch (error: CancellationException) {
                 now.update { it?.copy(running = false) }
                 throw error
@@ -85,6 +88,10 @@ internal object VoicePrepare {
         job?.cancel()
     }
 }
+
+/** Whether the device says it has grown at least as hot as [status]; before Android 10 it does not say. */
+internal fun deviceIsHot(context: Context, status: Int): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+    (context.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus >= status
 
 /**
  * Where speech is kept once it is made. Not among the app's cache, which the system, or a phone's own
@@ -142,13 +149,13 @@ internal class VoicePrepareService : Service() {
         if (!following) {
             following = true
             scope.launch {
-                var shown = -1
+                var shown: Pair<Int, Int>? = null
                 VoicePrepare.now.collect { now ->
                     if (now?.running != true) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
-                    } else if (now.percent != shown) {
-                        shown = now.percent
+                    } else if ((now.percent to now.minutes) != shown) {
+                        shown = now.percent to now.minutes
                         notifications.notify(NOTIFICATION, notification(now))
                     }
                 }
@@ -171,7 +178,10 @@ internal class VoicePrepareService : Service() {
         ).build()
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_read_aloud)
-            .setContentTitle(getString(R.string.prepare_running, now?.percent ?: 0))
+            .setContentTitle(
+                if (now != null && now.minutes > 0) getString(R.string.prepare_running_time, now.percent, now.minutes)
+                else getString(R.string.prepare_running, now?.percent ?: 0),
+            )
             .setContentText(now?.title.orEmpty())
             .setProgress(100, now?.percent ?: 0, false)
             .setOngoing(true)
