@@ -841,7 +841,8 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
     val index = state.i("set.cat").coerceIn(categories.indices)
     val live = state.catalog != null
     Column(modifier.fillMaxSize().imePadding()) {
-        LibraryHeader("Ayarlar", meta = state.s("dictionaryImportStatus").ifEmpty { tr(state.s("msg")) })
+        // What became of a dictionary is said over the dictionaries' own settings only.
+        LibraryHeader("Ayarlar", meta = state.s("dictionaryImportStatus").takeIf { categories[index].label == "Sözlük ve notlar" }.orEmpty().ifEmpty { tr(state.s("msg")) })
         Column(
             Modifier.fillMaxWidth().bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

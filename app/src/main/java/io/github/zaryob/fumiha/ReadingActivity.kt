@@ -1,4 +1,5 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.core.ui.LONG_MESSAGE_MS
 import io.github.zaryob.fumiha.boox.BooxDisplay
 import io.github.zaryob.fumiha.boox.BooxRect
 import io.github.zaryob.fumiha.boox.InkPreviewRepaint
@@ -814,6 +815,10 @@ class ReadingActivity : FragmentActivity() {
                         }, dispatch = ::dispatch)
                         val exportedUri = state.s("exportedFileUri")
                         if (exportedUri.isNotEmpty()) {
+                            LaunchedEffect(exportedUri) {
+                                delay(LONG_MESSAGE_MS)
+                                dispatch("set:exportedFileUri:")
+                            }
                             val exportedName = state.s("exportedFileName").ifEmpty { exportedUri }
                             Row(
                                 Modifier
@@ -1296,9 +1301,12 @@ class ReadingActivity : FragmentActivity() {
 
     private fun dispatch(action: String) {
         // Page turns and pen strokes that do not pass through the touch path still count as reading.
-        wakeTimer.activity()
-        // Anything done before the library is drawn leaves the sync question for the next launch.
-        if (!action.startsWith("sync:")) primary.syncOfferGate.touched()
+        // What the screen does by itself, taking a message away, is nobody's touch.
+        if (action !in UNASKED) {
+            wakeTimer.activity()
+            // Anything done before the library is drawn leaves the sync question for the next launch.
+            if (!action.startsWith("sync:")) primary.syncOfferGate.touched()
+        }
         val inkEdit = action.startsWith("undo") || action.startsWith("redo") || action.startsWith("clearink")
         when {
             // A tap on the page puts an open selection away instead of turning the page under it, on a
@@ -2969,3 +2977,6 @@ private const val SINGLE_BAR_DP = 96
 
 /** The menu group the keyboard-shortcut helper's Ctrl combinations live in, and are replaced in. */
 private const val SHORTCUT_GROUP = 0x5f10
+
+/** The commands that no touch or key stands behind. */
+private val UNASKED = setOf("messageOver", "dictionaryMessageOver")

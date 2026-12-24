@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.core.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -171,6 +172,10 @@ fun Icon(
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,
+                // In a smaller space the letters pass its edge: broken in two, only the "A" was left.
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
             )
         }
         return

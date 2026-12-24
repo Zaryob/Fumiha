@@ -147,9 +147,15 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ReadingPanel(
     state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier,
+    /** The window is wide and low: the menu's pages are in the bar down its side. */
+    beside: Boolean = false,
 ) {
     val panel = state.s("r.panel")
     val live = state.catalog != null
+    if (live && beside) {
+        SideMenuPage(state, book, flow, viewportHeight, modifier)
+        return
+    }
     if (live) {
         ReadingMenuStrip(state, book, flow, viewportHeight, modifier)
         return
@@ -312,6 +318,38 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
 }
 
 /**
+ * The menu beside the bar of a wide, low window: the position as one line along the foot of the page,
+ * or the page of the menu that is open as a column of the page's whole height.
+ */
+@Composable
+private fun SideMenuPage(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier) {
+    val panel = state.s("r.panel")
+    val moreSub = state.s("r.more")
+    val line = panel.isEmpty()
+    val list = panel == "more" || panel == "split" || panel == "notebook"
+    Column(
+        modifier
+            .fillMaxWidth()
+            .imePadding()
+            .registerOverlayBounds("readingPanel")
+            .background(Paper)
+            .then(if (line) Modifier.topRule(1.dp) else Modifier.drawBehind { drawRect(Ink, size = Size(1.5.dp.toPx(), size.height)) })
+            .consumeBackgroundTaps()
+            .testTag("reader-menu"),
+    ) {
+        if (line && state.sideKind().isNotEmpty() && !state.sideAcross()) MenuPageHalves(state, book)
+        Column(
+            (if (line || panel == "toc") Modifier.fillMaxWidth() else Modifier.fillMaxWidth().verticalScroll(key(panel, moreSub) { rememberScrollState() }))
+                .padding(horizontal = 20.dp, vertical = if (line) 2.dp else if (list) 6.dp else 12.dp)
+                .testTag("reader-menu-panel"),
+            verticalArrangement = Arrangement.spacedBy(if (panel == "more" || panel == "notebook") 0.dp else if (line) 2.dp else 10.dp),
+        ) {
+            PanelBody(state, book, flow, viewportHeight, panel, live = true)
+        }
+    }
+}
+
+/**
  * How tall the menu's lists are: chapters, bookmarks, notes and the search. On a phone the search box
  * and the filters over the notes left one row of the notes in sight, so a list takes most of the
  * screen there; on a tablet half of it holds enough rows. [bodyMax] is what any other page may take.
@@ -373,7 +411,7 @@ internal fun MenuPageHalves(
 }
 
 /** The panels that are the look page or one of its own sub-pages. */
-private val lookPanels = setOf("look", "layout", "display", "refresh")
+internal val lookPanels = setOf("look", "layout", "display", "refresh")
 
 @Composable
 internal fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, tag: String) {
@@ -914,23 +952,24 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         // One line says where the reader is: the chapter and the page of the book. A phone has room
         // for the chapter's number only.
         val chapter = chapterHeading(chapters, if (epub && preview == null) state.i("r.page") else state.pageAtShown(heading))
+        val numbered = chapter?.let { stringResource(Res.string.reader_chapter_number, it.number) }.orEmpty()
         val chapterText = when {
             chapter == null -> ""
-            LocalWindowLayout.current.isPhoneWidth || chapter.title.isEmpty() -> stringResource(Res.string.reader_chapter_number, chapter.number)
+            // A chapter called no more than its number was named twice over.
+            LocalWindowLayout.current.isPhoneWidth || chapter.title.isEmpty() || chapter.title == numbered -> numbered
             else -> stringResource(Res.string.reader_chapter, chapter.number, chapter.title)
         }
         val place = "$heading / $count"
         var typing by remember(state.i("r.book")) { mutableStateOf(false) }
         val typeHint = stringResource(Res.string.reader_frame_type_page)
-        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val named: @Composable androidx.compose.foundation.layout.RowScope.(Modifier) -> Unit = { room ->
             if (typing) {
                 InlinePageBox(page = shownPage, maxPage = count, epub = epub,
                     label = if (epub) stringResource(Res.string.reader_epub_position) else tr("Sayfa"), onDone = { typing = false })
             } else {
                 // The line is also the way to a page by its number: a touch turns it into a box to type in.
                 Row(
-                    Modifier
-                        .weight(1f)
+                    room
                         .heightIn(min = 44.dp)
                         .testTag("reader-position")
                         .semantics(mergeDescendants = true) { stateDescription = typeHint }
@@ -951,7 +990,13 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             delay(RAIL_FOLLOW_DELAY_MS)
             dispatch(if (epub) "epubSeek:${target.roundToInt()}" else "set:r.page:${target.roundToInt()}")
         }
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Beside the bar of a wide, low window the name and the rail share one line: the page keeps the rest.
+        val oneLine = LocalWindowLayout.current.usesSideBar && !LocalEInk.current
+        if (!oneLine) MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            named(Modifier.weight(1f))
+        }
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (oneLine) 16.dp else 8.dp)) {
+            if (oneLine) named(Modifier.widthIn(max = 260.dp))
             Box(Modifier.weight(1f)) {
                 ChapterProgressRail(
                     value = preview ?: position,

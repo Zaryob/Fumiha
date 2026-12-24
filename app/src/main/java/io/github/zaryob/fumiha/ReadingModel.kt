@@ -1567,7 +1567,7 @@ internal class ReadingModel(
     private fun dispatchAction(action: String) {
         val command = action.substringBefore(':')
         // Whatever is asked for other than more writing may take the page away: it says first what its notes stand by.
-        if (command !in INK_WRITES && command != "undo" && command != "redo") anchorWaitingInk()
+        if (command !in INK_WRITES && command != "undo" && command != "redo" && command != "messageOver") anchorWaitingInk()
         val payload = action.substringAfter(':', "")
         // What the columns were before the book was laid in two, to go back to when the second closes.
         if (action == "set:r.a.cols:2" && state.s("r.a.cols", "auto") != "2") columnsBeforeSpread = state.s("r.a.cols", "auto")

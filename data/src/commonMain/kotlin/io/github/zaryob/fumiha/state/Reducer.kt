@@ -307,6 +307,8 @@ internal class Reducer(private var state: UiState) {
                 val rawColor = rest.substringBefore(':')
                 val color = rawColor.ifBlank { text("r.pen.color").ifEmpty { "#1E1D1B" } }
                 val pts = rest.substringAfter(':', "")
+                // The colours have done their part once the page is touched.
+                if (text("r.pen.tool") == "fill") penFold()
                 if (pts.isNotBlank()) {
                     val stroke = DemoStroke(2f, color, pts, kind = "fill").inkFields()
                     commitInkEdit(splitMode, list(strokeKey(splitMode)) + stroke)
@@ -358,7 +360,13 @@ internal class Reducer(private var state: UiState) {
                     save("r.pen.sub", "hide".takeIf { first in penPanelTools })
                 }
             }
-            "inkFillMiss" -> save("msg", payload)
+            "inkFillMiss" -> {
+                if (text("r.pen.tool") == "fill") penFold()
+                save("msg", payload)
+            }
+            // A message has been up long enough; the line above has taken it away, as any command does.
+            "messageOver" -> Unit
+            "dictionaryMessageOver" -> save("dictionaryImportStatus", null)
             "lassoCancel" -> {
                 selectPenPreset(int("r.pen.slot"))
                 save("r.pen.on", true)

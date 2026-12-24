@@ -237,7 +237,7 @@ const val PEN_WIDTH_MIN = 1
 const val PEN_WIDTH_MAX = 18
 
 /** Tools whose options panel opens with the tool and is hidden by tapping the selected tool again. */
-val penPanelTools = listOf("eraser", "shapes", "lasso")
+val penPanelTools = listOf("eraser", "shapes", "fill", "lasso")
 
 /** Maps a position along the thickness rail (0 = thin end, 1 = thick end) to a stored pen width. */
 fun penWidthAtFraction(fraction: Float): Int {

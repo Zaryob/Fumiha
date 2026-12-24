@@ -100,4 +100,33 @@ class PenSlotsFillAndTextBoxTest {
         assertEquals("textbox", state.ink(split = true)[1].kind)
         assertEquals("Defter Notu", state.ink(split = true)[1].text)
     }
+
+    @Test
+    fun theFillKeepsItsColoursOpenUntilThePageIsTouched() {
+        val filling = initialCatalogState().reduce("penSphere").reduce("penTool:shapes").reduce("penTool:fill")
+        assertEquals("fill", filling.penPanel())
+        val red = filling.reduce("set:r.pen.color:#B3261E")
+        assertEquals("fill", red.s("r.pen.tool"), "a colour gave the fill up")
+        assertEquals("fill", red.penPanel(), "a colour put the panel away")
+        for (touch in listOf("inkFill:page:#B3261E:0,0 10,0 10,10", "inkFillMiss:No closed area here")) {
+            val touched = red.reduce(touch)
+            assertEquals(null, touched.penPanel(), touch)
+            assertEquals("fill", touched.s("r.pen.tool"), touch)
+        }
+        // Its button brings the colours back, and puts them away again.
+        val again = red.reduce("penFold").reduce("penTool:fill")
+        assertEquals("fill", again.penPanel())
+        assertEquals(null, again.reduce("penTool:fill").penPanel())
+        assertEquals("shapes", red.reduce("penTool:shapes").penPanel())
+    }
+
+    @Test
+    fun aMessageGoesWithoutTouchingAnythingElse() {
+        val told = initialCatalogState().update("msg" to "Saved", "dictionaryImportStatus" to "Dictionary added")
+        val over = told.reduce("messageOver")
+        assertEquals("", over.s("msg"))
+        assertEquals("Dictionary added", over.s("dictionaryImportStatus"))
+        assertEquals("", told.reduce("dictionaryMessageOver").s("dictionaryImportStatus"))
+        assertEquals(told.update("msg" to ""), over)
+    }
 }

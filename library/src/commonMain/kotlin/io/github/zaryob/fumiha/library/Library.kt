@@ -109,6 +109,7 @@ import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.state.notebookCover
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
@@ -123,6 +124,8 @@ fun PrototypeLibrary(
     supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
     Box(modifier) {
+    MessageTimeout(state.s("msg"))
+    MessageTimeout(state.s("dictionaryImportStatus"), "dictionaryMessageOver")
     FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
         when (state.s("screen")) {
             "search" -> SearchScreen(state, contentMod)

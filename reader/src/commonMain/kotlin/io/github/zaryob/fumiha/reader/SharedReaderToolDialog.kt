@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -409,6 +410,7 @@ fun SharedReaderToolCard(
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
                 val importStatus = state.s("dictionaryImportStatus")
+                MessageTimeout(importStatus, "dictionaryMessageOver")
                 if (importStatus.isNotEmpty()) {
                     Text(importStatus, color = InkSecondary, fontSize = 13.sp)
                 } else if (sources.isEmpty()) {

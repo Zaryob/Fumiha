@@ -343,6 +343,9 @@ internal fun BoxScope.FloatingTools(
     }
 }
 
+/** A bar this long holds every tool a phone keeps folded away on its upright screen. */
+private val WHOLE_BAR = 560.dp
+
 /**
  * Floating pen tools: a collapsed pen button, or the bar with its settings panel on the side that
  * faces the page. The bar and the panel register separate overlay bounds, so on BOOX each is
@@ -485,7 +488,8 @@ private fun PenStrip(
             PenBarButton(
                 "shapes",
                 stringResource(Res.string.reader_pen_shapes),
-                "penTool:shapes",
+                // With the fill in hand its own colours open, and the shapes are a touch away in there.
+                if (filling) "penTool:fill" else "penTool:shapes",
                 selected = shapesSelected,
                 modeLabel = if (filling) stringResource(Res.string.reader_pen_fill) else null,
             ) {
@@ -511,7 +515,8 @@ private fun PenStrip(
     }
     // On a phone the bar keeps one short column: the two first pens, the eraser, undo and redo, with
     // the rest behind a button of their own.
-    val compact = LocalWindowLayout.current.isSmallScreen
+    // Along the foot of a phone on its side there is room for all of them.
+    val compact = LocalWindowLayout.current.isSmallScreen && (vertical || maxLength < WHOLE_BAR)
     var showAll by remember { mutableStateOf(false) }
     val frequent = slotButtons.take(2) + listOf<@Composable () -> Unit>(
         { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser") },
@@ -628,6 +633,10 @@ fun NotePenBar(
     LaunchedEffect(foldOn) { panel = null }
     LaunchedEffect(panel) { onPanelChanged?.invoke(panel) }
     val tool = state.s("r.pen.tool")
+    // The fill picked among the shapes, or the shapes from the fill: the panel goes along and stays open.
+    LaunchedEffect(tool) {
+        if (panel == "shapes" && tool == "fill") panel = "fill" else if (panel == "fill" && tool != "fill") panel = "shapes".takeIf { tool == "shapes" }
+    }
     val strip: @Composable () -> Unit = {
         // Select and Text stay put at the bar's head while the pens scroll: on a short bar they
         // are the two tools that must never be out of sight.
@@ -691,8 +700,9 @@ fun NotePenBar(
                         .semantics { contentDescription = label; if (drawing) selected = true }
                         .clickable(role = Role.Button) {
                             onTakePen()
-                            if (!drawing || filling) dispatch("set:r.pen.tool:shapes")
-                            panel = if (drawing && !filling && panel == "shapes") null else "shapes"
+                            if (!drawing) dispatch("set:r.pen.tool:shapes")
+                            val own = if (filling) "fill" else "shapes"
+                            panel = if (panel == own) null else own
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1099,6 +1109,7 @@ private fun PenPanel(
             "style" -> PenStylePanel(state, twoColumns)
             "eraser" -> PenEraserPanel(state, hasInk, clearAction)
             "shapes" -> PenShapesPanel(state, twoColumns)
+            "fill" -> PenFillPanel(state)
             "lasso" -> {
                 PanelTitle(stringResource(Res.string.reader_pen_lasso))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1686,6 +1697,21 @@ private fun PenShapesPanel(state: UiState, twoColumns: Boolean) {
         PanelRule()
         line()
     }
+}
+
+/**
+ * The fill's own panel: its colours, open as soon as it is picked and until the page is touched. Among
+ * the shapes they were a panel away, and choosing one there gave the fill up.
+ */
+@Composable
+private fun PenFillPanel(state: UiState) {
+    PanelTitle(stringResource(Res.string.reader_pen_fill_area))
+    Text(stringResource(Res.string.reader_pen_fill_hint), color = InkSecondary, fontSize = 14.sp, lineHeight = 19.sp)
+    PanelRule()
+    PanelLabel(stringResource(Res.string.reader_pen_color))
+    PenColorRow(state)
+    PanelRule()
+    PenRow("shapes", stringResource(Res.string.reader_pen_shapes), Modifier.action("penTool:shapes", role = Role.Button))
 }
 
 @Composable
