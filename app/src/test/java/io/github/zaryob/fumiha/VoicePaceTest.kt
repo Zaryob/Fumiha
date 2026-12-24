@@ -63,4 +63,31 @@ class VoicePaceTest {
         assertTrue(pace(more = tried("cpu", .1f) + tried("xnnpack", .08f)).accelerated)
         assertFalse(pace(more = tried("cpu", .1f) + tried("xnnpack", .12f)).accelerated)
     }
+
+    @Test fun otherNetworksAreMeasuredAnew() {
+        val kept = mutableMapOf<String, Any>("speech.cost.step" to .4f, "speech.cost.fixed" to .5f, "speech.cpu.step" to .4f, "speech.cpu.step.count" to 9)
+        val editor = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)) { self, method, args ->
+            when (method.name) {
+                "remove" -> self.also { kept.remove(args[0]) }
+                "putInt", "putFloat" -> self.also { kept[args[0] as String] = args[1] }
+                "apply" -> null
+                else -> error(method.name)
+            }
+        }
+        val pace = VoicePace(Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+            when (method.name) {
+                "getFloat", "getInt" -> kept[args[0]] ?: args[1]
+                "edit" -> editor
+                else -> error(method.name)
+            }
+        } as SharedPreferences)
+        pace.openedWith(fast = true)
+        assertNull(pace.cost)
+        assertFalse(pace.accelerated)
+        pace.record(VoiceCost(.1f, .05f), accelerated = false)
+        pace.openedWith(fast = true)
+        assertEquals(VoiceCost(.1f, .05f), pace.cost)
+        pace.openedWith(fast = false)
+        assertNull(pace.cost)
+    }
 }

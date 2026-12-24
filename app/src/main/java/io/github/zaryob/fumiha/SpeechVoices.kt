@@ -237,8 +237,9 @@ private fun Arrived(arrived: Int, whole: Int) {
 }
 
 /**
- * Asks once whether to fetch the faster networks for a voice an earlier version fetched, where the
- * connection is paid for by the megabyte and they do not come by themselves.
+ * Asks whether to fetch the faster networks for a voice an earlier version fetched, where the
+ * connection is paid for by the megabyte and they do not come by themselves: once when the app is
+ * opened, and again when that voice cannot keep up with a reading.
  */
 @Composable
 internal fun FasterVoiceDialog(state: UiState, dispatch: (String) -> Unit) {

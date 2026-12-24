@@ -293,6 +293,9 @@ internal object VoiceDownload {
         }
     }
 
+    /** Whether there is no connection at all, which nobody can be asked to fetch anything over. */
+    fun offline(context: Context) = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork == null
+
     /** Whether the connection is mobile data, or Wi-Fi marked as paid for by the megabyte, or none. */
     fun paidByTheMegabyte(context: Context): Boolean {
         val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return true

@@ -4566,7 +4566,7 @@ internal class ReadingModel(
             "r.voice.failed" to fetch.failed,
             "r.voice.kept" to megabytes(neuralVoice.keptBytes),
             "r.voice.upgrade" to (installed && !neuralVoice.current),
-            "r.voice.metered" to (installed && !neuralVoice.current && VoiceDownload.paidByTheMegabyte(app)),
+            "r.voice.metered" to (installed && !neuralVoice.current && !VoiceDownload.offline(app) && VoiceDownload.paidByTheMegabyte(app)),
             "r.voice.upgradeMb" to megabytes(neuralVoice.downloadBytes - neuralVoice.arrivedBytes),
             "r.voice.soft" to softVoice(),
             "r.voice.ratio" to (voicePace.cost?.ratio?.toDouble() ?: 0.0),
@@ -4670,6 +4670,8 @@ internal class ReadingModel(
     private fun tellSlowVoice() {
         if (slowVoiceTold || (voicePace.cost?.ratio ?: 9f) >= 1f) return
         slowVoiceTold = true
+        // Slow for want of the faster networks: they are fetched, or asked for even if put off before.
+        if ((leader ?: this).fetchFasterVoice()) return
         notice(R.string.prepare_advice)
     }
 
@@ -4686,14 +4688,24 @@ internal class ReadingModel(
 
     /**
      * Where the faster voice cannot come by itself, as the connection is paid for by the
-     * megabyte, asks once, saying what it is and what it costs (see [FasterVoiceDialog]).
+     * megabyte, asks once, saying what it is and what it costs (see [FasterVoiceDialog]). It is
+     * asked again only when the old voice cannot keep up with a reading.
      */
     private fun offerFasterVoice() {
+        if (!preferences.getBoolean(FASTER_VOICE_OFFERED, false)) fetchFasterVoice()
+    }
+
+    /** Fetches the faster voice where that costs nothing, and asks where it does; true when it asks. */
+    private fun fetchFasterVoice(): Boolean {
         val app = getApplication<Application>()
-        if (!neuralVoice.installed || neuralVoice.current || preferences.getBoolean(FASTER_VOICE_OFFERED, false)) return
-        if (!VoiceDownload.paidByTheMegabyte(app)) return
+        if (!neuralVoice.installed || neuralVoice.current || VoiceDownload.offline(app) || VoiceDownload.now.value.bytes != null) return false
+        if (!VoiceDownload.paidByTheMegabyte(app)) {
+            VoiceDownload.upgrade(neuralVoice, app)
+            return false
+        }
         preferences.edit { putBoolean(FASTER_VOICE_OFFERED, true) }
         state = state.update("r.voice.offer" to ((neuralVoice.downloadBytes - neuralVoice.arrivedBytes) / 1_000_000).toInt())
+        return true
     }
 
     private fun followVoiceDownload() = viewModelScope.launch {

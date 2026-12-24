@@ -51,6 +51,16 @@ internal class VoicePace(private val preferences: SharedPreferences) {
     /** Minutes it takes to prepare [letters], or null until the speed is known. */
     fun minutes(letters: Float): Int? = cost?.let { ceil(letters / LETTERS_A_SECOND * it.load(preparingSteps ?: VoiceCost.LIVE_STEPS) / 60).toInt() }
 
+    /** Forgets what was measured with other networks than those opened now, [fast] ones or the publisher's. */
+    fun openedWith(fast: Boolean) {
+        val networks = if (fast) 2 else 1
+        if (preferences.getInt(NETWORKS, 0) == networks) return
+        preferences.edit {
+            for (key in listOf(FIXED, STEP, WITH, WITH + COUNT, WITHOUT, WITHOUT + COUNT)) remove(key)
+            putInt(NETWORKS, networks)
+        }
+    }
+
     val threads: Int by lazy { strongCores(coreSpeeds()) }
 
     val accelerated: Boolean get() {
@@ -86,6 +96,9 @@ internal class VoicePace(private val preferences: SharedPreferences) {
         const val WITH = "speech.xnnpack.step"
         const val WITHOUT = "speech.cpu.step"
         const val COUNT = ".count"
+
+        /** Which networks the rest was measured with: 1 the publisher's, 2 the fast ones. */
+        const val NETWORKS = "speech.cost.networks"
 
         /** Letters the voice speaks in a second, on the whole. */
         const val LETTERS_A_SECOND = 15f

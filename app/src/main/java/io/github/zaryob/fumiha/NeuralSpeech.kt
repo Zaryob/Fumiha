@@ -228,6 +228,7 @@ internal class NeuralSpeech(
 
     private fun openNetworks() {
         val began = SystemClock.elapsedRealtime()
+        pace.openedWith(fast = store.current)
         threads = pace.threads
         accelerated = pace.accelerated
         val lean = store.optimized()
