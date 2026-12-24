@@ -37,6 +37,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.KeyEvent
@@ -198,6 +199,10 @@ class ReadingActivity : FragmentActivity() {
      * reader there is; with two side by side it is the one whose book was touched last.
      */
     private val model: ReadingModel get() = primary.front
+
+    /** Whether either open book is being read aloud, or waits paused. */
+    private val listening: Boolean
+        get() = primary.state.b("r.tts") || primary.beside?.state?.b("r.tts") == true
 
     /**
      * The reader whose notebook is on screen: the touched book's own when it was opened over the
@@ -466,6 +471,11 @@ class ReadingActivity : FragmentActivity() {
                 val deviceSleep = android.provider.Settings.System.getLong(
                     contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, 0L)
                 wakeTimer.run(keepAwake, sleepMinutes * 60_000L, deviceSleep, busy = { model.state.b("r.tts") })
+            }
+            // Paused, nothing plays, and the volume keys would otherwise set the ringer.
+            val voiceKeys = listening
+            LaunchedEffect(voiceKeys) {
+                volumeControlStream = if (voiceKeys) AudioManager.STREAM_MUSIC else AudioManager.USE_DEFAULT_STREAM_TYPE
             }
             ReportDrawnWhen {
                 state.catalog?.loading == false && (intent.action != Intent.ACTION_VIEW ||
@@ -1084,7 +1094,8 @@ class ReadingActivity : FragmentActivity() {
         if (!reading || !event.hasNoModifiers()) return false
         // Arrow keys adjust the thickness slider while the pen settings panel is open.
         val arrowPaging = state.s("r.split") != "text" && !(state.b("r.pen.on") && state.penPanel() == "style")
-        val volumePaging = state.b("opt.volKeys")
+        // While a book is read aloud the volume keys are the voice's, as in any player.
+        val volumePaging = state.b("opt.volKeys") && !listening
         val volumeDirection = if (state.b("opt.invKeys")) -1 else 1
         // In a right-to-left book the next page lies to the left, and so does the arrow that turns to it.
         val arrowDirection = if (state.rightToLeft) -1 else 1

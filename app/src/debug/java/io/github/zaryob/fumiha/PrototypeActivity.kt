@@ -93,11 +93,12 @@ class PrototypeActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val state = model.state
+        val volumePaging = state.b("opt.volKeys") && !state.b("r.tts")
         val right = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_RIGHT -> true
             KeyEvent.KEYCODE_DPAD_LEFT -> false
-            KeyEvent.KEYCODE_VOLUME_DOWN -> if (state.b("opt.volKeys")) !state.b("opt.invKeys") else null
-            KeyEvent.KEYCODE_VOLUME_UP -> if (state.b("opt.volKeys")) state.b("opt.invKeys") else null
+            KeyEvent.KEYCODE_VOLUME_DOWN -> if (volumePaging) !state.b("opt.invKeys") else null
+            KeyEvent.KEYCODE_VOLUME_UP -> if (volumePaging) state.b("opt.invKeys") else null
             else -> null
         }
         val command = when (state.s("screen")) {
