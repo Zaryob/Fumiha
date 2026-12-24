@@ -385,10 +385,22 @@ class ReducerTest {
         assertEquals(18, state.penPreset(1).width)
         assertEquals(3, state.penPreset(0).width)
         assertEquals(3, state.penPreset(2).width)
-        assertEquals(18f * 1.9f, penToolWidth(state.s("r.pen.tool"), state.i("r.pen.w").toFloat()))
+        assertEquals(18f * 1.1f, penToolWidth(state.s("r.pen.tool"), state.i("r.pen.w").toFloat()))
         state = state.reduce("penPreset:0").reduce("set:r.pen.w:1")
         assertEquals(1, state.penPreset(0).width)
         assertEquals(18, state.reduce("penPreset:1").i("r.pen.w"))
+    }
+
+    @Test fun theWritingPensAreAsThickAsEachOtherAtTheSameNumber() {
+        // How wide each comes out under an ordinary hand, for a width of one: the app's own drawing
+        // at a pressure of 0.6, and a pen engine as measured on the device.
+        val software = mapOf("pen" to 0.99f, "ballpoint" to 1f, "pencil" to 0.99f, "charcoal" to 0.99f, "brush" to 0.9f)
+        val engine = mapOf("pen" to 0.89f, "ballpoint" to 1.23f, "pencil" to 0.94f, "charcoal" to 1.23f, "brush" to 1.73f)
+        for ((drawn, native) in listOf(software to false, engine to true)) {
+            val widths = drawn.map { (tool, gain) -> io.github.zaryob.fumiha.ink.penToolWidth(tool, 6f, native) * gain }
+            assertTrue(widths.max() < widths.min() * 1.45f, "$widths")
+        }
+        for (tool in listOf("pen", "ballpoint", "pencil", "charcoal")) assertEquals(6f, penShownWidth(tool, 6f))
     }
 
     @Test fun penSlotSelectsFirstThenTogglesItsSettingsPanel() {

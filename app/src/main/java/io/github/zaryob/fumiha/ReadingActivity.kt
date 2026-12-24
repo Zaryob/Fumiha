@@ -169,6 +169,7 @@ import io.github.zaryob.fumiha.reader.LocalMarkSnapper
 import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.reader.LocalNativeLiveInkPreview
+import io.github.zaryob.fumiha.ink.devicePenEngine
 import io.github.zaryob.fumiha.reader.LocalNativeStrokeRenderer
 import io.github.zaryob.fumiha.reader.LocalNativeStylusInput
 import io.github.zaryob.fumiha.reader.foldPenBar
@@ -273,7 +274,7 @@ class ReadingActivity : FragmentActivity() {
     private val nativeStrokeRenderer by lazy {
         booxDisplay?.let { display ->
             display.maximumPenPressure().takeIf { it > 0f }?.let { OnyxStrokeRenderer(it, display.useHardwareInkPreview) }
-        }
+        }.also { devicePenEngine = it != null }
     }
     private var penUiRevision by androidx.compose.runtime.mutableIntStateOf(0)
     private var onyxNotificationOpen = false

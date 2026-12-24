@@ -106,7 +106,7 @@ import io.github.zaryob.fumiha.state.penPalette16
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.state.inkStrokeOpacity
-import io.github.zaryob.fumiha.state.penToolWidth
+import io.github.zaryob.fumiha.state.penShownWidth
 import io.github.zaryob.fumiha.state.penWidthAtFraction
 import io.github.zaryob.fumiha.state.penWidthFraction
 import io.github.zaryob.fumiha.core.ui.ControlShape
@@ -1008,7 +1008,7 @@ private fun PenSlotButton(state: UiState, index: Int, inHand: Boolean = true, on
         Canvas(Modifier.padding(top = 1.dp).size(width = 34.dp, height = 9.dp)) {
             val outlinePx = if (outlineWhite) 1.5.dp.toPx() else 0f
             val maxStroke = (size.height - outlinePx).coerceAtLeast(1.5.dp.toPx())
-            val stroke = penToolWidth(preset.tool, preset.width.toFloat()).dp.toPx().coerceIn(1.5.dp.toPx(), maxStroke)
+            val stroke = penShownWidth(preset.tool, preset.width.toFloat()).dp.toPx().coerceIn(1.5.dp.toPx(), maxStroke)
             val inset = (stroke + outlinePx) / 2f
             val start = Offset(inset, size.height / 2f)
             val end = Offset(size.width - inset, size.height / 2f)
@@ -1355,7 +1355,7 @@ private fun PenSampleStroke(tool: String, width: Int, color: Color) {
         // A marker is judged by the words under it; a pen by its own line.
         if (marker) Text(label, color = Ink, fontFamily = FontFamily.Serif, fontSize = 20.sp)
         Canvas(Modifier.matchParentSize()) {
-            val stroke = penToolWidth(tool, width.toFloat()).dp.toPx().coerceAtMost(size.height * 0.6f)
+            val stroke = penShownWidth(tool, width.toFloat()).dp.toPx().coerceAtMost(size.height * 0.6f)
             val y = size.height / 2f
             val bend = if (marker) 1.dp.toPx() else 18.dp.toPx()
             val edge = 12.dp.toPx() + stroke / 2f

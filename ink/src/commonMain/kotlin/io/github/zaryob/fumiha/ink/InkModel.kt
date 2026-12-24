@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.ink
 
+import kotlin.concurrent.Volatile
 import kotlin.math.roundToInt
 
 data class InkProjection(val left: Float, val top: Float, val width: Float, val height: Float)
@@ -55,16 +56,29 @@ fun inkMarkGroups(strokes: List<DemoStroke>): List<List<Int>> {
 private const val INK_MARK_LINE_REACH = 1.6f
 private const val INK_MARK_MIN_REACH = 34f
 
-fun penToolWidth(tool: String, width: Float): Float = width * when (tool) {
-    "pencil" -> 0.75f
-    "brush" -> 1.9f
+/**
+ * Set where the device's own pen engine draws the strokes. Its brush and charcoal come out wider
+ * than the width they are given, which [penToolWidth] makes up for.
+ */
+@Volatile
+var devicePenEngine: Boolean = false
+
+/**
+ * The width a stroke is written and saved with. The pens one writes with are as thick as each other
+ * at the same number, under an ordinary hand; the marker and the calligraphy nibs stay broad.
+ */
+fun penToolWidth(tool: String, width: Float, engine: Boolean = devicePenEngine): Float = width * when (tool) {
+    "brush" -> if (engine) 0.55f else 1.1f
+    "charcoal" -> if (engine) 0.8f else 1f
     "marker" -> 4.8f
     "underline", "strike" -> 0.7f
     "lasso" -> 1.1f
-    "charcoal" -> 1.6f
     "calligraphy", "calligraphyLeft" -> 2.5f
     else -> 1f
 }
+
+/** The width a pen is shown with on its button and in its sample, which no pen engine draws. */
+fun penShownWidth(tool: String, width: Float): Float = penToolWidth(tool, width, engine = false)
 
 /** The colour a notebook stroke keeps from the pen in hand, including marker transparency. */
 fun notebookInkColor(tool: String, hex: String): String {
