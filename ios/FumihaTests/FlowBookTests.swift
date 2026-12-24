@@ -1058,6 +1058,29 @@ final class FlowBookTests: XCTestCase {
         XCTAssertEqual(options([:]).direction, "ltr")
     }
 
+    /// What a notebook quotes from a book is listed with the book's notes, under the chapter it is from.
+    func testANotebooksQuotesAreListedWithTheBooksNotes() async throws {
+        func chapter(_ name: String) -> String { (1...40).map { "<p>\(name) \($0). satır.</p>" }.joined() }
+        let url = try epub(language: "tr", chapters: [chapter("Bir"), chapter("İki"), chapter("Üç")])
+        _ = try await open(url)
+        let db = try store.database()
+        let key = try XCTUnwrap(try db.books().first).id
+        let place = try XCTUnwrap(try flow(url).locator(page: 3, at: 0.4))
+        try db.saveStudyNotebook(CatalogStudyNotebook(id: "nb", title: "Fener", template: "dot", bookId: nil, updatedAt: 5, cover: "", deletedAt: 0))
+        let page: [String: Any] = ["items": [
+            ["id": "q1", "kind": "quote", "x": 10, "y": 10, "w": 300, "text": "Üç 16. satır.", "bookKey": key, "bookTitle": "Deneme",
+             "page": 9, "location": place.citation(text: "Üç 16. satır.")],
+            ["id": "t1", "kind": "text", "x": 10, "y": 90, "w": 300, "text": "kendi notum"],
+        ], "strokes": [Any]()]
+        try db.saveStudyPages(notebookId: "nb", pages: [(1, String(decoding: JSONSerialization.data(withJSONObject: page), as: UTF8.self))], updatedAt: 6)
+        let bridge = try await openKept("Deneme tr")
+        let quotes = bridge.controller.currentState().list(path: "r.bookScrapQuotes").compactMap { $0 as? [String: Any] }
+        XCTAssertEqual(quotes.count, 1)
+        XCTAssertEqual(quotes.first?["text"] as? String, "Üç 16. satır.")
+        XCTAssertEqual(quotes.first?["noteTitle"] as? String, "Fener")
+        XCTAssertEqual((quotes.first?["page"] as? NSNumber)?.intValue, 3)
+    }
+
     func testPlacesKeptByChapterTakeTheSharedForm() async throws {
         let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
         func chapter(_ name: String) -> String { (1...80).map { "<p>\(name) \($0). \(line)</p>" }.joined() }

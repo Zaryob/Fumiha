@@ -651,6 +651,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private var folderScan: Task<Void, Never>?
 
+    /// Lists the notebooks' quotes from the open book among its notes. The page of a book laid out
+    /// for the screen is the chapter the quote lies in.
+    private func refreshBookQuotes() {
+        guard activeOpenedDocument != nil, let book = bookById[activeBookUiId], let db = try? store.database() else { return }
+        let titles = Dictionary(((try? db.studyNotebooks(binned: false)) ?? []).map { ($0.id, $0.title) }) { first, _ in first }
+        var quotes: [[String: Any]] = []
+        for row in (try? db.allStudyPages()) ?? [] where row.payload.contains(book.id) {
+            guard let title = titles[row.notebookId] else { continue }
+            for item in ScrapbookKt.decodeScrapPage(raw: row.payload).items where item.isQuote && item.bookKey == book.id {
+                let chapter = activeFlow?.place(of: BookLocator(item.location)).map { Int32($0.page) }
+                quotes.append(["noteId": row.notebookId, "noteTitle": title, "scrapPage": Int32(row.page), "itemId": item.id,
+                               "text": item.text, "page": max(1, chapter ?? item.page)])
+            }
+        }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["r.bookScrapQuotes": quotes]
+        ))
+    }
+
     func refreshStudyNotebooks(preferredActiveId: String? = nil) {
         guard let db = try? store.database(),
               let activeRows = try? db.studyNotebooks(binned: false),
@@ -726,6 +745,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         )
         controller.replaceState(next: next)
         controller.refreshNotebookPreviews()
+        refreshBookQuotes()
         let resolvedActive = next.s(path: "notes.active", default: "")
         if !resolvedActive.isEmpty &&
             (!next.b(path: "notes.browse", default: true) || next.s(path: "r.split", default: "") == "text" || next.b(path: "r.scrap.full", default: false)) {
@@ -3055,6 +3075,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pdf.turn": pageTurn,
             "r.flow": activeFlow?.flow ?? "auto",
             "r.flowChoice": activeFlow?.offersFlow ?? false,
+            "r.bookScrapQuotes": [Any](),
             "r.pos": positions.map { [
                 "starts": $0.starts.map { Int32($0) }, "total": Int32($0.total), "at": Int32(opening.shownNumber),
                 "here": bookmarksOnScreen(opening, of: book),
@@ -3073,6 +3094,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         visitedPagesByBook[book.id, default: []].insert(Int(page))
         updateAwakeTimer(inReader: true, state: controller.currentState())
         syncBookAnnotations(for: book)
+        refreshBookQuotes()
         controller.applyDictionarySources(sources: dictionaryStore.sources())
         controller.openEpubInk(page: isFlowing ? EpubInkPage(bridge: self, bookId: uiId) : nil,
                                files: activeFlow.map { flow in flow.chapters.indices.map { flow.inkFile(page: $0 + 1) } } ?? [])
@@ -7616,6 +7638,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
                 // A refused write is thrown so a flush can report it instead of pretending to save.
                 try bridge.store.database().saveStudyPages(notebookId: notebookId, pages: tuples, updatedAt: nowMs)
+                bridge.refreshBookQuotes()
             }
         }
 
