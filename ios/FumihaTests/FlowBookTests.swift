@@ -664,7 +664,8 @@ final class FlowBookTests: XCTestCase {
             let row = try XCTUnwrap(try self.store.database().annotations(bookId: key).first)
             XCTAssertGreaterThan(row.page, 0)
             controller.dispatch(action: "bm")
-            XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [2])
+            let number = Int(controller.currentState().shownPage)
+            XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [number])
             let kept = try XCTUnwrap(BookLocator(try self.store.database().readingPosition(bookId: key)))
             XCTAssertEqual(kept.file, "OEBPS/c1.xhtml")
             XCTAssertEqual(kept.number, Int(controller.currentState().shownPage))
@@ -735,7 +736,7 @@ final class FlowBookTests: XCTestCase {
         let bridge = try await openKept(title)
         let controller = bridge.controller
         XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
-        XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [2])
+        XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [13])
         try await inWindow(bridge) { web in
             try await self.awaitLaidOut(web)
             try await self.awaitState(controller) { $0.i(path: "r.parts", default: 0) > 3 }
@@ -763,6 +764,81 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    func testABookmarkOpensTheScreenItWasPutOn() async throws {
+        // Words that do not repeat, so that a chapter packed in the file still has several positions.
+        func chapter(_ seed: UInt64) -> String {
+            var value = seed
+            return (1...120).map { _ in
+                let words = (0..<12).map { _ -> String in
+                    value = value &* 6364136223846793005 &+ 1442695040888963407
+                    return String(value >> 24, radix: 36)
+                }
+                return "<p>\(words.joined(separator: " "))</p>"
+            }.joined()
+        }
+        let url = try epub(language: "tr", chapters: [chapter(1), chapter(2), chapter(3)])
+        let bridge = try await open(url)
+        let controller = bridge.controller
+        let db = try store.database()
+        let key = try XCTUnwrap(try db.books().first).id
+        let positions = try XCTUnwrap(try flow(url).positions)
+        XCTAssertGreaterThan(positions.counts[1], 6)
+        func marks() -> [Int] { controller.currentState().ints(path: "r.bms").map(\.intValue) }
+        func here() -> Int { controller.currentState().bookmarksHere.count }
+        func part() -> Int32 { controller.currentState().i(path: "r.part", default: 0) }
+        func go(_ number: Int) async throws {
+            controller.dispatch(action: "epubPage:\(number)")
+            try await self.awaitState(controller) { $0.i(path: "r.page", default: 0) == 2 && abs(Int($0.shownPage) - number) <= 1 }
+        }
+        try await inWindow(bridge) { web in
+            try await go(positions.starts[1] + 1)
+            try await self.awaitLaidOut(web)
+            // Two in one chapter, each with its own place.
+            controller.dispatch(action: "bm")
+            let first = (number: Int(controller.currentState().shownPage), part: part())
+            try await go(positions.starts[1] + positions.counts[1] - 2)
+            XCTAssertEqual(here(), 0)
+            controller.dispatch(action: "bm")
+            let second = (number: Int(controller.currentState().shownPage), part: part())
+            XCTAssertGreaterThan(second.part, first.part)
+            XCTAssertEqual(marks(), [first.number, second.number])
+            XCTAssertEqual(here(), 1)
+            XCTAssertEqual(try db.readerAttachments(bookId: key, kind: "bookmark").keys.sorted(), marks().map(String.init).sorted())
+
+            controller.dispatch(action: "bookmarkGo:\(first.number)")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == first.part }
+            XCTAssertEqual(here(), 1)
+            // From another chapter too.
+            controller.dispatch(action: "jump:3")
+            try await self.awaitState(controller) { $0.i(path: "r.page", default: 0) == 3 }
+            try await self.awaitLaidOut(web)
+            XCTAssertEqual(here(), 0)
+            controller.dispatch(action: "bookmarkGo:\(second.number)")
+            try await self.awaitState(controller) {
+                $0.i(path: "r.page", default: 0) == 2 && $0.i(path: "r.part", default: 0) == second.part
+            }
+            // The book's map leads to the same screens.
+            controller.dispatch(action: "bookMap")
+            let map = try XCTUnwrap(controller.currentBookMap())
+            let rows = map.entries.indices.filter { map.entries[$0].kind == SharedMapMark.bookmark }
+            XCTAssertEqual(rows.count, 2)
+            XCTAssertLessThan(map.entries[rows[0]].progress, map.entries[rows[1]].progress)
+            controller.dispatch(action: "bookMapEntry:\(rows[0])")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == first.part }
+            controller.dispatch(action: "bookmarkGo:\(second.number)")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == second.part }
+            // The button takes away the one shown and leaves the other; a deleted one comes back in its place.
+            controller.dispatch(action: "bm")
+            XCTAssertEqual(marks(), [first.number])
+            let kept = try db.readerAttachments(bookId: key, kind: "bookmark")
+            controller.dispatch(action: "bmdel:\(first.number)")
+            XCTAssertEqual(marks(), [])
+            controller.dispatch(action: "removedRestore")
+            XCTAssertEqual(marks(), [first.number])
+            XCTAssertEqual(try db.readerAttachments(bookId: key, kind: "bookmark"), kept)
+        }
+    }
+
     func testPlacesKeptByChapterTakeTheSharedForm() async throws {
         let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
         func chapter(_ name: String) -> String { (1...80).map { "<p>\(name) \($0). \(line)</p>" }.joined() }
@@ -778,7 +854,8 @@ final class FlowBookTests: XCTestCase {
                                     payload: #"{"v":1,"page":3,"text":"Üç 40. Sabahın","style":"highlight","hlc":0,"flowOffset":3300,"note":"not"}"#)
         let bridge = try await openKept(title)
         XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
-        XCTAssertEqual(bridge.controller.currentState().ints(path: "r.bms").map(\.intValue), [2, 3])
+        XCTAssertEqual(bridge.controller.currentState().ints(path: "r.bms").map(\.intValue),
+                       try flow(url).positions.map { [$0.starts[1], $0.starts[2]] })
         XCTAssertEqual(BookLocator(try db.readingPosition(bookId: key))?.file, "OEBPS/c1.xhtml")
         let marks = try db.readerAttachments(bookId: key, kind: "bookmark")
         XCTAssertEqual(Set(marks.values.compactMap { BookLocator($0)?.file }), ["OEBPS/c1.xhtml", "OEBPS/c2.xhtml"])

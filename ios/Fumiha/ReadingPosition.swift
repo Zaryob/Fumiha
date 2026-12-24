@@ -93,6 +93,11 @@ struct ReadingPosition: Equatable, Sendable {
         Double(screen) / Double(screens)
     }
 
+    /// Whether the place [at], from 0 to 1, in the chapter that is [page] lies on the screen shown.
+    func shows(page: Int, at: Double) -> Bool {
+        page == self.page && ((placeInChapter - 0.0005)..<(placeInChapter + 1 / Double(screens) - 0.0005)).contains(at)
+    }
+
     /// Share of the book read, counting the screen being shown as read.
     var fractionRead: Double {
         if isFlowing, let positions {

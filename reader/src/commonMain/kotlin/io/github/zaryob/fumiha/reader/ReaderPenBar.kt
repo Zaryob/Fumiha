@@ -11,6 +11,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.PathEffect
+import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.buildShapeStrokePoints
 import io.github.zaryob.fumiha.state.shapeDashIntervals
 import io.github.zaryob.fumiha.state.shapeLineStyles
@@ -828,7 +829,7 @@ private fun shortcutEntries(state: UiState, penSupported: Boolean, cell: Dp, pen
         "eraser".takeIf { state.b("r.pen.on") && state.s("r.pen.tool") == "eraser" },
         "gest".takeIf { state.b("r.gest") },
         "touchx".takeIf { !state.b("r.touch") },
-        "bm".takeIf { state.i("r.page") in state.ints("r.bms") },
+        "bm".takeIf { state.bookmarksHere.isNotEmpty() },
     )
     val penOn = state.b("r.pen.on")
     return tools.map { t ->

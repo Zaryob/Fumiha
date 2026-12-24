@@ -27,6 +27,17 @@ fun UiState.shownPageOf(page: Int): Int =
 fun UiState.shownPageOf(item: ReaderResult, kind: String): Int =
     ((value("r.pos.$kind") as? Map<*, *>)?.get(item.id) as? Number)?.toInt() ?: shownPageOf(item.page)
 
+/**
+ * The bookmarks of the place shown. "r.bms" holds them by the numbers shown: the document's pages,
+ * or a book's positions. "r.pos.here" has the ones that lie on the screen though it begins at
+ * another number.
+ */
+val UiState.bookmarksHere: List<Int> get() {
+    val shown = shownPage
+    val onScreen = if (i("r.pos.total") > 0 && i("r.pos.at") == shown) ints("r.pos.here") else emptyList()
+    return ints("r.bms").filter { it == shown || it in onScreen }
+}
+
 /** The document's page that holds the [shown] number. */
 fun UiState.pageAtShown(shown: Int): Int =
     if (i("r.pos.total") <= 0) shown else ints("r.pos.starts").indexOfLast { it <= shown }.coerceAtLeast(0) + 1

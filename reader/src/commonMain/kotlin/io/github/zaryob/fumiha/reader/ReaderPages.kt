@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import io.github.zaryob.fumiha.state.bookmarksHere
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -154,7 +155,7 @@ internal fun FlowPage(
                 }
             }
         }
-        if (page in state.ints("r.bms")) {
+        if (state.bookmarksHere.isNotEmpty()) {
             Canvas(Modifier.align(Alignment.TopEnd).padding(end = margin.dp).size(28.dp, 44.dp)) {
                 drawPath(Path().apply {
                     moveTo(0f, 0f)

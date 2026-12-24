@@ -27,4 +27,20 @@ class ShownPagesTest {
         assertEquals(6, positions.shownPageOf(ReaderResult("a", "", 3), "marks"))
         assertEquals(5, positions.shownPageOf(ReaderResult("b", "", 3), "marks"))
     }
+
+    @Test fun aBookmarkIsPutOnThePlaceShown() {
+        val page = pages.update("r.page" to 3).reduce("bm")
+        assertEquals(listOf(3), page.ints("r.bms"))
+        assertEquals(emptyList(), page.reduce("bm").ints("r.bms"))
+
+        // Two of one chapter are two bookmarks.
+        val inside = positions.update("r.page" to 3, "r.bms" to listOf(5)).reduce("bm")
+        assertEquals(listOf(5, 7), inside.ints("r.bms"))
+        assertEquals(listOf(7), inside.bookmarksHere)
+        assertEquals(listOf(5), inside.reduce("bm").ints("r.bms"))
+        // One further down the same screen is there too, until another place is shown.
+        val screen = inside.update("r.bms" to listOf(5, 8), "r.pos.here" to listOf(8))
+        assertEquals(listOf(8), screen.bookmarksHere)
+        assertEquals(emptyList(), screen.update("r.page" to 4).bookmarksHere)
+    }
 }

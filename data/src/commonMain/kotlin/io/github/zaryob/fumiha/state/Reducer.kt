@@ -986,8 +986,10 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun bookmark() {
-        toggleList("r.bms", page)
-        save("r.bms", list("r.bms").filterIsInstance<Number>().map(Number::toInt).sorted())
+        val now = state.copy(fields = fields)
+        val kept = now.ints("r.bms")
+        val here = now.bookmarksHere
+        save("r.bms", if (here.isEmpty()) (kept + now.shownPage).sorted() else kept - here.toSet())
     }
 
     /**

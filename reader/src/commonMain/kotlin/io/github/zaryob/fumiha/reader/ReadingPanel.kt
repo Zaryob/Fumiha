@@ -62,6 +62,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
+import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.chapterHeading
 import io.github.zaryob.fumiha.state.readerTabs
 import androidx.compose.ui.geometry.Offset
@@ -1005,7 +1006,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         }
         B("dim", "Işık azalt", "step:r.light:-10:0:100", Modifier.weight(1f), io = true)
         B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = percent(state.i("r.light")))
-        B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
+        B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = state.bookmarksHere.isNotEmpty())
         B("search", "Kitapta ara", "find", Modifier.weight(1f), io = true)
     }
 }
@@ -1310,9 +1311,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 action = "inkGo:$page", snippet = remember(allInk["${book.id}:$page"]) { inkSnippet(state.pageInk(page)) })
             else Entry(page, chapterLabel(state, page), pluralStringResource(Res.plurals.reader_strokes, count, count, page), "pen")
         }
-        "bm" -> bookmarks.map { page ->
-            Entry(page, chapterLabel(state, page).ifEmpty { stringResource(Res.string.reader_page_short, state.shownPageOf(page)) },
-                stringResource(Res.string.reader_page_short, state.shownPageOf(page)), "bookmark", deleteAction = "bmdel:$page".takeIf { live })
+        // A bookmark is kept by the number shown for its place.
+        "bm" -> bookmarks.map { number ->
+            val label = stringResource(Res.string.reader_page_short, number)
+            Entry(number, chapterLabel(state, state.pageAtShown(number)).ifEmpty { label },
+                label, "bookmark", deleteAction = "bmdel:$number".takeIf { live })
         }
         "notes" -> if (!live) notes else filteredNoteEntries
         "find" -> stringArrayResource(Res.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
@@ -1470,7 +1473,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 if (book.fixed && entries.isNotEmpty()) T(stringResource(Res.string.tools_page_browser), "pdfPreview:4")
             }
             "bm" -> if (live) {
-                val bookmarked = p in bookmarks
+                val bookmarked = state.bookmarksHere.isNotEmpty()
                 T(stringResource(if (bookmarked) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add), "bm", selected = bookmarked)
             }
             "find" -> {
@@ -2352,8 +2355,8 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (state.b("r.searchSupported")) B("search", "Kitapta ara", "set:r.toc:find", io = true, selected = toc == "find")
             if (toc == "bm") B("bookmark", stringResource(
-                if (state.i("r.page") in state.ints("r.bms")) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add,
-            ), "bm", io = true, selected = state.i("r.page") in state.ints("r.bms"))
+                if (state.bookmarksHere.isNotEmpty()) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add,
+            ), "bm", io = true, selected = state.bookmarksHere.isNotEmpty())
         }
         MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             ContentsTab("toc", tr("İçindekiler"), "toc", toc)
