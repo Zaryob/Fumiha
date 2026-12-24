@@ -658,7 +658,7 @@ internal class ReadingModel(
     private var voiceMove = false
     /** Set when the person turned while the reading was paused: the resume goes on from the page in view. */
     private var speechResumeAtView = false
-    private val voicePace by lazy { VoicePace(preferences) }
+    private val voicePace by lazy { VoicePace(preferences) { screenIsOff(application) } }
     private var slowVoiceTold = false
     private val neuralVoice = NeuralVoiceStore(application)
 
@@ -4668,7 +4668,8 @@ internal class ReadingModel(
 
     /** Says once that this device makes the voice slower than it speaks, and what helps. */
     private fun tellSlowVoice() {
-        if (slowVoiceTold || (voicePace.cost?.ratio ?: 9f) >= 1f) return
+        // With the screen off nobody reads it; it is said at the next sound heard with the screen on.
+        if (slowVoiceTold || !voicePace.failing || screenIsOff(getApplication())) return
         slowVoiceTold = true
         // Slow for want of the faster networks: they are fetched, or asked for even if put off before.
         if ((leader ?: this).fetchFasterVoice()) return
@@ -5669,7 +5670,7 @@ internal class ReadingModel(
                     var current: Spoken? = null
                     // Sentences are made whole, so a long one is ready in time only when it was made well
                     // before: about a minute ahead, and a device that makes speech more slowly than it
-                    // speaks is never left idle: while a sentence sounds, or the reading is paused, it
+                    // speaks, if only with its screen off, is never left idle: while a sentence sounds, or the reading is paused, it
                     // makes the next ten minutes.
                     makingAhead = if (speech is NeuralSpeech) launch {
                         var next = at

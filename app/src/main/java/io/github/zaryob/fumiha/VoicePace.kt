@@ -35,12 +35,30 @@ internal data class VoiceCost(val fixed: Float, val step: Float) {
  * XNNPACK shapes the sound faster on some processors and more slowly on others. The first reading does
  * without it, a later one tries it, and whichever took less is kept to.
  */
-internal class VoicePace(private val preferences: SharedPreferences) {
+internal class VoicePace(private val preferences: SharedPreferences, private val dark: () -> Boolean = { false }) {
     /** Read anew each time: a chapter prepared beside the open book measures the same device. */
-    val cost: VoiceCost? get() = preferences.getFloat(STEP, 0f).takeIf { it > 0f }?.let { VoiceCost(preferences.getFloat(FIXED, 0f), it) }
+    val cost: VoiceCost? get() = kept(FIXED, STEP)
 
-    /** Whether the voice is made so slowly that a pause is better used to make what comes next. */
-    val behind: Boolean get() = (cost?.ratio ?: 9f) < 1.25f
+    /**
+     * The cost while the screen is off, measured apart. Some phones then leave the app only their weak
+     * cores, whatever it plays: one that made speech in 0.6 of its length took 1.7 times its length.
+     */
+    val darkCost: VoiceCost? get() = kept(DARK_FIXED, DARK_STEP)
+
+    private fun kept(fixed: String, step: String) =
+        preferences.getFloat(step, 0f).takeIf { it > 0f }?.let { VoiceCost(preferences.getFloat(fixed, 0f), it) }
+
+    /** How many times faster than speech the voice is made with the screen off: as measured, or as bad as was seen. */
+    private val darkRatio: Float get() = darkCost?.ratio ?: ((cost?.ratio ?: 9f) / DARK_LOSS)
+
+    /**
+     * Whether the voice is made so slowly, now or once the screen goes off, that every moment is
+     * better used to make what comes next.
+     */
+    val behind: Boolean get() = minOf(cost?.ratio ?: 9f, darkRatio) < 1.25f
+
+    /** Whether the voice was measured not to keep up with itself, be it only with the screen off. */
+    val failing: Boolean get() = minOf(cost?.ratio ?: 9f, darkCost?.ratio ?: 9f) < 1f
 
     /**
      * Steps a chapter is prepared in: more than while somebody listens, unless this device is so slow
@@ -49,14 +67,14 @@ internal class VoicePace(private val preferences: SharedPreferences) {
     val preparingSteps: Int? get() = cost?.let { if (behind) VoiceCost.LIVE_STEPS else VoiceCost.FULL_STEPS }
 
     /** Minutes it takes to prepare [letters], or null until the speed is known. */
-    fun minutes(letters: Float): Int? = cost?.let { ceil(letters / LETTERS_A_SECOND * it.load(preparingSteps ?: VoiceCost.LIVE_STEPS) / 60).toInt() }
+    fun minutes(letters: Float): Int? = (darkCost.takeIf { dark() } ?: cost)?.let { ceil(letters / LETTERS_A_SECOND * it.load(preparingSteps ?: VoiceCost.LIVE_STEPS) / 60).toInt() }
 
     /** Forgets what was measured with other networks than those opened now, [fast] ones or the publisher's. */
     fun openedWith(fast: Boolean) {
         val networks = if (fast) 2 else 1
         if (preferences.getInt(NETWORKS, 0) == networks) return
         preferences.edit {
-            for (key in listOf(FIXED, STEP, WITH, WITH + COUNT, WITHOUT, WITHOUT + COUNT)) remove(key)
+            for (key in listOf(FIXED, STEP, DARK_FIXED, DARK_STEP, WITH, WITH + COUNT, WITHOUT, WITHOUT + COUNT)) remove(key)
             putInt(NETWORKS, networks)
         }
     }
@@ -72,6 +90,15 @@ internal class VoicePace(private val preferences: SharedPreferences) {
     private fun tried(way: String) = preferences.getFloat(way, 0f).takeIf { it > 0f && preferences.getInt(way + COUNT, 0) >= ENOUGH }
 
     fun record(measured: VoiceCost, accelerated: Boolean) {
+        if (dark()) {
+            // Other cores: it says nothing of the cost with the screen on, nor of the better way to run.
+            val now = darkCost?.after(measured) ?: measured
+            preferences.edit {
+                putFloat(DARK_FIXED, now.fixed)
+                putFloat(DARK_STEP, now.step)
+            }
+            return
+        }
         val now = cost?.after(measured) ?: measured
         val way = if (accelerated) WITH else WITHOUT
         val count = preferences.getInt(way + COUNT, 0)
@@ -93,12 +120,17 @@ internal class VoicePace(private val preferences: SharedPreferences) {
     private companion object {
         const val FIXED = "speech.cost.fixed"
         const val STEP = "speech.cost.step"
+        const val DARK_FIXED = "speech.cost.dark.fixed"
+        const val DARK_STEP = "speech.cost.dark.step"
         const val WITH = "speech.xnnpack.step"
         const val WITHOUT = "speech.cpu.step"
         const val COUNT = ".count"
 
         /** Which networks the rest was measured with: 1 the publisher's, 2 the fast ones. */
         const val NETWORKS = "speech.cost.networks"
+
+        /** How many times slower the voice was seen to be made with the screen off. */
+        const val DARK_LOSS = 2.8f
 
         /** Letters the voice speaks in a second, on the whole. */
         const val LETTERS_A_SECOND = 15f

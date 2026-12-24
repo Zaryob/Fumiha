@@ -59,7 +59,7 @@ internal object VoicePrepare {
             }
             try {
                 val prepared = preparedSpeech(app)
-                val pace = VoicePace(preferences)
+                val pace = VoicePace(preferences) { screenIsOff(app) }
                 // What an earlier start made counts from the beginning, so a chapter is gone on with where it was left.
                 val left = withContext(Dispatchers.IO) { prepared.lettersLeft(texts, voice, locale, draft = pace.behind) }
                 val whole = texts.sumOf { it.length }.coerceAtLeast(1)
@@ -88,6 +88,9 @@ internal object VoicePrepare {
         job?.cancel()
     }
 }
+
+/** Whether the screen is off, when some phones keep the app off their strong cores. */
+internal fun screenIsOff(context: Context): Boolean = context.getSystemService(PowerManager::class.java)?.isInteractive == false
 
 /** Whether the device says it has grown at least as hot as [status]; before Android 10 it does not say. */
 internal fun deviceIsHot(context: Context, status: Int): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
