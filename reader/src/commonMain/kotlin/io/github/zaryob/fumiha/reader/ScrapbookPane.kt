@@ -757,6 +757,7 @@ private fun NotebookPagePen(
                     }
                 },
                 onClose = {
+                    penAfterNotebook(state)?.let(dispatch)
                     take("select")
                     // What was picked was picked for the bar's tools: it is let go with the bar.
                     book.selection = emptySet()

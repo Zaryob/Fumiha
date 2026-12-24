@@ -1736,6 +1736,7 @@ private fun FumihaIosAppRoot(
             io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current.threePanels,
         ),
         controller.notebookHost.scrapbook, front.notebookHost.scrapbook, controller.notebookBeside?.notebookHost?.scrapbook,
+        onLeave = { io.github.zaryob.fumiha.reader.penAfterNotebook(front.currentState())?.let(front::dispatch) },
     )
     PrototypeTheme(
         labels = state.b("labels"),

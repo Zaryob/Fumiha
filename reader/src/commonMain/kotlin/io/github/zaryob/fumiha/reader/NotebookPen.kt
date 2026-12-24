@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import io.github.zaryob.fumiha.notebook.ScrapbookController
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.notebookShapeTools
 
 /**
  * The one pen a book and a notebook beside it share. The notebook's bar is the only pen menu on
@@ -164,15 +165,24 @@ fun notebookPlace(state: UiState, threePanels: Boolean): String = when {
  * place the bar goes with it, so it is never found open on a notebook opened later.
  */
 @Composable
-fun NotebookPenBarLasts(place: String, vararg notebooks: ScrapbookController?) {
+fun NotebookPenBarLasts(place: String, vararg notebooks: ScrapbookController?, onLeave: () -> Unit = {}) {
+    val leave by rememberUpdatedState(onLeave)
     val held = remember { arrayOf(place) }
     val all by rememberUpdatedState(notebooks)
     LaunchedEffect(place) {
         if (held[0] == place) return@LaunchedEffect
         held[0] = place
         all.forEach { it?.putPenAway() }
+        leave()
     }
 }
+
+/**
+ * What a notebook's bar does as it goes: a shape or the fill in hand is a tool of the page drawn on,
+ * and the book opened next begins with its pen.
+ */
+fun penAfterNotebook(state: UiState): String? =
+    "penPick:${state.i("r.pen.slot")}".takeIf { state.s("r.pen.tool") in notebookShapeTools }
 
 /**
  * How much of its foot a page lying at [page] in the window keeps free for the pen bar at [bar]:

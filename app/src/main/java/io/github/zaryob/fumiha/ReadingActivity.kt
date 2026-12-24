@@ -579,6 +579,7 @@ class ReadingActivity : FragmentActivity() {
             io.github.zaryob.fumiha.reader.NotebookPenBarLasts(
                 io.github.zaryob.fumiha.reader.notebookPlace(notebookReader.state, window.threePanels),
                 primary.scrapbook, model.scrapbook, primary.notebookBeside?.scrapbook,
+                onLeave = { io.github.zaryob.fumiha.reader.penAfterNotebook(model.state)?.let(::dispatch) },
             )
             PrototypeTheme(
                 state.s("labels") == "all",
