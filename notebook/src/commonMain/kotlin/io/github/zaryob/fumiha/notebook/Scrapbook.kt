@@ -20,11 +20,15 @@ import io.github.zaryob.fumiha.ink.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.ink.READER_INK_WIDTH
 import io.github.zaryob.fumiha.ink.decodeStudyInk
 import io.github.zaryob.fumiha.ink.findScribbleErasedIndices
+import io.github.zaryob.fumiha.ink.buildShapeStrokePoints
 import io.github.zaryob.fumiha.ink.eraseStrokesWithMode
+import io.github.zaryob.fumiha.ink.findEnclosingClosedPolygon
 import io.github.zaryob.fumiha.ink.notebookInkColor
 import io.github.zaryob.fumiha.ink.parseStrokePoints
 import io.github.zaryob.fumiha.ink.penEraserRadius
+import io.github.zaryob.fumiha.ink.pointInLoop
 import io.github.zaryob.fumiha.ink.scribbleEraseTools
+import io.github.zaryob.fumiha.ink.shapeLineStyles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -136,6 +140,8 @@ data class ScrapStroke(
     val kind: String = "",
     /** One for each of [points], or empty when the pen told nothing. */
     val feel: List<PenFeel> = emptyList(),
+    /** A shape's line style; empty for a solid line. */
+    val dash: String = "",
 ) {
     fun samples(): List<InkSample> = points.mapIndexed { index, (x, y) ->
         val held = feel.getOrNull(index)
@@ -147,8 +153,22 @@ data class ScrapStroke(
     val right get() = points.maxOf { it.first }
     val bottom get() = points.maxOf { it.second }
     fun near(px: Float, py: Float, slop: Float) =
-        px in (left - slop)..(right + slop) && py in (top - slop)..(bottom + slop) &&
-            points.any { (x, y) -> (x - px) * (x - px) + (y - py) * (y - py) <= slop * slop * 4 }
+        px in (left - slop)..(right + slop) && py in (top - slop)..(bottom + slop) && when (kind) {
+            "fill" -> pointInLoop(px, py, points)
+            // A shape is kept as its corners alone, so its sides count too.
+            "shapes" -> points.zipWithNext().any { (from, to) -> nearSide(px, py, from, to, slop * 2) }
+            else -> points.any { (x, y) -> (x - px) * (x - px) + (y - py) * (y - py) <= slop * slop * 4 }
+        }
+}
+
+private fun nearSide(px: Float, py: Float, from: Pair<Float, Float>, to: Pair<Float, Float>, reach: Float): Boolean {
+    val dx = to.first - from.first
+    val dy = to.second - from.second
+    val length = dx * dx + dy * dy
+    val along = if (length == 0f) 0f else (((px - from.first) * dx + (py - from.second) * dy) / length).coerceIn(0f, 1f)
+    val x = from.first + dx * along - px
+    val y = from.second + dy * along - py
+    return x * x + y * y <= reach * reach
 }
 
 fun penStroke(id: String, width: Float, color: String, kind: String, samples: List<InkSample>) = ScrapStroke(
@@ -476,6 +496,7 @@ fun ScrapPage.encode(): String = buildString {
                 w.field("pts", stroke.points.joinToString(" ") { (x, y) -> "${(x * 10).toInt() / 10f},${(y * 10).toInt() / 10f}" })
                 if (stroke.kind.isNotEmpty()) w.field("kind", stroke.kind)
                 if (stroke.feel.isNotEmpty()) w.field("feel", stroke.encodeFeel())
+                if (stroke.dash.isNotEmpty()) w.field("dash", stroke.dash)
             }
         }
     }
@@ -518,6 +539,7 @@ fun decodeScrapPage(raw: String): ScrapPage = runCatching {
                 },
                 kind = (stroke["kind"] as? String).orEmpty(),
                 feel = decodeFeel((stroke["feel"] as? String).orEmpty()),
+                dash = (stroke["dash"] as? String)?.takeIf { it in shapeLineStyles }.orEmpty(),
             )
         }.filter { it.points.isNotEmpty() },
         template = (json["template"] as? String)?.trim()?.takeIf(::isValidPaperTemplateId),
@@ -1273,6 +1295,21 @@ class ScrapbookController(
         return false
     }
 
+    /** Draws [shape] between the two ends of a drag, all in the sheet's own units. */
+    fun commitShape(shape: String, dash: String, from: Pair<Float, Float>, to: Pair<Float, Float>, width: Float, color: String) {
+        val points = shapeOnSheet(page, shape, from, to) ?: return
+        val stroke = ScrapStroke(newId("s"), width, color, points, "shapes", dash = dash.takeIf { it != "solid" }.orEmpty())
+        edit { it.copy(strokes = it.strokes + stroke) }
+    }
+
+    /** Fills the closed line round a touched place; false where no line closes round it. */
+    fun fillAt(x: Float, y: Float, color: String): Boolean {
+        val lines = page.strokes.map { DemoStroke(it.width, it.color, encodeInkSamples(it.samples()), it.kind) }
+        val area = findEnclosingClosedPolygon(lines, x, y) ?: return false
+        edit { it.copy(strokes = it.strokes + ScrapStroke(newId("s"), 2f, color, area, "fill")) }
+        return true
+    }
+
     private fun markDirty(index: Int) {
         dirty += index
         saveTimer?.cancel()
@@ -1353,7 +1390,7 @@ class ScrapbookController(
 fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Float, Float>>, newId: () -> String): ScrapPage {
     if (strokes.isEmpty() || sweep.isEmpty()) return this
     val demo = strokes.map { stroke ->
-        DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.samples()), stroke.kind)
+        DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.samples()), stroke.kind, dash = stroke.dash)
     }
     val originals = demo.zip(strokes).toMap()
     val left = eraseStrokesWithMode(
@@ -1361,7 +1398,7 @@ fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Float, Float>
     )
     if (left == demo) return this
     return copy(strokes = left.map { piece ->
-        originals[piece] ?: penStroke(newId(), piece.w, piece.c, piece.kind, parseInkSamples(piece.pts))
+        originals[piece] ?: penStroke(newId(), piece.w, piece.c, piece.kind, parseInkSamples(piece.pts)).copy(dash = piece.dash)
     })
 }
 
@@ -1371,9 +1408,21 @@ fun ScrapPage.scribbleErased(
 ): ScrapPage {
     if (strokes.isEmpty() || sweep.size < 6) return this
     val demo = strokes.map { stroke ->
-        DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.samples()), stroke.kind)
+        DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.samples()), stroke.kind, dash = stroke.dash)
     }
     val removed = findScribbleErasedIndices(demo, sweep, radius)
     if (removed.isEmpty()) return this
     return copy(strokes = strokes.filterIndexed { index, _ -> index !in removed })
 }
+
+/** The points of [shape] dragged [from] one place [to] another on [sheet], or null for a touch that never moved. */
+fun shapeOnSheet(sheet: ScrapPage, shape: String, from: Pair<Float, Float>, to: Pair<Float, Float>): List<Pair<Float, Float>>? {
+    fun held(at: Pair<Float, Float>) = at.first.coerceIn(0f, sheet.width) to at.second.coerceIn(0f, sheet.height)
+    val start = held(from)
+    val end = held(to)
+    if (max(kotlin.math.abs(end.first - start.first), kotlin.math.abs(end.second - start.second)) < SHAPE_LEAST) return null
+    return buildShapeStrokePoints(shape, start, end).map(::held)
+}
+
+/** A drag shorter than this, in sheet units, is a touch and not a shape. */
+private const val SHAPE_LEAST = 6f

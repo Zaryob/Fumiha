@@ -273,7 +273,12 @@ enum WidgetSnapshotStore {
                         for p in points.dropFirst() {
                             cg.addLine(to: CGPoint(x: p.x * scale, y: p.y * scale))
                         }
-                        cg.strokePath()
+                        if kind == "fill" {
+                            cg.setFillColor(baseColor.withAlphaComponent(0.43).cgColor)
+                            cg.fillPath()
+                        } else {
+                            cg.strokePath()
+                        }
                     }
                 }
             }

@@ -707,8 +707,9 @@ internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
     colorScreen: Boolean,
     sheetWidth: Float,
     sheetHeight: Float,
+    dash: String,
 ) -> Unit = remember {
-    { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight ->
-        drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight)
+    { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
+        drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash)
     }
 }

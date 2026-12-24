@@ -181,6 +181,7 @@ internal expect fun rememberNotebookStrokeDrawer(): DrawScope.(
     colorScreen: Boolean,
     sheetWidth: Float,
     sheetHeight: Float,
+    dash: String,
 ) -> Unit
 
 

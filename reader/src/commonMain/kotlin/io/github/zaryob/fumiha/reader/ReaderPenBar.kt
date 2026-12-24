@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.runtime.CompositionLocalProvider
 import io.github.zaryob.fumiha.core.ui.motionSpec
 import io.github.zaryob.fumiha.core.ui.Motion
 import androidx.compose.animation.animateContentSize
@@ -573,7 +574,7 @@ private fun PenStrip(
 /**
  * The pen bar for writing surfaces beside the page: a notebook page and the live note. It shares
  * the reader's three pens and eraser, so a pen set up once writes the same everywhere, and leaves
- * out the page's own tools (shapes, lasso, shortcuts). Picking a pen here does not put the book's
+ * out the page's own tools (lasso, shortcuts); a notebook has the [shapes] too. Picking a pen here does not put the book's
  * page into pen mode. A second tap on the pen in hand, or on the eraser, opens its options.
  */
 @Composable
@@ -608,6 +609,8 @@ fun NotePenBar(
     panelFirst: Boolean = false,
     /** Laid on the bar itself, without its panel: for a caller that needs to know where the bar lies. */
     barModifier: Modifier = Modifier,
+    /** The page takes shapes and fills, so the bar has their button. */
+    shapes: Boolean = false,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     var panel by remember { mutableStateOf<String?>(null) }
@@ -676,6 +679,27 @@ fun NotePenBar(
                     },
                 contentAlignment = Alignment.Center,
             ) { Icon("eraser", Modifier.size(26.dp), if (erasing) Paper else Ink) }
+            if (shapes) {
+                val filling = penInHand && tool == "fill"
+                val drawing = filling || (penInHand && tool == "shapes")
+                val label = stringResource(if (filling) Res.string.reader_pen_fill else Res.string.reader_pen_shapes)
+                Box(
+                    Modifier
+                        .size(BarItem)
+                        .barSelection(drawing)
+                        .testTag("note-pen-shapes")
+                        .semantics { contentDescription = label; if (drawing) selected = true }
+                        .clickable(role = Role.Button) {
+                            onTakePen()
+                            if (!drawing || filling) dispatch("set:r.pen.tool:shapes")
+                            panel = if (drawing && !filling && panel == "shapes") null else "shapes"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (filling) Icon("fill", Modifier.size(26.dp), Paper)
+                    else PenShapeGlyph(state.penShape(), if (drawing) Paper else Ink, Modifier.size(26.dp))
+                }
+            }
             if (!vertical) steps()
         }
         // The way out stays put at the bar's end while the rest scrolls, so a short bar never hides it.
@@ -723,7 +747,31 @@ fun NotePenBar(
     }
     val options: @Composable () -> Unit = {
         panel?.let { kind ->
-            if (kind != "eraser" || tool == "eraser") {
+            if (kind == "shapes") {
+                // The panel is the book's; what is picked in it here must not take the book's pen out.
+                val pick: (String) -> Unit = { action ->
+                    val value = action.substringAfter(':', "")
+                    when (action.substringBefore(':')) {
+                        "penShape" -> {
+                            dispatch("set:r.pen.shape:$value")
+                            dispatch("set:r.pen.tool:shapes")
+                            panel = null
+                        }
+                        "penDash" -> {
+                            dispatch("set:r.pen.dash:$value")
+                            dispatch("set:r.pen.tool:shapes")
+                        }
+                        "penTool" -> {
+                            dispatch("set:r.pen.tool:$value")
+                            panel = null
+                        }
+                        else -> dispatch(action)
+                    }
+                }
+                CompositionLocalProvider(LocalDispatch provides pick) {
+                    PenPanel(state, kind, panelWidth, panelMaxHeight, hasInk, clearAction)
+                }
+            } else if (kind != "eraser" || tool == "eraser") {
                 PenPanel(state, kind, panelWidth, panelMaxHeight, hasInk, clearAction)
             }
         }

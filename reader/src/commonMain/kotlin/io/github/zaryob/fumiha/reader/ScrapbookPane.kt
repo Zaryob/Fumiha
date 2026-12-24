@@ -103,6 +103,7 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.state.notebookCover
 import io.github.zaryob.fumiha.state.notebookInkColor
+import io.github.zaryob.fumiha.state.notebookShapeTools
 import io.github.zaryob.fumiha.state.penToolWidth
 import io.github.zaryob.fumiha.core.ui.ControlShape
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -739,7 +740,7 @@ private fun NotebookPagePen(
                 undoAction = sharedUndoAction(undoOn),
                 canRedo = pairRedo ?: if (penLink != null) redoOn != null else book.canRedo,
                 redoAction = sharedRedoAction(redoOn),
-                hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
+                hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk", shapes = true,
                 modifier = barPlace.padding(horizontal = 8.dp, vertical = if (phone) 8.dp else 0.dp),
                 rise = !upper || phone,
                 // A pen touch on the notebook's page folds the panel, and so does a tap on the book beside it.
@@ -855,12 +856,12 @@ internal fun DrawScope.drawScrapStroke(
     scale: Float,
     colorScreen: Boolean,
     sheet: ScrapPage,
-    drawNativeStroke: DrawScope.(String, String, Float, List<InkSample>, Boolean, Float, Float) -> Unit,
+    drawNativeStroke: DrawScope.(String, String, Float, List<InkSample>, Boolean, Float, Float, String) -> Unit,
 ) {
     if (stroke.kind.isNotEmpty()) {
         // The page's drawing gives each tip its own strength, so the stored see-through part is left out.
         val color = if (stroke.color.length == 9) "#" + stroke.color.takeLast(6) else stroke.color
-        drawNativeStroke(stroke.kind, color, stroke.width, stroke.samples(), colorScreen, sheet.width, sheet.height)
+        drawNativeStroke(stroke.kind, color, stroke.width, stroke.samples(), colorScreen, sheet.width, sheet.height, stroke.dash)
         return
     }
     // Saved before notebooks kept the pen: a plain line, as it has always looked.
@@ -1238,10 +1239,16 @@ private fun ScrapSheet(
                     }
                 }
                 if (writable && (!book.nativePen || fingerWrites)) androidx.compose.runtime.key(book.notebookId, book.pageIndex) {
-                    val tool = state.notePenTool()
+                    val tool = state.notebookTool()
                     val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
                     val color = state.s("r.pen.color", "#1E1D1B")
-                    NotebookInkSurface(
+                    if (tool in notebookShapeTools) NotebookShapeSurface(
+                        state, book, scale, with(density) { width.dp.toPx() } / scale, color, fingerWrites, drawStroke,
+                        onStart = {
+                            penLink?.wrote(PEN_ON_NOTEBOOK)
+                            book.penTouches++
+                        },
+                    ) else NotebookInkSurface(
                         tool, parsePaperInkColor(notebookInkColor(tool, color)), width,
                         fingerOnly = book.nativePen,
                         passFingers = !fingerWrites && !book.penBarOpen,

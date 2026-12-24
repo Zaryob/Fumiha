@@ -40,6 +40,8 @@ fun inkPaperExit(fromX: Float, fromY: Float, toX: Float, toY: Float): Pair<Float
 fun inkSnippet(strokes: List<DemoStroke>): InkSnippet? = io.github.zaryob.fumiha.ink.inkSnippet(strokes)
 
 fun penToolWidth(tool: String, width: Float): Float = io.github.zaryob.fumiha.ink.penToolWidth(tool, width)
+/** The tools of the shapes panel; a notebook takes them as ordinary touches, never through a pen engine. */
+val notebookShapeTools = setOf("shapes", "fill")
 fun penShownWidth(tool: String, width: Float): Float = io.github.zaryob.fumiha.ink.penShownWidth(tool, width)
 fun notebookInkColor(tool: String, hex: String): String = io.github.zaryob.fumiha.ink.notebookInkColor(tool, hex)
 fun penEraserRadius(mode: String): Float = io.github.zaryob.fumiha.ink.penEraserRadius(mode)

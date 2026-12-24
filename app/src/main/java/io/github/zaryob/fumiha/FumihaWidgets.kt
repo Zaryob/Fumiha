@@ -334,6 +334,10 @@ internal object FumihaWidgets {
             stroke.points.forEachIndexed { index, (x, y) ->
                 if (index == 0) path.moveTo(x * scale, y * scale) else path.lineTo(x * scale, y * scale)
             }
+            if (stroke.kind == "fill") {
+                ink.style = Paint.Style.FILL
+                ink.alpha = 110
+            }
             canvas.drawPath(path, ink)
         }
         canvas.restoreToCount(unshifted)

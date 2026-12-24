@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -38,6 +39,7 @@ import io.github.zaryob.fumiha.reader.resources.scrap_page_short
 import io.github.zaryob.fumiha.reader.resources.scrap_source
 import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.state.inkStrokeOpacity
+import io.github.zaryob.fumiha.state.shapeDashIntervals
 import org.jetbrains.compose.resources.getString
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -115,8 +117,8 @@ fun DrawScope.drawNotebookPage(page: ScrapPage, template: String, image: ImageBi
     clipRect {
         with(printer.paper) { drawPaper(page.template ?: template, image, scale) }
         page.strokes.forEach { stroke ->
-            drawScrapStroke(stroke, scale, colorScreen = true, page) { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight ->
-                drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, compact = true)
+            drawScrapStroke(stroke, scale, colorScreen = true, page) { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
+                drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash, compact = true)
             }
         }
         page.items.forEach { item -> if (item.isQuote) drawQuoteCard(item, scale, printer) else drawTextBox(item, scale, printer) }
@@ -198,6 +200,7 @@ internal fun DrawScope.drawNotebookStroke(
     colorScreen: Boolean,
     sheetWidth: Float,
     sheetHeight: Float,
+    dash: String = "",
     compact: Boolean = false,
 ) {
     if (samples.isEmpty()) return
@@ -233,7 +236,7 @@ internal fun DrawScope.drawNotebookStroke(
         color = drawColor,
         multiplyStroke = multiplyStroke,
         effect = null,
-        shapeDash = null,
+        shapeDash = shapeDashIntervals(dash, displayWidth)?.let { PathEffect.dashPathEffect(it) },
         isLassoPreview = false,
         compact = compact,
     )

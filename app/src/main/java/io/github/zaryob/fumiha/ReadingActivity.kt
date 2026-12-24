@@ -655,7 +655,9 @@ class ReadingActivity : FragmentActivity() {
                         val penModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible
                         // The pen engine draws on one surface at a time. Beside a book with its pen
                         // picked, the notebook's sheet has it, even if the book's own pen was out.
+                        // Shapes and fills are drawn by the app, which shows them as they are dragged.
                         if (booxDisplay != null && penSheet != null && penNotebook != null &&
+                            state.notebookTool() !in PREVIEWED_PEN_TOOLS &&
                             (!state.b("r.pen.on") || notebookPenLink.penPicked) && state.s("r.tool.mode").isEmpty()) {
                             NotebookPenHost(
                                 booxDisplay!!, penNotebook, penSheet,

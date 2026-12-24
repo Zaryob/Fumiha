@@ -758,6 +758,7 @@ fun DrawScope.drawNotebookInk(
     nativeRenderer: NativeStrokeRenderer?,
     sheetWidth: Float = READER_INK_WIDTH.toFloat(),
     sheetHeight: Float = READER_INK_HEIGHT.toFloat(),
+    dash: String = "",
 ) {
     val sheet = InkProjection(0f, 0f, size.width, size.height)
     // A book page's drawing measures every sheet as an upright one; a sheet on its side is fitted to that.
@@ -766,7 +767,7 @@ fun DrawScope.drawNotebookInk(
     val fitted = if (toWidth == 1f && toHeight == 1f) samples else samples.map { it.copy(x = it.x * toWidth, y = it.y * toHeight) }
     val pageWidth = width * toWidth
     val widthDp = pageWidth / READER_INK_WIDTH * size.width / density
-    drawStrokeEntry(StrokeData(widthDp, color, fitted, kind, pageWidth = pageWidth), sheet, colorScreen, nativeRenderer,
+    drawStrokeEntry(StrokeData(widthDp, color, fitted, kind, pageWidth = pageWidth, dash = dash), sheet, colorScreen, nativeRenderer,
         isPreview = false, isLassoPreview = false)
 }
 
@@ -804,11 +805,12 @@ internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
     colorScreen: Boolean,
     sheetWidth: Float,
     sheetHeight: Float,
+    dash: String,
 ) -> Unit {
     val renderer = LocalNativeStrokeRenderer.current
     return remember(renderer) {
-        { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight ->
-            drawNotebookInk(kind, color, width, samples, colorScreen, renderer, sheetWidth, sheetHeight)
+        { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
+            drawNotebookInk(kind, color, width, samples, colorScreen, renderer, sheetWidth, sheetHeight, dash)
         }
     }
 }

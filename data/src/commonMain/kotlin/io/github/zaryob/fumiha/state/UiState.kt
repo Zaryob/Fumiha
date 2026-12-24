@@ -380,6 +380,9 @@ data class UiState internal constructor(
         !b("r.pen.on") -> false
         else -> penPanel() != null
     }
+    /** The tool in hand on a notebook's page, which takes shapes and fills beside the pens. */
+    fun notebookTool(): String = s("r.pen.tool").takeIf { it in notebookShapeTools } ?: notePenTool()
+
     fun notePenTool(): String = s("r.pen.tool").takeIf { it in readerPenTips || it == "eraser" } ?: "pen"
 
     /** The physical eraser on the back of a pen always removes whole strokes. */
