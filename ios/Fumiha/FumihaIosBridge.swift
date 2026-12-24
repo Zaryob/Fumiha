@@ -2875,8 +2875,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     return true
                 }
             }
-            if command == "zone" || command == "zact", case .flow = activeOpenedDocument, activeHostView != nil {
-                // A tap that turns the page goes the way every other turn goes, through the chapter's own pages.
+            if command == "zone" || command == "zact", activeOpenedDocument != nil, activeHostView != nil {
+                // A tap that turns the page goes the way every other turn goes: through a chapter's own
+                // pages, and with the turn the reader has chosen, which a tap on a PDF went without.
                 let delta = FumihaIosRootKt.pageTurnOf(state: state, action: action)
                 if delta != 0 {
                     controller.dispatch(action: "turn:\(delta)")
@@ -2992,7 +2993,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let moved = now.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
             || now.i(path: "r.turns", default: 0) != state.i(path: "r.turns", default: 0)
         if moved {
-            host.letPageLeave(style: style, toLeft: (delta > 0) != state.b(path: "r.rtl", default: false))
+            host.letPageLeave(style: style, back: delta < 0, rightToLeft: state.b(path: "r.rtl", default: false))
         } else {
             host.dropHeldPage()
         }
