@@ -287,9 +287,13 @@ final class ScreenTurn: NSObject, UIApplicationDelegate {
 
     static func hold(_ direction: String) {
         let wanted = ["portrait", "landscape"].contains(direction) ? direction : "system"
-        guard wanted != held else { return }
+        let changed = wanted != held
         held = wanted
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes where scene.activationState != .unattached {
+            // A turn the system put off, or took back while another app was in front, is asked for again.
+            let astray = wanted == "portrait" && scene.interfaceOrientation.isLandscape
+                || wanted == "landscape" && scene.interfaceOrientation.isPortrait
+            guard changed || astray else { continue }
             for window in scene.windows { window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
             if wanted != "system" { scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed)) }
         }
