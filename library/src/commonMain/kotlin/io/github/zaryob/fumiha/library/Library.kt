@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -125,7 +126,10 @@ fun PrototypeLibrary(
     Box(modifier) {
     FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
         when (state.s("screen")) {
-            "search" -> SearchScreen(state, contentMod)
+            "search" -> Box(contentMod) {
+                SearchScreen(state, Modifier.fillMaxSize())
+                if (state.s("sheet") == "elsewhere") LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter))
+            }
             "stats" -> StatsScreen(state, contentMod)
             "profile" -> ProfileScreen(state, contentMod)
             "notes" -> Box(contentMod) {
@@ -403,7 +407,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
         val source = state.s("lib.source", "all")
         val catalog = state.catalog
         val live = catalog != null
-        val hasBooks = !live || state.books.isNotEmpty()
+        val hasBooks = !live || state.books.isNotEmpty() || state.elsewhereShown.isNotEmpty()
         val firstRun = catalog != null && !catalog.hasSources && !hasBooks
         var measuredFooterHeight by remember { mutableIntStateOf(0) }
         val footerHeight = if (measuredFooterHeight > 0) with(LocalDensity.current) { measuredFooterHeight.toDp() } else 56.dp
@@ -955,8 +959,9 @@ private fun BookGrid(
                             interactionSource = null,
                             indication = null,
                             role = Role.Button,
-                            onLongClick = { dispatch("info:${book.id}") },
+                            onLongClick = { dispatch(if (book.elsewhere) "elsewhere:${book.id}" else "info:${book.id}") },
                             onClick = {
+                                if (book.elsewhere) return@combinedClickable dispatch("elsewhere:${book.id}")
                                 if (!selecting) BookOpening.start(book, color, images)
                                 dispatch("book:${book.id}")
                             },
@@ -966,11 +971,15 @@ private fun BookGrid(
                             BookCover(
                                 book, color,
                                 with(BookOpening) {
-                                    Modifier.width(dimensions.coverHeight * 0.72f).fillMaxHeight().selectionOutline(isSelected).coverPlace(book.id)
+                                    Modifier.width(dimensions.coverHeight * 0.72f).fillMaxHeight().selectionOutline(isSelected).coverPlace(book.id).fadedIf(book.elsewhere)
                                 },
                                 padding = dimensions.coverHeight * 0.052f,
                             )
-                            if (!selecting) ReadingStateTag(book, Modifier.align(Alignment.TopStart).width(dimensions.coverHeight * 0.72f))
+                            if (!selecting) {
+                                // On another device's book it stands low: the cover drawn for it has its title at the top.
+                                val corner = if (book.elsewhere) Alignment.BottomStart else Alignment.TopStart
+                                ReadingStateTag(book, Modifier.align(corner).width(dimensions.coverHeight * 0.72f))
+                            }
                             if (selecting) {
                                 Box(
                                     Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
@@ -989,7 +998,7 @@ private fun BookGrid(
                             // The author follows the title at once; the caption's own height keeps the rows level.
                             LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
                             // The tag on the cover already says new or finished; the line under it need not repeat it.
-                            val tagged = !selecting && book.positionLabel.isBlank() && (book.p == 0 || book.p == 100)
+                            val tagged = !selecting && !book.elsewhere && book.positionLabel.isBlank() && (book.p == 0 || book.p == 100)
                             val reached = book.positionLabel.ifBlank { bookProgress(book) }
                             // Under a phone's narrow cover there is room for the author or the format, not for both.
                             val progressMeta = when {
@@ -1017,11 +1026,20 @@ private fun BookGrid(
 }
 
 /**
- * A tag on the cover's top edge for a book not yet opened or read to its end, so either shows at a
- * glance among the covers.
+ * A tag on the cover's edge for a book not yet opened, read to its end, or kept on another device,
+ * so any of these shows at a glance among the covers.
  */
 @Composable
 private fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
+    if (book.elsewhere) {
+        // Written dark on light, so it is told at a glance from what the other tags say of reading.
+        Box(modifier, contentAlignment = Alignment.BottomStart) {
+            Box(Modifier.appearSoftly().background(Paper).border(1.dp, Ink).padding(horizontal = 5.dp, vertical = 2.dp)) {
+                LibraryText(stringResource(Res.string.lib_elsewhere_tag), size = 10, bold = true, maxLines = 2)
+            }
+        }
+        return
+    }
     val label = when (book.p) {
         0 -> tr("Yeni")
         100 -> tr("Bitti")
@@ -1044,8 +1062,9 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
         interactionSource = null,
         indication = null,
         role = Role.Button,
-        onLongClick = if (search) null else { { dispatch("info:${book.id}") } },
+        onLongClick = if (search) null else { { dispatch(if (book.elsewhere) "elsewhere:${book.id}" else "info:${book.id}") } },
         onClick = {
+            if (book.elsewhere) return@combinedClickable dispatch("elsewhere:${book.id}")
             if (!selecting) BookOpening.start(book, color, images)
             dispatch(if (search) "open:${book.id}" else "book:${book.id}")
         },
@@ -1066,14 +1085,16 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        BookCover(book, color, with(BookOpening) { Modifier.height(64.dp).width(46.dp).coverPlace(book.id) }, tiny = true, padding = 4.dp)
+        BookCover(book, color, with(BookOpening) { Modifier.height(64.dp).width(46.dp).coverPlace(book.id).fadedIf(book.elsewhere) }, tiny = true, padding = 4.dp)
         Column(Modifier.weight(1f)) {
             LibraryText(book.t, size = 17, bold = true, serif = true, maxLines = if (search) 2 else 1, color = Ink)
             val author = if (search || book.series.isEmpty()) book.a else "${book.a} · ${book.series} ${book.sn}"
             LibraryText(author, maxLines = 1, color = InkSecondary)
             // In search the file name goes under the title: beside it, a long name took the row's
             // width and left the title a few letters.
-            if (search && book.filename.isNotBlank()) {
+            if (book.elsewhere) {
+                LibraryText(stringResource(Res.string.lib_elsewhere_tag), size = 12, bold = true, maxLines = 1)
+            } else if (search && book.filename.isNotBlank()) {
                 LibraryText(book.filename, size = 12, color = InkSecondary, maxLines = 1)
             }
         }
@@ -1089,11 +1110,14 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
                     book.last <= 0 -> tr("Bugün")
                     else -> pluralStringResource(Res.plurals.lib_days_ago, book.last, book.last)
                 }
-                LibraryText("${bookProgress(book)} · $last", color = InkSecondary)
+                LibraryText(if (book.elsewhere) bookProgress(book) else "${bookProgress(book)} · $last", color = InkSecondary)
             }
         }
     }
 }
+
+/** A cover that stands for a book kept on another device, paler than those that open. */
+private fun Modifier.fadedIf(elsewhere: Boolean): Modifier = if (elsewhere) alpha(0.5f) else this
 
 private val coverColors = listOf(
     Color(0xFFF0D9A8), Color(0xFFDFE6D6), Color(0xFFCFD9E4),

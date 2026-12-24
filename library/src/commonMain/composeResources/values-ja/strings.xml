@@ -124,6 +124,10 @@
     <string name="lib_stats_goal_increase">目標を増やす</string>
     <string name="lib_filter_make_default">「%1$s」の既定にする</string>
     <string name="lib_file_row">ファイル：%1$s</string>
+    <string name="lib_elsewhere_tag">この端末にありません</string>
+    <string name="lib_elsewhere_body">この本のファイルは別の端末にあります。同じファイルをここに追加すると、読んだ位置、ハイライト、メモも表示されます。</string>
+    <string name="lib_elsewhere_add">ファイルを追加</string>
+    <string name="lib_elsewhere_show">ほかの端末の本を表示</string>
     <string name="lib_export_markdown">Markdown で書き出し</string>
     <string name="lib_filter_ellipsis">絞り込み…</string>
     <string name="lib_profile_title">プロフィール</string>

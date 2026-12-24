@@ -4594,7 +4594,7 @@ final class FumihaTests: XCTestCase {
     func testTheIosLibrarySaysWhatItsRemovalAndSleepTimerReallyDo() {
         let state = FumihaIosRootKt.applyCatalogSnapshot(
             state: FumihaIosRootKt.initialIosState(),
-            books: [], shelves: [], recent: [], loading: false, appVersion: "1", sources: []
+            books: [], shelves: [], recent: [], loading: false, appVersion: "1", sources: [], elsewhere: [], finishedElsewhere: 0
         )
         // Removing a book here deletes it for good, and the sleep timer is kept.
         XCTAssertEqual(state.catalog?.removeDeletesBook, true)

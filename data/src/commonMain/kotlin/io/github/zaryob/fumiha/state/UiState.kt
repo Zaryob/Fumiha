@@ -27,6 +27,8 @@ data class DemoBook(
     val openedAt: Long = -last.toLong(),
     val addedAt: Long = added.toLong(),
     val positionLabel: String = "",
+    /** Whether its file is on another device: it is shown with what was synced of it, and cannot be opened here. */
+    val elsewhere: Boolean = false,
 )
 
 data class DemoShelf(val n: String, val ids: List<Int>, val catalogId: Long? = null)
@@ -74,6 +76,10 @@ data class CatalogView(
     val supportsSleepTimer: Boolean = true,
     /** Whether the volume keys may turn pages here; Apple keeps them for the volume alone. */
     val supportsVolumeKeys: Boolean = true,
+    /** Books synced from other devices whose file is not on this one. */
+    val elsewhere: List<DemoBook> = emptyList(),
+    /** Books read to the end that are not among the library's own, but are among those of the devices synced with. */
+    val finishedElsewhere: Int = 0,
 )
 /** Minutes the screen may be left untouched before it sleeps; 0 is off. Settings and the reader offer the same ones. */
 val screenSleepMinutes = listOf(0, 15, 30, 45, 60, 90)
@@ -229,6 +235,13 @@ data class UiState internal constructor(
 
     val shelves get() = catalog?.shelves ?: fixture.shelves
     val recent get() = catalog?.recent ?: books.filter { it.p in 1..99 }.sortedBy { it.last }.take(12)
+    private val syncs get() = b("sync.connected") || b("sync.icloud.on")
+    /** The books of other devices, while this one syncs with them. */
+    val elsewhere: List<DemoBook> get() = if (syncs) catalog?.elsewhere.orEmpty() else emptyList()
+    /** Those of them the reader wants in the library, among this device's own. */
+    val elsewhereShown: List<DemoBook> get() = if (b("lib.elsewhereHidden")) emptyList() else elsewhere
+    /** Books read to the end on whichever device, so that each of them counts alike. */
+    val finishedBooks: Int get() = books.count { it.p == 100 } + if (syncs) catalog?.finishedElsewhere ?: 0 else 0
     val leftHand get() = s("hand") == "left"
     /** The open book runs from right to left, so the page after this one lies to the left. */
     val rightToLeft get() = b("r.rtl")
@@ -515,7 +528,12 @@ data class UiState internal constructor(
     fun libraryBooks(): List<DemoBook> {
         val shelf = (value("lib.shelf") as? Number)?.toInt()?.let(shelves::getOrNull)
         fun matches(group: String, value: String) = strings("lib.f.$group").let { it.isEmpty() || value in it }
-        val candidates = if (s("lib.source") == "recent" && catalog != null) catalog.recent else books
+        val candidates = when {
+            s("lib.source") == "recent" && catalog != null -> catalog.recent
+            // A book of another device is on no shelf or folder here, and nothing can be done to it by choosing it.
+            s("lib.source", "all") == "all" && !b("lib.select") -> books + elsewhereShown
+            else -> books
+        }
         return candidates.filter { book ->
             val status = when (book.p) { 0 -> "new"; 100 -> "done"; else -> "reading" }
             (s("lib.source") != "folders" || s("lib.dir").let {

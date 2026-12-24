@@ -133,6 +133,10 @@
     <string name="lib_stats_goal_increase">Increase daily goal</string>
     <string name="lib_filter_make_default">Make default for “%1$s”</string>
     <string name="lib_file_row">File: %1$s</string>
+    <string name="lib_elsewhere_tag">Not on this device</string>
+    <string name="lib_elsewhere_body">This book’s file is on another device. Add the same file here, and your place, highlights and notes come with it.</string>
+    <string name="lib_elsewhere_add">Add the file</string>
+    <string name="lib_elsewhere_show">Show books on other devices</string>
     <string name="lib_export_markdown">Export as Markdown</string>
     <string name="lib_filter_ellipsis">Filter…</string>
     <string name="lib_profile_title">Profile</string>

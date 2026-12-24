@@ -133,6 +133,10 @@
     <string name="lib_stats_goal_increase">Günlük hedefi artır</string>
     <string name="lib_filter_make_default">Bu koleksiyonun varsayılanı yap (%1$s)</string>
     <string name="lib_file_row">Dosya: %1$s</string>
+    <string name="lib_elsewhere_tag">Bu cihazda yok</string>
+    <string name="lib_elsewhere_body">Bu kitabın dosyası başka bir cihazda. Aynı dosyayı buraya eklersen kaldığın yer, vurguların ve notların da gelir.</string>
+    <string name="lib_elsewhere_add">Dosyayı ekle</string>
+    <string name="lib_elsewhere_show">Öbür cihazlardaki kitapları göster</string>
     <string name="lib_export_markdown">Markdown olarak dışa aktar</string>
     <string name="lib_filter_ellipsis">Filtrele…</string>
     <string name="lib_profile_title">Profil</string>

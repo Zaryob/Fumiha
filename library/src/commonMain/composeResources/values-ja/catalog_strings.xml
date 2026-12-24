@@ -75,14 +75,14 @@
     <string name="catalog_sync_status_disconnected">未接続</string>
     <string name="catalog_sync_never">まだ同期していません</string>
     <string name="catalog_sync_drive">Google ドライブと同期</string>
-    <string name="catalog_sync_drive_help">読書設定、読んだ位置、ハイライト、メモ、ノートをお使いの端末でそろえます。保存先はドライブ内の Fumiha 専用フォルダです。本、音声、辞書は各端末に残ります。</string>
+    <string name="catalog_sync_drive_help">読書設定、読んだ位置、読書時間、ハイライト、メモ、ノートをお使いの端末でそろえます。保存先はドライブ内の Fumiha 専用フォルダです。本、音声、辞書は各端末に残ります。</string>
     <string name="catalog_sync_drive_last">最終同期：%1$s</string>
     <string name="catalog_sync_connect">接続</string>
     <string name="catalog_sync_now">今すぐ同期</string>
     <string name="catalog_sync_forget">接続を解除して削除</string>
     <string name="catalog_sync_forget_help">Google ドライブのコピーを削除し、Fumiha の許可を取り消します。この端末のデータはそのまま残ります。</string>
     <string name="catalog_sync_icloud">iCloud と同期</string>
-    <string name="catalog_sync_icloud_help">読んだ位置、ハイライト、メモ、ノートを iPhone と iPad でそろえます。保存先はご自身の iCloud です。本は各端末に残ります。</string>
+    <string name="catalog_sync_icloud_help">読んだ位置、読書時間、ハイライト、メモ、ノートを iPhone と iPad でそろえます。保存先はご自身の iCloud です。本は各端末に残ります。</string>
     <string name="catalog_sync_turn_on">オンにする</string>
     <string name="catalog_sync_icloud_off">オフにして削除</string>
     <string name="catalog_sync_icloud_off_help">iCloud のコピーを削除します。この端末のデータはそのまま残ります。</string>

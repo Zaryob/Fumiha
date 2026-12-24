@@ -2088,6 +2088,8 @@ fun applyCatalogSnapshot(
     loading: Boolean,
     appVersion: String,
     sources: List<io.github.zaryob.fumiha.state.CatalogSource> = emptyList(),
+    elsewhere: List<DemoBook> = emptyList(),
+    finishedElsewhere: Int = 0,
 ): UiState = state.withCatalog(
     books = books,
     catalog = CatalogView(
@@ -2100,6 +2102,8 @@ fun applyCatalogSnapshot(
         supportsVolumeKeys = false,
         // Removing a book here takes it and its marks away for good, unlike Android's hide.
         removeDeletesBook = true,
+        elsewhere = elsewhere,
+        finishedElsewhere = finishedElsewhere,
     ),
 )
 

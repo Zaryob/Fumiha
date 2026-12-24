@@ -549,9 +549,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 folderIds: Set<String>(),
                 openedAt: openedMs,
                 addedAt: book.added,
-                positionLabel: Self.libraryPositionLabel(for: book, isFixed: isFixed)
+                positionLabel: Self.libraryPositionLabel(for: book, isFixed: isFixed),
+                elsewhere: false
             )
         }
+
+        let away = (try? store.database().elsewhereBooks()) ?? []
+        let hereFiles = Set(books.map { BackupBookKey(book: $0.toSharedBook()).file })
+        let demoElsewhere = away.filter { $0.shown && !hereFiles.contains($0.key.file) }.map(elsewhereView)
+        let finishedElsewhere = Set(away.filter { $0.progress?.intValue == 100 }.map(\.key.file)).subtracting(hereFiles).count
 
         let demoBooks = books.map(toDemoBook)
         let demoRecent = openedOrder.filter {
@@ -578,7 +584,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             sources: store.folders.map { folder in
                 CatalogSource(uri: folder.id, name: folder.name,
                               bookCount: Int32(Set(folder.books.values).filter { idByBookKey[$0] != nil }.count))
-            }
+            },
+            elsewhere: demoElsewhere,
+            finishedElsewhere: Int32(finishedElsewhere)
         )
         if let stats = try? store.database().readingStatsSnapshot() {
             next = applyStats(stats, to: next)
@@ -604,6 +612,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } else {
             scheduleWidgetSnapshotSync(immediate: true)
         }
+    }
+
+    /// A book of another device as the library shows it. It is not among `bookById`, so nothing here can open it.
+    private func elsewhereView(_ book: ElsewhereBook) -> DemoBook {
+        let id = CatalogDatabase.elsewhereID + book.id
+        let uiId: Int32
+        if let known = idByBookKey[id] {
+            uiId = known
+        } else {
+            uiId = nextUiId
+            nextUiId += 1
+            idByBookKey[id] = uiId
+        }
+        let opened = book.opened?.int64Value ?? 0
+        let days = (Date().timeIntervalSince1970 - Double(opened) / 1000.0) / 86_400
+        return DemoBook(
+            id: uiId, t: LibraryModelsKt.resolveBookTitle(title: book.key.title, filename: book.key.filename), a: book.key.author,
+            f: book.key.format.label, p: book.progress?.int32Value ?? 0, series: "", sn: 0, tags: [],
+            mb: Double(book.key.size) / (1024.0 * 1024.0), dir: "", last: opened > 0 ? Int32(max(0, min(998, days))) : 999, added: 0,
+            pages: 0, fixed: book.key.format.isFixedLayout, filename: book.key.filename, favorite: false, folderIds: [],
+            openedAt: opened, addedAt: 0, positionLabel: "", elsewhere: true
+        )
     }
 
     private static let tabsKey = "fumiha.reader.tabs.v1"
@@ -1328,7 +1358,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 try drive.accept(pending)
                 return (pending.merged.profile.map { SyncedProfile($0) }, pending.brought)
             }
-            return (merged.profile.map { SyncedProfile($0) }, !merged.library.isEqual(local.library))
         }.value
     }
 
@@ -4934,6 +4963,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "lib.view": state.s(path: "lib.view", default: "cover"),
             "lib.sort": state.s(path: "lib.sort", default: "recent"),
             "lib.asc": state.b(path: "lib.asc", default: false),
+            "lib.elsewhereHidden": state.b(path: "lib.elsewhereHidden", default: false),
             "notes.sort": state.s(path: "notes.sort", default: "recent"),
             "opt.awake": state.b(path: "opt.awake", default: true),
             "opt.autoScan": state.b(path: "opt.autoScan", default: true),

@@ -119,8 +119,9 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             when (tab) {
                 "books" -> {
-                    val found = remember(state.books, terms) {
-                        state.books.filter { book ->
+                    val books = state.books + state.elsewhereShown
+                    val found = remember(books, terms) {
+                        books.filter { book ->
                             val searchable = "${book.t} ${book.a} ${book.series} ${book.tags.joinToString(" ")} ${book.filename} ${book.f}"
                             terms.all { searchable.contains(it, ignoreCase = true) }
                         }
@@ -264,7 +265,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     val perBook = if (stats == null) state.recent.take(6).mapIndexed { index, book ->
         book to ((12 - index * 2) * 60L + (index * 17) % 60) * 60_000L
     } else {
-        val books = state.books.associateBy { it.id }
+        val books = (state.books + state.elsewhere).associateBy { it.id }
         // The books follow the chosen span, as the summary above them does.
         val millis = when (period) {
             "today" -> stats.todayBooksMillis
@@ -310,7 +311,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                 "total" -> stringResource(Res.string.lib_stats_all) to durationText(stats?.totalMillis ?: 128 * 3_600_000L)
                 else -> stringResource(Res.string.lib_stats_week) to durationText(stats?.daysMillis?.sum() ?: 302 * 60_000L)
             }
-            val finished = bookCount(state.books.count { it.p == 100 })
+            val finished = bookCount(state.finishedBooks)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(summary, "Bitirilen" to finished).forEach { (label, value) ->
                     Column(

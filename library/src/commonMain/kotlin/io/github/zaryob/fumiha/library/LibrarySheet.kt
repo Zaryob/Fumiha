@@ -152,6 +152,14 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
         "filter" -> FilterSheet(state, itemCount, close, modifier)
         "authors" -> AuthorsSheet(state, modifier)
         "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live, state.notebookOfBook(book.id))
+        "elsewhere" -> state.elsewhere.firstOrNull { it.id == state.i("lib.book") }?.let { away ->
+            Sheet(away.t, close, modifier) {
+                if (away.a.isNotBlank()) LibraryText(away.a)
+                LibraryText("${stringResource(Res.string.lib_file_row, away.filename)} · ${away.fileSize()}", maxLines = 2)
+                LibraryText(stringResource(Res.string.lib_elsewhere_body))
+                T(stringResource(Res.string.lib_elsewhere_add), "catalog:openFile", icon = "plus", selected = true)
+            }
+        }
         "newShelf" -> Sheet("Yeni raf", close, modifier) {
             var name by remember { mutableStateOf("") }
             val existing = remember(state.shelves) {
@@ -280,7 +288,7 @@ private fun SheetListRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier: Modifier) {
-    val books = state.books
+    val books = state.books + state.elsewhereShown
     val values = mapOf(
         "status" to statuses.keys.toList(),
         "fmt" to books.map { it.f }.distinct(),
@@ -333,6 +341,9 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             T(stringResource(Res.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"))
+            if (state.elsewhere.isNotEmpty()) {
+                T(stringResource(Res.string.lib_elsewhere_show), "tog:lib.elsewhereHidden", selected = !state.b("lib.elsewhereHidden"))
+            }
             T("Temizle", "clearf")
             LibraryText(bookCount(itemCount), Modifier.padding(top = 12.dp), bold = true)
         }
