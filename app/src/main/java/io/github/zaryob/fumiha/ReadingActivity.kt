@@ -2716,6 +2716,8 @@ class ReadingActivity : FragmentActivity() {
                         },
                         onPageLoaded = {
                             layEpubLines(model, document, host.id)
+                            // Once a key is pressed the system lays a grey over the view the keys go to: over the page.
+                            for (chapter in epubChapterViews(host, "to keep its paper white")) chapter.defaultFocusHighlightEnabled = false
                             // The chapter is there to answer now: which screen it shows is asked at once.
                             model.onEpubPageChanged(document)
                             opening?.let(model::settleEpubPlace)
