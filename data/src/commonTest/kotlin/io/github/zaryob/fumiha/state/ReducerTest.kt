@@ -395,12 +395,14 @@ class ReducerTest {
         // How wide each comes out under an ordinary hand, for a width of one: the app's own drawing
         // at a pressure of 0.6, and a pen engine as measured on the device.
         val software = mapOf("pen" to 0.99f, "ballpoint" to 1f, "pencil" to 0.99f, "charcoal" to 0.99f, "brush" to 0.9f)
-        val engine = mapOf("pen" to 0.89f, "ballpoint" to 1.23f, "pencil" to 0.94f, "charcoal" to 1.23f, "brush" to 1.73f)
+        val engine = mapOf("pen" to 0.89f, "ballpoint" to 1.23f, "pencil" to 0.94f, "charcoal" to 1.23f)
         for ((drawn, native) in listOf(software to false, engine to true)) {
             val widths = drawn.map { (tool, gain) -> io.github.zaryob.fumiha.ink.penToolWidth(tool, 6f, native) * gain }
             assertTrue(widths.max() < widths.min() * 1.45f, "$widths")
         }
         for (tool in listOf("pen", "ballpoint", "pencil", "charcoal")) assertEquals(6f, penShownWidth(tool, 6f))
+        // The engine's brush is broader on purpose: at the others' width it was one more pencil.
+        assertEquals(6f * 1.9f, io.github.zaryob.fumiha.ink.penToolWidth("brush", 6f, engine = true))
     }
 
     @Test fun penSlotSelectsFirstThenTogglesItsSettingsPanel() {

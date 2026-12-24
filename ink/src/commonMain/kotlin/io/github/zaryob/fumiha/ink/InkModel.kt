@@ -57,18 +57,19 @@ private const val INK_MARK_LINE_REACH = 1.6f
 private const val INK_MARK_MIN_REACH = 34f
 
 /**
- * Set where the device's own pen engine draws the strokes. Its brush and charcoal come out wider
- * than the width they are given, which [penToolWidth] makes up for.
+ * Set where the device's own pen engine draws the strokes. Its charcoal comes out wider than the
+ * width it is given, which [penToolWidth] makes up for.
  */
 @Volatile
 var devicePenEngine: Boolean = false
 
 /**
  * The width a stroke is written and saved with. The pens one writes with are as thick as each other
- * at the same number, under an ordinary hand; the marker and the calligraphy nibs stay broad.
+ * at the same number, under an ordinary hand; the marker and the calligraphy nibs stay broad. So
+ * does the engine's brush: narrowed to the others, it no longer swelled under a pressing hand.
  */
 fun penToolWidth(tool: String, width: Float, engine: Boolean = devicePenEngine): Float = width * when (tool) {
-    "brush" -> if (engine) 0.55f else 1.1f
+    "brush" -> if (engine) 1.9f else 1.1f
     "charcoal" -> if (engine) 0.8f else 1f
     "marker" -> 4.8f
     "underline", "strike" -> 0.7f
