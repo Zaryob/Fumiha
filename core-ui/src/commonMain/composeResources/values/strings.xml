@@ -468,7 +468,7 @@
     <string name="p_arti_sayfa">+ Page</string>
     <string name="p_okurken_ekrani_acik_tut">Keep screen on while reading</string>
     <string name="p_ekran_kendiliginden_kararmaz">The screen does not dim by itself while a book is open</string>
-    <string name="p_ekran_acik_tutulamiyor">BOOX is not letting Fumiha hold the screen; it sleeps by its own time. Give Fumiha full power access in the BOOX app settings.</string>
+    <string name="p_ekran_acik_tutulamiyor">BOOX sleeps by its own time. Allow Fumiha to change system settings, and the sleep timer below holds while you read.</string>
     <string name="p_uyku_zamanlayicisi">Sleep timer</string>
     <string name="p_uyku_zamanlayicisi_yardim">Left untouched this long, the light goes out and the device is left to sleep</string>
     <string name="p_10_dk">10 min</string>

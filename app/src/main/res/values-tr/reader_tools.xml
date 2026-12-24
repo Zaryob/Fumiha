@@ -105,7 +105,10 @@
     <string name="tools_listen_here">Buradan dinle</string>
     <string name="read_aloud_channel">Sesli okuma</string>
     <string name="tools_display_unavailable">Bu cihazda ekran ayarı değiştirilemedi.</string>
-    <string name="tools_screen_hold_refused">BOOX ekranı kendi süresinde uyutuyor. Okurken açık kalması için BOOX\'un uygulama ayarlarında Fumiha\'ya tam güç izni ver.</string>
+    <string name="sleep_permission_title">Okurken ekran açık kalsın</string>
+    <string name="sleep_permission_text">Bu BOOX, Fumiha\'da ne seçersen seç ekranı kendi süresinde uyutuyor. Fumiha\'ya sistem ayarlarını değiştirme izni verirsen, kitap açıkken o süreyi senin uyku zamanlayıcına ayarlar, kitaptan çıkınca eski hâline getirir. Başka bir ayara dokunmaz.</string>
+    <string name="sleep_permission_open">Ayarları aç</string>
+    <string name="sleep_permission_nowhere">Bu cihazda bu iznin sayfası yok.</string>
     <string name="tools_pdf_drag_select">Metni seçmek için üzerinde sürükle.</string>
     <string name="tools_saved_annotation">Kayıtlı işaret</string>
     <string name="tools_save_note">Notu kaydet</string>

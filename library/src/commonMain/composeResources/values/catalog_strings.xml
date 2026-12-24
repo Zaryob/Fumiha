@@ -31,6 +31,9 @@
     <string name="catalog_browse">Browse</string>
     <string name="catalog_supported_formats">PDF, EPUB, CBZ, uncompressed CBR, TXT, FB2, and MOBI</string>
     <string name="catalog_device_refresh_default">Device</string>
+    <string name="catalog_sleep_allow">Allow the sleep time</string>
+    <string name="catalog_sleep_allow_note">Set by Fumiha only while a book is open</string>
+    <string name="catalog_sleep_allow_button">Allow</string>
     <string name="catalog_dictionary_remove">Remove</string>
     <string name="catalog_dictionary_remove_question">Remove this dictionary and all its definitions?</string>
     <string name="catalog_dictionary_remove_confirm">Remove</string>

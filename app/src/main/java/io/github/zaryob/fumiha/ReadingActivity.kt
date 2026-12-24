@@ -229,9 +229,10 @@ class ReadingActivity : FragmentActivity() {
     private var screenKeptOn = false
     /**
      * A Boox puts itself on standby after its own auto-sleep time and ignores the window's
-     * keep-screen-on flag; only a wake lock holds it off. It grants one only to apps given full
-     * power access in the app's Boox optimisation settings, and releases it itself after 90
-     * minutes; otherwise the request is refused with a warning in the log and nothing else happens.
+     * keep-screen-on flag; only a wake lock holds it off. It grants one only to apps with full
+     * power access, which newer Booxes offer nowhere in their settings, and releases it itself after
+     * 90 minutes; otherwise the request is refused with a warning in the log and nothing else
+     * happens. The lock then counts as held here all the same, so [deviceSleepTime] is relied on.
      * The lock is held only while the reader is in front, since unlike the flag it would otherwise
      * outlive the window.
      */
@@ -250,6 +251,19 @@ class ReadingActivity : FragmentActivity() {
     private val lightWatch = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = refreshFrontLightIfVisible()
     }
+    private val deviceSleepTime by lazy {
+        DeviceSleepTime(
+            getSharedPreferences("reading", MODE_PRIVATE),
+            read = { android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, 0) },
+            write = { millis ->
+                android.provider.Settings.System.canWrite(this) && runCatching {
+                    android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, millis)
+                }.getOrDefault(false)
+            },
+        )
+    }
+    /** How long the device may stay untouched before it sleeps, or null while no book holds it. */
+    private var wantedSleep: Int? = null
     /** The front light (brightness, warmth) as it was before the sleep timer put it out. */
     private var lightBeforeSleep: Pair<Int?, Int?>? = null
     private var brightnessBeforeSleep = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -475,8 +489,17 @@ class ReadingActivity : FragmentActivity() {
             val reading = state.s("screen") == "reader"
             val keepAwake = reading && state.b("opt.awake", true)
             val sleepMinutes = state.i("opt.sleep", DEFAULT_SLEEP_MINUTES)
+            val readingAloud = state.b("r.tts") && !state.b("r.ttsPaused")
+            LaunchedEffect(keepAwake, sleepMinutes, readingAloud) {
+                wantedSleep = when {
+                    booxDisplay == null || !keepAwake -> null
+                    readingAloud || sleepMinutes <= 0 -> DeviceSleepTime.NEVER
+                    else -> sleepMinutes * 60_000
+                }
+                updateDeviceSleep()
+            }
             LaunchedEffect(keepAwake, sleepMinutes) {
-                val deviceSleep = android.provider.Settings.System.getLong(
+                val deviceSleep = if (booxDisplay != null) deviceSleepTime.own.toLong() else android.provider.Settings.System.getLong(
                     contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, 0L)
                 wakeTimer.run(keepAwake, sleepMinutes * 60_000L, deviceSleep, busy = { model.state.b("r.tts") })
             }
@@ -840,6 +863,7 @@ class ReadingActivity : FragmentActivity() {
                         CalibreCatalogDialog(calibre)
                         LegacyFolderDialog(state, ::dispatch)
                         FasterVoiceDialog(state, ::dispatch)
+                        SleepPermissionDialog(state, ::dispatch)
                     }
                 }
                 if (tourOpen) {
@@ -913,6 +937,7 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         primary.onNotificationNeeded = ::askForNotifications
+        primary.onSleepPermission = ::openSleepPermission
         primary.pagePicture = ::pictureOfEpubPage
     }
 
@@ -923,6 +948,7 @@ class ReadingActivity : FragmentActivity() {
             contentResolver.unregisterContentObserver(lightWatch)
         }
         primary.onNotificationNeeded = null
+        primary.onSleepPermission = null
         primary.pagePicture = null
         // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
         primary.setNotificationPromptOpen(false)
@@ -962,6 +988,7 @@ class ReadingActivity : FragmentActivity() {
         readerResumed = true
         updateNativePenFocus()
         updateStandbyLock()
+        updateDeviceSleep()
     }
 
     /**
@@ -1072,6 +1099,7 @@ class ReadingActivity : FragmentActivity() {
         readerResumed = false
         updateNativePenFocus()
         updateStandbyLock()
+        updateDeviceSleep()
         primary.setReaderForeground(false)
         super.onPause()
     }
@@ -1081,11 +1109,30 @@ class ReadingActivity : FragmentActivity() {
         if (screenKeptOn && readerResumed) {
             if (!lock.isHeld) {
                 lock.acquire()
-                // Refused, the lock is not held, and the device will sleep by its own time after all.
-                primary.noteScreenHold(refused = !lock.isHeld)
             }
         } else if (lock.isHeld) {
             lock.release()
+        }
+    }
+
+    /** Holds the device's auto-sleep time while a book is in front, and puts the device's own back after. */
+    private fun updateDeviceSleep() {
+        if (booxDisplay == null) return
+        val wanted = wantedSleep.takeIf { readerResumed }
+        if (wanted == null) {
+            deviceSleepTime.release()
+            return
+        }
+        // A device that waits as long by itself needs nothing.
+        val refused = deviceSleepTime.own < wanted && !deviceSleepTime.hold(wanted)
+        primary.noteScreenHold(refused)
+    }
+
+    private fun openSleepPermission() {
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$packageName")))
+        } catch (_: ActivityNotFoundException) {
+            primary.report(getString(R.string.sleep_permission_nowhere))
         }
     }
 

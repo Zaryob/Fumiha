@@ -106,7 +106,10 @@
     <string name="tools_listen_here">ここから聴く</string>
     <string name="read_aloud_channel">読み上げ</string>
     <string name="tools_display_unavailable">このデバイスでは表示を変更できませんでした。</string>
-    <string name="tools_screen_hold_refused">BOOXが独自の時間で画面をスリープさせています。読書中に点灯したままにするには、BOOXのアプリ設定でFumihaの電源制限を解除してください。</string>
+    <string name="sleep_permission_title">読書中は画面を点灯したままにする</string>
+    <string name="sleep_permission_text">このBOOXは、Fumihaでの設定にかかわらず、独自の時間で画面をスリープさせます。Fumihaにシステム設定の変更を許可すると、本を開いている間だけその時間をFumihaのスリープタイマーに合わせ、本を閉じると元に戻します。ほかの設定は変更しません。</string>
+    <string name="sleep_permission_open">設定を開く</string>
+    <string name="sleep_permission_nowhere">この端末にはこの権限の設定画面がありません。</string>
     <string name="tools_pdf_drag_select">テキストをなぞって選択してください。</string>
     <string name="tools_saved_annotation">保存した注釈</string>
     <string name="tools_save_note">メモを保存</string>

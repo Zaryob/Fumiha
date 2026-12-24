@@ -32,6 +32,9 @@
     <string name="catalog_browse">参照</string>
     <string name="catalog_supported_formats">PDF、EPUB、CBZ、非圧縮 CBR、TXT、FB2、MOBI</string>
     <string name="catalog_device_refresh_default">端末</string>
+    <string name="catalog_sleep_allow">スリープ時間の変更を許可</string>
+    <string name="catalog_sleep_allow_note">Fumihaは本を開いている間だけ設定します</string>
+    <string name="catalog_sleep_allow_button">許可</string>
     <string name="catalog_dictionary_remove">削除</string>
     <string name="catalog_dictionary_remove_question">この辞書とすべての定義を削除しますか？</string>
     <string name="catalog_dictionary_remove_confirm">削除</string>

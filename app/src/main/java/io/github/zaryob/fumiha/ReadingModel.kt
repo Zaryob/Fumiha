@@ -650,6 +650,8 @@ internal class ReadingModel(
     private val offlineTranslator = OfflineTranslator(application)
     private var selectionTranslationJob: Job? = null
     private var pageTranslationJob: Job? = null
+    /** Opens the device's page where the app is allowed to set the sleep time. */
+    var onSleepPermission: (() -> Unit)? = null
     private var narration: Job? = null
     private var speechEngine: SpeechEngine? = null
     /** A page turn the person asked for, which the engine has not answered with a move yet. */
@@ -775,15 +777,19 @@ internal class ReadingModel(
 
     fun book(id: Int): Book? = books[id]
     /**
-     * Whether the device let the app hold its screen on. A Boox refuses it to an app its own settings
-     * hold back, and sleeps by its own time whatever is chosen here: that is said once as it happens,
-     * and stays written under the setting for as long as it is so.
+     * Whether the device let the app hold its screen on. A Boox sleeps by its own time whatever is
+     * chosen here, until the app may set that time: this is asked for once as it happens (see
+     * [SleepPermissionDialog]), and stays under the setting for as long as it is so.
      */
     fun noteScreenHold(refused: Boolean) {
         if (state.b("opt.awakeRefused") != refused) state = state.update("opt.awakeRefused" to refused)
-        if (!refused || preferences.getBoolean("screenHoldTold", false)) return
-        preferences.edit { putBoolean("screenHoldTold", true) }
-        report(getApplication<Application>().getString(R.string.tools_screen_hold_refused))
+        if (!refused) {
+            if (state.b("r.sleepAsk")) state = state.update("r.sleepAsk" to false)
+            return
+        }
+        if (preferences.getBoolean("screenHoldAsked", false)) return
+        preferences.edit { putBoolean("screenHoldAsked", true) }
+        state = state.update("r.sleepAsk" to true)
     }
 
     fun setDisplayCapabilities(refresh: Boolean, temperature: Boolean) {
@@ -1850,6 +1856,8 @@ internal class ReadingModel(
                 VoiceDownload.upgrade(neuralVoice, getApplication(), asked = true)
             }
             "ttsUpgradeLater" -> state = state.update("r.voice.offer" to 0)
+            "sleepAskLater" -> state = state.update("r.sleepAsk" to false)
+            "sleepAllow" -> onSleepPermission?.invoke()
             "ttsRemoveAsk" -> state = state.update("r.voice.removing" to payload.toBoolean())
             "ttsRemove" -> {
                 stopSampling()

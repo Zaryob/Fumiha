@@ -263,3 +263,29 @@ internal fun FasterVoiceDialog(state: UiState, dispatch: (String) -> Unit) {
         }
     }
 }
+
+/** Asks once for the right to set the device's sleep time, where it alone decides when the screen goes off. */
+@Composable
+internal fun SleepPermissionDialog(state: UiState, dispatch: (String) -> Unit) {
+    if (!state.b("r.sleepAsk")) return
+    androidx.compose.ui.window.Dialog(onDismissRequest = { dispatch("sleepAskLater") }) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp)
+                .testTag("sleep-permission"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                stringResource(R.string.sleep_permission_title),
+                color = Ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+            )
+            Text(stringResource(R.string.sleep_permission_text), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                DialogButton(stringResource(R.string.tools_voice_faster_later), strong = false) { dispatch("sleepAskLater") }
+                DialogButton(stringResource(R.string.sleep_permission_open), strong = true) {
+                    dispatch("sleepAskLater")
+                    dispatch("sleepAllow")
+                }
+            }
+        }
+    }
+}
