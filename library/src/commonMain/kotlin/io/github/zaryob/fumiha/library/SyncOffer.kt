@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -109,6 +113,31 @@ fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
                 ) {
                     LibraryText(stringResource(label), size = 15, bold = true)
                 }
+            }
+        }
+    }
+}
+
+/** Asked once, with the first folder added: whether books put in it later come by themselves. */
+@Composable
+internal fun FolderScanOffer(state: UiState) {
+    if (!state.b("folders.askScan")) return
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    Box(Modifier.fillMaxSize().veil().testTag("folder-scan-offer"), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 420.dp).padding(24.dp).background(Paper).border(2.dp, Ink).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            LibraryText(stringResource(Res.string.catalog_folder_scan_title), size = 19, bold = true, serif = true)
+            LibraryText(stringResource(Res.string.catalog_folder_scan_help), size = 14, color = Ink)
+            for (yes in listOf(true, false)) Box(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).border(2.dp, Ink).clickable(role = Role.Button) {
+                    if (yes) dispatch("set:opt.autoScan:true")
+                    dispatch("set:folders.askScan:false")
+                }.padding(horizontal = 18.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                LibraryText(stringResource(if (yes) Res.string.catalog_folder_scan_yes else Res.string.catalog_folder_scan_no), size = 15, bold = true)
             }
         }
     }

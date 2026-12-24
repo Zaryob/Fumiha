@@ -79,6 +79,9 @@
 "Change the text layout?" = "Yazı düzeni değişsin mi?";
 "The drawing in this chapter belongs to the current layout and will not show after the change." = "Bu bölümdeki çizim geçerli düzene ait; değişiklikten sonra görünmez.";
 "Apply" = "Uygula";
+"The folder “%@” could not be opened. Choose it again with Add." = "“%@” klasörü açılamadı. Ekle ile yeniden seç.";
+"“%@” could not be read as a book." = "“%@” kitap olarak okunamadı.";
+"“%@” and %lld more files could not be read as books." = "“%@” ve %lld dosya daha kitap olarak okunamadı.";
 "The photo could not be read." = "Fotoğraf okunamadı.";
 "The photo could not be saved." = "Fotoğraf kaydedilemedi.";
 "Reading" = "Okuma";

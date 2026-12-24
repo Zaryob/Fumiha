@@ -145,6 +145,7 @@ fun PrototypeLibrary(
         }
     }
     NearbyShareDialog(state)
+    FolderScanOffer(state)
     }
 }
 

@@ -90,6 +90,10 @@
     <string name="catalog_sync_offer_help">本はそれぞれの端末に残ります。あとから設定で接続・解除できます。</string>
     <string name="catalog_sync_offer_google">Google で接続</string>
     <string name="catalog_sync_offer_icloud">iCloud で接続</string>
+    <string name="catalog_folder_scan_title">このフォルダにあとから入れた本も追加しますか？</string>
+    <string name="catalog_folder_scan_help">アプリを開くたびにフォルダを調べ、新しい本を本棚に追加します。設定でいつでも変更できます。</string>
+    <string name="catalog_folder_scan_yes">はい、追加する</string>
+    <string name="catalog_folder_scan_no">いいえ</string>
     <string name="catalog_sync_offer_later">今はしない</string>
     <string name="catalog_sync_forget_button">接続を解除</string>
     <string name="catalog_sync_icloud_off_button">オフにする</string>

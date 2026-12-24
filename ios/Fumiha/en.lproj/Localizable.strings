@@ -79,6 +79,9 @@
 "Change the text layout?" = "Change the text layout?";
 "The drawing in this chapter belongs to the current layout and will not show after the change." = "The drawing in this chapter belongs to the current layout and will not show after the change.";
 "Apply" = "Apply";
+"The folder “%@” could not be opened. Choose it again with Add." = "The folder “%@” could not be opened. Choose it again with Add.";
+"“%@” could not be read as a book." = "“%@” could not be read as a book.";
+"“%@” and %lld more files could not be read as books." = "“%@” and %lld more files could not be read as books.";
 "The photo could not be read." = "The photo could not be read.";
 "The photo could not be saved." = "The photo could not be saved.";
 "Reading" = "Reading";

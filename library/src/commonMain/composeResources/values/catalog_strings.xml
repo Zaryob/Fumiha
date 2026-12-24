@@ -89,6 +89,10 @@
     <string name="catalog_sync_offer_help">Books stay on each device. You can connect or disconnect later in Settings.</string>
     <string name="catalog_sync_offer_google">Connect with Google</string>
     <string name="catalog_sync_offer_icloud">Connect with iCloud</string>
+    <string name="catalog_folder_scan_title">Bring new books from this folder?</string>
+    <string name="catalog_folder_scan_help">Books you put in it later can come to the library each time the app opens. You can change this in the settings.</string>
+    <string name="catalog_folder_scan_yes">Yes, bring them</string>
+    <string name="catalog_folder_scan_no">No</string>
     <string name="catalog_sync_offer_later">Not now</string>
     <string name="catalog_sync_forget_button">Disconnect</string>
     <string name="catalog_sync_icloud_off_button">Turn off</string>

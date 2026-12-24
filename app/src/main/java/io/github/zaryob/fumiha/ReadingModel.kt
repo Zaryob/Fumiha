@@ -1088,10 +1088,21 @@ internal class ReadingModel(
 
     fun lastFolderUri(): Uri? = preferences.getString("lastFolderUri", null)?.toUri()
 
+    /**
+     * Whether books put in a folder later are to come by themselves is asked once, with the first
+     * folder added: the setting for it is off, and nothing told of it.
+     */
+    private fun offerFolderScan() {
+        if (state.b("opt.autoScan") || preferences.getBoolean("folderScanAsked", false)) return
+        preferences.edit { putBoolean("folderScanAsked", true) }
+        state = state.update("folders.askScan" to true)
+    }
+
     fun addFolder(uri: android.net.Uri) = scan(queueAfterActive = true) {
         val beforeIds = repository.library.value.books.mapTo(mutableSetOf(), Book::id)
         preferences.edit { putString("lastFolderUri", uri.toString()) }
         repository.addFolder(uri)
+        offerFolderScan()
         val docId = if (uri.scheme == "file") uri.path.orEmpty() else android.provider.DocumentsContract.getTreeDocumentId(uri)
         val key = folderKey(uri.toString(), docId)
         val after = repository.library.value

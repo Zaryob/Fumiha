@@ -89,6 +89,10 @@
     <string name="catalog_sync_offer_help">Kitaplar her cihazda kalır. Daha sonra Ayarlar'dan bağlanabilir ya da bağlantıyı kesebilirsiniz.</string>
     <string name="catalog_sync_offer_google">Google ile bağlan</string>
     <string name="catalog_sync_offer_icloud">iCloud ile bağlan</string>
+    <string name="catalog_folder_scan_title">Bu klasöre sonradan koyduğun kitaplar gelsin mi?</string>
+    <string name="catalog_folder_scan_help">Uygulama her açıldığında klasöre bakılır, yeni kitaplar kitaplığa eklenir. Bunu ayarlardan değiştirebilirsin.</string>
+    <string name="catalog_folder_scan_yes">Evet, gelsin</string>
+    <string name="catalog_folder_scan_no">Hayır</string>
     <string name="catalog_sync_offer_later">Şimdi değil</string>
     <string name="catalog_sync_forget_button">Bağlantıyı kes</string>
     <string name="catalog_sync_icloud_off_button">Kapat</string>

@@ -128,6 +128,8 @@ struct BookFolder: Codable, Sendable {
     var seen: [String: String] = [:]
     /// The book each of them became.
     var books: [String: String] = [:]
+    /// The books among them that could not be read when they were last tried, by the same paths.
+    var unread: [String]?
 }
 
 /// Each book's PDF and cover live under its own SHA-256 directory, while catalog metadata,
@@ -255,20 +257,42 @@ final class BookStore: @unchecked Sendable {
         return ids.count
     }
 
-    /// Looks through every watched folder and copies the books that are new in it. Returns how many came.
-    func scanFolders() async -> Int {
+    /// What a look through the watched folders came to: how many books came, the folders that could no
+    /// longer be opened, and the files that could not be read and were not told of before.
+    struct FolderScan: Sendable {
         var added = 0
+        var lost: [String] = []
+        var unread: [String] = []
+    }
+
+    /// Looks through every watched folder and copies the books that are new in it. Returns how many came.
+    func scanFolders() async -> Int { await lookThroughFolders().added }
+
+    func lookThroughFolders() async -> FolderScan {
+        var scan = FolderScan()
         for var folder in folders {
             var stale = false
-            guard !Task.isCancelled, let url = try? URL(resolvingBookmarkData: folder.bookmark, bookmarkDataIsStale: &stale) else { continue }
+            guard !Task.isCancelled else { break }
+            guard let url = try? URL(resolvingBookmarkData: folder.bookmark, bookmarkDataIsStale: &stale) else {
+                scan.lost.append(folder.name)
+                continue
+            }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             if stale, let fresh = try? url.bookmarkData() { folder.bookmark = fresh }
-            added += ((try? await readFolder(url, into: &folder)) ?? []).count
+            let known = Set(folder.unread ?? [])
+            do {
+                scan.added += try await readFolder(url, into: &folder).count
+                scan.unread += (folder.unread ?? []).filter { !known.contains($0) }
+            } catch is CancellationError {
+                break
+            } catch {
+                scan.lost.append(folder.name)
+            }
             // One let go of meanwhile is not taken up again.
             if folders.contains(where: { $0.id == folder.id }) { keepFolder(folder) }
         }
-        return added
+        return scan
     }
 
     private func readFolder(_ folder: URL, into watched: inout BookFolder) async throws -> Set<String> {
@@ -279,6 +303,7 @@ final class BookStore: @unchecked Sendable {
             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { throw BookError.unreadable }
         let base = folder.standardizedFileURL.path
         var ids = Set<String>()
+        var unread: [String] = []
         while let url = files.nextObject() as? URL {
             try Task.checkCancellation()
             let format = Self.detectFormat(for: url, mime: "")
@@ -293,8 +318,11 @@ final class BookStore: @unchecked Sendable {
                 ids.insert(book.id)
                 watched.seen[name] = stamp
                 watched.books[name] = book.id
+            } else if !Task.isCancelled {
+                unread.append(name)
             }
         }
+        watched.unread = unread
         return ids
     }
 

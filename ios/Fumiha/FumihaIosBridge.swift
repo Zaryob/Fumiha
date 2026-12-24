@@ -644,14 +644,39 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         refreshCatalog()
         guard !store.folders.isEmpty, folderScan == nil else { return }
         folderScan = Task { @MainActor [weak self, store] in
-            let added = await Task.detached(priority: .utility) { await store.scanFolders() }.value
+            let scan = await Task.detached(priority: .utility) { await store.lookThroughFolders() }.value
             guard let self else { return }
             self.folderScan = nil
-            if added > 0 { self.refreshCatalog() }
+            if scan.added > 0 { self.refreshCatalog() }
+            if let lost = scan.lost.first {
+                self.showMessage(String(localized: "The folder “\(lost)” could not be opened. Choose it again with Add."))
+            } else {
+                self.tellUnread(scan.unread)
+            }
         }
     }
 
     private var folderScan: Task<Void, Never>?
+
+    /// Names the first of the files in a folder that look like books and could not be read as one.
+    private func tellUnread(_ files: [String]) {
+        guard let first = files.first else { return }
+        let name = (first as NSString).lastPathComponent
+        showMessage(files.count == 1 ? String(localized: "“\(name)” could not be read as a book.")
+            : String(localized: "“\(name)” and \(Int64(files.count - 1)) more files could not be read as books."))
+    }
+
+    private static let scanAskedKey = "fumiha.folderScanAsked"
+
+    /// Whether books put in a folder later are to come by themselves is asked once, with the first folder
+    /// added: the setting for it is off, and nothing told of it.
+    private func offerFolderScan() {
+        guard !defaults.bool(forKey: Self.scanAskedKey),
+              !controller.currentState().b(path: "opt.autoScan", default: false) else { return }
+        defaults.set(true, forKey: Self.scanAskedKey)
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["folders.askScan": true]))
+    }
 
     /// Lists the notebooks' quotes from the open book among its notes. The page of a book laid out
     /// for the screen is the chapter the quote lies in.
@@ -5956,6 +5981,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 var imported = 0
                 if case .importFolder = mode, let folder = urls.first {
                     imported = (try? await store.importFolder(folder)) ?? 0
+                    if let kept = store.folders.last(where: { $0.name == folder.lastPathComponent }) {
+                        tellUnread(kept.unread ?? [])
+                        offerFolderScan()
+                    }
                 } else {
                     for url in urls {
                         if (try? await store.importBook(from: url)) != nil { imported += 1 }

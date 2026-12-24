@@ -79,6 +79,9 @@
 "Change the text layout?" = "レイアウトを変更しますか？";
 "The drawing in this chapter belongs to the current layout and will not show after the change." = "この章の手書きは現在のレイアウトに属しており、変更後は表示されません。";
 "Apply" = "適用";
+"The folder “%@” could not be opened. Choose it again with Add." = "フォルダ「%@」を開けませんでした。「追加」から選び直してください。";
+"“%@” could not be read as a book." = "「%@」を本として読み込めませんでした。";
+"“%@” and %lld more files could not be read as books." = "「%@」ほか%lld件のファイルを本として読み込めませんでした。";
 "The photo could not be read." = "写真を読み込めませんでした。";
 "The photo could not be saved." = "写真を保存できませんでした。";
 "Reading" = "読書";
