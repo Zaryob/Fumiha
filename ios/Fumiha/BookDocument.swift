@@ -140,6 +140,13 @@ struct FlowBook {
         return positions.locator(page: page, chapter: chapters[page - 1], at: at)
     }
 
+    /// The name handwriting in the chapter that is [page] keeps for its file, written as Android writes it.
+    func inkFile(page: Int) -> String {
+        guard chapters.indices.contains(page - 1) else { return "" }
+        guard let path = chapters[page - 1].path else { return "chapter-\(page)" }
+        return path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
+    }
+
     /// The chapter [locator] lies in and how far into it; nil when it is no place of this book.
     func place(of locator: BookLocator?) -> (page: Int, at: Double)? {
         guard let locator, let positions else { return nil }

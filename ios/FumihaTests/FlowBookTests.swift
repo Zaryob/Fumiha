@@ -852,6 +852,96 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    /// Handwriting stands by its words: told so when written, shown by them once the page is laid out
+    /// anew, and brought from Android, whose sheets are numbered by positions, by them too.
+    func testHandwritingStaysByItsWordsAcrossLayoutsAndDevices() async throws {
+        let words = "Deniz kıyısında rüzgâr hafifçe esiyor, martılar feneri dolaşıyordu."
+        func chapter(_ name: String) -> String { (1...60).map { "<p>\(name)\($0)x \(words)</p>" }.joined() }
+        let url = try epub(language: "tr", chapters: [chapter("bir"), chapter("iki"), chapter("uc")])
+        _ = try await open(url)
+        let db = try store.database()
+        let key = try XCTUnwrap(try db.books().first).id
+        let file = try flow(url).inkFile(page: 2)
+        // As a tablet running Android wrote it: over "iki30x", which stood at 100, 200 of a page 800 by 1000.
+        let text = (1...60).map { "iki\($0)x \(words)" }.joined()
+        let at = (text as NSString).range(of: "iki30x").location
+        let anchor = "1|\(at)|1000,2000,120,200|200|8000,10000|400,7600||\(file)|iki30x "
+        let sheet = "\(77 * 10_000_000 + 300_000 + 9)"
+        let sent: [[String: Any]] = [["w": 3, "c": "#1E1D1B", "pts": "120,260 190,262 200,280", "kind": "pen",
+                                      "id": "and1", "g": "and1", "a": anchor]]
+        try db.saveReaderAttachment(bookId: key, kind: "ink", slot: sheet,
+                                    payload: String(decoding: JSONSerialization.data(withJSONObject: sent), as: UTF8.self))
+        let bridge = try await openKept("Deneme tr")
+        let controller = bridge.controller
+        func saved() throws -> [String: [[String: Any]]] { try store.ink(of: XCTUnwrap(try db.books().first)) }
+        func carried() -> [DemoStroke] { controller.currentState().carriedInk() }
+        func left(_ stroke: DemoStroke) -> Double {
+            Double(stroke.pts.split(separator: " ")[0].split(separator: ",")[0])! / 1000
+        }
+        /// Where a word is on the page in view, from 0 to 1; nil when it is on another screen.
+        func word(_ word: String, in web: FlowWebReaderView) async throws -> (x: Double, y: Double)? {
+            let said = try await self.awaitScript(web, """
+                return (() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                for (let n = w.nextNode(); n; n = w.nextNode()) { const i = n.data.indexOf('\(word)'); if (i < 0) continue;
+                const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); const b = r.getBoundingClientRect();
+                return [b.left / innerWidth, (b.top + b.height / 2) / innerHeight].join(','); } return 'none'; })()
+                """)
+            let parts = said.split(separator: ",").compactMap { Double($0) }
+            return parts.count == 2 && (0..<1).contains(parts[0]) && (0..<1).contains(parts[1]) ? (parts[0], parts[1]) : nil
+        }
+        try await inWindow(bridge) { web in
+            controller.dispatch(action: "jump:2")
+            try await self.awaitState(controller) { $0.i(path: "r.page", default: 0) == 2 }
+            try await self.awaitLaidOut(web)
+            // The tablet's note is not on the chapter's first screen, and is on the one with its word.
+            XCTAssertTrue(carried().isEmpty)
+            for _ in 0..<40 where try await word("iki30x", in: web) == nil {
+                controller.dispatch(action: "turn:1")
+                try await self.settle(web)
+                XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
+            }
+            try await self.awaitState(controller) { _ in carried().count == 1 }
+            let placed = try await word("iki30x", in: web)
+            let home = try XCTUnwrap(placed)
+            XCTAssertEqual(left(try XCTUnwrap(carried().first)), home.x, accuracy: 0.08)
+
+            // One written here, over the same word, is told it.
+            let x = Int(home.x * 1000), y = Int(home.y * 1333)
+            controller.dispatch(action: "ink:3:#1E1D1B:\(x + 2),\(y - 6) \(x + 60),\(y + 6):pen:0:")
+            try await self.awaitState(controller) { _ in
+                ((try? saved()) ?? [:]).values.joined().contains { ($0["a"] as? String)?.contains("iki30x") == true && $0["id"] as? String != "and1" }
+            }
+            let own = try XCTUnwrap(try saved().first { $0.key != sheet })
+            XCTAssertEqual(own.value.count, 1)
+            XCTAssertTrue((own.value[0]["a"] as? String)?.contains("|\(file)|iki30x") == true)
+
+            // In larger type both go with the word.
+            controller.dispatch(action: "set:r.f.size:26")
+            try await self.settle(web)
+            for _ in 0..<40 where try await word("iki30x", in: web) == nil {
+                controller.dispatch(action: "turn:1")
+                try await self.settle(web)
+            }
+            try await self.awaitState(controller) { _ in carried().count == 2 }
+            let moved = try await word("iki30x", in: web)
+            let now = try XCTUnwrap(moved)
+            for stroke in carried() { XCTAssertEqual(left(stroke), now.x, accuracy: 0.1) }
+
+            // The eraser takes a carried stroke from the sheet it is saved on, and undo gives it back.
+            controller.dispatch(action: "eraseInkCarried:page:and1")
+            XCTAssertEqual(carried().count, 1)
+            XCTAssertNil(try saved()[sheet])
+            controller.dispatch(action: "undo:page")
+            XCTAssertEqual(carried().count, 2)
+            XCTAssertEqual(try saved()[sheet]?.first?["a"] as? String, anchor)
+
+            // What a sync takes away or brings is seen at once.
+            try db.saveReaderAttachment(bookId: key, kind: "ink", slot: sheet, payload: nil)
+            bridge.refreshCatalog()
+            try await self.awaitState(controller) { _ in carried().count == 1 }
+        }
+    }
+
     func testPlacesKeptByChapterTakeTheSharedForm() async throws {
         let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
         func chapter(_ name: String) -> String { (1...80).map { "<p>\(name) \($0). \(line)</p>" }.joined() }

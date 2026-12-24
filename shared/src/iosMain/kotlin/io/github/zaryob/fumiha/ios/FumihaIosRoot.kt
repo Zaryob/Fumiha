@@ -91,6 +91,12 @@ import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.epubInkLayout
 import io.github.zaryob.fumiha.state.epubInkSheet
+import io.github.zaryob.fumiha.state.INK_ANCHOR
+import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
+import io.github.zaryob.fumiha.state.CARRIED_INK_SHEET_SHOWN
+import io.github.zaryob.fumiha.state.inkAnchorFields
+import io.github.zaryob.fumiha.state.inkId
+import io.github.zaryob.fumiha.state.nameNewInk
 import io.github.zaryob.fumiha.state.inkJoinedSheet
 import io.github.zaryob.fumiha.state.inkPath
 import io.github.zaryob.fumiha.state.inkSheetPage
@@ -1191,6 +1197,28 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
      * Ink written before screens were told apart shows on the first screen, together with that
      * screen's own, as one joined sheet: neither hides the other.
      */
+    fun epubScreen(signature: String, screen: Int, file: String, plain: Boolean, width: Float, height: Float) {
+        epubScreen(signature, screen)
+        if (state.b("r.epub") && file.isNotEmpty()) epubInk.shown(epubInkLayout(signature), file, screen, plain, width, height)
+    }
+
+    internal val epubInk by lazy { IosEpubInk(scope, { state }, { state = it }) }
+
+    /** The page the open EPUB is shown on and the files of its chapters; nothing of the last book's handwriting is kept. */
+    fun openEpubInk(page: FumihaIosEpubPage?, files: List<String>) {
+        epubInk.forget()
+        epubInk.host = page
+        epubInk.files = files
+    }
+
+    /** The page is about to be turned or laid out anew: what was just written on it is asked about first. */
+    fun leavingEpubScreen() = epubInk.askLines()
+
+    /** Shows the handwriting a sync has brought for the open book. */
+    fun inkReadAgain(slots: Map<String, List<Map<String, Any>>>) {
+        epubInk.readAgain(slots.mapNotNull { (slot, strokes) -> slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to strokes } }.toMap())
+    }
+
     fun epubScreen(signature: String, screen: Int) {
         if (!state.b("r.epub")) return
         val position = state.i("r.page")
@@ -1225,7 +1253,9 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
 
     fun restoreInk(slot: String, strokes: List<Map<String, Any>>) {
         val book = state.i("r.book")
+        val beside = slot.toIntOrNull()?.takeIf { state.b("r.epub") }?.let { epubInk.pathOf(book, it, strokes) }
         val path = when {
+            beside != null -> beside
             slot == "notebook" -> "r.splitInk.$book"
             slot.toIntOrNull()?.takeIf { it > 0 }?.let { inkSheetPage(it) } in 1..state.document.pages -> "r.ink.$book:$slot"
             else -> return
@@ -1287,14 +1317,32 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
      * sheet that changed is named.
      */
     fun editInk(action: String): List<String> {
+        val command = action.substringBefore(':')
+        val payload = action.substringAfter(':', "")
+        when (command) {
+            "undo" -> if (epubInk.undoErase()) return emptyList()
+            "eraseInkAt" -> epubInk.eraseAt(payload, state.s("r.pen.erase", "stroke"))
+            "eraseInkCarried" -> {
+                epubInk.erase(payload.substringAfter(':').split(',').filter { it.isNotEmpty() }.toSet())
+                return emptyList()
+            }
+        }
         val previous = state
         state = state.reduce(action)
         val book = state.i("r.book")
         val page = state.inkSheet()
         val path = inkPath(book, page)
+        if (command in INK_WRITTEN && epubInk.names) {
+            // A stroke on an EPUB page has a name, so the text it stands by can be written on it afterwards.
+            val before = previous.list(path)
+            val known = before.mapNotNull(::inkId).toSet()
+            val named = nameNewInk(before, state.list(path), epubInk::newId)
+            state = state.update(path to named)
+            epubInk.wrote(named.filter { stroke -> inkId(stroke)?.let { it !in known } == true && INK_ANCHOR !in inkAnchorFields(stroke) }, before)
+        }
         if (previous.value(path) == state.value(path)) return emptyList()
         state = state.update(
-            "r.inkHistory.$path.undo" to state.canUndoInk(),
+            "r.inkHistory.$path.undo" to (state.canUndoInk() || epubInk.canUndo(path)),
             "r.inkHistory.$path.redo" to state.canRedoInk(),
         )
         if (page > 0) return listOf(page.toString())
@@ -1317,6 +1365,10 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     /** The handwriting now on [sheet] of the book being read, as it is saved. */
     fun sheetInk(sheet: String): List<io.github.zaryob.fumiha.state.DemoStroke> =
         sheet.toIntOrNull()?.let(state::pageInk).orEmpty()
+
+    /** The same with all a stroke carries: its name and the text it stands by are saved with it. */
+    fun sheetInkFields(sheet: String): List<Map<String, Any>> =
+        IosEpubInk.fields(state.list(inkPath(state.i("r.book"), sheet.toIntOrNull() ?: return emptyList())))
 
     internal var voices by mutableStateOf<List<DeviceVoice>?>(null)
 
@@ -1983,7 +2035,10 @@ private fun FumihaIosAppRoot(
 }
 
 /** What the pen does to a page: after one of these, undoing belongs to the page it was done on. */
-private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "clearink")
+private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "eraseInkCarried", "clearink")
+
+/** What puts new strokes on a page. */
+private val INK_WRITTEN = setOf("ink", "inkFill", "inkTextCommit")
 
 internal data class PdfHandles(val start: Offset, val firstHeight: Float, val end: Offset, val lastHeight: Float)
 
@@ -2072,7 +2127,7 @@ fun openBookInState(
             "r.parts" to 0,
             "r.bms" to bookmarks,
             "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
-            "r.ink" to null, "r.inkJoined" to null, "r.splitInk" to null, "r.inkHistory" to null,
+            "r.ink" to null, "r.inkJoined" to null, IosEpubInk.ELSEWHERE to null, CARRIED_INK_PATH to null, CARRIED_INK_SHEET_SHOWN to null, "r.splitInk" to null, "r.inkHistory" to null,
             "r.undoInk" to null, "r.redoInk" to null, "r.undoSplitInk" to null, "r.redoSplitInk" to null,
             "r.split" to null, "r.pen.on" to false, "r.inkPage" to 0, "r.inkSheet" to 0, "r.inkProjection" to null,
             "r.loading" to false,

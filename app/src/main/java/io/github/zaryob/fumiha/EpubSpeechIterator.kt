@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.state.EPUB_SILENT_ROLES
+import io.github.zaryob.fumiha.state.EPUB_SILENT_TAGS
 import kotlinx.coroutines.CancellationException
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -11,10 +13,6 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.content.Content
 import org.readium.r2.shared.util.Url
 
-// The page script skips the very same nodes when locating the sentence being spoken.
-internal const val EPUB_SILENT_ROLES = "footnote|footnotes|endnote|endnotes|noteref|pagebreak|pageheader|pagefooter"
-// Furigana says the word beside it a second time, in the letters it is read by.
-internal const val EPUB_SILENT_TAGS = "rt|rp"
 private val silentRole = Regex("""(?:^|\s)(?:doc-)?(?:$EPUB_SILENT_ROLES)(?=\s|$)""", RegexOption.IGNORE_CASE)
 
 /** Some EPUBs mark an enclosing aside as a note but the EPUB engine returns its paragraphs as ordinary body

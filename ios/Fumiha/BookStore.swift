@@ -477,18 +477,26 @@ final class BookStore: @unchecked Sendable {
 
 extension BookStore {
     func saveInk(_ strokes: [DemoStroke], book: Book, slot: String) throws {
-        let fields = UiStateKt.encodeInkFieldsList(strokes: strokes)
+        try saveInk(fields: UiStateKt.encodeInkFieldsList(strokes: strokes), book: book, slot: slot)
+    }
+
+    /// The strokes with all they carry: a stroke in an EPUB has a name and the words it stands by.
+    func saveInk(fields: [[String: Any]], book: Book, slot: String) throws {
         let payload = fields.isEmpty ? nil : try String(decoding: JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
         try database().saveReaderAttachment(bookId: book.id, kind: "ink", slot: slot, payload: payload)
     }
 
     @MainActor
     func loadInk(book: Book, into controller: FumihaIosController) throws {
-        let pages = try database().readerAttachments(bookId: book.id, kind: "ink")
-        for (slot, payload) in pages {
-            // Older backups may contain a damaged entry. Keep loading the other pages.
-            guard let strokes = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [[String: Any]] else { continue }
+        for (slot, strokes) in try ink(of: book) {
             controller.restoreInk(slot: slot, strokes: strokes)
+        }
+    }
+
+    func ink(of book: Book) throws -> [String: [[String: Any]]] {
+        // Older backups may contain a damaged entry. Keep loading the other pages.
+        try database().readerAttachments(bookId: book.id, kind: "ink").compactMapValues {
+            try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [[String: Any]]
         }
     }
 }

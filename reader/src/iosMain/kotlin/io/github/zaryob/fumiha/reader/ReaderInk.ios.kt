@@ -54,6 +54,10 @@ import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.boundingBoxOfPoints
 import io.github.zaryob.fumiha.state.buildShapeStrokePoints
+import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
+import io.github.zaryob.fumiha.state.carriedInk
+import io.github.zaryob.fumiha.state.erasedInk
+import io.github.zaryob.fumiha.state.inkPath
 import io.github.zaryob.fumiha.state.findEnclosingClosedPolygon
 import io.github.zaryob.fumiha.state.findErasedStrokeIndices
 import io.github.zaryob.fumiha.state.findTextBoxIndexAt
@@ -131,7 +135,12 @@ internal actual fun InkLayer(
     val projection = if (state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
     val penOnly = LocalPenOnlyDrawing.current || stylusOnly
     val markSnapper = LocalMarkSnapper.current
-    val saved = state.ink()
+    val own = state.ink()
+    // Notes written on other layouts of an EPUB page are drawn under the page's own ink, moved to
+    // where their text is now. They are not this sheet's: the eraser names them apart.
+    val carried = state.carriedInk()
+    val ownList = state.list(inkPath(book, page))
+    val saved = remember(own, carried) { carried + own }
     val strokes = remember(saved) {
         saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
     }
@@ -298,14 +307,17 @@ internal actual fun InkLayer(
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
                             dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
                         } else if (state.catalog != null) {
-                            if (gesture.erased.isNotEmpty()) dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
+                            val gone = erasedInk(gesture.erased, state.list(CARRIED_INK_PATH).takeIf { carried.isNotEmpty() }.orEmpty(),
+                                ownList, state.list(inkPath(book, page)))
+                            if (gone.carried.isNotEmpty()) dispatch("eraseInkCarried:$surface:${gone.carried.joinToString(",")}")
+                            if (gone.own.isNotEmpty()) dispatch("eraseInkBatch:$surface:${gone.own.joinToString(",")}")
                         } else {
                             gesture.erased.sortedDescending().forEach { dispatch("eraseink:$it") }
                         }
                     } else if (tool == "fill") {
                         val surface = "page"
                         val tap = paperPoint(lastOffset)
-                        val poly = findEnclosingClosedPolygon(saved, tap.x, tap.y)
+                        val poly = findEnclosingClosedPolygon(own, tap.x, tap.y)
                         if (poly != null) {
                             val pts = poly.joinToString(" ") { (px, py) -> "${px.roundToInt()},${py.roundToInt()}" }
                             dispatch("inkFill:$surface:${gesture.activeColor}:$pts")
@@ -315,7 +327,7 @@ internal actual fun InkLayer(
                     } else if (tool == "textbox") {
                         val surface = "page"
                         val tap = paperPoint(lastOffset)
-                        val editIdx = findTextBoxIndexAt(saved, tap.x, tap.y)
+                        val editIdx = findTextBoxIndexAt(own, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
                     } else if (gesture.lasso && gesture.points.distinct().size > 3) {
                         val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })

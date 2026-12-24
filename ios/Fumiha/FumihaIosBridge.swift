@@ -587,6 +587,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.replaceState(next: next)
         takeKeptBookmarks()
         besideBridge?.takeKeptBookmarks()
+        takeKeptInk()
+        besideBridge?.takeKeptInk()
         restoreTabs()
         refreshStudyNotebooks()
         controller.bumpCovers()
@@ -1564,7 +1566,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 self.showCoverage(Int(share * Double(ReadingCoverage.flowSlots)))
             }
             // Each screen of the chapter keeps its own ink, and every report may bring a new layout.
-            self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(position.screen))
+            let web = host.flowWebView
+            let file = self.activeFlow.map { $0.inkFile(page: position.page) } ?? ""
+            self.controller.epubScreen(signature: web.layoutSignature, screen: Int32(position.screen), file: file,
+                plain: self.activeFlow?.isRightToLeft == false, width: Float(web.bounds.width), height: Float(web.bounds.height))
+        }
+        host.flowWebView.onLeaving = { [weak self, weak host] in
+            guard let self, let host, host === self.activeHostView else { return }
+            self.controller.leavingEpubScreen()
         }
 
         host.flowWebView.onSwipe = { [weak self, weak host] delta in
@@ -1839,8 +1848,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return chapters
     }
 
-    /// Ink belongs to the layout it was written in, so a layout change hides what is on screen now.
-    /// A chapter with ink under the layout being shown asks before the change.
+    /// Ink that stands by no words belongs to the layout it was written in, and a layout change hides it.
+    /// A chapter with such ink under the layout being shown asks before the change.
     private func warnBeforeLayoutChange(action: String, state: UiState) -> Bool {
         guard !applyingLayoutChange, !layoutWarningVisible,
               case .flow = activeOpenedDocument else { return false }
@@ -1883,8 +1892,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                   let sheet = Int32(key.dropFirst(prefix.count)),
                   sheet / UiStateKt.EPUB_INK_LAYOUT_STRIDE == layout,
                   UiStateKt.inkSheetPage(sheet: sheet) == position else { continue }
-            let strokes = (contents as? [Any])?.count ?? (contents as? NSArray)?.count ?? 0
-            if strokes > 0 { return true }
+            // A stroke that knows its words goes with them into the new layout.
+            let strokes = contents as? [Any] ?? []
+            if strokes.contains(where: { ($0 as? [String: Any])?["a"] == nil }) { return true }
         }
         return false
     }
@@ -2477,12 +2487,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
-             "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
+             "eraseInkBatch", "eraseInkCarried", "eraseInkAt", "undo", "redo", "clearink":
             if let book = bookById[activeBookUiId] {
                 // A screen that shows two sheets together saves each one that the action changed.
                 for slot in controller.editInk(action: action) {
                     do {
-                        try store.saveInk(controller.sheetInk(sheet: slot), book: book, slot: slot)
+                        try store.saveInk(fields: controller.sheetInkFields(sheet: slot), book: book, slot: slot)
                     } catch {
                         showMessage(error.localizedDescription)
                     }
@@ -3006,6 +3016,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         updateAwakeTimer(inReader: true, state: controller.currentState())
         syncBookAnnotations(for: book)
         controller.applyDictionarySources(sources: dictionaryStore.sources())
+        controller.openEpubInk(page: isFlowing ? EpubInkPage(bridge: self, bookId: uiId) : nil,
+                               files: activeFlow.map { flow in flow.chapters.indices.map { flow.inkFile(page: $0 + 1) } } ?? [])
         do {
             try store.loadInk(book: book, into: controller)
         } catch {
@@ -4249,6 +4261,48 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         var updates: [String: Any] = ["r.bms": book.bookmarks.sorted().map { Int32($0) }]
         if positions != nil, let shown = readingPosition { updates["r.pos.here"] = bookmarksOnScreen(shown, of: book) }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
+    }
+
+    /// Shows the open book's handwriting as it is kept now, after a sync.
+    private func takeKeptInk() {
+        guard activeOpenedDocument != nil, let book = bookById[activeBookUiId],
+              controller.currentState().i(path: "r.book", default: 0) == activeBookUiId,
+              let ink = try? store.ink(of: book) else { return }
+        controller.inkReadAgain(slots: ink)
+    }
+
+    /// The page the notes of the open book are written on, for what asks it where its words are.
+    private final class EpubInkPage: NSObject, FumihaIosEpubPage, @unchecked Sendable {
+        private weak var bridge: FumihaIosBridge?
+        private let bookId: Int32
+
+        init(bridge: FumihaIosBridge, bookId: Int32) {
+            self.bridge = bridge
+            self.bookId = bookId
+        }
+
+        func ask(script: String, answer: IosPageAnswer) {
+            nonisolated(unsafe) let answer = answer
+            MainActor.assumeIsolated {
+                guard let web = bridge?.activeHostView?.flowWebView else {
+                    answer.answered(text: nil)
+                    return
+                }
+                web.ask(script) { answer.answered(text: $0) }
+            }
+        }
+
+        func saveInk(sheet: String, strokes: [[String: Any]]) {
+            nonisolated(unsafe) let strokes = strokes
+            MainActor.assumeIsolated {
+                guard let bridge, let book = bridge.bookById[bookId] else { return }
+                do {
+                    try bridge.store.saveInk(fields: strokes, book: book, slot: sheet)
+                } catch {
+                    bridge.showMessage(error.localizedDescription)
+                }
+            }
+        }
     }
 
     /// The chapter a bookmark of the open EPUB lies in and its place there; nil in other books,

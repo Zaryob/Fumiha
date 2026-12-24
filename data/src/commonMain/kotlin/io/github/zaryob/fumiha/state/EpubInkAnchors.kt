@@ -193,7 +193,7 @@ fun anchoredInkElsewhere(
             val id = inkId(map) ?: continue
             val group = map[INK_GROUP] as? String ?: continue
             val text = map[INK_ANCHOR] as? String ?: continue
-            val anchor = decodeEpubInkAnchor(text)?.takeIf { it.href == href } ?: continue
+            val anchor = decodeEpubInkAnchor(text)?.takeIf { sameEpubFile(it.href, href) } ?: continue
             if (!seen.add(id)) continue
             found += AnchoredInk(sheet, id, group, text, anchor, parseDemoStroke(map))
         }
@@ -201,6 +201,28 @@ fun anchoredInkElsewhere(
     val notes = found.groupBy { it.group to it.anchorText }.entries
         .sortedBy { (_, strokes) -> strokes.minOf { kotlin.math.abs(inkSheetPage(it.sheet) - position) } }
     return notes.take(limit).flatMap { it.value }
+}
+
+/** Whether two names mean one file of a book: one engine writes the letters of a name out, another escapes them. */
+fun sameEpubFile(one: String, other: String): Boolean = one == other || plainFile(one) == plainFile(other)
+
+private fun plainFile(name: String): String {
+    val path = name.trimStart('/')
+    if ('%' !in path) return path
+    val bytes = ArrayList<Byte>(path.length)
+    var at = 0
+    while (at < path.length) {
+        val code = if (path[at] == '%') path.substring(at + 1, minOf(at + 3, path.length)).takeIf { it.length == 2 }?.toIntOrNull(16) else null
+        if (code != null) {
+            bytes += code.toByte()
+            at += 3
+        } else {
+            val end = if (path[at].isHighSurrogate()) minOf(at + 2, path.length) else at + 1
+            path.substring(at, end).encodeToByteArray().forEach { bytes += it }
+            at = end
+        }
+    }
+    return bytes.toByteArray().decodeToString()
 }
 
 /** The anchors [found] has, each once, in the order the page is asked about them. */
@@ -324,8 +346,12 @@ const val CARRIED_INK_SHEET = "sheet"
 /** Where the strokes carried over from other layouts are kept for the page in view. They are never saved. */
 const val CARRIED_INK_PATH = "r.inkCarried"
 
+/** The sheet in view when the carried strokes were found, where a page is turned before it is asked. */
+const val CARRIED_INK_SHEET_SHOWN = "r.inkCarriedSheet"
+
 /** The strokes of other layouts the page in view shows by their text, in the order they are drawn. */
-fun UiState.carriedInk(): List<DemoStroke> = if (b("r.epub")) parseInkFieldsList(list(CARRIED_INK_PATH)) else emptyList()
+fun UiState.carriedInk(): List<DemoStroke> =
+    if (b("r.epub") && i(CARRIED_INK_SHEET_SHOWN, inkSheet()) == inkSheet()) parseInkFieldsList(list(CARRIED_INK_PATH)) else emptyList()
 
 /**
  * The saved sheets that hold a stroke named in [ids], each without those strokes: what has to be

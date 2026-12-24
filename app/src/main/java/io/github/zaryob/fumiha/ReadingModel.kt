@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.state.epubInkLinesScript
+import io.github.zaryob.fumiha.state.epubInkPlacesScript
 import io.github.zaryob.fumiha.boox.BooxDisplay
 import io.github.zaryob.fumiha.boox.FrontLightLevel
 import io.github.zaryob.fumiha.pdf.pageReadTo

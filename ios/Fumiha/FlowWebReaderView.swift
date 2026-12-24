@@ -847,9 +847,22 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         pageIndex = target
         placeOffset = nil
         placeSettled = true
+        onLeaving?()
         webView.evaluateJavaScript("window.__fumihaTurn(\(target));", completionHandler: nil)
         onPages?(pageIndex, pageCount)
         return .turned
+    }
+
+    /// Called before the screen in view gives way to another, while the page can still be asked about it.
+    var onLeaving: (() -> Void)?
+
+    /// Asks the page in view and hands over the text it answered, or nil.
+    func ask(_ script: String, answer: @escaping (String?) -> Void) {
+        guard isPageLoaded else {
+            answer(nil)
+            return
+        }
+        webView.evaluateJavaScript(script) { result, _ in answer(result as? String) }
     }
 
     func invalidateChapter() {
@@ -868,12 +881,14 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
         if loadedChapterKey == fullKey {
             if styleChanged && isPageLoaded {
+                onLeaving?()
                 applyStyle(style)
             }
             if let target { reveal(target) }
             return
         }
 
+        onLeaving?()
         layoutLogLabel = cacheKey == lastBookCacheKey ? "chapter change" : "first chapter"
         lastBookCacheKey = cacheKey
         OpenLog.mark("\(layoutLogLabel) start \(safeIndex)")
