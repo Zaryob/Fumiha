@@ -342,4 +342,125 @@ class LibrarySyncTest {
         assertEquals(mine.profile, again.merged.profile)
         assertTrue(again.write)
     }
+
+    /** A cloud with one copy, and a device that keeps for each cloud it uses what both last agreed on. */
+    private class Cloud { var text: String? = null; var writes = 0 }
+
+    private class Device(var library: LibraryBackup, vararg val clouds: Cloud) {
+        private val agreed = mutableMapOf<Cloud, String>()
+
+        /** One cloud after the other, and the first again when a later one brought something. */
+        fun sync(vararg reached: Cloud = clouds as Array<Cloud>) {
+            var brought = false
+            for (cloud in reached) brought = pass(cloud)
+            if (reached.size > 1 && brought) pass(reached.first())
+        }
+
+        private fun pass(cloud: Cloud): Boolean {
+            val before = library
+            val plan = planSync(SyncState(library, emptyMap(), 0L), listOfNotNull(cloud.text), agreed[cloud])
+            val json = plan.merged.toJson()
+            if (plan.write) {
+                cloud.text = json
+                cloud.writes++
+            }
+            library = plan.merged.library
+            agreed[cloud] = json
+            return library != before
+        }
+
+        fun marks() = library.books.single().attachments.associate { it.slot to it.payload }
+        fun mark(slot: String, payload: String?) {
+            val book = library.books.single()
+            val left = book.attachments.filterNot { it.slot == slot }
+            library = library.copy(books = listOf(book.copy(
+                attachments = if (payload == null) left else left + BackupAttachment("annotation", slot, payload),
+            )))
+        }
+    }
+
+    private fun device(vararg clouds: Cloud) = Device(LibraryBackup(emptyList(), listOf(book("1", 10, "p10"))), *clouds)
+
+    @Test
+    fun aDeviceOnTwoCloudsCarriesAdditionsAndRemovalsBetweenThem() {
+        val icloud = Cloud()
+        val drive = Cloud()
+        val phone = device(icloud, drive)
+        val pad = device(icloud)
+        val tablet = device(drive)
+        pad.mark("p", "pad"); tablet.mark("t", "tablet"); phone.mark("f", "phone")
+        repeat(2) { pad.sync(); tablet.sync(); phone.sync() }
+        val all = mapOf("p" to "pad", "t" to "tablet", "f" to "phone")
+        assertEquals(listOf(all, all, all), listOf(phone, pad, tablet).map { it.marks() })
+        // Each removes what another made; the one between them takes every removal across.
+        tablet.mark("p", null); pad.mark("t", null); phone.mark("f", null)
+        tablet.sync(); pad.sync(); phone.sync(); tablet.sync(); pad.sync()
+        assertEquals(listOf(emptyMap(), emptyMap(), emptyMap()), listOf(phone, pad, tablet).map { it.marks() })
+        // Once all agree, nothing more is written to either.
+        val writes = icloud.writes + drive.writes
+        repeat(3) { phone.sync(); pad.sync(); tablet.sync() }
+        assertEquals(writes, icloud.writes + drive.writes)
+    }
+
+    @Test
+    fun aCloudOutOfReachForAWhileCatchesUpWithoutBringingBackWhatWasRemoved() {
+        val icloud = Cloud()
+        val drive = Cloud()
+        val phone = device(icloud, drive)
+        val tablet = device(drive)
+        phone.mark("a", "one"); phone.mark("b", "two")
+        phone.sync(); tablet.sync()
+        phone.mark("a", null)
+        phone.sync(icloud)
+        tablet.mark("b", "two, changed"); tablet.sync()
+        phone.sync(); tablet.sync()
+        assertEquals(mapOf("b" to "two, changed"), phone.marks())
+        assertEquals(phone.marks(), tablet.marks())
+    }
+
+    @Test
+    fun aNotebookGoesThroughTwoCloudsAsOne() {
+        val icloud = Cloud()
+        val drive = Cloud()
+        val phone = device(icloud, drive)
+        val pad = device(icloud, drive)
+        val tablet = device(drive)
+        fun Device.write(at: Long, page: String) {
+            library = library.copy(studyNotebooks = listOf(notebook("n", at, "Defter")), studyPages = listOf(BackupStudyPage("n", 0, page)))
+        }
+        phone.write(100, "ilk")
+        phone.sync(); pad.sync(); tablet.sync()
+        tablet.write(200, "tablette"); tablet.sync()
+        phone.sync(); pad.sync()
+        pad.write(300, "ipadde"); pad.sync(); tablet.sync(); phone.sync()
+        for (device in listOf(phone, pad, tablet)) {
+            assertEquals(listOf("n"), device.library.studyNotebooks.map { it.id })
+            assertEquals(listOf("ipadde"), device.library.studyPages.map { it.payload })
+        }
+        tablet.library = tablet.library.copy(studyNotebooks = emptyList(), studyPages = emptyList())
+        tablet.sync(); phone.sync(); pad.sync()
+        assertEquals(emptyList(), phone.library.studyNotebooks + pad.library.studyNotebooks)
+    }
+
+    /** Whatever is added, changed and removed on whichever device, all end with the same marks. */
+    @Test
+    fun devicesOnTwoCloudsAlwaysEndAlike() {
+        for (seed in 0 until 60) {
+            val random = kotlin.random.Random(seed)
+            val icloud = Cloud()
+            val drive = Cloud()
+            val devices = listOf(device(icloud, drive), device(icloud, drive), device(icloud), device(drive))
+            repeat(40) { step ->
+                val device = devices.random(random)
+                when (random.nextInt(4)) {
+                    0 -> device.mark("m${random.nextInt(5)}", null)
+                    1 -> device.mark("m${random.nextInt(5)}", "$step")
+                    2 -> device.sync(device.clouds.random(random))
+                    else -> device.sync()
+                }
+            }
+            repeat(4) { devices.forEach { it.sync() } }
+            for (device in devices) assertEquals(devices[0].marks(), device.marks(), "seed $seed")
+        }
+    }
 }

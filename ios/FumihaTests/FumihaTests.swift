@@ -4655,22 +4655,87 @@ final class DriveSyncTests: XCTestCase {
         XCTAssertTrue(drive(clientID: "123456.apps.googleusercontent.com").available)
     }
 
-    func testOnlyOneProviderIsOn() {
+    func testBothProvidersCanBeOn() {
         let icloud = ICloudSync(
             remote: folder.appendingPathComponent("icloud.json"),
             support: folder.appendingPathComponent("icloud", isDirectory: true),
             defaults: defaults
         )
-        icloud.enabled = true
         let sync = drive()
-        XCTAssertFalse(sync.active)
-        sync.chooseDrive(icloud)
-        XCTAssertTrue(sync.active)
-        XCTAssertFalse(icloud.enabled)
-        sync.chooseICloud(icloud)
-        XCTAssertFalse(sync.active)
-        XCTAssertTrue(icloud.enabled)
-        XCTAssertFalse(sync.active && icloud.enabled)
+        XCTAssertFalse(sync.active || icloud.enabled)
+        icloud.enabled = true
+        sync.enabled = true
+        XCTAssertTrue(sync.active && icloud.enabled)
+        // Turned off, one leaves the other as it is and keeps its account.
+        sync.enabled = false
+        XCTAssertTrue(icloud.enabled && sync.connected)
+    }
+
+    /// With both on, what one cloud brings goes to the other, removals too, and one out of reach does not stop the other.
+    @MainActor
+    func testTheAppStandsBetweenICloudAndDrive() async throws {
+        let cloud = folder.appendingPathComponent("icloud.json")
+        try state(["m"]).toJson().write(to: cloud, atomically: true, encoding: .utf8)
+        nonisolated(unsafe) var remote = state(["k", "n"]).toJson()
+        nonisolated(unsafe) var reachable = true
+        StubURLProtocol.handler = { request in
+            let url = request.url!
+            guard reachable else { return (503, [:], Data()) }
+            if url.host == "oauth2.googleapis.com" {
+                return (200, [:], Data(#"{"access_token":"access-test","expires_in":3600}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files" {
+                return (200, [:], Data(#"{"files":[{"id":"file-1"}]}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.query?.contains("alt=media") == true {
+                return (200, ["ETag": "\"v1\""], Data(remote.utf8))
+            }
+            if request.httpMethod == "GET" {
+                return (200, ["ETag": "\"v1\""], Data(#"{"md5Checksum":"\#(md5(remote))"}"#.utf8))
+            }
+            remote = String(decoding: requestBody(request), as: UTF8.self)
+            return (200, [:], Data("{}".utf8))
+        }
+        let icloud = ICloudSync(remote: cloud, support: folder.appendingPathComponent("icloud", isDirectory: true), defaults: defaults)
+        let google = drive()
+        icloud.enabled = true
+        google.enabled = true
+        let store = BookStore(root: folder.appendingPathComponent("Books", isDirectory: true))
+        let bridge = FumihaIosBridge(store: store, defaults: defaults, icloud: icloud, drive: google)
+        func kept() throws -> [String] { try store.database().studyNotebooks(binned: false).map(\.id).sorted() }
+        func inICloud() throws -> [String] { try notebooks(String(contentsOf: cloud, encoding: .utf8)) }
+        func until(_ ids: [String], _ read: () throws -> [String], line: UInt = #line) async throws {
+            for _ in 0..<200 where (try? read()) != ids { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertEqual(try read(), ids, line: line)
+        }
+        // The app syncs as it starts.
+        try await until(["k", "m", "n"], kept)
+        try await until(["k", "m", "n"], inICloud)
+        XCTAssertEqual(try notebooks(remote), ["k", "m", "n"])
+
+        // A device on Drive alone removed one that came from iCloud.
+        let agreed = try XCTUnwrap(SyncState.companion.fromJson(raw: remote))
+        let left = agreed.library.studyNotebooks.filter { $0.id != "m" }
+        remote = agreed.doCopy(
+            library: LibraryBackup(shelves: [], books: [], studyNotebooks: left, studyEntries: [], studyPages: []),
+            settings: agreed.settings, settingsAt: agreed.settingsAt, generation: agreed.generation, profile: agreed.profile
+        ).toJson()
+        try await Task.sleep(for: .milliseconds(200))
+        bridge.syncNow(quiet: false)
+        try await until(["k", "n"], inICloud)
+        try await until(["k", "n"], kept)
+
+        // Drive is out of reach: iCloud goes on, and Drive catches up later.
+        reachable = false
+        try await Task.sleep(for: .milliseconds(200))
+        try store.database().saveStudyNotebook(CatalogStudyNotebook(id: "z", title: "z", template: "dot", bookId: nil, updatedAt: 20, cover: "", deletedAt: 0))
+        bridge.syncNow(quiet: false)
+        try await until(["k", "n", "z"], inICloud)
+        XCTAssertEqual(try notebooks(remote), ["k", "n"])
+        reachable = true
+        try await Task.sleep(for: .milliseconds(200))
+        bridge.syncNow(quiet: false)
+        try await until(["k", "n", "z"], { try notebooks(remote) })
     }
 
     func testDriveSyncCreatesTheFileAndAgreesOnlyOnceTaken() async throws {

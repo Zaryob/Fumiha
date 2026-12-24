@@ -71,32 +71,19 @@ final class DriveSync: @unchecked Sendable {
     /// Whether a Google account is connected here.
     var connected: Bool { tokens.read(Account.refresh) != nil }
 
-    /// Whether the reader chose Drive and it is the provider that syncs. A connected account that
-    /// was turned off keeps its token, so choosing Drive again needs no browser.
+    /// Whether the reader has Drive on, beside iCloud or alone. A connected account that
+    /// was turned off keeps its token, so turning Drive on again needs no browser.
     var enabled: Bool {
         get { defaults.bool(forKey: "sync.drive.on") }
         set { defaults.set(newValue, forKey: "sync.drive.on") }
     }
 
-    /// The provider running now: chosen, with an account behind it.
+    /// On, with an account behind it.
     var active: Bool { connected && enabled }
 
     var lastSync: Date? {
         let seconds = defaults.double(forKey: "sync.drive.last")
         return seconds > 0 ? Date(timeIntervalSince1970: seconds) : nil
-    }
-
-    /// Chosen from the settings: one provider at a time, so iCloud goes off. Its copy stays, and
-    /// turning iCloud back on merges again.
-    func chooseDrive(_ icloud: ICloudSync) {
-        icloud.enabled = false
-        enabled = true
-    }
-
-    /// iCloud chosen instead: Drive goes off and keeps its token for a later return.
-    func chooseICloud(_ icloud: ICloudSync) {
-        enabled = false
-        icloud.enabled = true
     }
 
     // MARK: - Signing in

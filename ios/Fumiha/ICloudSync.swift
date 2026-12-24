@@ -33,7 +33,7 @@ final class ICloudSync: @unchecked Sendable {
     private(set) var available = false
 
     func probe() {
-        available = FileManager.default.ubiquityIdentityToken != nil && remoteURL() != nil
+        available = fixedRemote != nil || (FileManager.default.ubiquityIdentityToken != nil && remoteURL() != nil)
     }
     var enabled: Bool {
         get { defaults.bool(forKey: "sync.icloud.on") && available }
