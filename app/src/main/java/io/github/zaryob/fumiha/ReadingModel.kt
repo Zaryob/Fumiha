@@ -2334,13 +2334,47 @@ internal class ReadingModel(
         // A page that could not say which screen it shows is asked again, not taken at its word.
         if (epubScreen?.first != locator || epubScreen?.second == null) askEpubScreen(document, locator)
         askEpubScreens(document)
-        savePosition(locatorJson, progress.coerceAtLeast(1))
+        // A page here may begin before the place the book was left at, on another device or in other
+        // type: until someone turns it, opening the book leaves that place as it was.
+        val left = epubLeftAt
+        if (person || voice || left == null || left.file != locator.file || movedFromLeft(document, left, locator)) {
+            epubLeftAt = null
+            savePosition(locatorJson, progress.coerceAtLeast(1))
+        } else openPageOfLeft(document, locator)
         if (state.s("r.split") == "translate" && locatorJson != prevLocatorJson) translateCurrentPage()
         val slot = (document.progressFraction(locator) * EPUB_COVERAGE_SLOTS).toInt()
             .coerceIn(0, EPUB_COVERAGE_SLOTS - 1)
         displayedCoverage = slot..slot
         updateCoverage()
     }
+
+    /** The place an EPUB was opened at, until its page is turned. */
+    private var epubLeftAt: EpubPlace? = null
+
+    /** How many screens the one at [shown] stands from the one [left] lies on; null until the engine has counted them. */
+    private fun screensFromLeft(document: EpubDocument, left: EpubPlace, shown: EpubPlace): Pair<Int, Int>? {
+        val (screen, screens) = epubNavigator?.screensAt(shown, document.vertical) ?: return null
+        val wanted = ((left.share ?: 0.0) * screens + 0.01).toInt().coerceIn(0, screens - 1)
+        return (screen - wanted) to screens
+    }
+
+    private fun movedFromLeft(document: EpubDocument, left: EpubPlace, shown: EpubPlace): Boolean =
+        screensFromLeft(document, left, shown)?.let { (away, _) -> away !in 0..1 } == true
+
+    /**
+     * A place kept on another device can fall inside a page here, and the engine opens the nearest
+     * page, which may be the next one: the words between would be passed over. Goes back to the page
+     * the place lies on, once.
+     */
+    private fun openPageOfLeft(document: EpubDocument, shown: EpubPlace) {
+        val left = epubLeftAt?.takeIf { it.file == shown.file && !epubSteppedBack } ?: return
+        val (away, screens) = screensFromLeft(document, left, shown) ?: return
+        if (away != 1) return
+        epubSteppedBack = true
+        goEpub(shown.atShare(((left.share ?: 0.0) * screens + 0.01).toInt().toDouble() / screens))
+    }
+
+    private var epubSteppedBack = false
 
     /** The layout an EPUB page is laid out in, as the reader shows it now; its ink is kept with it. */
     private var epubLayout: Int? = null
@@ -2356,6 +2390,7 @@ internal class ReadingModel(
         askEpubScreens(document)
         val counted = document.current?.let { epubNavigator?.screensAt(it, document.vertical) }
         document.current?.let { place ->
+            openPageOfLeft(document, place)
             val layout = epubLayout
             if (layout != null && counted != null) {
                 val before = epubChapterScreens.put("$layout|${place.file}", counted.second)
@@ -3284,7 +3319,8 @@ internal class ReadingModel(
                     is EpubDocument -> {
                         // MOBI and FB2 books read before they were converted kept a plain-text position, and
                         // an iPhone kept the chapter alone: how much of the book was read is what they share.
-                        val saved = opened.restore(location)
+                        val kept = opened.reopen(location)
+                        val saved = kept
                             ?: book.progress?.takeIf { it > 0 && (decodePagedOffset(location) != null || PdfReadingPosition.decode(location) != null) }
                             ?.let(opened::locatorForProgress)
                         val exact = focusTarget?.let { opened.restore(it.locator) }
@@ -3294,6 +3330,8 @@ internal class ReadingModel(
                             report(getApplication<Application>().getString(R.string.tools_passage_not_found))
                         }
                         opened.current = target ?: saved
+                        epubLeftAt = kept.takeIf { target == null }
+                        epubSteppedBack = false
                         if (target != null && saved != null && target != saved) trail.leave(Place(saved.position ?: 1, saved))
                         saved?.position ?: 1
                     }
@@ -8009,6 +8047,7 @@ internal class ReadingModel(
         forgetCarriedInk()
         readingBook = null
         currentLocation = null
+        epubLeftAt = null
         queuedPosition = null
         lastPositionWriteAt = 0L
         shownPdf = null

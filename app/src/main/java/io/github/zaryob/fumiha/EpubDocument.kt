@@ -154,6 +154,15 @@ internal class EpubDocument private constructor(
     fun restore(location: String?): Locator? =
         location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }?.let(::inThisBook)
 
+    /**
+     * Where a book kept at [location] opens. A device that showed a whole chapter on one screen kept 1
+     * for it, and no screen begins at a chapter's end: here the chapter may take several, and it opens on the first.
+     */
+    fun reopen(location: String?): Locator? = restore(location)?.let { place ->
+        if ((place.locations.progression ?: 0.0) < 1.0 || place.href in fixedResources) place
+        else place.copyWithLocations(progression = 0.0)
+    }
+
     private val filesByPath by lazy { resourcePositions.keys.associateBy { it.path?.trimStart('/') } }
 
     /** [place] with its file named as this book names it: another device may escape the same name differently. */
