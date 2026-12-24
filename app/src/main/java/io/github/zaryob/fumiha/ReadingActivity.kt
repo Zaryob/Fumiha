@@ -264,6 +264,8 @@ class ReadingActivity : FragmentActivity() {
     }
     /** How long the device may stay untouched before it sleeps, or null while no book holds it. */
     private var wantedSleep: Int? = null
+    /** Whether the device goes by the reader's sleep timer, so that the timer here leaves the count to it. */
+    private var deviceSleepHeld by mutableStateOf(false)
     /** The front light (brightness, warmth) as it was before the sleep timer put it out. */
     private var lightBeforeSleep: Pair<Int?, Int?>? = null
     private var brightnessBeforeSleep = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -498,8 +500,9 @@ class ReadingActivity : FragmentActivity() {
                 }
                 updateDeviceSleep()
             }
-            LaunchedEffect(keepAwake, sleepMinutes) {
-                val deviceSleep = if (booxDisplay != null) deviceSleepTime.own.toLong() else android.provider.Settings.System.getLong(
+            LaunchedEffect(keepAwake, sleepMinutes, deviceSleepHeld) {
+                val deviceSleep = if (booxDisplay != null) deviceSleepTime.own.toLong()
+                    .coerceAtLeast(if (deviceSleepHeld) sleepMinutes * 60_000L else 0L) else android.provider.Settings.System.getLong(
                     contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, 0L)
                 wakeTimer.run(keepAwake, sleepMinutes * 60_000L, deviceSleep, busy = { model.state.b("r.tts") })
             }
@@ -1125,6 +1128,7 @@ class ReadingActivity : FragmentActivity() {
         }
         // A device that waits as long by itself needs nothing.
         val refused = deviceSleepTime.own < wanted && !deviceSleepTime.hold(wanted)
+        deviceSleepHeld = !refused
         primary.noteScreenHold(refused)
     }
 

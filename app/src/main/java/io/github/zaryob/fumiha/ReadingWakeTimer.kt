@@ -24,6 +24,13 @@ internal class ReadingWakeTimer(
     /** The screen was let go ahead of time, so that the device's own countdown ends with ours. */
     @Volatile private var letGo = false
 
+    /**
+     * The device waits by itself for as long as the timer asks, so the screen is not held at all.
+     * Letting go of it counts as use to the device: held and let go, it began its wait again when
+     * the light went out, and stood dark but awake for as long once more.
+     */
+    @Volatile private var deviceCounts = false
+
     /** The reader is off the screen: the device sleeps, or another app is in front. */
     private val away = MutableStateFlow(false)
 
@@ -46,14 +53,15 @@ internal class ReadingWakeTimer(
     /** A touch, key or page turn. Returns true when it woke the screen, so it should do nothing else. */
     fun activity(): Boolean {
         lastActivity.value = clock()
-        if (letGo) {
+        if (letGo && !deviceCounts) {
             letGo = false
             keepScreenOn(true)
         }
         if (!asleep) return false
         asleep = false
         wakeScreen()
-        keepScreenOn(true)
+        letGo = deviceCounts
+        keepScreenOn(!deviceCounts)
         return true
     }
 
@@ -76,8 +84,9 @@ internal class ReadingWakeTimer(
             return
         }
         lastActivity.value = clock()
-        letGo = false
-        keepScreenOn(true)
+        deviceCounts = sleepAfterMs in 1..deviceSleepMs
+        letGo = deviceCounts && !busy()
+        keepScreenOn(!letGo)
         val letGoAfterMs = (sleepAfterMs - deviceSleepMs.coerceAtLeast(0)).coerceAtLeast(0)
         try {
             if (sleepAfterMs <= 0) awaitCancellation()
@@ -109,6 +118,7 @@ internal class ReadingWakeTimer(
                 wakeScreen()
             }
             letGo = false
+            deviceCounts = false
             keepScreenOn(false)
         }
     }

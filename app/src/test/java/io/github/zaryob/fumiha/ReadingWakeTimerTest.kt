@@ -125,4 +125,23 @@ class ReadingWakeTimerTest {
         assertFalse(screenOn)
         assertFalse(timer.activity())
     }
+
+    /** Every time the screen is let go of, a Boox takes it for use and begins its own wait again. */
+    @Test fun aDeviceThatKeepsTheTimeItselfIsNeverHeldAndLetGo() = runBlocking {
+        val held = mutableListOf<Boolean>()
+        val timer = ReadingWakeTimer(System::currentTimeMillis, { held += it }, { events += "sleep" }, { events += "wake" })
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 300, deviceSleepMs = 300) }
+        delay(150)
+        assertFalse(timer.activity())
+        delay(200)
+        assertFalse("the touch restarted the countdown", timer.asleep)
+        delay(250)
+        assertTrue(timer.asleep)
+        assertTrue(timer.activity())
+        delay(50)
+        assertEquals(listOf("sleep", "wake"), events)
+        assertTrue("held in between: $held", held.none { it })
+        job.cancel()
+        job.join()
+    }
 }
