@@ -32,8 +32,8 @@ internal data class VoiceCost(val fixed: Float, val step: Float) {
 /**
  * The device's [VoiceCost], kept from one reading to the next, and how the networks run best on it.
  *
- * XNNPACK makes them faster on some processors and slower on others. It is tried in one reading and
- * done without in another, and whichever took less is kept to.
+ * XNNPACK shapes the sound faster on some processors and more slowly on others. The first reading does
+ * without it, a later one tries it, and whichever took less is kept to.
  */
 internal class VoicePace(private val preferences: SharedPreferences) {
     /** Read anew each time: a chapter prepared beside the open book measures the same device. */
@@ -54,8 +54,8 @@ internal class VoicePace(private val preferences: SharedPreferences) {
     val threads: Int by lazy { strongCores(coreSpeeds()) }
 
     val accelerated: Boolean get() {
-        val with = tried(WITH) ?: return true
         val without = tried(WITHOUT) ?: return false
+        val with = tried(WITH) ?: return true
         return with < without
     }
 

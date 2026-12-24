@@ -231,16 +231,20 @@ internal class NeuralSpeech(
         threads = pace.threads
         accelerated = pace.accelerated
         val lean = store.optimized()
-        fun open(fast: Boolean) = OrtSession.SessionOptions().use { options ->
+        fun one(name: String, fast: Boolean = false) = OrtSession.SessionOptions().use { options ->
             options.setIntraOpNumThreads(threads)
             // Threads without work sleep. Spinning, they kept twice the cores busy for no more speed.
             options.addConfigEntry("session.intra_op.allow_spinning", "0")
             if (fast) options.addXnnpack(mapOf("intra_op_num_threads" to "$threads"))
             if (lean != null) options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
-            fun one(name: String) = environment.createSession(lean?.resolve("$name.onnx")?.path ?: store.network(name).path, options).also { networks += it }
+            environment.createSession(lean?.resolve("$name.onnx")?.path ?: store.network(name).path, options).also { networks += it }
+        }
+        fun open(fast: Boolean) {
             durationNet = one("duration_predictor")
             textNet = one("text_encoder")
-            shapingNet = one("vector_estimator")
+            // The only one XNNPACK may help. The vocoder's matrix products it runs on a single core,
+            // which made the whole voice up to twice as slow.
+            shapingNet = one("vector_estimator", fast)
             soundNet = one("vocoder")
         }
         try {

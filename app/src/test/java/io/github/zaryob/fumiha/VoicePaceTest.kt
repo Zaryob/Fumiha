@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import android.content.SharedPreferences
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,10 +35,10 @@ class VoicePaceTest {
     }
 
     /** A device whose speed was measured as [fixed] and [step], or not yet. */
-    private fun pace(fixed: Float = 0f, step: Float = 0f): VoicePace {
-        val kept = mapOf("speech.cost.fixed" to fixed, "speech.cost.step" to step)
+    private fun pace(fixed: Float = 0f, step: Float = 0f, more: Map<String, Any> = emptyMap()): VoicePace {
+        val kept = mapOf<String, Any>("speech.cost.fixed" to fixed, "speech.cost.step" to step) + more
         return VoicePace(Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
-            if (method.name == "getFloat") kept[args[0]] ?: args[1] else error(method.name)
+            if (method.name == "getFloat" || method.name == "getInt") kept[args[0]] ?: args[1] else error(method.name)
         } as SharedPreferences)
     }
 
@@ -52,5 +53,14 @@ class VoicePaceTest {
         assertEquals(25, pace(.5f, .4f).minutes(9_000f))
         assertEquals(0, pace(.5f, .4f).minutes(0f))
         assertNull(pace().minutes(9_000f))
+    }
+
+    @Test fun theFirstReadingDoesWithoutTheAcceleratorAndALaterOneTriesIt() {
+        fun tried(name: String, step: Float) = mapOf("speech.$name.step" to step, "speech.$name.step.count" to 8)
+        assertFalse(pace().accelerated)
+        assertFalse(pace(more = tried("xnnpack", .1f)).accelerated)
+        assertTrue(pace(more = tried("cpu", .1f)).accelerated)
+        assertTrue(pace(more = tried("cpu", .1f) + tried("xnnpack", .08f)).accelerated)
+        assertFalse(pace(more = tried("cpu", .1f) + tried("xnnpack", .12f)).accelerated)
     }
 }
