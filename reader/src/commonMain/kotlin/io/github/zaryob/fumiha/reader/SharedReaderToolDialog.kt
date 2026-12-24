@@ -422,8 +422,14 @@ fun SharedReaderToolCard(
                         sources.forEach { source -> T(source.name, "dictionarySource:${source.id}", selected = source.id == selected) }
                     }
                 }
+                val meaning = state.s("r.tool.definition")
                 Text(
-                    state.s("r.tool.definition"),
+                    remember(meaning, dispatch) {
+                        dictionaryMarkup(meaning) { word ->
+                            dispatch("set:r.tool.text:$word")
+                            dispatch("dictionary")
+                        }
+                    },
                     Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
                     color = Ink,
                     lineHeight = 22.sp,
