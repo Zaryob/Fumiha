@@ -1420,3 +1420,48 @@ final class FlowBookTests: XCTestCase {
         throw BookDocumentError.unreadable("\(title) did not reach the shelf")
     }
 }
+
+/// Where a finger that picks words turns the page, and how often.
+final class SelectionEdgeTests: XCTestCase {
+    private let size = CGSize(width: 390, height: 700)
+
+    func testTheEdgesAPageIsTurnedAt() {
+        func edge(_ x: CGFloat, _ y: CGFloat, fromRight: Bool = false) -> Int? {
+            EdgeDwell.edge(at: CGPoint(x: x, y: y), in: size, fromRight: fromRight)
+        }
+        XCTAssertEqual(edge(200, 690), 1)
+        XCTAssertEqual(edge(200, 10), -1)
+        XCTAssertNil(edge(200, 350))
+        // A line's first word lies beside the edge the page goes back at: only the upper half counts.
+        XCTAssertNil(edge(8, 500))
+        XCTAssertEqual(edge(8, 200), -1)
+        XCTAssertEqual(edge(385, 500), 1)
+        XCTAssertNil(edge(385, 200))
+        // A book read from the right goes on at its left side.
+        XCTAssertEqual(edge(8, 500, fromRight: true), 1)
+        XCTAssertEqual(edge(385, 200, fromRight: true), -1)
+        XCTAssertNil(EdgeDwell.edge(at: .zero, in: .zero, fromRight: false))
+    }
+
+    @MainActor
+    func testAFingerRestingAtAnEdgeTurnsOnePageOnly() async throws {
+        let dwell = EdgeDwell()
+        var turns: [Int] = []
+        dwell.onTurn = { turns.append($0) }
+        dwell.moved(to: 1)
+        try await Task.sleep(for: .milliseconds(500))
+        dwell.moved(to: nil)
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(turns, [], "passing the edge turned the page")
+        dwell.moved(to: 1)
+        for _ in 0..<5 {
+            try await Task.sleep(for: .milliseconds(450))
+            dwell.moved(to: 1)
+        }
+        XCTAssertEqual(turns, [1])
+        dwell.moved(to: nil)
+        dwell.moved(to: 1)
+        try await Task.sleep(for: .milliseconds(1_200))
+        XCTAssertEqual(turns, [1, 1])
+    }
+}

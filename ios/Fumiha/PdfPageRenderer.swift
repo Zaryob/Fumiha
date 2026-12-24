@@ -566,6 +566,8 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     private let imageView = UIImageView()
     private let selectionLayer = CAShapeLayer()
     private let speechLayer = CAShapeLayer()
+    private let litLayer = CAShapeLayer()
+    private var lighting: DispatchWorkItem?
     private var refreshImage = false
     let flowWebView = FlowWebReaderView()
 
@@ -627,6 +629,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         imageView.clipsToBounds = true
         selectionLayer.fillColor = UIColor.systemBlue.withAlphaComponent(0.28).cgColor
         speechLayer.fillColor = UIColor.systemYellow.withAlphaComponent(0.38).cgColor
+        litLayer.fillColor = UIColor.gray.withAlphaComponent(0.5).cgColor
         scrollView.addSubview(imageView)
 
         flowWebView.isHidden = true
@@ -856,30 +859,67 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         })
     }
 
+    /// What the page is drawn on, and the layers over it with it.
+    private var highlightSurface: UIView { scrollView.isHidden ? self : imageView }
+
+    /// Where the words at [target] stand on it now; none when their page is not shown.
+    private func project(_ target: PDFTextTarget) -> [CGRect] {
+        if !scrollView.isHidden, let placement = pdfLayout?.placements.first(where: { $0.number == target.page }) {
+            return target.bounds.map { $0.applying(placement.pageToImage) }
+        }
+        if !pdfView.isHidden, let page = pdfView.document?.page(at: target.page - 1), page === pdfView.currentPage {
+            return target.bounds.map { pdfView.convert($0, from: page) }
+        }
+        return []
+    }
+
+    private func update(_ layer: CAShapeLayer, _ rects: [CGRect]) {
+        guard !rects.isEmpty else {
+            layer.removeFromSuperlayer()
+            layer.path = nil
+            return
+        }
+        let surface = highlightSurface
+        let path = CGMutablePath()
+        for rect in rects { path.addRect(rect) }
+        if layer.superlayer !== surface.layer { surface.layer.addSublayer(layer) }
+        layer.frame = surface.bounds
+        layer.path = path
+    }
+
+    /// Lights the words at [target] up for a moment once their page is at rest: two soft blinks, or one
+    /// still wash. It is a layer of its own over the page, so a highlight on them is after it as it was.
+    func lightUp(_ target: PDFTextTarget, still: Bool) {
+        lighting?.cancel()
+        update(litLayer, [])
+        let start = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.update(self.litLayer, self.project(target))
+            self.litLayer.opacity = still ? 1 : 0
+            CATransaction.commit()
+            if !still {
+                let blinks = CAKeyframeAnimation(keyPath: "opacity")
+                blinks.values = [0, 1, 0, 1, 0]
+                blinks.keyTimes = [0, 0.2, 0.5, 0.7, 1]
+                blinks.duration = 1.5
+                self.litLayer.add(blinks, forKey: "lit")
+            }
+            let end = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.update(self.litLayer, [])
+            }
+            self.lighting = end
+            DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 2 : 1.5), execute: end)
+        }
+        lighting = start
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: start)
+    }
+
     func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?) {
         let custom = !scrollView.isHidden
-        let surface = custom ? imageView : self
-        func project(_ target: PDFTextTarget) -> [CGRect] {
-            if custom, let placement = pdfLayout?.placements.first(where: { $0.number == target.page }) {
-                return target.bounds.map { $0.applying(placement.pageToImage) }
-            }
-            if !pdfView.isHidden, let page = pdfView.document?.page(at: target.page - 1), page === pdfView.currentPage {
-                return target.bounds.map { pdfView.convert($0, from: page) }
-            }
-            return []
-        }
-        func update(_ layer: CAShapeLayer, _ rects: [CGRect]) {
-            guard !rects.isEmpty else {
-                layer.removeFromSuperlayer()
-                layer.path = nil
-                return
-            }
-            let path = CGMutablePath()
-            for rect in rects { path.addRect(rect) }
-            if layer.superlayer !== surface.layer { surface.layer.addSublayer(layer) }
-            layer.frame = surface.bounds
-            layer.path = path
-        }
+        let surface = highlightSurface
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let rects = selection.map(project) ?? []

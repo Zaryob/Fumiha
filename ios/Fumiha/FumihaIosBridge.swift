@@ -1567,12 +1567,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 // The words were let go: the tools that belonged to them close, and a page turn
                 // is left for the next tap.
                 self.controller.flowSelectionBottom = nil
+                self.controller.flowSelectionTop = nil
+                self.controller.selectionDragging = false
                 if mode == "selection" {
                     _ = self.handleAnnotationAction(command: "dismissTool", payload: "", state: state)
                 }
                 return
             }
             self.controller.flowSelectionBottom = KotlinFloat(value: Float(bottom))
+            self.controller.flowSelectionTop = KotlinFloat(value: Float(host.flowWebView.selectionTop))
+            self.controller.selectionDragging = false
             if mode.isEmpty || mode == "selection" {
                 self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                     "r.tool.mode": "selection", "r.tool.id": "", "r.tool.flowOffset": offset, "r.ttsHere": true,
@@ -1580,6 +1584,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "r.tool.text": text,
                 ]))
             }
+        }
+
+        host.flowWebView.onSelectionDrag = { [weak self, weak host] in
+            guard let self, let host, host === self.activeHostView else { return }
+            self.controller.selectionDragging = true
         }
 
         host.flowWebView.onMarkTap = { [weak self, weak host] tap in
@@ -1727,6 +1736,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             isSyncingPage: &isSyncingPage
         )
         host.showHighlights(selection: pdfSelection, speech: litTarget)
+        if let light = waitingLight {
+            waitingLight = nil
+            if light.page == Int(page) || options.spread && light.page == Int(page) + 1 { host.lightUp(light, still: motionIsDown) }
+        }
         if case .flow = doc {
             host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init))
         }
@@ -2526,6 +2539,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if activeBookUiId == target.bookUiId,
                let row = annotations.first(where: { "\(target.bookUiId):\($0.id)" == payload }), let place = flowTarget(of: row) {
                 pendingFlowTarget = (row.page, place)
+            } else if let row = annotations.first(where: { "\(target.bookUiId):\($0.id)" == payload }) {
+                lightWords(on: Int(row.page), boxes: row.boxes)
             }
             return true
 
@@ -4464,7 +4479,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func bookmarkTarget(_ number: Int) -> (page: Int32, target: FlowWebReaderView.Target)? {
         guard let book = bookById[activeBookUiId], book.bookmarks.contains(number),
               let place = bookmarkPlace(number, in: book) else { return nil }
-        let target = BookLocator(book.bookmarkPlaces[number]).map { flowTarget(of: $0, at: place.at) }
+        let target = BookLocator(book.bookmarkPlaces[number]).map { flowTarget(of: $0, at: place.at, lit: false) }
         return (Int32(place.page), target ?? .init(share: place.at))
     }
 
@@ -4506,15 +4521,41 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard case let .flow(flow) = activeOpenedDocument, !row.quote.isEmpty else { return nil }
         let offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
         if let place = row.locator {
-            return .init(quote: row.quote, offset: offset, before: place.before, after: place.after, share: place.share)
+            return .init(quote: row.quote, offset: offset, before: place.before, after: place.after, share: place.share,
+                         lit: true, still: motionIsDown)
         }
         return .init(quote: row.quote, offset: offset,
-                     share: Self.flowShare(offset: offset, letters: flow.plainText(page: Int(row.page) - 1).utf16.count))
+                     share: Self.flowShare(offset: offset, letters: flow.plainText(page: Int(row.page) - 1).utf16.count),
+                     lit: true, still: motionIsDown)
     }
 
     /// The words, or the place alone, that a kept [locator] stands for in its chapter.
-    private func flowTarget(of locator: BookLocator, at share: Double) -> FlowWebReaderView.Target {
-        .init(quote: locator.words, before: locator.before, after: locator.after, share: share)
+    private func flowTarget(of locator: BookLocator, at share: Double, lit: Bool = true) -> FlowWebReaderView.Target {
+        .init(quote: locator.words, before: locator.before, after: locator.after, share: share, lit: lit, still: motionIsDown)
+    }
+
+    private var motionIsDown: Bool {
+        controller.currentState().b(path: "opt.reduceMotion", default: false) || UIAccessibility.isReduceMotionEnabled
+    }
+
+    /// Lights the words in [boxes] up when their page of the open PDF is next shown. The boxes are as
+    /// Android keeps them: points from the page's upper left corner.
+    private func lightWords(on number: Int, boxes: [[Double]]) {
+        guard let page = activePdfDocument?.page(at: number - 1) else { return }
+        let crop = page.bounds(for: .cropBox)
+        let bounds = boxes.filter { $0.count == 4 && $0.allSatisfy(\.isFinite) }.map { box in
+            CGRect(x: crop.minX + box[0], y: crop.maxY - box[3], width: box[2] - box[0], height: box[3] - box[1]).intersection(crop)
+        }
+        guard !bounds.isEmpty else { return }
+        waitingLight = PDFTextTarget(page: number, text: "", bounds: PDFTextTarget.joinedByLine(bounds), offset: nil)
+    }
+
+    /// The boxes a quote's [location] in a notebook keeps for a page of fixed layout.
+    private func lightQuote(_ location: String, on number: Int) {
+        guard let data = location.data(using: .utf8),
+              let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let boxes = fields["boxes"] as? [[Double]] else { return }
+        lightWords(on: number, boxes: boxes)
     }
 
     /// The screen a sheet of handwriting was written on, while its chapter is laid out as it was then.
@@ -5617,6 +5658,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     /// The words a search has led to, marked on their page until the page is left.
     private var searchTarget: PDFTextTarget?
+    /// Words a mark, a note or a quote has led to, until their page is shown and they are lit for a moment.
+    private var waitingLight: PDFTextTarget?
     /// Where the last search found its words on each page of a PDF.
     private var pdfSearchHits: [Int32: (words: PageWords, range: NSRange)] = [:]
     /// The words lit on the page: the ones being read aloud, or the ones a search has led to.
@@ -6424,6 +6467,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if prevMode == "relink" { pendingRelink = nil }
             if wasTranslating { translateTask?.cancel() }
             controller.flowSelectionBottom = nil
+            controller.flowSelectionTop = nil
             clearTextSelection()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.tool.mode": "",
@@ -6507,6 +6551,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "annotationGo":
             guard let row = annotations.first(where: { $0.id == payload }) else { return true }
+            lightWords(on: Int(row.page), boxes: row.boxes)
             // A flowing book is one page per chapter: it is turned to the screen the words are on.
             jump(to: row.page, target: flowTarget(of: row))
             // A note is a jump: the page it was read from is where "Go back" returns.
@@ -7944,10 +7989,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
            FileManager.default.fileExists(atPath: store.bookFile(book).path) {
             if uiId != activeBookUiId || controller.currentState().s(path: "screen", default: "") != "reader" {
                 openBook(uiId: uiId, initialPage: page, location: location)
+                lightQuote(location, on: page)
             } else if let asked = BookLocator(location), let place = activeFlow?.place(of: asked) {
                 jump(to: Int32(place.page), target: flowTarget(of: asked, at: place.at))
                 persistAndSyncReaderState()
             } else {
+                lightQuote(location, on: page)
                 controller.reduceAction(action: "jump:\(page)")
                 persistAndSyncReaderState()
             }

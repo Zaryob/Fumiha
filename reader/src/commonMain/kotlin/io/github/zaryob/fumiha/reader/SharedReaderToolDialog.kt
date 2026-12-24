@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.platform.LocalDensity
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -159,6 +160,7 @@ fun SharedReaderToolDialog(
     state: UiState,
     dispatch: (String) -> Unit,
     selectionBottomPx: Float? = null,
+    selectionTopPx: Float? = null,
     // A page that answers touches itself (the flowing reader's own selection handles) keeps them:
     // then the tools float over it without a full-screen layer to close them, and offer Close.
     dismissOnBackgroundTap: Boolean = true,
@@ -213,7 +215,11 @@ fun SharedReaderToolDialog(
             contentAlignment = Alignment.BottomCenter,
         ) {
             val landscape = maxWidth > maxHeight
-            val above = selectionBottomPx != null && selectionBottomPx > constraints.maxHeight * .62f
+            // On whichever side of the words there is more room, and no taller than that room: over
+            // them, it left nothing to see of what it was about.
+            val inset = with(LocalDensity.current) { 20.dp.toPx() }
+            val place = selectionMenuPlace(selectionTopPx, selectionBottomPx, inset, constraints.maxHeight.toFloat())
+            val tallest = with(LocalDensity.current) { place.room.toDp() }
             val spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(text).isNotEmpty()) {
                 stringResource(Res.string.tools_name_fix)
             } else null
@@ -222,7 +228,7 @@ fun SharedReaderToolDialog(
                 existing = mode == "annotation",
                 landscape = landscape,
                 dispatch = dispatch,
-                modifier = Modifier.align(if (above) Alignment.TopCenter else Alignment.BottomCenter),
+                modifier = Modifier.align(if (place.above) Alignment.TopCenter else Alignment.BottomCenter).heightIn(max = tallest),
                 dragHandle = dragHandle,
                 spokenNameLabel = spokenNameLabel,
                 showClose = !dismissOnBackgroundTap,
@@ -260,6 +266,22 @@ fun SharedReaderToolDialog(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         )
     }
+}
+
+/** Where the selection's menu stands: over or under the words, and how much height it has there. */
+internal class SelectionMenuPlace(val above: Boolean, val room: Float)
+
+/**
+ * [top] and [bottom] of the words as the window counts, the menu's area beginning [inset] into it and
+ * being [height] tall. The words' own handles are left a finger's breadth.
+ */
+internal fun selectionMenuPlace(top: Float?, bottom: Float?, inset: Float, height: Float): SelectionMenuPlace {
+    if (bottom == null || bottom < 0f) return SelectionMenuPlace(above = false, room = height)
+    val under = height - (bottom - inset) - inset * 1.4f
+    val over = (top ?: bottom).coerceAtLeast(0f) - inset * 2f
+    // Room for its two first rows is kept where words fill the page from head to foot.
+    val least = minOf(height, inset * 6f)
+    return if (under >= over) SelectionMenuPlace(false, under.coerceIn(least, height)) else SelectionMenuPlace(true, over.coerceIn(least, height))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -549,7 +571,8 @@ fun SharedSelectionMenu(
             .consumeBackgroundTaps()
             // The words the tools act on, announced with them; the menu itself shows no excerpt.
             .semantics { stateDescription = state.s("r.tool.text").take(200) }
-            .testTag("selection-menu"),
+            .testTag("selection-menu")
+            .verticalScroll(rememberScrollState()),
     ) {
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(

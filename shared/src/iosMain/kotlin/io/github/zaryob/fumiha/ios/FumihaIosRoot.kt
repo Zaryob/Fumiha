@@ -492,6 +492,10 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     /// the page's own end handle. Null when nothing is selected.
     /// Set by the iOS bridge from the page's own selection message.
     var flowSelectionBottom by mutableStateOf<Float?>(null)
+    /// How far down it begins.
+    var flowSelectionTop by mutableStateOf<Float?>(null)
+    /// The finger is still picking words: the tools about them would lie over the line it is on.
+    var selectionDragging by mutableStateOf(false)
 
     // The hinge the host last reported. Every device without a division or occlusion region has none.
     private var windowFold by mutableStateOf<FoldLine?>(null)
@@ -1956,9 +1960,11 @@ private fun FumihaIosAppRoot(
                             )
                         } else null
                     }
-                    SharedReaderToolDialog(
+                    if (!front.selectionDragging || state.s("r.tool.mode") !in listOf("selection", "annotation")) SharedReaderToolDialog(
                         state = state,
                         dispatch = front::dispatch,
+                        selectionTopPx = handles?.let { origin.y + it.start.y - it.firstHeight }
+                            ?: front.flowSelectionTop?.let { origin.y + it },
                         selectionBottomPx = handles?.let { origin.y + it.end.y }
                             ?: front.flowSelectionBottom?.let { origin.y + it },
                         // A flowing page keeps the page's own selection handles under the tools, so
@@ -2057,7 +2063,9 @@ private fun PdfHandle(controller: FumihaIosController, origin: Offset, edge: Off
         }.size(44.dp).testTag("pdf-handle-$side").pointerInput(controller, side) {
             var point = Offset.Zero
             detectDragGestures(
-                onDragStart = { point = anchor },
+                onDragStart = { point = anchor; controller.selectionDragging = true },
+                onDragEnd = { controller.selectionDragging = false },
+                onDragCancel = { controller.selectionDragging = false },
             ) { change, delta ->
                 change.consume()
                 point += delta

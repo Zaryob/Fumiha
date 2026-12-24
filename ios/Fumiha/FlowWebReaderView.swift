@@ -653,6 +653,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     }
     /// The selected words, where they start, and how far down the page they reach in points.
     var onSelectionChange: ((String, Int32, CGFloat) -> Void)?
+    /// How far down the page the selected words begin, in points; told before [onSelectionChange].
+    private(set) var selectionTop: CGFloat = -1
+    /// The finger is still on the words it picks: the tools about them wait until it is lifted.
+    var onSelectionDrag: (() -> Void)?
     /// The screen of the chapter that is shown, counted from zero, and how many the chapter has.
     var onPages: ((Int, Int) -> Void)?
     /// A swipe across the page, as a number of pages forwards.
@@ -731,12 +735,16 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         var share = 0.0
         /// The words are underlined, as what a search has found is.
         var marked = false
+        /// The words light up for a moment, as those of a highlight, a note or a quote the reader has gone
+        /// to do: in two blinks, or [still] where motion is turned down.
+        var lit = false
+        var still = false
         /// A screen of the chapter as it is laid out now, for what is kept by screen and not by words.
         var screen = -1
 
         var script: [String: Any] {
             ["quote": quote, "offset": offset, "before": before, "after": after, "share": share,
-             "marked": marked, "screen": screen]
+             "marked": marked, "screen": screen, "lit": lit, "still": still]
         }
     }
 
@@ -748,6 +756,15 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     private var isPageLoaded = false
     private var laidOutSize: CGSize = .zero
     private var hasSelection = false
+    /// What is picked while the finger is still down, told once it is lifted.
+    private var pickedUnderFinger: (text: String, offset: Int32, bottom: CGFloat)? {
+        didSet {
+            guard (oldValue == nil) != (pickedUnderFinger == nil) else { return }
+            webView.evaluateJavaScript("window.__fumihaPicking = \(pickedUnderFinger != nil);", completionHandler: nil)
+        }
+    }
+    private let touchWatch = PageTouchWatch()
+    private let edgeDwell = EdgeDwell()
     private var injectedStyle: FlowTypographyStyle?
     /// Counts the chapters loaded, so that a page count from the one just left is not taken for the new one's.
     private var loadCount = 0
@@ -761,7 +778,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         config.userContentController = controller
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
-        let wv = WKWebView(frame: .zero, configuration: config)
+        let wv = ReaderWebView(frame: .zero, configuration: config)
         wv.isOpaque = false
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
@@ -769,6 +786,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         // The page is turned, not dragged: the script moves it a whole screen at a time.
         wv.scrollView.isScrollEnabled = false
         wv.scrollView.bounces = false
+        wv.scrollView.showsHorizontalScrollIndicator = false
+        wv.scrollView.showsVerticalScrollIndicator = false
         self.webView = wv
         super.init(frame: frame)
 
@@ -786,6 +805,13 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             // one must not cancel the touch the page is still following.
             swipe.cancelsTouchesInView = false
             addGestureRecognizer(swipe)
+        }
+        touchWatch.delegate = self
+        touchWatch.onTouch = { [weak self] in self?.fingerMoved($0) }
+        addGestureRecognizer(touchWatch)
+        edgeDwell.onTurn = { [weak self] delta in
+            guard let self, self.hasSelection, self.touchWatch.point != nil else { return }
+            _ = self.turn(by: delta)
         }
 
         wv.navigationDelegate = self
@@ -832,6 +858,19 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         true
+    }
+
+    /// The page stands still while words are picked. Only a finger held at an edge of it for a second
+    /// turns it, and by one screen: scrolled along with the finger, it ran on through the chapter.
+    private func fingerMoved(_ point: CGPoint?) {
+        guard hasSelection, let point else {
+            edgeDwell.moved(to: nil)
+            guard point == nil, let picked = pickedUnderFinger else { return }
+            pickedUnderFinger = nil
+            onSelectionChange?(picked.text, picked.offset, picked.bottom)
+            return
+        }
+        edgeDwell.moved(to: EdgeDwell.edge(at: point, in: bounds.size, fromRight: turnsFromRight))
     }
 
     @objc private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
@@ -1144,10 +1183,15 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             let text = (dict["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let offset = (dict["offset"] as? NSNumber)?.int32Value ?? -1
             let bottom = (dict["bottom"] as? NSNumber)?.doubleValue ?? -1
-            // A handle dragged past the edge scrolls the page through the scroll view, so it has
-            // to answer while words are selected; the page is settled into screens afterwards.
-            webView.scrollView.isScrollEnabled = !text.isEmpty
+            selectionTop = CGFloat((dict["top"] as? NSNumber)?.doubleValue ?? -1)
             hasSelection = !text.isEmpty
+            if hasSelection, let point = touchWatch.point {
+                pickedUnderFinger = (text, offset, CGFloat(bottom))
+                fingerMoved(point)
+                onSelectionDrag?()
+                return
+            }
+            pickedUnderFinger = nil
             onSelectionChange?(text, offset, CGFloat(bottom))
         }
     }
@@ -1518,13 +1562,44 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             var first = found && rangeAt(found.start), last = found && rangeAt(found.end - 1);
             if (!first || !last) return false;
             anchor = first;
-            if (target.marked && window.CSS && CSS.highlights) {
+            if ((target.marked || target.lit) && window.CSS && CSS.highlights) {
                 var words = document.createRange();
                 words.setStart(first.startContainer, first.startOffset);
                 words.setEnd(last.endContainer, last.endOffset);
-                CSS.highlights.set('fumiha-focus', new Highlight(words));
+                if (target.marked) CSS.highlights.set('fumiha-focus', new Highlight(words));
+                else lightUp(words, target.still);
             }
             return true;
+        }
+        // Lights words up once the page is at rest, over the highlight they may have, which is kept
+        // under a name of its own and is after it as it was.
+        var lights = 0;
+        function lightUp(words, still) {
+            var turn = ++lights, began = 0, last = 0, sheet = document.getElementById('__fumiha_lit');
+            if (!sheet) {
+                sheet = document.createElement('style');
+                sheet.id = '__fumiha_lit';
+                (document.head || root).appendChild(sheet);
+            }
+            function wash(strength) {
+                sheet.textContent = '::highlight(fumiha-lit) { background-color: rgba(128, 128, 128, ' + strength.toFixed(2) + '); }';
+            }
+            var over = new Highlight(words);
+            over.priority = 10;
+            function step(now) {
+                if (turn !== lights) return;
+                if (!settled) { requestAnimationFrame(step); return; }
+                if (!began) began = now + 350;
+                var gone = now - began;
+                if (gone >= (still ? 2000 : 1500)) { CSS.highlights.delete('fumiha-lit'); return; }
+                if (gone >= 0 && now - last >= 40) {
+                    if (!last) CSS.highlights.set('fumiha-lit', over);
+                    if (!still || !last) wash(still ? 0.5 : 0.5 * Math.sin(Math.PI * (gone % 750) / 750));
+                    last = now;
+                }
+                requestAnimationFrame(step);
+            }
+            requestAnimationFrame(step);
         }
         function report() {
             post('fumihaPages', {
@@ -1669,15 +1744,15 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
         window.addEventListener('resize', layout, false);
         // A link to a note, a sentence read aloud or a dragged selection leaves the page between
-        // two screens; it settles on the nearer one. The settle waits for the scrolling to stop:
-        // a handle dragged past the edge scrolls on purpose, and pulling the page to a whole screen
-        // under the finger would take the handle away from it in the middle of the drag.
+        // two screens; it settles on the nearer one, once the scrolling has stopped.
         var settleTimer = 0;
         window.addEventListener('scroll', function() {
             if (!laidOut || laidOut !== extent()) return;
             var at = Math.abs(vertical ? window.scrollY : window.scrollX);
             var nearest = Math.round(at / laidOut);
             if (Math.abs(at - nearest * laidOut) < 1 && nearest === page) return;
+            // The system scrolls under a finger that picks words near an edge; the page is held still.
+            if (window.__fumihaPicking) { place(page); return; }
             clearTimeout(settleTimer);
             settleTimer = setTimeout(function() {
                 if (!laidOut || laidOut !== extent()) return;
@@ -1742,6 +1817,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             var rects = range.getClientRects();
             return rects.length ? rects[rects.length - 1].bottom : -1;
         }
+        function selectionTop(range) {
+            var rects = range.getClientRects();
+            return rects.length ? rects[0].top : -1;
+        }
         document.addEventListener('selectionchange', function() {
             var sel = window.getSelection ? window.getSelection() : null;
             if (!sel || !sel.rangeCount) return;
@@ -1762,12 +1841,93 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 window.webkit.messageHandlers.fumihaSelection.postMessage({
                     text: text,
                     offset: offset,
+                    top: selectionTop(range),
                     bottom: selectionBottom(range)
                 });
             }
         }, false);
     })();
     """
+}
+
+/// The book's page. Words picked on it have the reader's own menu, so the system's is not opened over it.
+final class ReaderWebView: WKWebView {
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .context else { return }
+        for menu in builder.menu(for: .root)?.children.compactMap({ $0 as? UIMenu }) ?? [] { builder.remove(menu: menu.identifier) }
+    }
+}
+
+/// Follows the finger over the page without taking part in what it does there.
+final class PageTouchWatch: UIGestureRecognizer {
+    /// Where the finger is, and nil once it is lifted.
+    var onTouch: ((CGPoint?) -> Void)?
+    private(set) var point: CGPoint?
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { follow(touches) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { follow(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(event) }
+
+    private func follow(_ touches: Set<UITouch>) {
+        guard let touch = touches.first else { return }
+        point = touch.location(in: view)
+        onTouch?(point)
+    }
+
+    private func lift(_ event: UIEvent) {
+        let left = event.touches(for: self)?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
+        guard !left else { return }
+        point = nil
+        onTouch?(nil)
+        state = .failed
+    }
+}
+
+/// Turns one page when the finger that picks words rests at an edge of it, and no other until it has
+/// left the edge and come back.
+@MainActor
+final class EdgeDwell {
+    static let wait: TimeInterval = 1
+    var onTurn: ((Int) -> Void)?
+    private var edge: Int?
+    private var waiting: DispatchWorkItem?
+
+    /// The way the page turns at [point]: forwards (1) at its foot and at the lower half of the side
+    /// the next page lies on, back (-1) at its head and at the upper half of the other side. The
+    /// sides are narrow, as lines begin and end just beside them.
+    nonisolated static func edge(at point: CGPoint, in size: CGSize, fromRight: Bool) -> Int? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        if point.y >= size.height - 36 { return 1 }
+        if point.y <= 36 { return -1 }
+        let ahead = fromRight ? point.x <= 14 : point.x >= size.width - 14
+        let behind = fromRight ? point.x >= size.width - 14 : point.x <= 14
+        if ahead, point.y > size.height / 2 { return 1 }
+        if behind, point.y < size.height / 2 { return -1 }
+        return nil
+    }
+
+    func moved(to next: Int?) {
+        guard next != edge else { return }
+        edge = next
+        waiting?.cancel()
+        waiting = nil
+        guard let next else { return }
+        let work = DispatchWorkItem { [weak self] in self?.onTurn?(next) }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.wait, execute: work)
+    }
 }
 
 private extension UIColor {
