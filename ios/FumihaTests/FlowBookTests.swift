@@ -827,6 +827,19 @@ final class FlowBookTests: XCTestCase {
             try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == first.part }
             controller.dispatch(action: "bookmarkGo:\(second.number)")
             try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == second.part }
+            // One that comes from another device while the book is open is shown and kept, with its place.
+            let third = positions.starts[2] + 1
+            let brought = try XCTUnwrap(try self.flow(url).locator(page: 3, at: 0.3)).json
+            try db.saveReaderAttachment(bookId: key, kind: "bookmark", slot: "\(third)", payload: brought)
+            controller.dispatch(action: "turn:1")
+            XCTAssertEqual(try db.readerAttachments(bookId: key, kind: "bookmark")["\(third)"], brought)
+            bridge.refreshCatalog()
+            try await self.awaitState(controller) { _ in marks() == [first.number, second.number, third] }
+            controller.dispatch(action: "turn:-1")
+            try await self.awaitState(controller) { $0.i(path: "r.part", default: 0) == second.part }
+            XCTAssertEqual(try db.readerAttachments(bookId: key, kind: "bookmark")["\(third)"], brought)
+            controller.dispatch(action: "bmdel:\(third)")
+            XCTAssertEqual(marks(), [first.number, second.number])
             // The button takes away the one shown and leaves the other; a deleted one comes back in its place.
             controller.dispatch(action: "bm")
             XCTAssertEqual(marks(), [first.number])

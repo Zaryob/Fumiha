@@ -585,6 +585,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "lib.leftGuess": left?.1.guess ?? false,
         ])
         controller.replaceState(next: next)
+        takeKeptBookmarks()
+        besideBridge?.takeKeptBookmarks()
         restoreTabs()
         refreshStudyNotebooks()
         controller.bumpCovers()
@@ -1553,7 +1555,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let moved = host.flowWebView.placeSettled
                 && self.rememberChapterPlace(position, offset: host.flowWebView.placeOffset)
             if moved, position == self.readingPosition, let book = self.bookById[self.activeBookUiId] {
-                try? self.store.save(book)
+                try? self.store.save(book, before: book)
             }
             self.applyReadingPosition(position)
             if host.flowWebView.placeSettled, let positions = position.positions, let book = self.bookById[self.activeBookUiId] {
@@ -2954,6 +2956,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let askedPlace = activeFlow?.place(of: asked)
         let page = Int32(max(1, min(totalCount, askedPlace?.page ?? initialPage ?? keptPage(of: book, pages: totalCount))))
         if let asked, let askedPlace { pendingFlowTarget = (page, flowTarget(of: asked, at: askedPlace.at)) }
+        let kept = book
         bringPlacesForward(of: &book, page: Int(page))
         let bookmarks = book.bookmarks.sorted().map { KotlinInt(value: Int32($0)) }
         bookById[uiId] = book
@@ -2967,7 +2970,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         // would read differently for a flowing chapter with several screens.
         book.progress = opening.percent
         bookById[uiId] = book
-        try? store.save(book)
+        try? store.save(book, before: kept)
         startReadingSession(for: book.id)
 
         let next = FumihaIosRootKt.openBookInState(
@@ -4217,12 +4220,35 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 defaults.set(saved, forKey: placeKey(book))
             }
         }
+        bringBookmarksForward(of: &book)
+    }
+
+    private func bringBookmarksForward(of book: inout Book) {
+        guard let flow = activeFlow, flow.positions != nil else { return }
         for slot in book.bookmarks.subtracting(book.bookmarkPlaces.keys) {
             guard let place = flow.locator(page: slot, at: 0), let number = place.number else { continue }
             book.bookmarks.remove(slot)
             book.bookmarkPlaces[number] = book.bookmarkPlaces[number] ?? place.json
         }
         book.bookmarks.formUnion(book.bookmarkPlaces.keys)
+    }
+
+    /// Shows the open book's bookmarks as they are kept now: a sync may have brought some or taken
+    /// some away. They are read here, not with the shelf, so that one put meanwhile is among them.
+    private func takeKeptBookmarks() {
+        guard activeOpenedDocument != nil, var book = bookById[activeBookUiId],
+              let now = try? store.database().book(id: book.id) else { return }
+        book.bookmarks = now.bookmarks
+        book.bookmarkPlaces = now.bookmarkPlaces
+        let kept = book
+        bringBookmarksForward(of: &book)
+        bookById[activeBookUiId] = book
+        if book != kept { try? store.save(book, before: kept) }
+        let state = controller.currentState()
+        guard state.i(path: "r.book", default: 0) == activeBookUiId else { return }
+        var updates: [String: Any] = ["r.bms": book.bookmarks.sorted().map { Int32($0) }]
+        if positions != nil, let shown = readingPosition { updates["r.pos.here"] = bookmarksOnScreen(shown, of: book) }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
     }
 
     /// The chapter a bookmark of the open EPUB lies in and its place there; nil in other books,
@@ -5186,6 +5212,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func saveBookPosition(page: Int, progress: Int, state: UiState) {
         let uiId = state.i(path: "r.book", default: 0)
         guard uiId > 0, var book = bookById[uiId] else { return }
+        let kept = book
         if uiId == activeBookUiId {
             keepBookmarks(Set(state.ints(path: "r.bms").map { Int($0.int32Value) }), in: &book)
             if book.page != page {
@@ -5209,7 +5236,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         bookById[uiId] = book
         visitedPagesByBook[book.id, default: []].insert(page)
         if uiId == activeBookUiId, activeOpenedDocument?.isFixedLayout == true { showCoverage(page - 1) }
-        try? store.save(book)
+        try? store.save(book, before: kept)
         scheduleWidgetSnapshotSync(immediate: false)
     }
 

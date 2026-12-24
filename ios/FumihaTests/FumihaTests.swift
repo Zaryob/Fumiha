@@ -999,6 +999,53 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testBookmarksSyncedWhileTheBookIsOpenStay() async throws {
+        let url = try makeSamplePDF(named: "sync-marks.pdf", pageCount: 5, title: nil, author: nil)
+        let book = try await store.importPDF(from: url)
+        let db = try store.database()
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        controller.dispatch(action: "open:\(try XCTUnwrap(controller.currentState().books.first).id)")
+        func shown() -> [Int] { controller.currentState().ints(path: "r.bms").map(\.intValue) }
+        func kept() throws -> [String] { try db.readerAttachments(bookId: book.id, kind: "bookmark").keys.sorted() }
+        /// What a sync writes, with the reader not told of it yet.
+        func bring(_ page: Int, _ here: Bool) throws {
+            try db.saveReaderAttachment(bookId: book.id, kind: "bookmark", slot: "\(page)",
+                                        payload: here ? "pdf2:\(page):page:fit:100:0:0:0" : nil)
+        }
+        func refresh(until pages: [Int]) async throws {
+            bridge.refreshCatalog()
+            for _ in 0..<100 where shown() != pages { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(shown(), pages)
+        }
+        controller.dispatch(action: "bm")
+        XCTAssertEqual(try kept(), ["1"])
+
+        // Turning a page before the shelf is read again takes nothing away.
+        try bring(4, true)
+        controller.dispatch(action: "turn:1")
+        XCTAssertEqual(try kept(), ["1", "4"])
+        try await refresh(until: [1, 4])
+        // One put here since is kept beside it.
+        controller.dispatch(action: "bm")
+        XCTAssertEqual(try kept(), ["1", "2", "4"])
+
+        // One removed on the other device does not come back either.
+        try bring(1, false)
+        controller.dispatch(action: "turn:1")
+        XCTAssertEqual(try kept(), ["2", "4"])
+        try await refresh(until: [2, 4])
+        controller.dispatch(action: "bmdel:4")
+        XCTAssertEqual(try kept(), ["2"])
+        controller.dispatch(action: "removedRestore")
+        XCTAssertEqual(try kept(), ["2", "4"])
+    }
+
+    @MainActor
     func testReaderKeepsPencilInkAndBookmarksOnTheirPages() async throws {
         let url = try makeSamplePDF(named: "ink.pdf", pageCount: 2, title: nil, author: nil)
         let book = try await store.importPDF(from: url)

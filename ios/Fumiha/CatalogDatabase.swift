@@ -239,7 +239,10 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
-    func saveBookState(_ book: Book) throws {
+    /// Writes what is kept of [book]. Of its bookmarks only what differs from [before], the record as
+    /// it was read, is written: another device may have changed the others since. Without it they are
+    /// written as [book] has them.
+    func saveBookState(_ book: Book, before: Book? = nil) throws {
         try queue.sync {
             try transaction {
                 let clampedPage = max(1, min(book.page, max(1, book.pages)))
@@ -277,15 +280,29 @@ final class CatalogDatabase: @unchecked Sendable {
                     )
                 }
 
-                try execute(
-                    "DELETE FROM reader_attachments WHERE book = ? AND kind = 'bookmark'",
-                    bindings: [.text(book.id)]
-                )
-                for mark in book.bookmarks.sorted() where mark > 0 {
+                func payloads(_ book: Book) -> [Int: String] {
+                    Dictionary(uniqueKeysWithValues: book.bookmarks.filter { $0 > 0 }.map {
+                        ($0, book.bookmarkPlaces[$0] ?? Self.encodePdfPosition(page: $0))
+                    })
+                }
+                let marks = payloads(book)
+                let known = before.map(payloads) ?? [:]
+                if before == nil {
+                    try execute(
+                        "DELETE FROM reader_attachments WHERE book = ? AND kind = 'bookmark'",
+                        bindings: [.text(book.id)]
+                    )
+                }
+                for mark in known.keys where marks[mark] == nil {
+                    try execute(
+                        "DELETE FROM reader_attachments WHERE book = ? AND kind = 'bookmark' AND slot = ?",
+                        bindings: [.text(book.id), .text(String(mark))]
+                    )
+                }
+                for (mark, payload) in marks where known[mark] != payload {
                     try execute(
                         "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, 'bookmark', ?, ?)",
-                        bindings: [.text(book.id), .text(String(mark)),
-                                   .text(book.bookmarkPlaces[mark] ?? Self.encodePdfPosition(page: mark))]
+                        bindings: [.text(book.id), .text(String(mark)), .text(payload)]
                     )
                 }
             }

@@ -174,8 +174,9 @@ final class BookStore: @unchecked Sendable {
         return try db.books()
     }
 
-    func save(_ book: Book) throws {
-        try database().saveBookState(book)
+    /// See [CatalogDatabase.saveBookState] for [before].
+    func save(_ book: Book, before: Book? = nil) throws {
+        try database().saveBookState(book, before: before)
     }
 
     func remove(_ book: Book) throws {
