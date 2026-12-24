@@ -243,6 +243,13 @@ class ReadingActivity : FragmentActivity() {
                 .apply { setReferenceCounted(false) }
         }
     }
+    /**
+     * The front light changed. A swipe along a Boox's edge sets it over the open book, which never
+     * leaves the front, so nothing else tells the sliders; the device keeps the value in its settings.
+     */
+    private val lightWatch = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = refreshFrontLightIfVisible()
+    }
     /** The front light (brightness, warmth) as it was before the sleep timer put it out. */
     private var lightBeforeSleep: Pair<Int?, Int?>? = null
     private var brightnessBeforeSleep = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -899,14 +906,22 @@ class ReadingActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         wakeTimer.returned()
-        if (booxDisplay != null) onyxReceiver.register(this)
+        if (booxDisplay != null) {
+            onyxReceiver.register(this)
+            for (light in listOf("screen_ctm_brightness", "screen_ctm_temperature")) {
+                contentResolver.registerContentObserver(android.provider.Settings.System.getUriFor(light), false, lightWatch)
+            }
+        }
         primary.onNotificationNeeded = ::askForNotifications
         primary.pagePicture = ::pictureOfEpubPage
     }
 
     override fun onStop() {
         wakeTimer.left()
-        if (booxDisplay != null) onyxReceiver.unregister(this)
+        if (booxDisplay != null) {
+            onyxReceiver.unregister(this)
+            contentResolver.unregisterContentObserver(lightWatch)
+        }
         primary.onNotificationNeeded = null
         primary.pagePicture = null
         // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
