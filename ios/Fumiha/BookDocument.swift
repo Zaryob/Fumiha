@@ -143,7 +143,10 @@ struct FlowBook {
     /// The chapter [locator] lies in and how far into it; nil when it is no place of this book.
     func place(of locator: BookLocator?) -> (page: Int, at: Double)? {
         guard let locator, let positions else { return nil }
-        if let index = chapters.firstIndex(where: { $0.path == locator.file }) { return (index + 1, locator.share) }
+        if let index = chapters.firstIndex(where: { $0.path == locator.file }) {
+            // Android says 1 of a chapter it shows whole on one screen: no screen begins at a chapter's end.
+            return (index + 1, locator.share < 1 ? locator.share : 0)
+        }
         return locator.number.map { positions.place(of: $0) }
     }
 }

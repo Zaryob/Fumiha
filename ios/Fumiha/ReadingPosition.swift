@@ -185,3 +185,39 @@ struct BookLocator: Equatable, Sendable {
         return data.map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 }
+
+/// What of a book has been read, as Android counts it: the parts of it that stayed on the screen for
+/// two seconds. A page of a book of fixed pages is a part; a flowing book has a thousand.
+struct ReadingCoverage {
+    static let flowSlots = 1_000
+    private static let settle: TimeInterval = 2
+
+    private(set) var visited: Set<Int> = []
+    private var shown: (slot: Int, since: TimeInterval)?
+
+    init(data: Data) {
+        for (index, byte) in data.enumerated() where byte != 0 {
+            for bit in 0..<8 where byte & (1 << bit) != 0 { visited.insert(index * 8 + bit) }
+        }
+    }
+
+    var data: Data {
+        var bytes = [UInt8](repeating: 0, count: (visited.max() ?? -1) / 8 + 1)
+        for slot in visited { bytes[slot / 8] |= 1 << (slot % 8) }
+        return Data(bytes)
+    }
+
+    /// Takes the part on the screen now. Says whether the one before it has been read since.
+    mutating func show(_ slot: Int, now: TimeInterval) -> Bool {
+        if shown?.slot == slot { return false }
+        let changed = rest(now: now)
+        shown = (max(0, slot), now)
+        return changed
+    }
+
+    /// Counts the part on the screen when it has stayed long enough. Says whether it is new.
+    mutating func rest(now: TimeInterval) -> Bool {
+        guard let shown, now - shown.since >= Self.settle else { return false }
+        return visited.insert(shown.slot).inserted
+    }
+}

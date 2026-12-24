@@ -3927,7 +3927,14 @@ final class FumihaTests: XCTestCase {
 
         let stored = try XCTUnwrap(try store.database().book(id: imported.id))
         XCTAssertEqual(stored.progress, position.percent)
-        XCTAssertEqual(stored.page, position.page)
+        // The place is kept by the file it is in, and opens on the same chapter.
+        XCTAssertNotNil(BookLocator(stored.location))
+        let again = FumihaIosBridge(store: store, defaults: prefs)
+        for _ in 0..<50 where again.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        again.controller.dispatch(action: "open:\(try XCTUnwrap(again.controller.currentState().books.first).id)")
+        XCTAssertEqual(again.controller.currentState().i(path: "r.page", default: 0), Int32(position.page))
     }
 
     func testProfilePhotoIsSquaredTo512AndWritten() throws {

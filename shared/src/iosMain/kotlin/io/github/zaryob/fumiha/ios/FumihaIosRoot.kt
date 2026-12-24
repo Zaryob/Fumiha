@@ -2133,6 +2133,10 @@ fun applyReadingStats(
     "readingStats" to CatalogReadingStats(todayMillis, daysMillis, totalMillis, booksMillis, todayBooksMillis, weekBooksMillis),
 )
 
+/** The pace of a book for the iPhone's own store; [units] of 0 and [usual] of 0 say there are none. */
+fun paceOfBook(readMillis: Long, visited: List<Int>, slots: Int, units: Int, usual: Long): io.github.zaryob.fumiha.state.BookPace? =
+    io.github.zaryob.fumiha.state.bookPace(readMillis, visited.sorted().toIntArray(), slots, units.takeIf { it > 0 }, usual.takeIf { it > 0 })
+
 fun updateFieldsInState(state: UiState, updates: Map<String, Any?>): UiState =
     state.update(*updates.entries.map { it.key to it.value }.toTypedArray())
 

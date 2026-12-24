@@ -69,4 +69,25 @@ class ReadingPaceTest {
         assertTrue(estimatedBookMillis(5 * 3_600_000L, 1.0, 168, page)!! < page * 168 * 3 / 2)
         assertEquals(null, estimatedBookMillis(0, 0.0, 0, page))
     }
+
+    /** On iPhone a chapter of a flowing book is one page of it, and its positions say how long it is. */
+    @Test fun timeLeftIsCountedInTheNumbersShown() {
+        val chapters = listOf(DocumentChapter("Bir", 1), DocumentChapter("İki", 2), DocumentChapter("İki b", 2), DocumentChapter("Üç", 3))
+        fun at(positions: Map<String, Any>?): UiState {
+            val data = mapOf("screen" to "reader", "r" to mapOf("page" to 2, "paceMs" to 100 * minute, "pos" to positions))
+            return UiState(data, Fixture(data, emptyList(), emptyList(), emptyList(), DocumentTimeline(3, chapters, emptyList())), emptyList())
+        }
+        val state = at(mapOf("starts" to listOf(1, 11, 51), "total" to 100, "at" to 21))
+        assertEquals(80, state.minutesLeftInBook())
+        assertEquals(30, state.minutesLeftInChapter())
+        // Without positions the pages of the document are counted.
+        assertEquals(50, at(null).minutesLeftInBook())
+    }
+
+    @Test fun thePaceIsAGuessUntilEnoughIsRead() {
+        val fresh = bookPace(0, intArrayOf(), 1_000, 40, POSITION_READING_MILLIS)
+        assertEquals(BookPace(40 * POSITION_READING_MILLIS, guess = true), fresh)
+        assertEquals(false, bookPace(30 * minute, IntArray(200) { it }, 1_000, 40, POSITION_READING_MILLIS)?.guess)
+        assertNull(bookPace(0, intArrayOf(), 1_000, null, null))
+    }
 }

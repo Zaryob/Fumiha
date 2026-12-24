@@ -718,6 +718,10 @@ final class FlowBookTests: XCTestCase {
             place.words = words; place.before = before; place.after = after
             return place.json
         }
+        let flow = try flow(url)
+        XCTAssertEqual(flow.place(of: BookLocator(place(0.62)))?.at, 0.62)
+        XCTAssertEqual(flow.place(of: BookLocator(place(1)))?.at, 0)
+        XCTAssertNil(flow.place(of: nil))
         let left = place(0.62)
         try db.saveReadingPosition(bookId: key, location: left, progress: 54)
         let mark: [String: Any] = [
@@ -791,6 +795,88 @@ final class FlowBookTests: XCTestCase {
         XCTAssertEqual(place.share, 0.49, accuracy: 0.03)
         XCTAssertEqual(Int(row.page), place.number)
         XCTAssertEqual(row.note, "not")
+    }
+
+    // MARK: - What the reader keeps between runs
+
+    func testTheTabsAndTheEraserComeBackWithTheNextRun() async throws {
+        let body = "<p>" + Array(repeating: "Vapur geldi.", count: 60).joined(separator: " ") + "</p>"
+        let first = try await open(epub(language: "tr", chapters: [body, body]))
+        let second = try await store.importBook(from: epub(language: "en", chapters: [body])).title
+        first.refreshCatalog()
+        let id = try await awaitBook(second, in: first.controller)
+        first.controller.dispatch(action: "open:\(id)")
+        XCTAssertEqual(first.controller.currentState().ints(path: "r.tabs").count, 2)
+        first.controller.dispatch(action: "set:r.pen.erase:partial")
+        first.persistPreferences()
+
+        let again = FumihaIosBridge(store: store, defaults: prefs)
+        _ = try await awaitBook(second, in: again.controller)
+        try await awaitState(again.controller) { $0.ints(path: "r.tabs").count == 2 }
+        let state = again.controller.currentState()
+        let titles = state.ints(path: "r.tabs").compactMap { tab in state.books.first { $0.id == tab.int32Value }?.t }
+        XCTAssertEqual(titles, ["Deneme tr", "Deneme en"])
+        XCTAssertEqual(state.s(path: "r.pen.erase", default: ""), "partial")
+        // A tab closed stays closed.
+        let kept = try XCTUnwrap(state.ints(path: "r.tabs").first)
+        again.controller.dispatch(action: "open:\(kept.int32Value)")
+        again.controller.dispatch(action: "tabclose:\(kept.int32Value)")
+        let third = FumihaIosBridge(store: store, defaults: prefs)
+        _ = try await awaitBook(second, in: third.controller)
+        try await awaitState(third.controller) { $0.ints(path: "r.tabs").count == 1 }
+    }
+
+    func testAnEpubSaysHowLongItStillTakes() async throws {
+        let line = "Sabahın ilk vapuru iskeleden ayrıldı, martılar bir süre peşinden geldi."
+        let body = (1...80).map { "<p>\($0). \(line)</p>" }.joined()
+        let bridge = try await open(epub(language: "tr", chapters: [body, body, body]))
+        let state = bridge.controller.currentState()
+        // Nothing of it has been read: every position takes the usual time, and that is said to be a guess.
+        XCTAssertEqual((state.value(path: "r.paceMs") as? NSNumber)?.int64Value,
+                       Int64(state.shownPages) * ReadingPaceKt.POSITION_READING_MILLIS)
+        XCTAssertTrue(state.b(path: "r.paceGuess", default: false))
+        let book = try XCTUnwrap(state.minutesLeftInBook(page: state.shownPage)?.intValue)
+        let chapter = try XCTUnwrap(state.minutesLeftInChapter(page: state.shownPage)?.intValue)
+        XCTAssertGreaterThan(chapter, 0)
+        XCTAssertGreaterThan(book, chapter * 2)
+    }
+
+    func testAPartIsReadOnceItHasStayedOnTheScreen() {
+        var seen = ReadingCoverage(data: Data())
+        XCTAssertFalse(seen.show(3, now: 10))
+        XCTAssertFalse(seen.show(4, now: 11))
+        XCTAssertTrue(seen.show(900, now: 14))
+        XCTAssertFalse(seen.rest(now: 15))
+        XCTAssertTrue(seen.rest(now: 16))
+        XCTAssertFalse(seen.rest(now: 30))
+        XCTAssertEqual(seen.visited, [4, 900])
+        XCTAssertEqual(ReadingCoverage(data: seen.data).visited, [4, 900])
+        XCTAssertEqual(ReadingCoverage(data: Data()).data, Data([0]))
+    }
+
+    func testASearchInAPdfLightsTheWordsItFound() async throws {
+        let url = tempRoot.appending(path: "arama.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 400, height: 600)).writePDF(to: url) { context in
+            for text in ["Birinci sayfada deniz var.", "Ikinci sayfada bir fener yandi.", "Son sayfa."] {
+                context.beginPage()
+                (text as NSString).draw(at: CGPoint(x: 40, y: 80), withAttributes: [.font: UIFont.systemFont(ofSize: 18)])
+            }
+        }
+        let bridge = try await openKept(store.importBook(from: url).title)
+        let controller = bridge.controller
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: ["r.find": "fener"]))
+        controller.dispatch(action: "searchBook")
+        try await awaitState(controller) { $0.s(path: "r.search.status", default: "") == "ready" }
+        XCTAssertNil(bridge.litTarget)
+        controller.dispatch(action: "searchHit:2")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
+        let lit = try XCTUnwrap(bridge.litTarget)
+        XCTAssertEqual(lit.page, 2)
+        XCTAssertEqual(lit.text, "fener")
+        XCTAssertFalse(lit.bounds.isEmpty)
+        // It goes with the page.
+        controller.dispatch(action: "turn:1")
+        XCTAssertNil(bridge.litTarget)
     }
 
     // MARK: - The sleep timer

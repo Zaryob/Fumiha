@@ -505,6 +505,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             newMap[uiId] = book
             uiIdForBookId[book.id] = uiId
         }
+        // An EPUB keeps its place by the file it is in; which chapter that is only the open book can say.
+        if let open = newMap[activeBookUiId], let place = activeFlow?.place(of: BookLocator(open.location)) {
+            newMap[activeBookUiId]?.page = place.page
+        }
         bookById = newMap
 
         let openedOrder = books.sorted { $0.lastOpened > $1.lastOpened }
@@ -571,7 +575,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if let stats = try? store.database().readingStatsSnapshot() {
             next = applyStats(stats, to: next)
         }
+        // How long the book on the continue-reading row still takes.
+        let left = openedOrder.first { (1...99).contains($0.progress ?? 0) }.flatMap { book in pace(of: book).map { (book, $0) } }
+        next = FumihaIosRootKt.updateFieldsInState(state: next, updates: [
+            "lib.leftBook": left.flatMap { uiIdForBookId[$0.0.id] }.map { $0 as Any } ?? NSNull(),
+            "lib.leftMin": left.map { ReadingPaceKt.minutesLeftAt(wholeMillis: $0.1.millis, progress: Int32($0.0.progress ?? 0)) as Any } ?? NSNull(),
+            "lib.leftGuess": left?.1.guess ?? false,
+        ])
         controller.replaceState(next: next)
+        restoreTabs()
         refreshStudyNotebooks()
         controller.bumpCovers()
         if let pendingURL = pendingDeepLinkURL {
@@ -580,6 +592,39 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } else {
             scheduleWidgetSnapshotSync(immediate: true)
         }
+    }
+
+    private static let tabsKey = "fumiha.reader.tabs.v1"
+    private var tabsRestored = false
+
+    /// Brings back the tabs of the last run once the shelf is known, and drops those whose book is gone.
+    private func restoreTabs() {
+        // An empty shelf is usually one that has not been read yet; it says nothing about the tabs.
+        guard besideOf == nil, !bookById.isEmpty else { return }
+        let saved = tabsRestored ? [:] : defaults.dictionary(forKey: Self.tabsKey) ?? [:]
+        tabsRestored = true
+        func ids(_ key: String) -> [KotlinInt] {
+            (saved[key] as? [String] ?? []).compactMap { idByBookKey[$0].map { KotlinInt(value: $0) } }
+        }
+        let state = controller.currentState()
+        let tabs = UiStateKt.restoreReaderTabs(
+            saved: ids("tabs"), savedUsed: ids("used"),
+            current: state.ints(path: "r.tabs"), currentUsed: state.ints(path: "r.tabsUsed"),
+            known: Set(bookById.keys.map { KotlinInt(value: $0) })
+        )
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.tabs": tabs.first ?? [], "r.tabsUsed": tabs.second ?? [],
+        ]))
+        keepTabs()
+    }
+
+    /// Tabs are kept by the books' lasting ids; the numbers the screen uses change between runs.
+    private func keepTabs() {
+        guard besideOf == nil, tabsRestored else { return }
+        let state = controller.currentState()
+        func keys(_ path: String) -> [String] { state.ints(path: path).compactMap { bookById[$0.int32Value]?.id } }
+        let now = ["tabs": keys("r.tabs"), "used": keys("r.tabsUsed")]
+        if defaults.dictionary(forKey: Self.tabsKey) as? [String: [String]] != now { defaults.set(now, forKey: Self.tabsKey) }
     }
 
     func refreshStudyNotebooks(preferredActiveId: String? = nil) {
@@ -1407,7 +1452,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
                   bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
             self.updatePageMarks(numbers: [number + 1])
-            host.showHighlights(selection: self.pdfSelection, speech: self.speechTarget)
+            host.showHighlights(selection: self.pdfSelection, speech: self.litTarget)
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(number + 1),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
@@ -1509,6 +1554,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 try? self.store.save(book)
             }
             self.applyReadingPosition(position)
+            if host.flowWebView.placeSettled, let positions = position.positions, let book = self.bookById[self.activeBookUiId] {
+                self.recordVisitedPageToday(bookId: book.id, page: position.shownNumber)
+                let share = positions.share(page: position.page, through: position.placeInChapter)
+                self.showCoverage(Int(share * Double(ReadingCoverage.flowSlots)))
+            }
             // Each screen of the chapter keeps its own ink, and every report may bring a new layout.
             self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(position.screen))
         }
@@ -1589,7 +1639,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             flowTarget: flowTarget,
             isSyncingPage: &isSyncingPage
         )
-        host.showHighlights(selection: pdfSelection, speech: speechTarget)
+        host.showHighlights(selection: pdfSelection, speech: litTarget)
         if case .flow = doc {
             host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init))
         }
@@ -2680,6 +2730,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 currentRegionIndex = 0
                 controller.reduceAction(action: "jump:\(page)")
                 controller.reduceAction(action: "set:r.menu:false")
+                if command == "searchHit", let hit = pdfSearchHits[page] {
+                    searchTarget = pdfTarget(on: Int(page), words: hit.words, range: hit.range)
+                }
                 persistAndSyncReaderState()
             }
             return true
@@ -2750,6 +2803,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             rememberPageRegions()
             persistCurrentBookPosition(from: state)
             controller.reduceAction(action: action)
+            keepTabs()
             let nextState = controller.currentState()
             if speaker.active && !nextState.b(path: "r.tts", default: false) { speaker.stop() }
             if nextState.s(path: "screen", default: "") == "stats" || nextState.s(path: "screen", default: "") == "profile" {
@@ -2923,11 +2977,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pos": positions.map { [
                 "starts": $0.starts.map { Int32($0) }, "total": Int32($0.total), "at": Int32(opening.shownNumber),
             ] as [String: Any] } ?? NSNull(),
-        ])
+        ].merging(paceFields(of: book)) { $1 })
         returnPlace = nil
+        searchTarget = nil
+        pdfSearchHits = [:]
+        coverage = (book, ReadingCoverage(data: (try? store.database().readingCoverage(
+            bookId: book.id, revision: coverageRevision(of: book))) ?? Data()))
+        if opened.isFixedLayout { showCoverage(Int(page) - 1) }
         let withRegions = restoringPageRegions(for: book, in: faced)
         let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
         controller.replaceState(next: withBookAppearance)
+        keepTabs()
         visitedPagesByBook[book.id, default: []].insert(Int(page))
         updateAwakeTimer(inReader: true, state: controller.currentState())
         syncBookAnnotations(for: book)
@@ -3076,8 +3136,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if let recent = candidate {
                 let recentTitle = recent.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 title = recentTitle.isEmpty ? recent.filename : recentTitle
-                resolvedPage = max(1, recent.page)
-                resolvedPages = max(0, recent.pages)
+                // An EPUB is counted in positions, as the reader and its status line count it.
+                let length = defaults.integer(forKey: bookLengthKey(recent))
+                let position = length > 0 ? BookLocator(recent.location)?.number : nil
+                resolvedPage = max(1, position ?? recent.page)
+                resolvedPages = max(0, position == nil ? recent.pages : length)
                 resolvedProgress = max(0, min(100, recent.progress ?? 0))
             }
         }
@@ -4454,12 +4517,60 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     // MARK: - Reading Sessions & Preferences
 
+    /// What has been read of the open book, and the book it is of.
+    private var coverage: (book: Book, seen: ReadingCoverage)?
+
+    private func coverageRevision(of book: Book) -> String { "\(book.format):\(book.size):\(book.modified)" }
+
+    private func showCoverage(_ slot: Int) {
+        if coverage?.seen.show(slot, now: ProcessInfo.processInfo.systemUptime) == true { keepCoverage() }
+    }
+
+    private func restCoverage() {
+        if coverage?.seen.rest(now: ProcessInfo.processInfo.systemUptime) == true { keepCoverage() }
+    }
+
+    private func keepCoverage() {
+        guard let coverage else { return }
+        try? store.database().saveReadingCoverage(
+            bookId: coverage.book.id, revision: coverageRevision(of: coverage.book), visited: coverage.seen.data
+        )
+    }
+
+    /// The pace is taken once, as the book opens, as on Android.
+    private func paceFields(of book: Book) -> [String: Any] {
+        if let positions { defaults.set(positions.total, forKey: bookLengthKey(book)) }
+        let pace = pace(of: book)
+        return ["r.paceMs": pace.map { $0.millis as Any } ?? NSNull(), "r.paceGuess": pace?.guess ?? false]
+    }
+
+    private func bookLengthKey(_ book: Book) -> String { "fumiha.book.length.v1.\(book.id)" }
+
+    /// How long the whole of [book] takes this reader, and whether that is still mostly a guess.
+    /// Nil for a comic, and for a flowing book whose length is not known.
+    private func pace(of book: Book) -> BookPace? {
+        guard let db = try? store.database() else { return nil }
+        let flowing = book.format == BookFormat.epub.name
+        guard flowing || book.format == BookFormat.pdf.name || book.format == BookFormat.djvu.name else { return nil }
+        let units = flowing ? defaults.integer(forKey: bookLengthKey(book)) : book.pages
+        guard units > 0 else { return nil }
+        let seen = ReadingCoverage(data: (try? db.readingCoverage(bookId: book.id, revision: coverageRevision(of: book))) ?? Data())
+        return FumihaIosRootKt.paceOfBook(
+            readMillis: (try? db.readingMillis(bookId: book.id)) ?? 0,
+            visited: seen.visited.map { KotlinInt(value: Int32($0)) },
+            slots: Int32(flowing ? ReadingCoverage.flowSlots : units),
+            units: Int32(units),
+            usual: flowing ? ReadingPaceKt.POSITION_READING_MILLIS : ReadingPaceKt.PAGE_READING_MILLIS
+        )
+    }
+
     private func startReadingSession(for bookId: String) {
         sessionBookId = bookId
         sessionStartedAt = Date()
     }
 
     private func finishReadingSession() {
+        restCoverage()
         guard let bookId = sessionBookId, let startedAt = sessionStartedAt else { return }
         sessionBookId = nil
         sessionStartedAt = nil
@@ -4646,6 +4757,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pen.tool": state.s(path: "r.pen.tool", default: "pen"),
             "r.pen.w": Int(state.i(path: "r.pen.w", default: 3)),
             "r.pen.color": state.s(path: "r.pen.color", default: "#1E1D1B"),
+            "r.pen.erase": state.s(path: "r.pen.erase", default: "stroke"),
             "r.pen.palm": state.b(path: "r.pen.palm", default: false),
             "r.pen.slotCount": Int(state.i(path: "r.pen.slotCount", default: 4)),
             "r.pen.slot": Int(state.i(path: "r.pen.slot", default: 0)),
@@ -5056,7 +5168,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         if book.page != page {
             selectionTask?.cancel()
-            recordVisitedPageToday(bookId: book.id, page: page)
+            // An EPUB's chapter is no page: its positions are counted as its screens are shown.
+            if positions == nil { recordVisitedPageToday(bookId: book.id, page: page) }
+            if searchTarget?.page != page { searchTarget = nil }
         }
         if book.page != page && state.s(path: "r.split", default: "") == "translate" {
             translateCurrentPage(allowDownload: false)
@@ -5066,6 +5180,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         book.lastOpened = Date()
         bookById[uiId] = book
         visitedPagesByBook[book.id, default: []].insert(page)
+        if uiId == activeBookUiId, activeOpenedDocument?.isFixedLayout == true { showCoverage(page - 1) }
         try? store.save(book)
         scheduleWidgetSnapshotSync(immediate: false)
     }
@@ -5136,7 +5251,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func showSentence(_ number: Int, words: PageWords, range: NSRange?) {
         speechTarget = nil
-        defer { activeHostView?.showHighlights(selection: pdfSelection, speech: speechTarget) }
+        defer { activeHostView?.showHighlights(selection: pdfSelection, speech: litTarget) }
         guard let range, NSMaxRange(range) <= words.text.utf16.count else {
             activeHostView?.flowWebView.setSpeech(nil)
             return
@@ -5167,40 +5282,45 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             activeHostView?.flowWebView.setSpeech(.init(spokenText: sentence, offset: range.location))
             return
         }
-        guard let page = activePdfDocument?.page(at: number - 1) else { return }
+        speechTarget = pdfTarget(on: number, words: words, range: range)
+    }
+
+    /// Where the words at [range] of a page's text stand on the page of the open PDF.
+    private func pdfTarget(on number: Int, words: PageWords, range: NSRange) -> PDFTextTarget? {
+        guard let page = activePdfDocument?.page(at: number - 1), NSMaxRange(range) <= words.text.utf16.count else { return nil }
+        let text = (words.text as NSString).substring(with: range)
         if words.recognized {
             let rects = words.fragments(on: page).compactMap { fragment in
                 NSIntersectionRange(fragment.range, range).length > 0 ? fragment.rect : nil
             }
-            speechTarget = PDFTextTarget(page: number, text: (words.text as NSString).substring(with: range),
-                                         bounds: rects, offset: range.location)
-        } else {
-            let original = (page.string ?? "") as NSString
-            let offset = original.range(of: words.text).location
-            if offset != NSNotFound,
-               let selection = page.selection(for: NSRange(location: offset + range.location, length: range.length)),
-               let target = PDFTextTarget(selection: selection, on: page, number: number)
-            {
-                speechTarget = target
-            } else {
-                let rawSlice = (words.text as NSString).substring(with: range)
-                let cleanedSlice = BookSpeaker.cleanSpokenSentence(rawSlice)
-                let directRange = original.range(of: rawSlice.trimmingCharacters(in: .whitespacesAndNewlines))
-                if directRange.location != NSNotFound,
-                   let selection = page.selection(for: directRange),
-                   let target = PDFTextTarget(selection: selection, on: page, number: number)
-                {
-                    speechTarget = target
-                } else if !cleanedSlice.isEmpty,
-                          let match = activePdfDocument?.findString(cleanedSlice, withOptions: .caseInsensitive)
-                              .first(where: { $0.pages.contains(page) }),
-                          let target = PDFTextTarget(selection: match, on: page, number: number)
-                {
-                    speechTarget = target
-                }
-            }
+            return PDFTextTarget(page: number, text: text, bounds: rects, offset: range.location)
         }
+        let original = (page.string ?? "") as NSString
+        let offset = original.range(of: words.text).location
+        if offset != NSNotFound,
+           let selection = page.selection(for: NSRange(location: offset + range.location, length: range.length)),
+           let target = PDFTextTarget(selection: selection, on: page, number: number) {
+            return target
+        }
+        let directRange = original.range(of: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        if directRange.location != NSNotFound,
+           let selection = page.selection(for: directRange),
+           let target = PDFTextTarget(selection: selection, on: page, number: number) {
+            return target
+        }
+        let cleaned = BookSpeaker.cleanSpokenSentence(text)
+        guard !cleaned.isEmpty,
+              let match = activePdfDocument?.findString(cleaned, withOptions: .caseInsensitive)
+                  .first(where: { $0.pages.contains(page) }) else { return nil }
+        return PDFTextTarget(selection: match, on: page, number: number)
     }
+
+    /// The words a search has led to, marked on their page until the page is left.
+    private var searchTarget: PDFTextTarget?
+    /// Where the last search found its words on each page of a PDF.
+    private var pdfSearchHits: [Int32: (words: PageWords, range: NSRange)] = [:]
+    /// The words lit on the page: the ones being read aloud, or the ones a search has led to.
+    var litTarget: PDFTextTarget? { speechTarget ?? searchTarget }
 
     // MARK: - Page text, OCR and book search
 
@@ -5396,10 +5516,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let numbers = marks ? state.ints(path: "r.bms").map(\.intValue) : Array(1...Int(state.document.pages))
         let flowing = state.b(path: "r.epub", default: false)
         flowSearchHits = []
+        pdfSearchHits = [:]
         controller.searchResults(query: query, status: "busy", pages: [], excerpts: [])
         searchTask = Task {
             var pages: [KotlinInt] = [], excerpts: [String] = []
             var places: [(page: Int32, target: FlowWebReaderView.Target)] = []
+            var found: [Int32: (words: PageWords, range: NSRange)] = [:]
             do {
                 for number in numbers {
                     let words = try await source.read(number, recognizeIfNeeded: false)
@@ -5419,10 +5541,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     let start = text.index(match, offsetBy: -48, limitedBy: text.startIndex) ?? text.startIndex
                     excerpts.append(String(text[start...].prefix(150)))
                     pages.append(KotlinInt(value: Int32(number)))
+                    if let range, !flowing { found[Int32(number)] = (words, NSRange(range, in: text)) }
                     if flowing { places.append((Int32(number), .init())) }
                 }
                 if !Task.isCancelled {
                     flowSearchHits = places
+                    pdfSearchHits = found
                     if let positions {
                         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                             "r.pos.hits": Dictionary(uniqueKeysWithValues: places.enumerated().map {
@@ -5699,7 +5823,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let mode = state.s(path: "r.tool.mode", default: "")
         guard mode.isEmpty || mode == "selection" else { return }
         pdfSelection = target
-        activeHostView?.showHighlights(selection: target, speech: speechTarget)
+        activeHostView?.showHighlights(selection: target, speech: litTarget)
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
             "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false, "r.ttsHere": true,
             "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.tool.text": target.text,
@@ -5710,7 +5834,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         selectionTask?.cancel()
         selectionTask = nil
         pdfSelection = nil
-        activeHostView?.showHighlights(selection: nil, speech: speechTarget)
+        activeHostView?.showHighlights(selection: nil, speech: litTarget)
         activePdfView?.clearSelection()
         if case .flow = activeOpenedDocument { activeHostView?.flowWebView.clearSelection() }
     }

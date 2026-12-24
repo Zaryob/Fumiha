@@ -7750,12 +7750,8 @@ internal class ReadingModel(
      * Worked out again only when that book or its progress changes.
      */
     /** How long a whole book takes this reader, and whether that is still mostly a guess; null when nothing can be said. */
-    private fun bookPace(readMillis: Long, visited: java.util.BitSet, slots: Int, units: Int?, usual: Long?): Pair<Long, Boolean>? {
-        val covered = coveredSlots(visited.stream().toArray(), slots)
-        val own = bookReadingMillis(readMillis, covered, slots)
-        if (usual == null || units == null || units <= 0) return own?.let { it to false }
-        return estimatedBookMillis(readMillis, covered.toDouble() / slots.coerceAtLeast(1) * units, units, usual)?.let { it to (own == null) }
-    }
+    private fun bookPace(readMillis: Long, visited: java.util.BitSet, slots: Int, units: Int?, usual: Long?): Pair<Long, Boolean>? =
+        io.github.zaryob.fumiha.state.bookPace(readMillis, visited.stream().toArray(), slots, units, usual)?.let { it.millis to it.guess }
 
     private fun updateContinueTimeLeft(recent: DemoBook?) {
         val book = recent?.let { books[it.id] }
