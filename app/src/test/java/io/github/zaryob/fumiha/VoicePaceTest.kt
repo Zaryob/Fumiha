@@ -62,6 +62,11 @@ class VoicePaceTest {
         assertTrue(pace(more = tried("cpu", .1f)).accelerated)
         assertTrue(pace(more = tried("cpu", .1f) + tried("xnnpack", .08f)).accelerated)
         assertFalse(pace(more = tried("cpu", .1f) + tried("xnnpack", .12f)).accelerated)
+        // Two breaths clearly slower are enough; two that are not, or one alone, go on being tried.
+        fun begun(step: Float, breaths: Int) = mapOf("speech.xnnpack.step" to step, "speech.xnnpack.step.count" to breaths)
+        assertFalse(pace(more = tried("cpu", .1f) + begun(.17f, 2)).accelerated)
+        assertTrue(pace(more = tried("cpu", .1f) + begun(.17f, 1)).accelerated)
+        assertTrue(pace(more = tried("cpu", .1f) + begun(.105f, 2)).accelerated)
     }
 
     @Test fun otherNetworksAreMeasuredAnew() {

@@ -33,7 +33,8 @@ internal data class VoiceCost(val fixed: Float, val step: Float) {
  * The device's [VoiceCost], kept from one reading to the next, and how the networks run best on it.
  *
  * XNNPACK shapes the sound faster on some processors and more slowly on others. The first reading does
- * without it, a later one tries it, and whichever took less is kept to.
+ * without it, a later one tries it, and whichever took less is kept to. Where it is clearly slower that
+ * reading goes on without it after a breath or two: a slow phone cannot keep up with a trial.
  */
 internal class VoicePace(private val preferences: SharedPreferences, private val dark: () -> Boolean = { false }) {
     /** Read anew each time: a chapter prepared beside the open book measures the same device. */
@@ -71,7 +72,7 @@ internal class VoicePace(private val preferences: SharedPreferences, private val
 
     /** Forgets what was measured with other networks than those opened now, [fast] ones or the publisher's. */
     fun openedWith(fast: Boolean) {
-        val networks = if (fast) 2 else 1
+        val networks = if (fast) 3 else 1
         if (preferences.getInt(NETWORKS, 0) == networks) return
         preferences.edit {
             for (key in listOf(FIXED, STEP, DARK_FIXED, DARK_STEP, WITH, WITH + COUNT, WITHOUT, WITHOUT + COUNT)) remove(key)
@@ -83,6 +84,7 @@ internal class VoicePace(private val preferences: SharedPreferences, private val
 
     val accelerated: Boolean get() {
         val without = tried(WITHOUT) ?: return false
+        if (preferences.getInt(WITH + COUNT, 0) >= CLEAR && preferences.getFloat(WITH, 0f) > without * CLEARLY) return false
         val with = tried(WITH) ?: return true
         return with < without
     }
@@ -126,7 +128,7 @@ internal class VoicePace(private val preferences: SharedPreferences, private val
         const val WITHOUT = "speech.cpu.step"
         const val COUNT = ".count"
 
-        /** Which networks the rest was measured with: 1 the publisher's, 2 the fast ones. */
+        /** Which networks the rest was measured with: 1 the publisher's, 3 the fast ones. */
         const val NETWORKS = "speech.cost.networks"
 
         /** How many times slower the voice was seen to be made with the screen off. */
@@ -134,6 +136,10 @@ internal class VoicePace(private val preferences: SharedPreferences, private val
 
         /** Letters the voice speaks in a second, on the whole. */
         const val LETTERS_A_SECOND = 15f
+
+        /** Breaths after which a way that is this many times slower needs no more trying. */
+        const val CLEAR = 2
+        const val CLEARLY = 1.1f
 
         /** Breaths after which one way of running is known well enough. */
         const val ENOUGH = 8

@@ -231,15 +231,6 @@ internal class NeuralSpeech(
         pace.openedWith(fast = store.current)
         threads = pace.threads
         accelerated = pace.accelerated
-        val lean = store.optimized()
-        fun one(name: String, fast: Boolean = false) = OrtSession.SessionOptions().use { options ->
-            options.setIntraOpNumThreads(threads)
-            // Threads without work sleep. Spinning, they kept twice the cores busy for no more speed.
-            options.addConfigEntry("session.intra_op.allow_spinning", "0")
-            if (fast) options.addXnnpack(mapOf("intra_op_num_threads" to "$threads"))
-            if (lean != null) options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
-            environment.createSession(lean?.resolve("$name.onnx")?.path ?: store.network(name).path, options).also { networks += it }
-        }
         fun open(fast: Boolean) {
             durationNet = one("duration_predictor")
             textNet = one("text_encoder")
@@ -259,7 +250,28 @@ internal class NeuralSpeech(
             pace.refuseAcceleration()
             open(false)
         }
-        android.util.Log.i(LOG, "opened in ${SystemClock.elapsedRealtime() - began} ms, ${if (accelerated) "xnnpack" else "cpu"}, $threads threads, ${if (lean != null) "optimized" else "original"} model")
+        android.util.Log.i(LOG, "opened in ${SystemClock.elapsedRealtime() - began} ms, ${if (accelerated) "xnnpack" else "cpu"}, $threads threads, ${if (store.optimized() != null) "optimized" else "original"} model")
+    }
+
+    private fun one(name: String, fast: Boolean = false): OrtSession = OrtSession.SessionOptions().use { options ->
+        val lean = store.optimized()
+        options.setIntraOpNumThreads(threads)
+        // Threads without work sleep. Spinning, they kept twice the cores busy for no more speed.
+        options.addConfigEntry("session.intra_op.allow_spinning", "0")
+        if (fast) options.addXnnpack(mapOf("intra_op_num_threads" to "$threads"))
+        if (lean != null) options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
+        environment.createSession(lean?.resolve("$name.onnx")?.path ?: store.network(name).path, options).also { networks += it }
+    }
+
+    /** Goes on without XNNPACK once it has proved slower here. Called between breaths, with [lane] held. */
+    private fun leaveAcceleration() {
+        if (!accelerated || pace.accelerated) return
+        val slower = shapingNet
+        shapingNet = one("vector_estimator")
+        networks -= slower
+        slower.close()
+        accelerated = false
+        android.util.Log.i(LOG, "XNNPACK is slower here, going on without it")
     }
 
     override suspend fun selectVoice(locale: Locale, preferred: String): Boolean = scope.async {
@@ -482,6 +494,7 @@ internal class NeuralSpeech(
      * What it cost is told to [pace] when it is [measured], and [onStep] how much of it is done.
      */
     private fun wave(text: String, last: Boolean, steps: Int, measured: Boolean, onStep: (Float) -> Unit = {}, dropped: () -> Boolean): ShortArray? {
+        leaveAcceleration()
         val voice = checkNotNull(style)
         val prompt = neuralPrompt(text, locale, continuing = !last)
         val ids = neuralLetters(prompt, letters)
