@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.state.placeOfScreen
+import io.github.zaryob.fumiha.state.BookScreens
 import io.github.zaryob.fumiha.state.epubInkLinesScript
 import io.github.zaryob.fumiha.state.epubInkPlacesScript
 import io.github.zaryob.fumiha.boox.BooxDisplay
@@ -1622,10 +1624,16 @@ internal class ReadingModel(
                     "menu", "goto", "toc" -> reduce("zact:$zone")
                 }
             }
-            // A typed page of a flowing book is sought by the share of the book it begins at, as ever.
-            "epubPage" -> navigate(
-                "epubSeek:${io.github.zaryob.fumiha.reader.typedPageShare(action.substringAfter(':').toIntOrNull() ?: 1, state.document.pages)}",
-            )
+            // A typed page of a flowing book opens the screen numbered so; before its screens are counted
+            // the number is a position, sought by its share of the book.
+            "epubPage" -> {
+                val page = action.substringAfter(':').toIntOrNull() ?: 1
+                val epub = document as? EpubDocument
+                val place = state.placeOfScreen(page)?.let { (file, screen, screens) -> epub?.screenPlace(file, screen, screens) }
+                if (epub != null && place != null) {
+                    if (jumpEpub(epub, place)) state = state.update("r.menu" to false, "r.panel" to null, "r.goto" to false)
+                } else navigate("epubSeek:${io.github.zaryob.fumiha.reader.typedPageShare(page, state.document.pages)}")
+            }
             "turn", "jump", "ch", "backpos", "forwardpos", "bookmarkGo", "epubSeek" -> navigate(action)
             "bookMap" -> showBookMap()
             "closeBookMap" -> bookMap = null
@@ -2472,14 +2480,39 @@ internal class ReadingModel(
                 if (this@ReadingModel.document !== document) return@launch
                 val screens = withTimeoutOrNull(1_500) { epubNavigator?.screens(document.vertical, measured) }
                 // The measure is taken after the wait, so it speaks for the page as it is now.
-                if (screens != null && this@ReadingModel.document === document &&
-                    (state.i("r.part") != screens.first || state.i("r.parts") != screens.second)
-                ) {
-                    state = state.update("r.part" to screens.first, "r.parts" to screens.second)
+                if (screens != null && this@ReadingModel.document === document) {
+                    val counted = bookScreensNow(document, screens.second)
+                    if (state.i("r.part") != screens.first || state.i("r.parts") != screens.second || counted.any { (key, value) -> state.value(key) != value }) {
+                        state = state.update("r.part" to screens.first, "r.parts" to screens.second, *counted.toTypedArray())
+                    }
                 }
                 if (attempt < attempts - 1) delay(EPUB_SCREENS_RETRY_MS)
             }
         }
+    }
+
+    /** The screens of the open EPUB in the layout it has now; see [BookScreens]. */
+    private var bookScreens: Pair<Int, BookScreens>? = null
+
+    /** What the pages shown are counted from, now that the chapter in view is known to hold [count] screens. */
+    private fun bookScreensNow(document: EpubDocument, count: Int): List<Pair<String, Any?>> {
+        val book = readingBook ?: return emptyList()
+        val layout = epubLayout ?: return emptyList()
+        val at = document.current?.file ?: return emptyList()
+        // The view may already show another chapter than the one last reported: the count is not that one's.
+        if (epubNavigator?.place?.file != at) return emptyList()
+        val file = document.screenFiles.indexOf(at)
+        if (file < 0) return emptyList()
+        val key = "screens.${book.id}"
+        val screens = bookScreens?.takeIf { it.first == layout }?.second ?: BookScreens(
+            document.screenStarts, state.document.pages,
+            preferences.getString(key, null)?.takeIf { it.startsWith("$layout;") }?.substringAfter(';').orEmpty(),
+        ).also { bookScreens = layout to it }
+        val before = screens.saved()
+        screens.measured(file, count)
+        val now = screens.saved()
+        if (now != before) preferences.edit { putString(key, "$layout;$now") }
+        return listOf("r.scr.starts" to document.screenStarts, "r.scr.counts" to screens.counts(file), "r.scr.file" to file)
     }
 
     /**
@@ -3270,7 +3303,7 @@ internal class ReadingModel(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
             // The chapter count is the engine's to say; until it does, the row shows none.
-            "r.part" to 0, "r.parts" to 0,
+            "r.part" to 0, "r.parts" to 0, "r.scr.counts" to null, "r.scr.starts" to null, "r.scr.file" to 0,
             "r.exitConfirm" to false, "r.rtl" to false, "r.flow" to "auto", "r.flowChoice" to false,
             "r.translate.srcAuto" to true, "r.translate.unsupportedLang" to "", "r.translate.status" to "", "r.translate.text" to "",
             "r.epub" to (book.format == BookFormat.EPUB || book.format == BookFormat.MOBI || book.format == BookFormat.FB2), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
@@ -8066,6 +8099,7 @@ internal class ReadingModel(
         epubScreenAsk?.cancel()
         epubScreenSeen.clear()
         epubChapterScreens.clear()
+        bookScreens = null
         endEpubInkAhead()
         columnsBeforeSpread = null
         // The sentence shown above the one being read is the one before it in this book.

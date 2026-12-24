@@ -2130,6 +2130,7 @@ fun openBookInState(
             // The chapter count belongs to the flowing view and is written when it reports.
             "r.part" to 0,
             "r.parts" to 0,
+            "r.scr.counts" to null, "r.scr.starts" to null, "r.scr.file" to 0,
             "r.bms" to bookmarks,
             "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
             "r.ink" to null, "r.inkJoined" to null, IosEpubInk.ELSEWHERE to null, CARRIED_INK_PATH to null, CARRIED_INK_SHEET_SHOWN to null, "r.splitInk" to null, "r.inkHistory" to null,
@@ -2142,7 +2143,7 @@ fun openBookInState(
             "r.tool.mode" to "", "r.tool.id" to "", "r.tool.text" to "", "r.tool.note" to "",
             "r.tool.ink" to null, "r.tool.undo" to null, "r.pdf.select" to false,
             "r.epub" to isReflowable,
-            "r.part" to 0, "r.parts" to 0,
+            "r.part" to 0, "r.parts" to 0, "r.scr.counts" to null, "r.scr.starts" to null, "r.scr.file" to 0,
             "r.searchSupported" to true,
             "r.ttsSupported" to true,
             "r.find" to "",

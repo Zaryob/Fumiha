@@ -41,3 +41,45 @@ val UiState.bookmarksHere: List<Int> get() {
 /** The document's page that holds the [shown] number. */
 fun UiState.pageAtShown(shown: Int): Int =
     if (i("r.pos.total") <= 0) shown else ints("r.pos.starts").indexOfLast { it <= shown }.coerceAtLeast(0) + 1
+
+/**
+ * The pages of a flowing book as the person turns them. The positions above do not change with the
+ * type and are what is kept and sent; between them one turn went from page 2 to page 4. "r.scr.starts"
+ * holds the position each file of the book begins at, "r.scr.counts" the screens it is laid out in here
+ * (see [BookScreens]) and "r.scr.file" the one being read. Without them the numbers are the positions.
+ */
+private val UiState.screens: List<Int>? get() =
+    ints("r.scr.counts").takeIf { b("r.epub") && it.isNotEmpty() && it.size == ints("r.scr.starts").size }
+
+/** How many pages the book is shown to have. */
+val UiState.screenPages: Int get() = screens?.sum()?.coerceAtLeast(1) ?: shownPages
+
+/** The page shown for where the reader is. */
+val UiState.screenPage: Int get() {
+    val counts = screens ?: return shownPage
+    val file = i("r.scr.file")
+    if (file !in counts.indices || i("r.parts") <= 0) return screenPageOf(shownPage)
+    return counts.take(file).sum() + i("r.part").coerceIn(1, counts[file].coerceAtLeast(1))
+}
+
+/** The page shown for the place [number], a number as [shownPage] gives it. */
+fun UiState.screenPageOf(number: Int): Int {
+    val counts = screens ?: return number
+    if (number == shownPage && i("r.parts") > 0 && i("r.scr.file") in counts.indices) return screenPage
+    val starts = ints("r.scr.starts")
+    val file = starts.indexOfLast { it <= number }.coerceAtLeast(0)
+    val length = ((starts.getOrNull(file + 1) ?: (shownPages + 1)) - starts[file]).coerceAtLeast(1)
+    val into = (number - starts[file]).coerceIn(0, length - 1) * counts[file] / length
+    return (counts.take(file).sum() + into + 1).coerceIn(1, screenPages)
+}
+
+/** Where the page shown as [page] is: the file, the screen of it from 0, and how many screens that has. */
+fun UiState.placeOfScreen(page: Int): Triple<Int, Int, Int>? {
+    val counts = screens ?: return null
+    var left = page.coerceIn(1, screenPages) - 1
+    for ((file, count) in counts.withIndex()) {
+        if (left < count) return Triple(file, left, count)
+        left -= count
+    }
+    return null
+}

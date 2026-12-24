@@ -2479,7 +2479,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             // A typed page number names its page itself. Sent as a share of the book and read
             // back as a place on the rail, the last page typed opened the one before it.
             let total = max(1, Int(state.document.pages))
-            if let positions {
+            if let place = state.placeOfScreen(page: Int32(payload) ?? 1),
+               let file = place.first?.int32Value, let screen = place.second?.doubleValue, let screens = place.third?.doubleValue {
+                jump(to: file + 1, target: .init(share: (screen + 0.01) / max(1, screens)))
+            } else if let positions {
                 jump(toPlace: positions.place(of: Int(payload) ?? 1))
             } else {
                 controller.reduceAction(action: "jump:\(max(1, min(total, Int(payload) ?? 1)))")
@@ -5345,6 +5348,36 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         saveBookPosition(page: page, progress: progress, state: state)
     }
 
+    /// The screens of the open EPUB in the layout it has now, for the pages that are shown.
+    private var bookScreens: (book: Int32, layout: String, screens: BookScreens)?
+
+    /// What the pages shown are counted from, now that the chapter at [position] is known to hold its screens.
+    private func bookScreensNow(_ position: ReadingPosition) -> [String: Any] {
+        // Until the page has laid the chapter out its screens are a fine grid that stands for its length.
+        guard let positions = position.positions, position.screens < Self.openingGrid,
+              let web = activeHostView?.flowWebView, let book = bookById[activeBookUiId] else { return [:] }
+        let layout = web.layoutSignature
+        let key = "fumiha.screens.\(book.id)"
+        let screens: BookScreens
+        if let kept = bookScreens, kept.book == activeBookUiId, kept.layout == layout {
+            screens = kept.screens
+        } else {
+            let saved = defaults.stringArray(forKey: key) ?? []
+            screens = BookScreens(starts: positions.starts.map { KotlinInt(value: Int32($0)) }, total: Int32(positions.total),
+                                  saved: saved.first == layout ? saved.last ?? "" : "")
+            bookScreens = (activeBookUiId, layout, screens)
+        }
+        let before = screens.saved()
+        screens.measured(file: Int32(position.page - 1), count: Int32(position.screens))
+        let now = screens.saved()
+        if now != before { defaults.set([layout, now], forKey: key) }
+        return [
+            "r.scr.starts": positions.starts.map { Int32($0) },
+            "r.scr.counts": screens.counts(file: Int32(position.page - 1)),
+            "r.scr.file": Int32(position.page - 1),
+        ]
+    }
+
     /// Writes the reading position to the screen state, the book record and the saved chapter place together.
     private func applyReadingPosition(_ position: ReadingPosition) {
         if readingPosition == position { return }
@@ -5361,6 +5394,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if position.positions != nil {
                 updates["r.pos.at"] = Int32(position.shownNumber)
                 if let book = bookById[activeBookUiId] { updates["r.pos.here"] = bookmarksOnScreen(position, of: book) }
+                updates.merge(bookScreensNow(position)) { _, new in new }
             }
         }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
@@ -5381,13 +5415,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return ReadingPosition(page: page, pages: pages, screen: screen, screens: screens, isFlowing: true, positions: positions)
     }
 
+    private static let openingGrid = 1000
+
     /// The position a book opens on. The saved chapter place is a share of the chapter, so it is mapped
     /// onto a fine screen grid until the web view reports the chapter's real screens.
     private func openingReadingPosition(page: Int, pages: Int, isFlowing: Bool) -> ReadingPosition {
         guard isFlowing else {
             return ReadingPosition(page: page, pages: pages, isFlowing: false)
         }
-        let grid = 1000
+        let grid = Self.openingGrid
         let place = chapterPlace(page: page)?.at ?? 0
         let screen = min(grid - 1, max(0, Int((place * Double(grid)).rounded())))
         return ReadingPosition(page: page, pages: pages, screen: screen, screens: grid, isFlowing: true, positions: positions)

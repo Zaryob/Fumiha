@@ -113,6 +113,16 @@ internal class EpubDocument private constructor(
     /** Whether the reader is offered the choice between vertical lines and rows. */
     val flowChoice = !fixed && (cjk || flows.vertical > 0)
 
+    /** The files of the book in reading order, for counting its screens; none where every file is a page of its own. */
+    val screenFiles: List<String> = if (fixed) emptyList() else resourcePositions.keys.map { it.toString() }
+
+    /** The position each of them begins at, from 1. */
+    val screenStarts: List<Int> = if (fixed) emptyList() else resourcePositions.values.map { it.first + 1 }
+
+    /** The place that opens [screen], from 0, of the [screens] a file is laid out in. */
+    fun screenPlace(file: Int, screen: Int, screens: Int): Locator? =
+        screenStarts.getOrNull(file)?.let { locator(it) }?.atShare((screen + .01) / screens.coerceAtLeast(1))
+
     fun progressFraction(locator: Locator): Double {
         val locations = locator.locations
         val resource = resourcePositions[locator.href]

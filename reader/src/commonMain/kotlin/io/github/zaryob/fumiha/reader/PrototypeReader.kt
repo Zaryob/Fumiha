@@ -108,7 +108,8 @@ import io.github.zaryob.fumiha.state.minutesLeftInBook
 import io.github.zaryob.fumiha.state.minutesLeftInChapter
 import io.github.zaryob.fumiha.state.readerTabs
 import io.github.zaryob.fumiha.state.touchZoneIndex
-import io.github.zaryob.fumiha.state.shownPage
+import io.github.zaryob.fumiha.state.screenPage
+import io.github.zaryob.fumiha.state.screenPages
 import io.github.zaryob.fumiha.state.shownPages
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.CardShape
@@ -1416,13 +1417,13 @@ private fun ReadingStatus(
 ) {
     val page = state.i("r.page")
     val count = state.document.pages
-    val total = state.shownPages
+    val total = state.screenPages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
     // Two pages of this book side by side are both named, the book's own first.
     val beside = state.i("r.compare.page").takeIf { state.sideAcross() && state.sideHasPages() && state.catalog != null }
     val displayed = when {
         beside != null && beside != page -> "${minOf(page, beside)}–${maxOf(page, beside)}"
-        page == last -> "${state.shownPage}"
+        page == last -> "${state.screenPage}"
         else -> "$page–$last"
     }
     if (half != null) {

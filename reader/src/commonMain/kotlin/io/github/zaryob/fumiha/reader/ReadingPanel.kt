@@ -112,6 +112,9 @@ import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.pageAtShown
+import io.github.zaryob.fumiha.state.screenPage
+import io.github.zaryob.fumiha.state.screenPageOf
+import io.github.zaryob.fumiha.state.screenPages
 import io.github.zaryob.fumiha.state.shownPage
 import io.github.zaryob.fumiha.state.shownPageOf
 import io.github.zaryob.fumiha.state.shownPages
@@ -380,7 +383,7 @@ internal fun MenuPageHalves(
         "other" -> stringResource(Res.string.reader_side_other)
         else -> state.s("r.compare.title")
     }
-    val bookPlace = "${state.shownPage} / ${state.shownPages}"
+    val bookPlace = "${state.screenPage} / ${state.screenPages}"
     val sidePlace = if (state.sideHasPages()) "${state.i("r.compare.page", 1)} / ${state.i("r.compare.total")}" else state.s("r.compare.place")
     // Of two books side by side, the one the menu is open on may be the one in the side page's place.
     val here = state.readsBeside()
@@ -927,8 +930,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
     }
     val live = state.catalog != null
     val epub = live && state.b("r.epub")
-    val page = state.shownPage
-    val count = state.shownPages.coerceAtLeast(1)
+    val page = state.screenPage
+    val count = state.screenPages.coerceAtLeast(1)
     val progress = if (epub) state.i("r.progress") else (page * 100f / count).roundToInt()
     val dispatch = LocalDispatch.current
     val position = if (epub) progress.toDouble() else page.toDouble()
@@ -943,7 +946,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             add(if (epub) 0.0 else 1.0)
             // A book of very many short chapters would rule the rail from end to end; its marks then say nothing.
             if (chapters.size <= RAIL_MAX_CHAPTER_TICKS) chapters.forEach { ch ->
-                add(if (epub) (state.shownPageOf(ch.page) - 1) * 100.0 / count else ch.page.toDouble())
+                add(if (epub) (state.shownPageOf(ch.page) - 1) * 100.0 / state.shownPages.coerceAtLeast(1) else ch.page.toDouble())
             }
             add(if (epub) 100.0 else count.toDouble())
         }.distinct()
@@ -951,7 +954,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         val heading = if (epub && preview != null) (shownProgress * count / 100f).roundToInt().coerceIn(1, count) else shownPage
         // One line says where the reader is: the chapter and the page of the book. A phone has room
         // for the chapter's number only.
-        val chapter = chapterHeading(chapters, if (epub && preview == null) state.i("r.page") else state.pageAtShown(heading))
+        val chapter = chapterHeading(chapters, if (epub && preview == null) state.i("r.page") else if (epub) state.pageAtShown(
+            (shownProgress * state.shownPages / 100f).roundToInt().coerceIn(1, state.shownPages.coerceAtLeast(1))) else heading)
         val numbered = chapter?.let { stringResource(Res.string.reader_chapter_number, it.number) }.orEmpty()
         val chapterText = when {
             chapter == null -> ""
@@ -1245,7 +1249,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     val allNoteEntries = if (live) buildList {
         annotations.forEach { item ->
             val style = item.style.ifEmpty { "highlight" }
-            val pageStr = stringResource(Res.string.reader_page_short, state.shownPageOf(item, "marks"))
+            val pageStr = stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(item, "marks")))
             val detail = listOfNotNull(item.chapter.takeIf { it.isNotBlank() }, pageStr).joinToString(" · ")
             add(Entry(
                 page = item.page,
@@ -1274,7 +1278,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     else -> Res.string.reader_marker_pen
                 })
                 val displayPage = inkSheetPage(page)
-                val pageLabel = stringResource(Res.string.reader_page_short, state.shownPageOf(displayPage))
+                val pageLabel = stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(displayPage)))
                 val words = markTexts?.get("$page:$index")?.toString().orEmpty()
                 add(Entry(
                     page = displayPage,
@@ -1357,13 +1361,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     val entries = when (toc) {
         "ink" -> inkForBook.map { (page, count) ->
             // The page's opening words beside its number: what was written says more than how many strokes it took.
-            if (live) Entry(inkSheetPage(page), stringResource(Res.string.reader_page_short, state.shownPageOf(inkSheetPage(page))), pluralStringResource(Res.plurals.tools_ink_strokes, count, count), "pen",
+            if (live) Entry(inkSheetPage(page), stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(inkSheetPage(page)))), pluralStringResource(Res.plurals.tools_ink_strokes, count, count), "pen",
                 action = "inkGo:$page", snippet = remember(allInk["${book.id}:$page"]) { inkSnippet(state.pageInk(page)) })
             else Entry(page, chapterLabel(state, page), pluralStringResource(Res.plurals.reader_strokes, count, count, page), "pen")
         }
         // A bookmark is kept by the number shown for its place.
         "bm" -> bookmarks.map { number ->
-            val label = stringResource(Res.string.reader_page_short, number)
+            val label = stringResource(Res.string.reader_page_short, state.screenPageOf(number))
             Entry(number, chapterLabel(state, state.pageAtShown(number)).ifEmpty { label },
                 label, "bookmark", deleteAction = "bmdel:$number".takeIf { live })
         }
@@ -1378,14 +1382,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             val here = listed.indexOfLast { it.page <= p }
             listed.mapIndexed { i, heading ->
                 val selected = i == here
-                // In a live EPUB a heading's page is a position, not a printed page, so its rows
-                // say "Konum 4" and the selected one says "buradasın · Konum 4".
+                // A flowing book's headings are numbered as its pages are under the text.
+                val page = if (live && state.b("r.epub")) state.screenPageOf(state.shownPageOf(heading.page)) else heading.page
                 val detail = when {
-                    live && state.b("r.epub") -> if (selected)
-                        stringResource(Res.string.reader_you_are_here_position, state.shownPageOf(heading.page))
-                    else "${stringResource(Res.string.reader_epub_position)} ${state.shownPageOf(heading.page)}"
-                    selected -> stringResource(Res.string.reader_you_are_here, heading.page)
-                    else -> stringResource(Res.string.reader_page_short, heading.page)
+                    selected -> stringResource(Res.string.reader_you_are_here, page)
+                    else -> stringResource(Res.string.reader_page_short, page)
                 }
                 val label = if (sections.isEmpty() || (heading.level == 0 && chapters.any { it.page == heading.page && it.title == heading.title })) {
                     chapterLabel(state, heading.page)
@@ -1591,7 +1592,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
                     "empty" -> Caption(stringResource(Res.string.tools_no_results))
                     "error" -> Caption(stringResource(Res.string.tools_search_error))
                     else -> items.drop(current * perPage).take(perPage).forEach { result ->
-                        EntryRow(result.text, if (result.page > 0) stringResource(Res.string.reader_page_short, state.shownPageOf(result, "hits")) else "EPUB",
+                        EntryRow(result.text, if (result.page > 0) stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(result, "hits"))) else "EPUB",
                             "searchHit:${result.id}", match = state.s("r.search.query"))
                     }
                 }
