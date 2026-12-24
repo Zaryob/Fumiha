@@ -2415,6 +2415,9 @@ internal class ReadingModel(
         // The chapter was not there to answer when its place was first reported, or it answered
         // before it had been moved to that place and named its first screen; now it is asked again.
         if (epubScreenAskedAgain(epubScreen?.second, counted?.first)) document.current?.let { askEpubScreen(document, it) }
+        // A view made anew for the page it showed before, as after the device slept: its screen is
+        // known and is not asked for, so the handwriting comes as soon as the words are laid out.
+        else if (counted != null && epubScreen?.first == document.current) showHeldEpubInk()
     }
 
     private var epubBlankGuard: Job? = null
