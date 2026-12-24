@@ -598,7 +598,7 @@ final class NotebookWindowTests: XCTestCase {
 
         // B: drawn between the read and the apply, still only in memory.
         window.controller.scrapbookCommitPenStroke(tool: "pen", width: 3, color: "#1E1D1B", pointsFlat: [40, 240, 300, 240], flush: false)
-        let local = try store.syncState()
+        let local = try store.syncState().state
         // What the other device agreed on: the page rewritten without either stroke. applySync
         // writes it, exactly as a merge that changed this page would.
         let remote = LibraryBackup(

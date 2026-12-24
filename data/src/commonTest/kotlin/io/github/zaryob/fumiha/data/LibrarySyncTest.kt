@@ -158,13 +158,13 @@ class LibrarySyncTest {
     @Test
     fun aCloudCopyThatCannotBeReadStopsTheSyncInsteadOfBeingWrittenOver() {
         val local = state(LibraryBackup(emptyList(), listOf(book("1", 1, "p1"))))
-        assertFailsWith<SyncUnreadableException> { planSync(local, listOf("""{"version":99,"settings":{},"library":{}}"""), null) }
-        assertFailsWith<SyncUnreadableException> { planSync(local, listOf("nope"), null) }
+        assertFailsWith<SyncUnreadableException> { planSync(local, listOf("""{"version":99,"settings":{},"library":{}}"""), null, null) }
+        assertFailsWith<SyncUnreadableException> { planSync(local, listOf("nope"), null, null) }
         val withUnknownBook = state(LibraryBackup(emptyList(), listOf(book("2", 2, "p2")))).toJson().replace("\"EPUB\"", "\"HOLOGRAM\"")
         assertNotEquals(state(LibraryBackup(emptyList(), listOf(book("2", 2, "p2")))).toJson(), withUnknownBook)
-        assertFailsWith<SyncUnreadableException> { planSync(local, listOf(withUnknownBook), null) }
+        assertFailsWith<SyncUnreadableException> { planSync(local, listOf(withUnknownBook), null, null) }
         // No copy at all starts a new one.
-        val fresh = planSync(local, emptyList(), null)
+        val fresh = planSync(local, emptyList(), null, null)
         assertTrue(fresh.write)
         assertTrue(fresh.merged.generation.isNotEmpty())
         assertEquals(fresh.merged, SyncState.read(fresh.merged.toJson()))
@@ -175,11 +175,11 @@ class LibrarySyncTest {
         val mine = LibraryBackup(emptyList(), emptyList(), listOf(notebook("n", 5, "Defter")), emptyList(), listOf(BackupStudyPage("n", 0, "n-0")))
         val base = state(mine, "old").toJson()
         // Another device deleted the copy and a third started a new, empty one.
-        val plan = planSync(state(mine), listOf(state(LibraryBackup(emptyList(), emptyList()), "new").toJson()), base)
+        val plan = planSync(state(mine), listOf(state(LibraryBackup(emptyList(), emptyList()), "new").toJson()), base, emptySet())
         assertEquals(listOf("n"), plan.merged.library.studyNotebooks.map { it.id })
         assertEquals("new", plan.merged.generation)
         // Against the same copy the base counts: the notebook was removed on the other device.
-        val same = planSync(state(mine), listOf(state(LibraryBackup(emptyList(), emptyList()), "old").toJson()), base)
+        val same = planSync(state(mine), listOf(state(LibraryBackup(emptyList(), emptyList()), "old").toJson()), base, emptySet())
         assertTrue(same.merged.library.studyNotebooks.isEmpty())
     }
 
@@ -187,7 +187,7 @@ class LibrarySyncTest {
     fun versionsTheCloudKeptSideBySideAreJoined() {
         val a = state(LibraryBackup(emptyList(), listOf(book("1", 1, "p1", "a" to "x"))), "g")
         val b = state(LibraryBackup(emptyList(), listOf(book("1", 2, "p2", "b" to "y"))), "g")
-        val plan = planSync(state(LibraryBackup(emptyList(), emptyList())), listOf(a.toJson(), b.toJson()), a.toJson())
+        val plan = planSync(state(LibraryBackup(emptyList(), emptyList())), listOf(a.toJson(), b.toJson()), a.toJson(), emptySet())
         assertTrue(plan.write)
         assertEquals(setOf("a", "b"), plan.merged.library.books.single().attachments.mapTo(HashSet()) { it.slot })
     }
@@ -331,14 +331,14 @@ class LibrarySyncTest {
         assertEquals(null, read.profile)
         assertEquals("p1", read.library.books.single().location)
 
-        val plan = planSync(mine, listOf(raw), base = null)
+        val plan = planSync(mine, listOf(raw), base = null, held = null)
         assertEquals(mine.profile, plan.merged.profile)
         // The profile was not in the cloud copy, so this device puts it back.
         assertTrue(plan.write)
         assertEquals(mine.profile, SyncState.read(plan.merged.toJson()).profile)
 
         // And if the older app rewrites it again after that, the profile comes back again.
-        val again = planSync(mine, listOf(raw), base = plan.merged.toJson())
+        val again = planSync(mine, listOf(raw), base = plan.merged.toJson(), held = null)
         assertEquals(mine.profile, again.merged.profile)
         assertTrue(again.write)
     }
@@ -358,7 +358,7 @@ class LibrarySyncTest {
 
         private fun pass(cloud: Cloud): Boolean {
             val before = library
-            val plan = planSync(SyncState(library, emptyMap(), 0L), listOfNotNull(cloud.text), agreed[cloud])
+            val plan = planSync(SyncState(library, emptyMap(), 0L), listOfNotNull(cloud.text), agreed[cloud], library.books.mapTo(HashSet()) { it.id })
             val json = plan.merged.toJson()
             if (plan.write) {
                 cloud.text = json

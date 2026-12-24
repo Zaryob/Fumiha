@@ -2,14 +2,23 @@ package io.github.zaryob.fumiha
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.zaryob.fumiha.data.BackupAttachment
+import io.github.zaryob.fumiha.data.BackupBook
+import io.github.zaryob.fumiha.data.BackupBookKey
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.BookLocation
+import io.github.zaryob.fumiha.data.DRIVE_PLACE
+import io.github.zaryob.fumiha.data.ELSEWHERE_ID
 import io.github.zaryob.fumiha.data.Folder
 import io.github.zaryob.fumiha.data.FoundBook
 import io.github.zaryob.fumiha.data.LibraryDatabase
 import io.github.zaryob.fumiha.data.NotePaperTemplate
+import io.github.zaryob.fumiha.data.ReadSpan
+import io.github.zaryob.fumiha.data.ReadTime
+import io.github.zaryob.fumiha.data.ReadingLog
 import io.github.zaryob.fumiha.data.ScannedSource
 import io.github.zaryob.fumiha.data.Source
+import io.github.zaryob.fumiha.data.file
 import io.github.zaryob.fumiha.data.mergeLibraries
 import io.github.zaryob.fumiha.engine.BookFormat
 import org.junit.After
@@ -124,6 +133,82 @@ class DriveSyncApplyTest {
         assertEquals(saved.placedAt!! + 5000, taken.placedAt)
         db.resetReadingPosition("sync-book")
         assertEquals(null, db.backup().books.singleOrNull()?.placedAt)
+    }
+
+    private val elsewhere = BackupBook(
+        "e".padStart(64, '0'), BackupBookKey("emma.epub", BookFormat.EPUB, 2048L, "Emma - Bir", "Austen"), shelf = null,
+        progress = 60, location = "{\"href\":\"c6\"}", opened = 700L,
+        attachments = listOf(BackupAttachment("annotation", "m", "{\"v\":1,\"page\":6,\"text\":\"m\"}")), placedAt = 700L,
+    )
+
+    private fun addEmma() {
+        val uri = "content://test/emma"
+        val book = Book("emma-book", "emma.epub", BookFormat.EPUB, "Emma Bir", "Jane Austen", size = 2048L, modified = 1L)
+        db.replaceSource(
+            Source(uri, "Emma"),
+            ScannedSource(listOf(Folder(uri, "root", null, "Emma")), listOf(FoundBook(book, BookLocation(uri, "root", "$uri/emma")))),
+            added = 2L,
+        )
+    }
+
+    @Test fun aBookOfAnotherDeviceIsKeptAndComesWithItsFile() {
+        val before = db.syncLibrary(DRIVE_PLACE)
+        assertEquals(null, before.held)
+        db.applySync(before.library, before.library.copy(books = before.library.books + elsewhere))
+        val waiting = db.snapshot().elsewhere.single()
+        assertEquals("Emma - Bir", waiting.title)
+        assertEquals(60, waiting.progress)
+        assertEquals(1, db.snapshot().books.size)
+        val kept = db.syncLibrary(DRIVE_PLACE)
+        assertTrue(elsewhere in kept.library.books)
+        assertTrue(elsewhere.id in kept.held!!)
+        // The user's own backup file is of this device's books alone.
+        assertEquals(1, db.backup().books.size)
+
+        addEmma()
+        assertEquals(emptyList<Book>(), db.snapshot().elsewhere)
+        assertEquals("{\"href\":\"c6\"}", db.readingPosition("emma-book"))
+        assertEquals(setOf("m"), db.readerAttachments("emma-book", "annotation").keys)
+        val own = db.syncLibrary(DRIVE_PLACE)
+        val record = own.library.books.single { it.key.filename == "emma.epub" }
+        assertTrue(record.id in own.held!!)
+        assertEquals("Emma Bir", record.key.title)
+        assertEquals(700L, record.placedAt)
+    }
+
+    @Test fun timeReadOnEveryDeviceIsCountedOnce() {
+        db.recordReadingSession("sync-book", 1_000L, 10_000L)
+        val local = db.syncLibrary(DRIVE_PLACE)
+        val dune = local.library.books.single().key.file
+        val other = ReadingLog.of(listOf(
+            ReadTime("tablet", dune, listOf(ReadSpan(6_000L, 21_000L))),
+            ReadTime("tablet", elsewhere.key.file, listOf(ReadSpan(30_000L, 35_000L))),
+        ))
+        repeat(2) { db.applySync(local.library, local.library.copy(books = local.library.books + elsewhere), local.log + other) }
+        val stats = db.readingSessions(listOf(0L, 16_000L, 40_000L))
+        assertEquals(25_000L, stats.totalMillis)
+        assertEquals(listOf(15_000L, 10_000L), stats.daysMillis)
+        assertEquals(mapOf("sync-book" to 20_000L, ELSEWHERE_ID + elsewhere.id to 5_000L), stats.booksMillis)
+        // The pace is worked out from what was read here, beside the pages seen here.
+        assertEquals(10_000L, db.readingMillis("sync-book"))
+        assertEquals(local.log + other, db.syncLibrary(DRIVE_PLACE).log)
+    }
+
+    /** A library of the version before opens with all it had, and its sessions take part at once. */
+    @Test fun aLibraryFromBeforeOpensWithEverythingInIt() {
+        db.recordReadingSession("sync-book", 1_000L, 10_000L)
+        val before = db.backup()
+        val old = db.writableDatabase
+        for (table in listOf("elsewhere_attachments", "elsewhere_books", "sync_held", "reading_log", "sync_device")) old.execSQL("DROP TABLE $table")
+        assertEquals(10, old.version)
+        db.close()
+        db = LibraryDatabase(context, name)
+        assertEquals(before, db.backup())
+        val local = db.syncLibrary(DRIVE_PLACE)
+        assertEquals(10_000L, local.log.totalMillis())
+        assertEquals(null, local.held)
+        // The name this device reads under stays the same from then on.
+        assertEquals(local.log, db.syncLibrary(DRIVE_PLACE).log)
     }
 
     @Test fun changingWhatIsInANotebookCountsAsChangingIt() {

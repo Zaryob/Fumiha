@@ -894,7 +894,7 @@ internal class ReadingModel(
                 val stats = CatalogReadingStats(
                     totals.daysMillis[today.dayOfWeek.value - 1],
                     totals.daysMillis,
-                    totals.booksMillis.values.sum(),
+                    totals.totalMillis,
                     byUiId(totals.booksMillis),
                     todayBooksMillis = byUiId(totals.todayBooksMillis),
                     weekBooksMillis = byUiId(totals.weekBooksMillis),
@@ -7208,6 +7208,8 @@ internal class ReadingModel(
                     refreshOpenBookAttachments()
                 }
                 if (result.touchedNotebooks) refreshStudyNotebooks(reload = true)
+                // The time read on the other devices has come with it.
+                if (state.s("screen") == "stats" || state.s("screen") == "profile") loadReadingStats()
                 if (!quiet) report(app.getString(R.string.sync_drive_done))
             } catch (error: CancellationException) {
                 throw error

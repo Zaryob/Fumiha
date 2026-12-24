@@ -5,6 +5,7 @@ import MediaPlayer
 import PDFKit
 import UIKit
 import CryptoKit
+import SQLite3
 import XCTest
 import WebKit
 @testable import Fumiha
@@ -341,7 +342,7 @@ final class FumihaTests: XCTestCase {
         try db.saveStudyNotebook(CatalogStudyNotebook(
             id: "nb-sync", title: "Defter", template: "dot", bookId: nil, updatedAt: 50, cover: "", deletedAt: 0
         ))
-        let first = try store.syncState().library
+        let first = try store.syncState().state.library
         // A book with nothing kept for it is not in the state yet; the other device names it by its key.
         let record = BackupBook(
             id: String(repeating: "b", count: 64),
@@ -362,7 +363,7 @@ final class FumihaTests: XCTestCase {
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0"), BackupStudyPage(notebookId: "nb-sync", page: 1, payload: "p1")]
         )
         try db.applySync(local: first, merged: base)
-        let local = try store.syncState().library
+        let local = try store.syncState().state.library
         XCTAssertEqual(local.books[0].attachments.count, 2)
         // The other device read further, changed "b", removed "a" and page 1.
         let theirs = local.books[0]
@@ -376,16 +377,16 @@ final class FumihaTests: XCTestCase {
             studyEntries: [],
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0")]
         )
-        let merged = LibrarySyncKt.mergeLibraries(local: local, remote: remote, base: local)
+        let merged = LibrarySyncKt.mergeLibraries(local: local, remote: remote, base: local, held: nil)
         try db.applySync(local: local, merged: merged)
-        let after = try store.syncState().library
+        let after = try store.syncState().state.library
         XCTAssertEqual(after.books[0].progress?.intValue, 60)
         XCTAssertEqual(after.books[0].location, "pdf2:3:page:fit:100:0:0:0")
         XCTAssertEqual(after.books[0].attachments.map(\.payload), ["{\"v\":1,\"page\":2,\"text\":\"b2\"}"])
         XCTAssertEqual(after.studyPages.map(\.payload), ["p0"])
 
         // What is written here while a sync is away stays; the rest of the sync is taken.
-        let before = try store.syncState().library
+        let before = try store.syncState().state.library
         try db.saveStudyPages(notebookId: "nb-sync", pages: [(0, "p0-pen")], updatedAt: 70)
         let other = before.books[0]
         let later = LibraryBackup(
@@ -399,7 +400,7 @@ final class FumihaTests: XCTestCase {
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0-other")]
         )
         try db.applySync(local: before, merged: later)
-        let kept = try store.syncState().library
+        let kept = try store.syncState().state.library
         XCTAssertEqual(kept.studyPages.map(\.payload), ["p0-pen"])
         XCTAssertEqual(kept.books[0].attachments.map(\.payload), ["{\"v\":1,\"page\":2,\"text\":\"b3\"}"])
     }
@@ -459,6 +460,196 @@ final class FumihaTests: XCTestCase {
         }
     }
 
+    private func mark(_ slot: String) -> BackupAttachment {
+        BackupAttachment(kind: "annotation", slot: slot, payload: "{\"v\":1,\"page\":1,\"text\":\"\(slot)\"}")
+    }
+
+    /// What another device wrote of a book: its own id, and the title as it reads it.
+    private func record(_ key: BackupBookKey, title: String, id: String = "b", marks: [String], progress: Int32 = 60, opened: Int64 = 100) -> BackupBook {
+        BackupBook(
+            id: String(repeating: id, count: 64),
+            key: BackupBookKey(filename: key.filename, format: key.format, size: key.size, title: title, author: "Başka"),
+            shelf: nil, progress: KotlinInt(value: progress), location: "pdf2:3:page:fit:100:0:0:0",
+            opened: KotlinLong(value: opened), attachments: marks.map(mark), placedAt: KotlinLong(value: opened)
+        )
+    }
+
+    private func key(of url: URL) throws -> BackupBookKey {
+        let size = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber).int64Value
+        return BackupBookKey(filename: url.lastPathComponent, format: .pdf, size: size, title: "", author: "")
+    }
+
+    private func state(books: [BackupBook], log: ReadingLog? = nil) -> SyncState {
+        SyncState(library: LibraryBackup(shelves: [], books: books, studyNotebooks: [], studyEntries: [], studyPages: []),
+                  settings: [:], settingsAt: 0, generation: "g", profile: nil, readingLog: log)
+    }
+
+    /// The bridge's sync with one provider, against a file that stands for it.
+    private struct Place {
+        let name: String
+        let file: URL
+        let cloud: ICloudSync
+
+        @MainActor init(_ name: String, in root: URL) throws {
+            self.name = name
+            let folder = root.appending(path: "place-\(name)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            file = folder.appending(path: "fumiha-sync.json")
+            let defaults = UserDefaults(suiteName: "place-\(name)-\(UUID().uuidString)")!
+            cloud = ICloudSync(remote: file, support: folder.appending(path: "kept", directoryHint: .isDirectory), defaults: defaults)
+            cloud.enabled = true
+        }
+
+        func write(_ state: SyncState) throws { try state.toJson().write(to: file, atomically: true, encoding: .utf8) }
+        func read() throws -> SyncState { try SyncState.companion.read(raw: String(contentsOf: file, encoding: .utf8)) }
+
+        @discardableResult func sync(_ store: BookStore) throws -> Bool {
+            let (local, held) = try store.syncState(place: name)
+            let pending = try cloud.sync(local: local, held: held)
+            try store.applySync(local: local.library, merged: pending.merged.library, log: pending.merged.readingLog, place: name)
+            try cloud.accept(pending)
+            return pending.brought
+        }
+    }
+
+    func testABookOfAnotherDeviceWaitsForItsFileAndComesWithEverything() async throws {
+        let source = try makeSamplePDF(named: "Wagner Olayı.pdf", pageCount: 4, title: "Wagner Olayı - Bir", author: "Nietzsche")
+        let place = try await Place("drive", in: tempRoot)
+        let theirs = record(try key(of: source), title: "Wagner Olayı Bir", marks: ["a", "b"])
+        try place.write(state(books: [theirs]))
+        try place.sync(store)
+        let db = try store.database()
+        XCTAssertTrue(try db.books().isEmpty)
+        let waiting = try XCTUnwrap(db.elsewhereBooks().first)
+        XCTAssertEqual(waiting.key.title, "Wagner Olayı Bir")
+        XCTAssertEqual(waiting.progress?.intValue, 60)
+        XCTAssertTrue(waiting.shown)
+        // The reader's own backup file is of this device's books alone.
+        XCTAssertTrue(try db.exportBackup().books.isEmpty)
+
+        let imported = try await store.importPDF(from: source)
+        XCTAssertEqual(imported.page, 3)
+        XCTAssertEqual(imported.progress, 60)
+        XCTAssertEqual(try db.readerAttachments(bookId: imported.id, kind: "annotation").count, 2)
+        XCTAssertTrue(try db.elsewhereBooks().isEmpty)
+        // A mark removed before the next sync is removed from the cloud, and the other stays.
+        try db.deleteAnnotations(ids: ["a"], bookId: imported.id)
+        try place.sync(store)
+        let kept = try place.read().library.books
+        XCTAssertEqual(kept.map { $0.attachments.map(\.slot) }, [["b"]])
+        XCTAssertEqual(kept[0].key.title, "Wagner Olayı - Bir")
+    }
+
+    func testARemovedBookLeavesItsTimeAndTheOthersCopyAndStaysAwayHere() async throws {
+        let source = try makeSamplePDF(named: "removed.pdf", pageCount: 4, title: "Removed", author: "")
+        let place = try await Place("icloud", in: tempRoot)
+        let book = try await store.importPDF(from: source)
+        let db = try store.database()
+        try db.recordReadingSession(bookId: book.id, started: 1_000, duration: 60_000)
+        try db.saveReadingPosition(bookId: book.id, location: "pdf2:2:page:fit:100:0:0:0", progress: 50)
+        try place.sync(store)
+        // Made after the sync, and to reach the other devices all the same.
+        try db.saveReaderAttachment(bookId: book.id, kind: "annotation", slot: "late", payload: mark("late").payload)
+        try db.recordReadingSession(bookId: book.id, started: 100_000, duration: 5_000)
+        try store.remove(book)
+        XCTAssertEqual(try db.readingStatsSnapshot().totalMillis, 65_000)
+        XCTAssertFalse(try XCTUnwrap(db.elsewhereBooks().first).shown)
+        try place.sync(store)
+        XCTAssertEqual(try place.read().library.books.flatMap { $0.attachments.map(\.slot) }, ["late"])
+        XCTAssertEqual(try place.read().readingLog?.totalMillis(), 65_000)
+        // Read on another device since, it is a book of that device.
+        let now = Int64(Date().timeIntervalSince1970 * 1000) + 60_000
+        let there = try place.read()
+        try place.write(state(books: [record(there.library.books[0].key, title: "Removed", marks: ["late"], progress: 70, opened: now)]))
+        try place.sync(store)
+        XCTAssertTrue(try XCTUnwrap(db.elsewhereBooks().first).shown)
+        // The file an older version wrote had no reading time; this device puts it back.
+        XCTAssertEqual(try place.read().readingLog?.totalMillis(), 65_000)
+        let again = try await store.importPDF(from: source)
+        XCTAssertEqual(again.progress, 70)
+        XCTAssertEqual(try db.readingStatsSnapshot().booksMillis, [again.id: 65_000])
+        XCTAssertTrue(try db.elsewhereBooks().isEmpty)
+    }
+
+    func testBooksThatAreNotHerePassBetweenTheTwoClouds() async throws {
+        let icloud = try await Place("icloud", in: tempRoot), drive = try await Place("drive", in: tempRoot)
+        func file(_ name: String) -> BackupBookKey { BackupBookKey(filename: name, format: .pdf, size: 10, title: name, author: "") }
+        try icloud.write(state(books: [record(file("i.pdf"), title: "I", id: "1", marks: ["i"])]))
+        try drive.write(state(books: [record(file("d.pdf"), title: "D", id: "2", marks: ["d", "e"])]))
+        try icloud.sync(store)
+        XCTAssertTrue(try drive.sync(store))
+        try icloud.sync(store)
+        XCTAssertFalse(try drive.sync(store))
+        for place in [icloud, drive] {
+            XCTAssertEqual(Set(try place.read().library.books.flatMap { $0.attachments.map(\.slot) }), ["i", "d", "e"])
+        }
+        // A mark removed on the tablet goes from both.
+        let there = try drive.read()
+        try drive.write(there.doCopy(
+            library: LibraryBackup(shelves: [], books: there.library.books.map { book in
+                book.doCopy(id: book.id, key: book.key, shelf: nil, progress: book.progress, location: book.location, opened: book.opened,
+                            attachments: book.attachments.filter { $0.slot != "d" }, placedAt: book.placedAt)
+            }, studyNotebooks: [], studyEntries: [], studyPages: []),
+            settings: [:], settingsAt: 0, generation: there.generation, profile: nil, readingLog: nil
+        ))
+        try icloud.sync(store); try drive.sync(store); try icloud.sync(store)
+        for place in [icloud, drive] {
+            XCTAssertEqual(Set(try place.read().library.books.flatMap { $0.attachments.map(\.slot) }), ["i", "e"])
+        }
+    }
+
+    func testTimeReadOnEveryDeviceIsCountedOnce() async throws {
+        let source = try makeSamplePDF(named: "time.pdf", pageCount: 2, title: "Time", author: "")
+        let book = try await store.importPDF(from: source)
+        let db = try store.database()
+        let today = Int64(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000)
+        try db.recordReadingSession(bookId: book.id, started: today + 1_000, duration: 10_000)
+        // On the tablet from a little later, and past midnight the night before.
+        let tablet = ReadingLog.companion.of(times: [ReadTime(
+            device: "tablet", book: try key(of: source).file,
+            spans: [ReadSpan(start: today + 6_000, end: today + 21_000), ReadSpan(start: today - 4_000, end: today + 500)]
+        )])
+        let place = try await Place("drive", in: tempRoot)
+        try place.write(state(books: [], log: tablet))
+        for _ in 0..<3 { try place.sync(store) }
+        let stats = try db.readingStatsSnapshot()
+        XCTAssertEqual(stats.totalMillis, 24_500)
+        XCTAssertEqual(stats.todayMillis, 20_500)
+        XCTAssertEqual(stats.daysMillis[5], 4_000)
+        XCTAssertEqual(stats.booksMillis, [book.id: 24_500])
+        XCTAssertEqual(try db.readingDays().suffix(2), [4_000, 20_500])
+        // The pace here is judged by the time read here, beside the pages seen here.
+        XCTAssertEqual(try db.readingMillis(bookId: book.id), 10_000)
+        XCTAssertEqual(try place.read().readingLog?.totalMillis(), 24_500)
+    }
+
+    func testALibraryFromTheVersionBeforeOpensWithEverythingInIt() async throws {
+        let source = try makeSamplePDF(named: "before.pdf", pageCount: 2, title: "Before", author: "")
+        let book = try await store.importPDF(from: source)
+        var db: CatalogDatabase? = try store.database()
+        try db?.recordReadingSession(bookId: book.id, started: 1_000, duration: 10_000)
+        try db?.saveReaderAttachment(bookId: book.id, kind: "annotation", slot: "a", payload: mark("a").payload)
+        let before = try XCTUnwrap(db?.exportBackup())
+        db = nil
+        store = nil
+        let url = tempRoot.appending(path: "Books/fumiha.db")
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        for table in ["elsewhere_attachments", "elsewhere_books", "sync_held", "reading_log", "sync_device"] {
+            XCTAssertEqual(sqlite3_exec(handle, "DROP TABLE \(table)", nil, nil, nil), SQLITE_OK)
+        }
+        sqlite3_close(handle)
+
+        store = BookStore(root: tempRoot.appending(path: "Books", directoryHint: .isDirectory))
+        let opened = try store.database()
+        XCTAssertEqual(try opened.schemaVersion(), 10)
+        XCTAssertEqual(try opened.exportBackup(), before)
+        let own = try opened.syncLibrary(place: "drive")
+        XCTAssertNil(own.held)
+        XCTAssertEqual(own.log.totalMillis(), 10_000)
+        XCTAssertEqual(try opened.syncLibrary(place: "drive").log, own.log)
+    }
+
     func testICloudSyncLeavesAnUnreadableCopyAndAgreesOnlyOnceTaken() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("icloud-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -478,7 +669,7 @@ final class FumihaTests: XCTestCase {
                     BackupStudyNotebook(id: $0, title: $0, template: "dot", bookId: nil, bookKey: nil, updatedAt: 10, cover: "")
                 },
                 studyEntries: [], studyPages: []
-            ), settings: [:], settingsAt: 0, generation: "", profile: nil)
+            ), settings: [:], settingsAt: 0, generation: "", profile: nil, readingLog: nil)
         }
         func remoteNotebooks() throws -> [String] {
             try XCTUnwrap(SyncState.companion.fromJson(raw: try String(contentsOf: remote, encoding: .utf8)))
@@ -493,7 +684,7 @@ final class FumihaTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: base.path))
 
         // The other device adds a notebook; this one merges and is stopped before taking it.
-        let other = LibrarySyncKt.mergeSync(local: state(["m"]), remote: first.merged, base: nil)
+        let other = LibrarySyncKt.mergeSync(local: state(["m"]), remote: first.merged, base: nil, held: nil)
         try other.toJson().write(to: remote, atomically: true, encoding: .utf8)
         _ = try icloud.sync(local: state(["n"]))
         let again = try icloud.sync(local: state(["n"]))
@@ -4617,7 +4808,7 @@ final class DriveSyncTests: XCTestCase {
             },
             studyEntries: [],
             studyPages: []
-        ), settings: [:], settingsAt: 0, generation: "", profile: nil)
+        ), settings: [:], settingsAt: 0, generation: "", profile: nil, readingLog: nil)
     }
 
     private func notebooks(_ raw: String) throws -> [String] {
@@ -4718,7 +4909,7 @@ final class DriveSyncTests: XCTestCase {
         let left = agreed.library.studyNotebooks.filter { $0.id != "m" }
         remote = agreed.doCopy(
             library: LibraryBackup(shelves: [], books: [], studyNotebooks: left, studyEntries: [], studyPages: []),
-            settings: agreed.settings, settingsAt: agreed.settingsAt, generation: agreed.generation, profile: agreed.profile
+            settings: agreed.settings, settingsAt: agreed.settingsAt, generation: agreed.generation, profile: agreed.profile, readingLog: agreed.readingLog
         ).toJson()
         try await Task.sleep(for: .milliseconds(200))
         bridge.syncNow(quiet: false)

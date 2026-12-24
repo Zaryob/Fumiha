@@ -101,6 +101,9 @@ final class CatalogDatabase: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "io.github.zaryob.fumiha.catalogdb")
     private var db: OpaquePointer?
+    /// When books were read and which book each file is, worked out once: the watch asks for the time
+    /// read as pages turn. Dropped whenever a session, a book or a sync changes either.
+    private var knownReading: (log: ReadingLog, ids: [BookFile: [String]])?
 
     init(url: URL) throws {
         try FileManager.default.createDirectory(
@@ -164,6 +167,7 @@ final class CatalogDatabase: @unchecked Sendable {
         locationURI: String
     ) throws {
         try queue.sync {
+            knownReading = nil
             try transaction {
                 try ensureLocalSource()
                 let tagsJson = encodeTags(tags)
@@ -216,6 +220,7 @@ final class CatalogDatabase: @unchecked Sendable {
                         .text(locationURI),
                     ]
                 )
+                try takeWaiting()
             }
         }
     }
@@ -233,9 +238,25 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    /// Removes a book and all that was kept of it here. The time read in it stays, and where the book
+    /// was synced, so does what the other devices are to have of it, kept like a book of theirs.
     func removeBook(id: String) throws {
         try queue.sync {
-            try execute("DELETE FROM books WHERE id = ?", bindings: [.text(id)])
+            knownReading = nil
+            try transaction {
+                let time = try ownReadingTimes(bookId: id)
+                try keepReadingLog(ReadingLog.companion.of(times: time))
+                let digest = Self.sha256Hex(id)
+                if try everHeld().contains(digest),
+                   let record = try exportBackupUnlocked(always: [digest]).books.first(where: { $0.id == digest }) {
+                    try putElsewhere(record)
+                    try execute(
+                        "UPDATE elsewhere_books SET removed_at = ? WHERE id = ?",
+                        bindings: [.int64(Int64((Date().timeIntervalSince1970 * 1000.0).rounded())), .text(digest)]
+                    )
+                }
+                try execute("DELETE FROM books WHERE id = ?", bindings: [.text(id)])
+            }
         }
     }
 
@@ -518,6 +539,7 @@ final class CatalogDatabase: @unchecked Sendable {
     func recordReadingSession(bookId: String, started: Int64, duration: Int64) throws {
         guard duration > 0 else { return }
         try queue.sync {
+            knownReading = nil
             try execute(
                 "INSERT INTO reading_sessions (book, started, duration) SELECT id, ?, ? FROM books WHERE id = ?",
                 bindings: [.int64(started), .int64(duration), .text(bookId)]
@@ -525,6 +547,7 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    /// The time read in a book on this device, which is what its pace here is judged by.
     func readingMillis(bookId: String) throws -> Int64 {
         try queue.sync {
             try query(
@@ -536,93 +559,106 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    /// The time read on every device synced with, each minute once however many it was read on.
     func readingStatsSnapshot(now: Date = Date(), calendar: Calendar = .current) throws -> CatalogReadingStatsSnapshot {
-        let dayMs: Int64 = 86_400_000
         let todayStart = calendar.startOfDay(for: now)
-        let todayStartMs = Int64((todayStart.timeIntervalSince1970 * 1000.0).rounded())
-        let weekStartMs = todayStartMs - Int64(6) * dayMs
-        let tomorrowStartMs = todayStartMs + dayMs
-
+        func start(ofDay offset: Int) -> Int64 {
+            let day = calendar.date(byAdding: .day, value: offset, to: todayStart) ?? todayStart.addingTimeInterval(Double(offset) * 86_400)
+            return Int64((day.timeIntervalSince1970 * 1000.0).rounded())
+        }
         return try queue.sync {
-            let totalMillis = try query(
-                "SELECT COALESCE(SUM(duration), 0) FROM reading_sessions"
-            ) { stmt in
-                sqlite3_column_int64(stmt, 0)
-            }.first ?? 0
-
-            var booksMillis: [String: Int64] = [:]
-            let bookRows = try query(
-                "SELECT book, COALESCE(SUM(duration), 0) FROM reading_sessions GROUP BY book"
-            ) { stmt in
-                (columnText(stmt, 0) ?? "", sqlite3_column_int64(stmt, 1))
-            }
-            for (bookId, total) in bookRows where !bookId.isEmpty {
-                booksMillis[bookId] = total
-            }
-
-            var daysMillis = [Int64](repeating: 0, count: 7)
-            let dayRows = try query(
-                "SELECT started, duration FROM reading_sessions WHERE started >= ? AND started < ?",
-                bindings: [.int64(weekStartMs), .int64(tomorrowStartMs)]
-            ) { stmt in
-                (sqlite3_column_int64(stmt, 0), sqlite3_column_int64(stmt, 1))
-            }
-            for (started, duration) in dayRows where duration > 0 {
-                let dayIndex = Int((started - weekStartMs) / dayMs)
-                if (0..<7).contains(dayIndex) {
-                    daysMillis[dayIndex] += duration
-                }
-            }
-
-            func booksSince(_ startMs: Int64) throws -> [String: Int64] {
+            let (log, ids) = try reading()
+            func byId(_ millis: [BookFile: KotlinLong]) -> [String: Int64] {
                 var result: [String: Int64] = [:]
-                let rows = try query(
-                    "SELECT book, COALESCE(SUM(duration), 0) FROM reading_sessions WHERE started >= ? AND started < ? GROUP BY book",
-                    bindings: [.int64(startMs), .int64(tomorrowStartMs)]
-                ) { stmt in
-                    (columnText(stmt, 0) ?? "", sqlite3_column_int64(stmt, 1))
-                }
-                for (bookId, total) in rows where !bookId.isEmpty { result[bookId] = total }
+                for (file, value) in millis { for id in ids[file] ?? [] { result[id] = value.int64Value } }
                 return result
             }
+            let boundaries = (-6...1).map { KotlinLong(value: start(ofDay: $0)) }
+            let days = log.daysMillis(boundaries: boundaries).map(\.int64Value)
             // Calendar weekday is 1 on Sunday; the statistics week starts on Monday.
             let daysSinceMonday = (calendar.component(.weekday, from: now) + 5) % 7
-            let mondayStartMs = todayStartMs - Int64(daysSinceMonday) * dayMs
-
             return CatalogReadingStatsSnapshot(
-                todayMillis: daysMillis[6],
-                daysMillis: daysMillis,
-                totalMillis: totalMillis,
-                booksMillis: booksMillis,
-                todayBooksMillis: try booksSince(todayStartMs),
-                weekBooksMillis: try booksSince(mondayStartMs)
+                todayMillis: days[6],
+                daysMillis: days,
+                totalMillis: log.totalMillis(),
+                booksMillis: byId(log.booksMillis()),
+                todayBooksMillis: byId(log.booksMillis(from: start(ofDay: 0), to: start(ofDay: 1))),
+                weekBooksMillis: byId(log.booksMillis(from: start(ofDay: -daysSinceMonday), to: start(ofDay: 1)))
             )
         }
     }
 
-    /// Reading time per calendar day over the `days` days ending today, oldest first.
+    /// Reading time per calendar day over the `days` days ending today, oldest first, on every device.
     func readingDays(days: Int = 366, now: Date = Date(), calendar: Calendar = .current) throws -> [Int64] {
         let count = max(1, days)
         let todayStart = calendar.startOfDay(for: now)
-        guard let windowStart = calendar.date(byAdding: .day, value: -(count - 1), to: todayStart) else { return [] }
-        let windowStartMs = Int64((windowStart.timeIntervalSince1970 * 1000.0).rounded())
+        let boundaries = (0...count).compactMap { calendar.date(byAdding: .day, value: $0 - (count - 1), to: todayStart) }
+            .map { KotlinLong(value: Int64(($0.timeIntervalSince1970 * 1000.0).rounded())) }
+        guard boundaries.count == count + 1 else { return [] }
+        return try queue.sync { try reading().log.daysMillis(boundaries: boundaries).map(\.int64Value) }
+    }
 
-        return try queue.sync {
-            var totals = [Int64](repeating: 0, count: count)
-            let rows = try query(
-                "SELECT started, duration FROM reading_sessions WHERE started >= ?",
-                bindings: [.int64(windowStartMs)]
-            ) { stmt in
-                (sqlite3_column_int64(stmt, 0), sqlite3_column_int64(stmt, 1))
+    private func reading() throws -> (log: ReadingLog, ids: [BookFile: [String]]) {
+        if let knownReading { return knownReading }
+        var ids: [BookFile: [String]] = [:]
+        for row in try readRawBookRowsUnlocked() { ids[row.backupKey().file, default: []].append(row.id) }
+        for book in try elsewhereRows() { ids[book.key.file, default: []].append(Self.elsewhereID + book.id) }
+        let found = (log: try readingLog(), ids: ids)
+        knownReading = found
+        return found
+    }
+
+    /// The name this device reads under in the log, made up the first time.
+    private func syncDevice() throws -> String {
+        if let known = try query("SELECT id FROM sync_device LIMIT 1", map: { columnText($0, 0) ?? "" }).first { return known }
+        let made = LibrarySyncKt.doNewSyncId()
+        try execute("INSERT INTO sync_device VALUES (?)", bindings: [.text(made)])
+        return made
+    }
+
+    private func ownReadingTimes(bookId: String? = nil) throws -> [ReadTime] {
+        let device = try syncDevice()
+        let files = Dictionary(uniqueKeysWithValues: try readRawBookRowsUnlocked().map { ($0.id, $0.backupKey().file) })
+        return try query(
+            "SELECT book, started, duration FROM reading_sessions" + (bookId == nil ? "" : " WHERE book = ?"),
+            bindings: bookId.map { [.text($0)] } ?? []
+        ) { stmt in
+            files[columnText(stmt, 0) ?? ""].map { file in
+                let started = sqlite3_column_int64(stmt, 1)
+                return ReadTime(device: device, book: file, spans: [ReadSpan(start: started, end: started + sqlite3_column_int64(stmt, 2))])
             }
-            for (started, duration) in rows where duration > 0 {
-                let dayStart = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(started) / 1000.0))
-                let index = calendar.dateComponents([.day], from: windowStart, to: dayStart).day ?? -1
-                if totals.indices.contains(index) {
-                    totals[index] += duration
-                }
-            }
-            return totals
+        }.compactMap { $0 }
+    }
+
+    /// When every book was read on every device: what syncs brought, and what this device recorded itself.
+    private func readingLog() throws -> ReadingLog {
+        try keptReadingLog().plus(other: ReadingLog.companion.of(times: ownReadingTimes()))
+    }
+
+    private func keptReadingLog() throws -> ReadingLog {
+        let rows = try query("SELECT device, filename, format, size, title, author, spans FROM reading_log") { stmt in
+            (columnText(stmt, 0) ?? "",
+             BookFile(filename: columnText(stmt, 1) ?? "", format: columnText(stmt, 2) ?? "", size: sqlite3_column_int64(stmt, 3),
+                      title: columnText(stmt, 4) ?? "", author: columnText(stmt, 5) ?? ""),
+             columnText(stmt, 6) ?? "")
+        }
+        return ReadingLog.companion.of(times: try rows.map { device, book, spans in
+            ReadTime(device: device, book: book, spans: try ReadingLogKt.readSpans(raw: spans))
+        })
+    }
+
+    /// Adds `log` to what is kept; nothing kept is ever taken away.
+    private func keepReadingLog(_ log: ReadingLog) throws {
+        let kept = try keptReadingLog()
+        let known = Set(kept.times)
+        for time in kept.plus(other: log).times where !known.contains(time) {
+            try execute(
+                "INSERT OR REPLACE INTO reading_log VALUES (?, ?, ?, ?, ?, ?, ?)",
+                bindings: [
+                    .text(time.device), .text(time.book.filename), .text(time.book.format), .int64(time.book.size),
+                    .text(time.book.title), .text(time.book.author), .text(ReadingLogKt.writeSpans(spans: time.spans)),
+                ]
+            )
         }
     }
 
@@ -1001,7 +1037,8 @@ final class CatalogDatabase: @unchecked Sendable {
         try queue.sync { try exportBackupUnlocked() }
     }
 
-    private func exportBackupUnlocked() throws -> LibraryBackup {
+    /// The library with what the books in `always` keep too when that is nothing, and without the copies in `without`.
+    private func exportBackupUnlocked(always: Set<String> = [], without: Set<String> = []) throws -> LibraryBackup {
         do {
             let shelfRows = try query("SELECT id, name FROM shelves ORDER BY id") { stmt in
                 (sqlite3_column_int64(stmt, 0), columnText(stmt, 1) ?? "")
@@ -1040,14 +1077,16 @@ final class CatalogDatabase: @unchecked Sendable {
             let booksById = Dictionary(uniqueKeysWithValues: allBooks.map { ($0.id, $0) })
 
             let backupBooks: [BackupBook] = allBooks.compactMap { row in
+                let digest = Self.sha256Hex(row.id)
+                if without.contains(digest) { return nil }
                 let shelf = row.shelfId.flatMap { shelvesById[$0] }
                 let position = positions[row.id]
                 let notes = attachmentsByBook[row.id] ?? []
-                if shelf == nil && position == nil && row.progress == nil && notes.isEmpty {
+                if shelf == nil && position == nil && row.progress == nil && notes.isEmpty && !always.contains(digest) {
                     return nil
                 }
                 return BackupBook(
-                    id: Self.sha256Hex(row.id),
+                    id: digest,
                     key: row.backupKey(),
                     shelf: shelf,
                     progress: row.progress.map { KotlinInt(value: Int32($0)) },
@@ -1125,6 +1164,163 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    /// What this device brings to a sync with `place`: its own library, and what it keeps for other devices.
+    func syncLibrary(place: String) throws -> SyncLibrary {
+        try queue.sync {
+            knownReading = nil
+            return try transaction {
+                try takeWaiting()
+                let held = Set(try query("SELECT book FROM sync_held WHERE place = ?", bindings: [.text(place)]) { columnText($0, 0) ?? "" })
+                return SyncLibrary(library: try librarySynced(try syncCopies()), log: try readingLog(), held: held.isEmpty ? nil : held)
+            }
+        }
+    }
+
+    /// The books that take part in a sync, one for each file; see syncedCopies in the data module.
+    private func syncCopies() throws -> [SyncCopy] {
+        let here = Set(try query("SELECT DISTINCT book FROM locations") { columnText($0, 0) ?? "" })
+        let all = try readRawBookRowsUnlocked().map { row in
+            SyncCopy(id: Self.sha256Hex(row.id), key: row.backupKey(), here: here.contains(row.id),
+                     opened: row.opened.map { KotlinLong(value: $0) })
+        }
+        return SyncBooksKt.syncedCopies(copies: all, held: try everHeld())
+    }
+
+    private func everHeld() throws -> Set<String> {
+        Set(try query("SELECT DISTINCT book FROM sync_held") { columnText($0, 0) ?? "" })
+    }
+
+    private func librarySynced(_ copies: [SyncCopy]) throws -> LibraryBackup {
+        let taking = Set(copies.map(\.id))
+        let others = Set(try readRawBookRowsUnlocked().map { Self.sha256Hex($0.id) }).subtracting(taking)
+        let library = try exportBackupUnlocked(always: try everHeld(), without: others)
+        return LibraryBackup(
+            shelves: library.shelves, books: library.books + (try elsewhereRecords()), studyNotebooks: library.studyNotebooks,
+            studyEntries: library.studyEntries, studyPages: library.studyPages
+        )
+    }
+
+    /// Before the id of a book whose file is on another device, so that no book here can have the same.
+    static let elsewhereID = "elsewhere:"
+
+    /// The books whose file is on another device, those the reader removed here among them.
+    func elsewhereBooks() throws -> [ElsewhereBook] {
+        try queue.sync { try elsewhereRows() }
+    }
+
+    private func elsewhereRows() throws -> [ElsewhereBook] {
+        try query("SELECT id, filename, format, size, title, author, progress, opened, removed_at FROM elsewhere_books") { stmt in
+            ElsewhereBook(
+                id: columnText(stmt, 0) ?? "", key: elsewhereKey(stmt),
+                progress: columnOptionalInt(stmt, 6).map { KotlinInt(value: Int32($0)) },
+                opened: columnOptionalInt64(stmt, 7).map { KotlinLong(value: $0) },
+                removedAt: columnOptionalInt64(stmt, 8).map { KotlinLong(value: $0) }
+            )
+        }
+    }
+
+    private func elsewhereKey(_ stmt: OpaquePointer) -> BackupBookKey {
+        let format = columnText(stmt, 2) ?? ""
+        return BackupBookKey(
+            filename: columnText(stmt, 1) ?? "", format: BookFormat.entries.first { $0.name == format } ?? .pdf,
+            size: sqlite3_column_int64(stmt, 3), title: columnText(stmt, 4) ?? "", author: columnText(stmt, 5) ?? ""
+        )
+    }
+
+    private func elsewhereRecords() throws -> [BackupBook] {
+        let rows = try query("SELECT book, kind, slot, payload FROM elsewhere_attachments ORDER BY book, kind, slot") { stmt in
+            (columnText(stmt, 0) ?? "",
+             BackupAttachment(kind: columnText(stmt, 1) ?? "", slot: columnText(stmt, 2) ?? "", payload: columnText(stmt, 3) ?? ""))
+        }
+        let attachments = Dictionary(grouping: rows, by: { $0.0 }).mapValues { $0.map(\.1) }
+        return try query(
+            "SELECT id, filename, format, size, title, author, shelf, progress, location, opened, placed_at FROM elsewhere_books ORDER BY id"
+        ) { stmt in
+            let id = columnText(stmt, 0) ?? ""
+            return BackupBook(
+                id: id, key: elsewhereKey(stmt), shelf: columnText(stmt, 6),
+                progress: columnOptionalInt(stmt, 7).map { KotlinInt(value: Int32($0)) },
+                location: columnText(stmt, 8), opened: columnOptionalInt64(stmt, 9).map { KotlinLong(value: $0) },
+                attachments: attachments[id] ?? [], placedAt: columnOptionalInt64(stmt, 10).map { KotlinLong(value: $0) }
+            )
+        }
+    }
+
+    private func putElsewhere(_ record: BackupBook) throws {
+        let removedAt = try query(
+            "SELECT removed_at FROM elsewhere_books WHERE id = ? AND removed_at IS NOT NULL", bindings: [.text(record.id)]
+        ) { sqlite3_column_int64($0, 0) }.first
+        try execute("DELETE FROM elsewhere_books WHERE id = ?", bindings: [.text(record.id)])
+        try execute(
+            "INSERT INTO elsewhere_books VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            bindings: [
+                .text(record.id), .text(record.key.filename), .text(record.key.format.name), .int64(record.key.size),
+                .text(record.key.title), .text(record.key.author), record.shelf.map { .text($0) } ?? .null,
+                record.progress.map { .int64($0.int64Value) } ?? .null, record.location.map { .text($0) } ?? .null,
+                record.opened.map { .int64($0.int64Value) } ?? .null, record.placedAt.map { .int64($0.int64Value) } ?? .null,
+                removedAt.map { .int64($0) } ?? .null,
+            ]
+        )
+        for attachment in record.attachments {
+            try execute(
+                "INSERT OR REPLACE INTO elsewhere_attachments VALUES (?, ?, ?, ?)",
+                bindings: [.text(record.id), .text(attachment.kind), .text(attachment.slot), .text(attachment.payload)]
+            )
+        }
+    }
+
+    /// Gives every book here what was kept of it while its file was on other devices alone: the place,
+    /// the marks and the notes. It is done as the file comes, before the book can be opened at its
+    /// first page and that taken for the place last reached.
+    private func takeWaiting() throws {
+        guard try queryInt("SELECT COUNT(*) FROM elsewhere_books") > 0 else { return }
+        let copies = Dictionary(uniqueKeysWithValues: try syncCopies().filter(\.here).map { ($0.key.file, $0) })
+        let waiting = try elsewhereRecords().filter { copies[$0.key.file] != nil }
+        guard !waiting.isEmpty else { return }
+        let ids = Dictionary(uniqueKeysWithValues: try readRawBookRowsUnlocked().map { (Self.sha256Hex($0.id), $0.id) })
+        let library = Dictionary(uniqueKeysWithValues: try exportBackupUnlocked().books.map { ($0.id, $0) })
+        for record in waiting {
+            guard let copy = copies[record.key.file], let book = ids[copy.id] else { continue }
+            let own = library[copy.id] ?? BackupBook(
+                id: copy.id, key: copy.key, shelf: nil, progress: nil, location: nil, opened: copy.opened, attachments: [], placedAt: nil
+            )
+            let joined = SyncBooksKt.joinBooks(mine: own, theirs: record)
+            try writePlace(joined, bookId: book)
+            for attachment in joined.attachments { try writeAttachment(attachment, bookId: book) }
+            // What each cloud's last sync knew of the record, it now knows of the book.
+            try execute("INSERT OR IGNORE INTO sync_held (place, book) SELECT place, ? FROM sync_held WHERE book = ?",
+                        bindings: [.text(copy.id), .text(record.id)])
+            if record.id != copy.id { try execute("DELETE FROM sync_held WHERE book = ?", bindings: [.text(record.id)]) }
+            try execute("DELETE FROM elsewhere_books WHERE id = ?", bindings: [.text(record.id)])
+        }
+    }
+
+    private func writePlace(_ record: BackupBook, bookId: String) throws {
+        if let location = record.location {
+            try execute("INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
+                        bindings: [.text(bookId), .text(location)])
+            if let at = record.placedAt {
+                try execute("INSERT OR REPLACE INTO reading_position_times (book, saved_at) VALUES (?, ?)",
+                            bindings: [.text(bookId), .int64(at.int64Value)])
+            }
+        }
+        try execute(
+            "UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
+            bindings: [
+                record.progress.map { .int64($0.int64Value) } ?? .null,
+                record.opened.map { .int64($0.int64Value) } ?? .null,
+                .text(bookId),
+            ]
+        )
+    }
+
+    private func writeAttachment(_ attachment: BackupAttachment, bookId: String) throws {
+        try execute(
+            "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, ?, ?, ?)",
+            bindings: [.text(bookId), .text(attachment.kind), .text(attachment.slot), .text(attachment.payload)]
+        )
+    }
+
     func restoreBackupJSON(_ raw: String) throws -> RestoreResult {
         let backup = try LibraryBackup.companion.fromJson(raw: raw)
         return try restoreBackup(backup)
@@ -1136,9 +1332,9 @@ final class CatalogDatabase: @unchecked Sendable {
             try transaction {
                 let allBooks = try readRawBookRowsUnlocked()
                 let byDigest = Dictionary(uniqueKeysWithValues: allBooks.map { (Self.sha256Hex($0.id), $0) })
-                let byKey = Dictionary(grouping: allBooks, by: { BookMatchKey($0.backupKey()) })
+                let byKey = Dictionary(grouping: allBooks, by: { $0.backupKey().file })
                 let incomingCounts = Dictionary(
-                    backup.books.map { (BookMatchKey($0.key), 1) },
+                    backup.books.map { ($0.key.file, 1) },
                     uniquingKeysWith: +
                 )
 
@@ -1165,7 +1361,7 @@ final class CatalogDatabase: @unchecked Sendable {
 
                 var resolvedBookByDigest: [String: RawBookRow] = [:]
                 for record in backup.books {
-                    let matchKey = BookMatchKey(record.key)
+                    let matchKey = record.key.file
                     let resolved: RawBookRow?
                     if let exact = exactMatches[record.id] {
                         resolved = exact
@@ -1233,7 +1429,7 @@ final class CatalogDatabase: @unchecked Sendable {
                         if let resolved = resolvedBookByDigest[digestId] { return resolved.id }
                         if let direct = byDigest[digestId] { return direct.id }
                     }
-                    if let key, let candidates = byKey[BookMatchKey(key)], candidates.count == 1 {
+                    if let key, let candidates = byKey[key.file], candidates.count == 1 {
                         return candidates[0].id
                     }
                     return nil
@@ -1304,44 +1500,28 @@ final class CatalogDatabase: @unchecked Sendable {
     }
 
     /// Makes this library hold `merged`, the state two devices agreed on, where it held `local` when
-    /// the sync began; the same as Android's LibraryDatabase.applySync. What changed here since is
-    /// left as it is now, and only what differs is written (syncChanges in the data module). What
-    /// `merged` dropped was removed on the other device: a mark goes, a notebook goes to the bin,
-    /// from which it can be brought back.
-    func applySync(local: LibraryBackup, merged: LibraryBackup) throws {
+    /// the sync with `place` began; the same as Android's LibraryDatabase.applySync. What changed here
+    /// since is left as it is now, and only what differs is written (takeSync in the data module).
+    /// What `merged` dropped was removed on the other device: a mark goes, a notebook goes to the bin,
+    /// from which it can be brought back. A book whose file is not here is kept as it is for the
+    /// devices that have it, and `log` is the reading time of all of them.
+    func applySync(local: LibraryBackup, merged: LibraryBackup, log: ReadingLog? = nil, place: String = "icloud") throws {
         try queue.sync {
+            knownReading = nil
             try transaction {
-                let changes = LibrarySyncKt.syncChanges(local: local, current: try exportBackupUnlocked(), merged: merged)
-                let allBooks = try readRawBookRowsUnlocked()
-                let byDigest = Dictionary(uniqueKeysWithValues: allBooks.map { (Self.sha256Hex($0.id), $0) })
-                let byKey = Dictionary(grouping: allBooks, by: { BookMatchKey($0.backupKey()) })
-                func bookFor(_ record: BackupBook) -> RawBookRow? {
-                    if let exact = byDigest[record.id], exact.format == record.key.format { return exact }
-                    if let candidates = byKey[BookMatchKey(record.key)], candidates.count == 1 { return candidates[0] }
-                    return nil
-                }
+                let copies = try syncCopies()
+                let taken = SyncBooksKt.takeSync(local: local, current: try librarySynced(copies), merged: merged, copies: copies)
+                let changes = taken.changes
+                let byDigest = Dictionary(uniqueKeysWithValues: try readRawBookRowsUnlocked().map { (Self.sha256Hex($0.id), $0) })
+                let byFile = Dictionary(uniqueKeysWithValues: copies.compactMap { copy in byDigest[copy.id].map { (copy.key.file, $0) } })
+                func bookFor(_ record: BackupBook) -> RawBookRow? { taken.own[record.id].flatMap { byDigest[$0] } }
                 for name in merged.shelves {
                     try execute("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)",
                                 bindings: [.text(name), .text(name.lowercased())])
                 }
                 for record in changes.places {
                     guard let book = bookFor(record) else { continue }
-                    if let location = record.location {
-                        try execute("INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
-                                    bindings: [.text(book.id), .text(location)])
-                        if let at = record.placedAt {
-                            try execute("INSERT OR REPLACE INTO reading_position_times (book, saved_at) VALUES (?, ?)",
-                                        bindings: [.text(book.id), .int64(at.int64Value)])
-                        }
-                    }
-                    try execute(
-                        "UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
-                        bindings: [
-                            record.progress.map { .int64($0.int64Value) } ?? .null,
-                            record.opened.map { .int64($0.int64Value) } ?? .null,
-                            .text(book.id),
-                        ]
-                    )
+                    try writePlace(record, bookId: book.id)
                 }
                 for change in changes.removeAttachments {
                     guard let book = bookFor(change.book) else { continue }
@@ -1350,16 +1530,21 @@ final class CatalogDatabase: @unchecked Sendable {
                 }
                 for change in changes.putAttachments {
                     guard let book = bookFor(change.book) else { continue }
-                    try execute(
-                        "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, ?, ?, ?)",
-                        bindings: [.text(book.id), .text(change.attachment.kind), .text(change.attachment.slot),
-                                   .text(change.attachment.payload)]
-                    )
+                    try writeAttachment(change.attachment, bookId: book.id)
+                }
+                for id in taken.dropElsewhere { try execute("DELETE FROM elsewhere_books WHERE id = ?", bindings: [.text(id)]) }
+                for record in taken.putElsewhere { try putElsewhere(record) }
+                try execute("DELETE FROM sync_held WHERE place = ?", bindings: [.text(place)])
+                for id in taken.held.union([SyncBooksKt.SYNC_HELD_KNOWN]) {
+                    try execute("INSERT INTO sync_held VALUES (?, ?)", bindings: [.text(place), .text(id)])
+                }
+                if let log { try keepReadingLog(log) }
+                func studyBookId(_ digestId: String?, _ key: BackupBookKey?) -> String? {
+                    if let digestId, let direct = byDigest[digestId] { return direct.id }
+                    return key.flatMap { byFile[$0.file]?.id }
                 }
                 func studyBook(_ digestId: String?, _ key: BackupBookKey?) -> Binding {
-                    if let digestId, let direct = byDigest[digestId] { return .text(direct.id) }
-                    if let key, let candidates = byKey[BookMatchKey(key)], candidates.count == 1 { return .text(candidates[0].id) }
-                    return .null
+                    studyBookId(digestId, key).map { .text($0) } ?? .null
                 }
                 let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
                 for nb in changes.putNotebooks {
@@ -1407,6 +1592,14 @@ final class CatalogDatabase: @unchecked Sendable {
                         "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
                         bindings: [.text(page.notebookId), .int64(Int64(page.page)), .text(page.payload), .int64(nowMs)]
                     )
+                }
+                for nb in changes.linkNotebooks {
+                    guard let book = studyBookId(nb.bookId, nb.bookKey) else { continue }
+                    try execute("UPDATE study_notebooks SET book_id = ? WHERE id = ? AND book_id IS NULL", bindings: [.text(book), .text(nb.id)])
+                }
+                for entry in changes.linkEntries {
+                    guard let book = studyBookId(entry.bookId, entry.bookKey) else { continue }
+                    try execute("UPDATE study_entries SET book_id = ? WHERE id = ? AND book_id IS NULL", bindings: [.text(book), .text(entry.id)])
                 }
             }
         }
@@ -1473,22 +1666,6 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
-    private struct BookMatchKey: Hashable {
-        let filename: String
-        let format: String
-        let size: Int64
-        let title: String
-        let author: String
-
-        init(_ key: BackupBookKey) {
-            self.filename = key.filename
-            self.format = key.format.name
-            self.size = key.size
-            self.title = key.title
-            self.author = key.author
-        }
-    }
-
     private enum Binding {
         case text(String)
         case int64(Int64)
@@ -1498,7 +1675,7 @@ final class CatalogDatabase: @unchecked Sendable {
 
     private func migrateIfNeeded() throws {
         let current = try queryInt("PRAGMA user_version;")
-        try createPositionTimesIfNeeded()
+        try createSyncTablesIfNeeded()
         // A library a newer version has already changed is left as it is, with its own number.
         if current >= Self.schemaVersionNumber { return }
         try transaction {
@@ -1539,10 +1716,12 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
-    /// When each place was saved, for telling two devices' places apart in a sync. A table of its
-    /// own, made where it is missing, so the library's own tables stay as every version knows them.
-    private func createPositionTimesIfNeeded() throws {
+    /// When each place was saved, for telling two devices' places apart in a sync, and the tables the
+    /// syncs keep (SYNC_TABLES in the data module). They are tables of their own, made where they are
+    /// missing, so the library's own tables stay as every version knows them.
+    private func createSyncTablesIfNeeded() throws {
         try execute("CREATE TABLE IF NOT EXISTS reading_position_times (book TEXT PRIMARY KEY NOT NULL, saved_at INTEGER NOT NULL)")
+        for table in SyncBooksKt.SYNC_TABLES { try execute(table) }
     }
 
     private func createAllTablesV10() throws {

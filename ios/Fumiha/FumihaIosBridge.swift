@@ -1232,7 +1232,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     /// A place a copy of the library is kept, each with its own file and its own memory of what was agreed on.
-    private enum SyncPlace: Sendable { case icloud, drive }
+    /// By these names the library keeps which books it took from each.
+    private enum SyncPlace: String, Sendable { case icloud, drive }
 
     /// Syncs with every provider that is on; `quiet` for the automatic syncs, which say nothing and
     /// come no closer than a minute. With both on this device stands between the two: what one brings
@@ -1304,26 +1305,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func lastSync(_ place: SyncPlace) -> Date? { place == .icloud ? icloud.lastSync : drive.lastSync }
 
     /// One sync with one provider: its copy merged with this device's library, taken here, and only
-    /// then counted as agreed on. The file in Drive is the one Android writes. Says whether the
-    /// library here changed by it.
+    /// then counted as agreed on. The file in Drive is the one Android writes. Says whether it
+    /// brought anything the other provider may lack.
     private func sync(with place: SyncPlace, profile: SyncedProfile?) async throws -> (profile: SyncedProfile?, brought: Bool) {
         // A window's wet stroke is saved before the store is read, so the merge sees it.
         await NotebookWindowCoordinator.shared.flushAll()
         let store = store, icloud = icloud, drive = drive
         return try await Task.detached(priority: .utility) {
-            let local = try store.syncState(profile: profile?.kotlin)
-            let merged: SyncState
+            let (local, held) = try store.syncState(profile: profile?.kotlin, place: place.rawValue)
+            func take(_ merged: SyncState) throws {
+                try store.applySync(local: local.library, merged: merged.library, log: merged.readingLog, place: place.rawValue)
+            }
             switch place {
             case .icloud:
-                let pending = try icloud.sync(local: local)
-                try store.applySync(local: local.library, merged: pending.merged.library)
+                let pending = try icloud.sync(local: local, held: held)
+                try take(pending.merged)
                 try icloud.accept(pending)
-                merged = pending.merged
+                return (pending.merged.profile.map { SyncedProfile($0) }, pending.brought)
             case .drive:
-                let pending = try await drive.sync(local: local)
-                try store.applySync(local: local.library, merged: pending.merged.library)
+                let pending = try await drive.sync(local: local, held: held)
+                try take(pending.merged)
                 try drive.accept(pending)
-                merged = pending.merged
+                return (pending.merged.profile.map { SyncedProfile($0) }, pending.brought)
             }
             return (merged.profile.map { SyncedProfile($0) }, !merged.library.isEqual(local.library))
         }.value

@@ -102,19 +102,19 @@ internal class DriveSync(context: Context, private val store: SyncStore? = null,
 
     /**
      * Brings this device and the Drive copy together: reads what is there, merges it with [local] and
-     * writes the result back. This device takes [Pending.merged] and then calls [accept]; until it
+     * writes the result back; [held] are the books taken from it last time (see planSync). This device takes [Pending.merged] and then calls [accept]; until it
      * does, the next sync does not count on it. A copy that cannot be read, most often one written by
      * a newer version, stops the sync with [SyncUnreadableException] and nothing is written.
      */
     @Synchronized
-    fun sync(local: SyncState): Pending {
+    fun sync(local: SyncState, held: Set<String>? = null): Pending {
         val account = refreshToken() ?: throw IOException("Not connected")
         val store = store ?: Google(accessToken())
         unreadCopy.delete()
         repeat(ATTEMPTS) {
             val fileId = store.find()
             val remote = fileId?.let(store::read)
-            val plan = planSync(local, listOfNotNull(remote), baseFile.takeIf { it.exists() }?.readText())
+            val plan = planSync(local, listOfNotNull(remote), baseFile.takeIf { it.exists() }?.readText(), held)
             val json = plan.merged.toJson()
             if (plan.write) {
                 // Another device may have written since this one read: read again rather than write over it.

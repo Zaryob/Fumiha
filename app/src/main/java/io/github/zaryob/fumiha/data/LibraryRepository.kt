@@ -125,13 +125,17 @@ class LibraryRepository private constructor(private val context: Context) {
         profile: SyncProfile? = null,
     ): DriveSyncResult =
         readingSessionScope.async {
+            synchronized(this@LibraryRepository) { lastReadingSession }?.join()
             val local = mutex.withLock {
                 migrateBookmarks()
-                database.backup()
+                database.syncLibrary(DRIVE_PLACE)
             }
-            val pending = drive.sync(SyncState(local, settings, settingsAt, profile = profile))
+            val pending = drive.sync(
+                SyncState(local.library, settings, settingsAt, profile = profile, readingLog = local.log.takeIf { !it.isEmpty }),
+                local.held,
+            )
             withContext(NonCancellable) {
-                val applied = change { database.applySync(local, pending.merged.library) }
+                val applied = change { database.applySync(local.library, pending.merged.library, pending.merged.readingLog) }
                 drive.accept(pending)
                 DriveSyncResult(pending.merged, applied.books, applied.notebooks)
             }
