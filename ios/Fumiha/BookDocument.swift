@@ -117,10 +117,13 @@ struct FlowBook {
     let chapters: [FlowChapter]
     let toc: [DocumentChapter]
     let coverData: Data?
-    let isVerticalRTL: Bool
+    /// How the book itself says it is written.
+    let ownVertical: Bool
     let cacheDir: URL?
     /// A book of rows whose next page lies to the left, as an Arabic one says of itself.
     var isHorizontalRTL = false
+    /// The reader's choice for this book: "vertical", "horizontal", or anything else to follow the book.
+    var flow = "auto"
     /// The book's positions, which an EPUB has; a MOBI or FB2 book is counted the same way.
     var positions: BookPositions?
     /// The words of a book whose files are not the ones Android has, to find a place kept there.
@@ -138,6 +141,14 @@ struct FlowBook {
 
     /// The name of a chapter in a book that has no files.
     static func partName(_ index: Int) -> String { "fumiha/part\(index + 1)" }
+
+    /// Whether the book is laid out in vertical lines, whose pages run to the left.
+    var isVerticalRTL: Bool { flow == "vertical" || (flow != "horizontal" && ownVertical) }
+
+    /// Whether the reader is offered the choice between vertical lines and rows.
+    var offersFlow: Bool {
+        ownVertical || ["ja", "zh"].contains(language.split(separator: "-").first.map { $0.lowercased() } ?? "")
+    }
 
     /// Whether the next page lies to the left, in vertical lines or in rows.
     var isRightToLeft: Bool { isVerticalRTL || isHorizontalRTL }
@@ -922,7 +933,7 @@ private enum EpubParser {
             chapters: chapters,
             toc: toc,
             coverData: coverData,
-            isVerticalRTL: detectedVertical,
+            ownVertical: detectedVertical,
             cacheDir: cacheDir,
             isHorizontalRTL: !detectedVertical && direction.rowsRunLeft,
             positions: BookPositions(counts: opf.spine.filter { manifestById[$0.idref] != nil }.map { item in
@@ -1295,7 +1306,7 @@ enum TxtParser {
             chapters: chapters,
             toc: toc,
             coverData: nil,
-            isVerticalRTL: false,
+            ownVertical: false,
             cacheDir: nil
         )
     }
@@ -1421,7 +1432,7 @@ private enum Fb2Parser {
             chapters: chapters,
             toc: toc,
             coverData: coverData,
-            isVerticalRTL: false,
+            ownVertical: false,
             cacheDir: nil
         )
     }
@@ -1697,7 +1708,7 @@ private enum MobiParser {
                 : chapters,
             toc: toc,
             coverData: coverData,
-            isVerticalRTL: false,
+            ownVertical: false,
             cacheDir: nil
         )
     }

@@ -1,5 +1,6 @@
 import FumihaKit
 import JavaScriptCore
+import PDFKit
 import WebKit
 import XCTest
 @testable import Fumiha
@@ -980,6 +981,35 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    /// A Japanese book can be read in vertical lines or in rows, whatever it says of itself.
+    func testAJapaneseBookIsLaidOutTheWayTheReaderChooses() async throws {
+        let text = (1...60).map { "<p><ruby>灯台<rt>とうだい</rt></ruby>の\($0)番目の行です。海は静かでした。</p>" }.joined()
+        let url = try epub(progression: "rtl", language: "ja", css: "html { writing-mode: vertical-rl; }", chapters: [text, text])
+        let bridge = try await open(url)
+        let controller = bridge.controller
+        func mode(_ web: FlowWebReaderView) async throws -> String {
+            try await self.awaitScript(web, "return getComputedStyle(document.body).writingMode")
+        }
+        XCTAssertTrue(controller.currentState().b(path: "r.flowChoice", default: false))
+        try await inWindow(bridge) { web in
+            let first = try await mode(web)
+            XCTAssertEqual(first, "vertical-rl")
+            XCTAssertTrue(controller.currentState().rightToLeft)
+            controller.dispatch(action: "set:r.flow:horizontal")
+            XCTAssertFalse(controller.currentState().rightToLeft)
+            for _ in 0..<80 where try await mode(web) != "horizontal-tb" { try await Task.sleep(for: .milliseconds(50)) }
+            let rows = try await mode(web)
+            XCTAssertEqual(rows, "horizontal-tb")
+            controller.dispatch(action: "set:r.a.noruby:true")
+            try await self.settle(web)
+            let ruby = try await self.awaitScript(web, "return getComputedStyle(document.querySelector('rt')).display")
+            XCTAssertEqual(ruby, "none")
+        }
+        let again = try await openKept("Deneme ja")
+        XCTAssertEqual(again.controller.currentState().s(path: "r.flow", default: ""), "horizontal")
+        XCTAssertFalse(again.controller.currentState().rightToLeft)
+    }
+
     /// Books put in a watched folder come with the next scan; one removed from the library does not come back.
     func testAWatchedFolderBringsWhatIsPutInItLater() async throws {
         let folder = try XCTUnwrap(tempRoot).appending(path: "Kitaplar", directoryHint: .isDirectory)
@@ -1005,6 +1035,27 @@ final class FlowBookTests: XCTestCase {
         // Chosen again, it brings back what was removed.
         let back = try await store.importFolder(folder)
         XCTAssertEqual(back, 2)
+    }
+
+    /// A page scanned as two is shown a half at a time, from the side the reader picks, and the pages
+    /// of one book can be turned from the right.
+    func testAPdfScannedAsTwoPagesIsSplitAndTurnedTheWayChosen() throws {
+        func page(_ size: CGSize) throws -> PDFPage {
+            let data = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: size)).pdfData { $0.beginPage() }
+            return try XCTUnwrap(PDFDocument(data: data)?.page(at: 0))
+        }
+        let wide = try page(CGSize(width: 800, height: 500)), single = try page(CGSize(width: 400, height: 600))
+        func options(_ fields: [String: Any]) -> PdfRenderOptions {
+            PdfRenderOptions(state: FumihaIosRootKt.updateFieldsInState(state: FumihaIosRootKt.initialIosState(), updates: fields))
+        }
+        func halves(_ page: PDFPage, _ fields: [String: Any]) -> [CGFloat] {
+            PdfPageRenderer.regionRects(for: page, pageNumber: 1, options: options(["r.pdf.layout": "split"].merging(fields) { $1 })).map(\.minX)
+        }
+        XCTAssertEqual(halves(wide, [:]), [0, 0.5])
+        XCTAssertEqual(halves(wide, ["r.pdf.splitRtl": true]), [0.5, 0])
+        XCTAssertEqual(halves(single, [:]), [0])
+        XCTAssertEqual(options(["r.rtl": true]).direction, "rtl")
+        XCTAssertEqual(options([:]).direction, "ltr")
     }
 
     func testPlacesKeptByChapterTakeTheSharedForm() async throws {

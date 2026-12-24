@@ -2053,7 +2053,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: html, plainText: "Listen.\n\nListen. Read on.",
                                   baseURL: nil, fileURL: nil)
         let book = FlowBook(title: "Demo", author: "", language: "en", chapters: [chapter],
-                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
         view.layoutIfNeeded()
         view.load(book: book, chapterIndex: 0, cacheKey: "speech", style: .default)
         view.setMarks([.init(CatalogAnnotationRecord(id: "note", fields: ["text": "Read on.", "style": "underline"]))])
@@ -2090,7 +2090,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: "", plainText: "",
                                   baseURL: dir, fileURL: file)
         let book = FlowBook(title: "Demo", author: "", language: "en", chapters: [chapter],
-                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: dir)
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: dir)
         let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 393, height: 700))
         view.layoutIfNeeded()
         view.load(book: book, chapterIndex: 0, cacheKey: "file", style: .default)
@@ -2105,7 +2105,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap bir satır</p>",
                                   plainText: "kitap bir satır", baseURL: nil, fileURL: nil)
         let book = FlowBook(title: "A", author: "", language: "tr", chapters: [chapter],
-                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
         var selection: (String, Int32, CGFloat)?
         view.onSelectionChange = { text, offset, bottom in selection = (text, offset, bottom) }
         view.load(book: book, chapterIndex: 0, cacheKey: "bottom", style: .default)
@@ -2136,7 +2136,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: "<p>Start.</p>\(paragraphs)",
                                   plainText: "", baseURL: nil, fileURL: nil)
         let book = FlowBook(title: "A", author: "", language: "en", chapters: [chapter],
-                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
         view.layoutIfNeeded()
         view.load(book: book, chapterIndex: 0, cacheKey: "settle", style: .default)
         for _ in 0..<200 where view.pageCount <= 1 { try await Task.sleep(for: .milliseconds(25)) }
@@ -2174,7 +2174,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap bir satır</p>",
                                   plainText: "kitap bir satır", baseURL: nil, fileURL: nil)
         let book = FlowBook(title: "A", author: "", language: "tr", chapters: [chapter],
-                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
         var taps = 0
         var cleared = 0
         view.onTap = { _, _ in taps += 1 }
@@ -2282,7 +2282,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap 📚 <em>ki</em>tap</p>",
                                   plainText: "kitap 📚 kitap", baseURL: nil, fileURL: nil)
         let book = FlowBook(title: "A", author: "", language: "tr", chapters: [chapter],
-                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
         var selection: (String, Int32)?
         view.onSelectionChange = { text, offset, _ in selection = (text, offset) }
         view.load(book: book, chapterIndex: 0, cacheKey: "flow", style: .default)
@@ -2320,7 +2320,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: "<html><head></head><body>\(body)</body></html>",
                                   plainText: "", baseURL: nil, fileURL: nil)
         let book = FlowBook(title: "A", author: "", language: "en", chapters: [chapter, chapter],
-                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
         var pages: (index: Int, count: Int)?
         view.onPages = { pages = ($0, $1) }
         view.layoutIfNeeded()
@@ -2372,7 +2372,7 @@ final class FumihaTests: XCTestCase {
         let chapter = FlowChapter(index: 0, title: "A", html: "<html><head></head><body>\(body)</body></html>",
                                   plainText: "", baseURL: nil, fileURL: nil)
         let book = FlowBook(title: "A", author: "", language: "ja", chapters: [chapter],
-                            toc: [], coverData: nil, isVerticalRTL: true, cacheDir: nil)
+                            toc: [], coverData: nil, ownVertical: true, cacheDir: nil)
         let style = FlowTypographyStyle(
             fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24, align: "left",
             hyphenate: false, indent: 0, paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false,

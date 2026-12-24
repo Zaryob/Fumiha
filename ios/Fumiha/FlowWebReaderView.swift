@@ -276,6 +276,10 @@ struct FlowTypographyStyle: Equatable {
     /// The page is laid out as it was before the reader's settings went over the publisher's, for
     /// a book whose handwriting lies on that layout.
     var keepsOldRules = false
+    /// A book written in vertical lines is laid in rows, as the reader chose.
+    var overrulesVertical = false
+    /// The reading set beside a Japanese word is left out.
+    var hidesRuby = false
 
     /// The reader's text layout goes over the publisher's.
     var usesReaderRules: Bool { ignorePublisher && !keepsOldRules }
@@ -298,7 +302,8 @@ struct FlowTypographyStyle: Equatable {
         let geometry = snapsToLines ? "\(ruled)|\(marginTop)|\(marginBottom)" : ruled
         // Two pages cut the chapter into other screens. With one page the signature is exactly
         // the one the ink was written under before the spread existed, so it stays put.
-        return twoPageSpread ? "\(geometry)|spread" : geometry
+        let spread = twoPageSpread ? "\(geometry)|spread" : geometry
+        return hidesRuby ? "\(spread)|noruby" : spread
     }
 
     /// The full layout signature, including the view size the chapter is laid out in.
@@ -397,6 +402,7 @@ struct FlowTypographyStyle: Equatable {
         self.ignorePublisher = text.ignorePublisher
         self.background = state.readingBackground()
         self.night = state.b(path: "r.night", default: false)
+        self.hidesRuby = state.b(path: "r.a.noruby", default: false)
         self.verticalRTL = verticalRTL
         // Vertical lines are laid one page at a time, and the reader does not offer them as two.
         self.twoPageSpread = twoPageSpread && !verticalRTL
@@ -525,8 +531,8 @@ struct FlowTypographyStyle: Equatable {
         let hyp = hyphenate ? "auto" : "none"
         let weightNum = Int(fontWeight) ?? (fontWeight.lowercased().contains("bold") ? 600 : 400)
         let writingMode = verticalRTL
-            ? "writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl;"
-            : ""
+            ? "writing-mode: vertical-rl !important; -webkit-writing-mode: vertical-rl !important;"
+            : overrulesVertical ? "writing-mode: horizontal-tb !important; -webkit-writing-mode: horizontal-tb !important;" : ""
 
         // The old rules, letter for letter: handwriting lies on the layout they make.
         let publisherAlignment = usesReaderRules ? "" : """
@@ -607,6 +613,7 @@ struct FlowTypographyStyle: Equatable {
         ruby rt {
             font-size: 0.55em;
         }
+        \(hidesRuby ? "ruby rt, ruby rp { display: none !important; }" : "")
         ::highlight(fumiha-0) { background-color: #D4A01773; }
         ::highlight(fumiha-1) { background-color: #2E5E8E73; }
         ::highlight(fumiha-2) { background-color: #3D705173; }
@@ -1799,7 +1806,7 @@ extension FlowWebReaderView {
         let chapter = FlowChapter(index: 0, title: "", html: html, plainText: "", baseURL: nil, fileURL: nil)
         let book = FlowBook(
             title: "", author: "", language: "", chapters: [chapter], toc: [],
-            coverData: nil, isVerticalRTL: false, cacheDir: nil
+            coverData: nil, ownVertical: false, cacheDir: nil
         )
         load(book: book, chapterIndex: 0, cacheKey: "tour:" + key, style: style)
         var next: [Mark] = []

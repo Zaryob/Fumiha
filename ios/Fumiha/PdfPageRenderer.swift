@@ -22,6 +22,8 @@ struct PdfRenderOptions: Equatable {
     let bleach: Int32
     let sharpen: Int32
     let watermark: Int32
+    /// The right half of a page scanned as two is read first.
+    var splitRtl = false
 
     static let standard = PdfRenderOptions(
         layout: "page",
@@ -84,7 +86,8 @@ struct PdfRenderOptions: Equatable {
         self.manualZoom = state.i(path: "r.pdf.manual", default: 100)
         self.spread = state.pdfSpread() && state.i(path: "r.page", default: 1) < state.document.pages
             && !state.b(path: "r.pdf.cropSelect", default: false) && !state.b(path: "r.pdf.regionSelect", default: false)
-        self.direction = state.s(path: "r.pdf.direction", default: "ltr")
+        self.direction = state.rightToLeft ? "rtl" : "ltr"
+        self.splitRtl = state.b(path: "r.pdf.splitRtl", default: false)
         self.background = state.readingBackground()
         self.cropMode = state.s(path: "r.pdf.crop", default: "auto")
         self.cropOdd = state.b(path: "r.pdf.odd", default: false)
@@ -308,12 +311,20 @@ enum PdfPageRenderer {
             let right = CGRect(x: 0.48, y: 0, width: 0.52, height: 1)
             return options.direction == "rtl" ? [right, left] : [left, right]
 
+        case "split":
+            // Two pages scanned as one are shown one after the other; a page on its own stays whole.
+            guard let page, isTwoPages(page) else { return [full] }
+            let left = CGRect(x: 0, y: 0, width: 0.5, height: 1)
+            let right = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
+            return options.splitRtl ? [right, left] : [left, right]
+
         case "comic":
             let tl = CGRect(x: 0, y: 0, width: 0.52, height: 0.52)
             let tr = CGRect(x: 0.48, y: 0, width: 0.52, height: 0.52)
             let bl = CGRect(x: 0, y: 0.48, width: 0.52, height: 0.52)
             let br = CGRect(x: 0.48, y: 0.48, width: 0.52, height: 0.52)
-            return options.direction == "rtl" ? [tr, tl, br, bl] : [tl, tr, bl, br]
+            // Comics are read from the right, as the layout's own line says.
+            return [tr, tl, br, bl]
 
         case "custom":
             let parsed = options.regions.compactMap { parseNormalizedRect($0) }
@@ -365,6 +376,12 @@ enum PdfPageRenderer {
             }
             return applyFilters(to: base, options: options)
         }
+    }
+
+    /// Whether a page is as wide as two standing side by side.
+    static func isTwoPages(_ page: PDFPage) -> Bool {
+        let size = displayedSize(page)
+        return size.width > size.height * 1.05
     }
 
     static func displayedSize(_ page: PDFPage) -> CGSize {

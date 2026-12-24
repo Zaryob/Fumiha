@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct FumihaApp: App {
+    @UIApplicationDelegateAdaptor(ScreenTurn.self) private var screenTurn
     @StateObject private var bridge = makeBridge()
 
     @MainActor private static func makeBridge() -> FumihaIosBridge {
@@ -269,6 +270,33 @@ struct FumihaApp: App {
                 .ignoresSafeArea()
                 .preferredColorScheme(.light)
         }
+    }
+}
+
+/// Holds the screen upright or on its side while a book of fixed pages asks for it.
+final class ScreenTurn: NSObject, UIApplicationDelegate {
+    private static var held = "system"
+
+    private static var allowed: UIInterfaceOrientationMask {
+        switch held {
+        case "portrait": .portrait
+        case "landscape": .landscape
+        default: UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+        }
+    }
+
+    static func hold(_ direction: String) {
+        let wanted = ["portrait", "landscape"].contains(direction) ? direction : "system"
+        guard wanted != held else { return }
+        held = wanted
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
+            if wanted != "system" { scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed)) }
+        }
+    }
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.allowed
     }
 }
 

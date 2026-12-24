@@ -1711,7 +1711,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             fromRight = book.isHorizontalRTL
             language = book.language
         }
-        return FlowTypographyStyle(
+        var style = FlowTypographyStyle(
             state: state,
             verticalRTL: vertical,
             twoPageSpread: twoPageSpread(state: state, verticalRTL: vertical, size: size),
@@ -1719,6 +1719,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             rowsFromRight: fromRight,
             oldLayout: Self.choosesTextLayout(action) ? nil : oldTextLayout(in: state)
         )
+        style.overrulesVertical = activeFlow?.flow == "horizontal"
+        return style
+    }
+
+    private func flowKey(_ book: Book) -> String { "fumiha.flow.direction.v1.\(book.id)" }
+    private func pdfTurnKey(_ book: Book) -> String { "fumiha.pdf.turn.v1.\(book.id)" }
+
+    /// Lays the open book in vertical lines or in rows, as just chosen, at the place it was at.
+    private func turnFlow(_ flow: String) {
+        guard var book = activeFlow, let record = bookById[activeBookUiId] else { return }
+        defaults.set(flow, forKey: flowKey(record))
+        let place = readingPosition
+        book.flow = flow
+        activeOpenedDocument = .flow(book)
+        if let place { pendingFlowTarget = (Int32(place.page), .init(share: place.placeInChapter)) }
+        activeHostView?.flowWebView.invalidateChapter()
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["r.rtl": book.isRightToLeft]
+        ))
     }
 
     private static func choosesTextLayout(_ action: String) -> Bool {
@@ -2129,7 +2148,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.pdf.zoom": "fit",
                 "r.pdf.manual": 100,
                 "r.pdf.spread": false,
-                "r.pdf.direction": "ltr",
+                "r.pdf.direction": "system",
                 "r.pdf.crop": "auto",
                 "r.pdf.odd": false,
                 "r.pdf.cropRect": "",
@@ -2461,6 +2480,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if payload.hasPrefix("q.text:") || payload.hasPrefix("q.tab:") {
                 controller.reduceAction(action: action)
                 refreshLibrarySearchResults(state: controller.currentState())
+                return true
+            }
+            if payload.hasPrefix("r.flow:") {
+                controller.reduceAction(action: action)
+                turnFlow(String(payload.dropFirst("r.flow:".count)))
+                return true
+            }
+            if payload.hasPrefix("r.pdf.turn:"), let book = bookById[activeBookUiId] {
+                controller.reduceAction(action: action)
+                let turn = String(payload.dropFirst("r.pdf.turn:".count))
+                defaults.set(turn, forKey: pdfTurnKey(book))
+                currentRegionIndex = 0
+                controller.reduceAction(action: "set:r.rtl:\(turn == "rtl")")
                 return true
             }
             // The progress rail of a book of pages sets the page itself: that is a jump too.
@@ -2938,7 +2970,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let resolvedFormat = BookFormat.companion.detect(name: fileURL.lastPathComponent, mime: "")
             ?? BookFormat.companion.detect(name: book.filename, mime: "")
             ?? .pdf
-        let opened: OpenedBookDocument
+        var opened: OpenedBookDocument
         do {
             let textEnc = controller.currentState().s(path: "r.a.enc", default: "UTF-8")
             opened = try BookDocumentLoader.open(
@@ -2952,6 +2984,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return
         }
 
+        if case var .flow(flow) = opened {
+            flow.flow = defaults.string(forKey: flowKey(book)) ?? "auto"
+            opened = .flow(flow)
+        }
         rememberPageRegions()
         controller.flushScrapbook()
         finishReadingSession()
@@ -3011,10 +3047,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             isReflowable: isFlowing,
             progress: KotlinInt(value: Int32(opening.percent))
         )
+        let pageTurn = defaults.string(forKey: pdfTurnKey(book)) ?? "auto"
         // Tap zones, the progress rail, the turn's movement and the order of two pages follow "r.rtl";
         // the numbers shown for places in the book follow "r.pos".
         let faced = FumihaIosRootKt.updateFieldsInState(state: next, updates: [
-            "r.rtl": opened.isRightToLeft,
+            "r.rtl": opened.isFixedLayout ? pageTurn == "rtl" : opened.isRightToLeft,
+            "r.pdf.turn": pageTurn,
+            "r.flow": activeFlow?.flow ?? "auto",
+            "r.flowChoice": activeFlow?.offersFlow ?? false,
             "r.pos": positions.map { [
                 "starts": $0.starts.map { Int32($0) }, "total": Int32($0.total), "at": Int32(opening.shownNumber),
                 "here": bookmarksOnScreen(opening, of: book),
@@ -3281,6 +3321,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "refresh":
+            scanFolders()
+            return true
+
+        case "removeSource":
+            store.forgetFolder(id: arg)
             refreshCatalog()
             return true
 
@@ -3324,11 +3369,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if let shelfId = Int64(arg) {
                 try? store.deleteShelf(id: shelfId)
                 // The shelf is gone, so its sheet must go with it. Leaving it open would show the
-            scanFolders()
-            return true
-
-        case "removeSource":
-            store.forgetFolder(id: arg)
                 // shelf that took its place in the list, and a second tap would delete that one.
                 controller.reduceAction(action: "set:lib.shelf:null")
                 controller.reduceAction(action: "set:lib.page:0")
@@ -4472,7 +4512,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func stepRegionOrTurn(delta: Int32, state: UiState) -> Bool {
         let options = PdfRenderOptions(state: state)
-        guard ["columns", "comic", "custom"].contains(options.layout),
+        guard ["columns", "comic", "custom", "split"].contains(options.layout),
               let opened = activeOpenedDocument, opened.isFixedLayout else { return false }
         let pageCount = max(1, opened.pageCount)
         let page = Int(state.i(path: "r.page", default: 1))
@@ -4751,7 +4791,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     updates[key] = numVal.doubleValue
                 }
             } else if let strVal = value as? String {
-                updates[key] = strVal
+                // It used to name the side the pages turn to, which nothing could set.
+                updates[key] = key == "r.pdf.direction" && ["ltr", "rtl"].contains(strVal) ? "system" : strVal
             } else if let arrVal = value as? [String] {
                 updates[key] = arrVal
             }
@@ -4843,6 +4884,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "lib.asc": state.b(path: "lib.asc", default: false),
             "notes.sort": state.s(path: "notes.sort", default: "recent"),
             "opt.awake": state.b(path: "opt.awake", default: true),
+            "opt.autoScan": state.b(path: "opt.autoScan", default: true),
             "opt.reduceMotion": state.b(path: "opt.reduceMotion", default: false),
             "r.turnAnim": state.s(path: "r.turnAnim", default: "none"),
             "opt.sleep": Int(state.i(path: "opt.sleep", default: Self.defaultSleepMinutes)),
@@ -4874,7 +4916,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pdf.zoom": state.s(path: "r.pdf.zoom", default: "fit"),
             "r.pdf.manual": Int(state.i(path: "r.pdf.manual", default: 100)),
             "r.pdf.spread": state.b(path: "r.pdf.spread", default: false),
-            "r.pdf.direction": state.s(path: "r.pdf.direction", default: "ltr"),
+            "r.pdf.direction": state.s(path: "r.pdf.direction", default: "system"),
+            "r.pdf.splitRtl": state.b(path: "r.pdf.splitRtl", default: false),
             "r.pdf.crop": state.s(path: "r.pdf.crop", default: "auto"),
             "r.pdf.odd": state.b(path: "r.pdf.odd", default: false),
             "r.pdf.enh": Int(state.i(path: "r.pdf.enh", default: 0)),
@@ -4887,7 +4930,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.qbStyle": state.s(path: "r.qbStyle", default: "v"),
             "r.qbSize": Int(state.i(path: "r.qbSize", default: 100)),
             "r.splitRatio": state.s(path: "r.splitRatio", default: "50"),
-            "opt.autoScan": state.b(path: "opt.autoScan", default: true),
             "r.splitSwap": state.b(path: "r.splitSwap", default: false),
             "r.splitStyle": state.s(path: "r.splitStyle", default: "h"),
             "r.pen.tool": state.s(path: "r.pen.tool", default: "pen"),
@@ -5025,6 +5067,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var sleepTimer: ReadingSleepTimer { besideOf?.ownSleepTimer ?? ownSleepTimer }
 
     private func updateAwakeTimer(inReader: Bool, state: UiState) {
+        if besideOf == nil {
+            let fixed = inReader && activeOpenedDocument?.isFixedLayout == true
+            ScreenTurn.hold(fixed ? state.s(path: "r.pdf.direction", default: "system") : "system")
+        }
         sleepTimer.follow(
             awake: inReader && state.b(path: "opt.awake", default: true),
             minutes: Int(state.i(path: "opt.sleep", default: Self.defaultSleepMinutes))
@@ -5087,7 +5133,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pdf.zoom": state.s(path: "r.pdf.zoom", default: "fit"),
             "r.pdf.manual": Int(state.i(path: "r.pdf.manual", default: 100)),
             "r.pdf.spread": state.b(path: "r.pdf.spread", default: false),
-            "r.pdf.direction": state.s(path: "r.pdf.direction", default: "ltr"),
+            "r.pdf.direction": state.s(path: "r.pdf.direction", default: "system"),
+            "r.pdf.splitRtl": state.b(path: "r.pdf.splitRtl", default: false),
             "r.pdf.crop": state.s(path: "r.pdf.crop", default: "auto"),
             "r.pdf.odd": state.b(path: "r.pdf.odd", default: false),
             "r.pdf.enh": Int(state.i(path: "r.pdf.enh", default: 0)),
