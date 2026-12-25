@@ -1,6 +1,6 @@
 # Fumiha Gizlilik Politikası
 
-Son güncelleme: 19 Aralık 2026
+Son güncelleme: 25 Aralık 2026
 
 Fumiha bir kitap okuyucu, el yazısı defteri ve kütüphanedir. Bu politika, Fumiha'nın
 Android ve iOS sürümlerinde hangi verilerin nerede tutulduğunu ve hangi izinleri neden
@@ -57,6 +57,8 @@ Eşitlenen tek dosya `fumiha-sync.json` şunları taşır:
 - Kütüphane bilgileri: kitap üst verileri, raflar, okuma konumları ve ilerleme.
 - Okuma ayarları.
 - Vurgular, notlar, yer imleri, el yazısı ve çalışma defteri sayfaları.
+- Okuma süreleri: hangi kitabın hangi cihazda ne zamandan ne zamana okunduğu. Cihazlar,
+  Fumiha'nın verdiği bir kimlikle ayrılır.
 
 Kitap dosyaları, ses modelleri ve sözlükler eşitlenmez; her cihazda kalır. Dosya sizin
 Drive kotanızda durur ve Google'ın kendi hizmet şartlarına tabidir. Geliştiricinin bu
@@ -74,8 +76,8 @@ izni Google Hesabı'ndan kaldırın.
 ## İsteğe bağlı iCloud eşitlemesi
 
 iCloud eşitlemesi yalnız Apple cihazlarında ve cihaz iCloud'a giriş yapmışsa görünür;
-siz açana kadar kapalıdır. iPhone ve iPad'de iCloud ile Google Drive'dan yalnız biri açık
-olabilir; birini seçtiğinizde öteki kapanır (kopyası silinmeden kalır). Açtığınızda Google Drive
+siz açana kadar kapalıdır. iPhone ve iPad'de iCloud ile Google Drive birlikte açık
+olabilir; o zaman birinden gelen bilgi ötekine de yazılır. Açtığınızda Google Drive
 eşitlemesiyle aynı içeriği taşıyan tek bir dosya, Fumiha'nın kendi iCloud kapsayıcısında
 (`iCloud.io.github.zaryob.fumiha`) ve Dosyalar uygulamasında görünmeyen bir klasörde
 tutulur. Veri Apple'ın iCloud hizmetinde, Apple'ın kendi şartlarına tabidir; geliştirici
@@ -167,6 +169,7 @@ Android:
 | `FOREGROUND_SERVICE_MEDIA_PROCESSING`, `FOREGROUND_SERVICE_DATA_SYNC` | Ekran kapalıyken bir bölümün sesini cihazda önceden hazırlama (Android 15 ve sonrasında ilki, Android 14 ve öncesinde ikincisi kullanılır); ağa veri gönderilmez |
 | `POST_NOTIFICATIONS` | Sesli okuma ve hazırlama bildirimleri. Android 13 ve sonrasında, sesli okumayı ya da bölüm hazırlamayı ilk başlattığınızda sorulur; vermeseniz de ikisi çalışır, yalnız bildirim görünmez |
 | `WAKE_LOCK` | Kitap okunurken/hazırlanırken cihazı uyanık tutmak |
+| `WRITE_SETTINGS` | Yalnız BOOX cihazlarda sorulur. Kitap açıkken cihazın uyku süresini okuma uyku zamanlayıcısına göre ayarlamak; kitaptan çıkınca eski süre geri konur |
 
 Kamera izni istenmez. QR kod uygulama tarafından gösterilir; kodu başka bir kamera
 uygulamasıyla okutup bağlantıyı Fumiha'da açabilirsiniz.

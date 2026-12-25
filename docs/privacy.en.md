@@ -1,6 +1,6 @@
 # Fumiha Privacy Policy
 
-Last updated: 19 December 2026
+Last updated: 25 December 2026
 
 Fumiha is a book reader, a handwriting notebook and a library. This policy explains where
 Fumiha keeps data on Android and iOS, and why it asks for each permission. The Turkish
@@ -58,6 +58,8 @@ The single synced file, `fumiha-sync.json`, contains:
 - Library information: book metadata, shelves, reading positions and progress.
 - Reading settings.
 - Highlights, notes, bookmarks, handwriting and study notebook pages.
+- Reading times: which book was read on which device, from when to when. Devices are told
+  apart by an ID that Fumiha gives them.
 
 Book files, voice models and dictionaries are not synced; they stay on each device. The
 file counts against your Drive quota and is subject to Google's own terms. The developer
@@ -75,8 +77,8 @@ data) and the permission in your Google Account.
 ## Optional iCloud sync
 
 iCloud sync appears only on Apple devices, when the device is signed in to iCloud; it is
-off until you turn it on. On iPhone and iPad only one of iCloud and Google Drive can be on:
-choosing one turns the other off and keeps its copy. When you turn it on, one file holding
+off until you turn it on. On iPhone and iPad iCloud and Google Drive can both be on; what
+comes from one is then written to the other as well. When you turn it on, one file holding
 the same content as the Google Drive copy is kept in Fumiha's own iCloud container
 (`iCloud.io.github.zaryob.fumiha`), in a folder that does not appear in the Files app.
 The data lives in Apple's iCloud service under Apple's terms; the developer cannot access
@@ -167,6 +169,7 @@ Android:
 | `FOREGROUND_SERVICE_MEDIA_PROCESSING`, `FOREGROUND_SERVICE_DATA_SYNC` | Preparing a chapter's speech on the device ahead of listening while the screen is off (the first on Android 15 and later, the second on Android 14 and earlier); nothing is sent over the network |
 | `POST_NOTIFICATIONS` | Reading-aloud and preparation notifications. On Android 13 and later it is asked when you first start reading aloud or preparing a chapter; both work if you refuse, only the notification does not show |
 | `WAKE_LOCK` | Keep the device awake while a book is read or speech is prepared |
+| `WRITE_SETTINGS` | Asked for on BOOX devices only. Sets the device's sleep time by the reading sleep timer while a book is open; the old time is put back when you leave the book |
 
 The app does not request camera access. The QR code is displayed by the app; you may scan
 it with any camera app and open the link in Fumiha.

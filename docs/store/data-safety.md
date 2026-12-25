@@ -22,7 +22,8 @@ Gerekçe:
 - Geliştiriciye ulaşan kullanıcı verisi yoktur.
 - Kitaplar, okuma konumları, vurgular, notlar, defterler ve ayarlar cihazda kalır.
 - İsteğe bağlı Google Drive ve iCloud eşitlemesi, veriyi **kullanıcının kendi bulut
-  hesabına** yazar; geliştiricinin bu dosyalara erişimi yoktur. Drive eşitlemesi
+  hesabına** yazar; geliştiricinin bu dosyalara erişimi yoktur. Dosyada okuma
+  süreleri ve Fumiha'nın cihaza verdiği kimlik de bulunur. Drive eşitlemesi
   Android'in yanında iPhone ve iPad'de de vardır; eşitleme belirteci Android'de
   Keystore ile şifrelenir, Apple cihazlarında yalnız o cihazda okunabilen Keychain
   kaydı olarak tutulur.
@@ -98,8 +99,8 @@ ML Kit tanılama verisi **zorunludur**: kullanıcı kapatamaz. İşlevsel olarak
 iCloud eşitlemesi isteğe bağlıdır; uygulama bağlanmadan tam çalışır. Drive eşitlemesi
 kullanıcı "Bağlan" deyene kadar kapalıdır; bağlandıktan sonra uygulama açılırken,
 çıkarken ve "Şimdi eşitle" denince eşitler. Drive eşitlemesi Android'in yanında
-iPhone ve iPad'de de vardır; Apple cihazlarında Drive ile iCloud'dan yalnız biri açık
-olabilir ve birini seçmek ötekini kapatır.
+iPhone ve iPad'de de vardır; Apple cihazlarında Drive ile iCloud birlikte açık
+olabilir.
 
 ## 4. Veri paylaşımı
 
@@ -178,6 +179,12 @@ silme yolunun uygulama içinde bulunduğu belirtilir. Silme URL'si gerekiyorsa
 - `ACCESS_NETWORK_STATE`: telefonun Wi-Fi'da olup olmadığını ve bağlantının kotalı olup
   olmadığını öğrenmek.
 
+### `WRITE_SETTINGS`
+
+- Yalnız BOOX cihazlarda, bir kitap açıkken sorulur. Cihazın uyku süresi okuma uyku
+  zamanlayıcısına göre ayarlanır, kitaptan çıkınca eski süre geri konur.
+- Reddedilirse uygulama çalışır, cihaz kendi süresinde uyur.
+
 ### Bildirimler ve ön plan hizmetleri
 
 - `POST_NOTIFICATIONS`: sesli okuma ve ses hazırlama bildirimleri. Android 13 ve
@@ -190,7 +197,7 @@ silme yolunun uygulama içinde bulunduğu belirtilir. Silme URL'si gerekiyorsa
 
 ### İstenmeyen/ilgisiz izinler
 
-Manifest'te `BLUETOOTH`, `DUMP`, `WRITE_SETTINGS`, `READ_EXTERNAL_STORAGE`,
+Manifest'te `BLUETOOTH`, `DUMP`, `READ_EXTERNAL_STORAGE`,
 `WRITE_EXTERNAL_STORAGE` ve `SYSTEM_ALERT_WINDOW` açıkça kaldırılmıştır
 (`tools:node="remove"`). Kamera, mikrofon, kişiler, SMS, çağrı geçmişi, takvim, sağlık
 ve "tüm dosyalara erişim" izni yoktur.
@@ -204,7 +211,7 @@ ve "tüm dosyalara erişim" izni yoktur.
 | EPUB motoru (açık kaynak okuma kitaplığı) | Hayır | EPUB sayfalarının ağdan yükleme yapması uygulamada engellenir |
 | pdfium tabanlı PDF kitaplığı (`pdfiumandroid`) | Bilinen bir veri toplaması yok | Yerel PDF işleme |
 | `jsoup`, `commons-compress`, `xz` | Hayır | Yerel HTML ayrıştırma ve arşiv açma; ağ kullanılmaz |
-| Onyx BOOX SDK (`onyxsdk-device`, `onyxsdk-pen`) | Bilinen bir veri toplaması yok — ikili paket incelenemedi | E-ink ekran ve kalem denetimi. SDK'nın istediği depolama, sistem ayarı ve üstte çizme izinleri manifestten kaldırılmıştır |
+| Onyx BOOX SDK (`onyxsdk-device`, `onyxsdk-pen`) | Bilinen bir veri toplaması yok — ikili paket incelenemedi | E-ink ekran ve kalem denetimi. SDK'nın istediği depolama ve üstte çizme izinleri manifestten kaldırılmıştır; sistem ayarı izni uyku süresi için kullanılır (bölüm 7) |
 | `hiddenapibypass` | Bilinen bir veri toplaması yok — ikili paket incelenmedi | Yalnız cihaz içi sistem çağrıları için |
 | AndroidX / Jetpack Compose / Jetpack Ink | Hayır | Arayüz ve mürekkep |
 | Reklam/analiz/çökme SDK'sı | Yok | Geliştiricinin eklediği Firebase Analytics, Crashlytics, Sentry vb. yok |
