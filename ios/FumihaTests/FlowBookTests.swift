@@ -788,6 +788,9 @@ final class FlowBookTests: XCTestCase {
         func here() -> Int { controller.currentState().bookmarksHere.count }
         func part() -> Int32 { controller.currentState().i(path: "r.part", default: 0) }
         func go(_ number: Int) async throws {
+            // A typed page is one of the pages shown; without a count of the screens it is the position itself.
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: ["r.scr.counts": [Int32]()]))
             controller.dispatch(action: "epubPage:\(number)")
             try await self.awaitState(controller) { $0.i(path: "r.page", default: 0) == 2 && abs(Int($0.shownPage) - number) <= 1 }
         }

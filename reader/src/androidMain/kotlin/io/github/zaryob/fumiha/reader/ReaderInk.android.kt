@@ -460,6 +460,8 @@ internal actual fun InkLayer(
                         if (poly != null) {
                             val pts = poly.joinToString(" ") { (px, py) -> "${px.roundToInt()},${py.roundToInt()}" }
                             dispatch("inkFill:$surface:${gesture.activeColor}:$pts")
+                            // Its colours have done their part.
+                            if (state.penPanel() == "fill") dispatch("penFold")
                         } else {
                             dispatch("inkFillMiss:$fillNoAreaMessage")
                         }
