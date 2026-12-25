@@ -135,7 +135,7 @@ internal fun NewNotebookCreatorPane(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     NotebookCoverArt(title, pattern, color, Modifier.width(190.dp).height(190.dp * NOTEBOOK_COVER_RATIO))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        NotebookNameField(title, { title = it }, Modifier.fillMaxWidth(), Modifier.testTag("notebook-create-title"))
+                        NotebookNameField(title, { title = it }, Modifier.fillMaxWidth(), "notebook-create-title")
                         CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = 58.dp)
                     }
                 }
@@ -144,7 +144,7 @@ internal fun NewNotebookCreatorPane(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         NotebookCoverArt(title, pattern, color, Modifier.width(56.dp).height(56.dp * NOTEBOOK_COVER_RATIO))
-                        NotebookNameField(title, { title = it }, Modifier.weight(1f), Modifier.testTag("notebook-create-title"))
+                        NotebookNameField(title, { title = it }, Modifier.weight(1f), "notebook-create-title")
                     }
                     CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = 30.dp, rows = true)
                 }

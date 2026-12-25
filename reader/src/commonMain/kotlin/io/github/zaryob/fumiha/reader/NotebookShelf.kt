@@ -26,13 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,11 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -53,10 +46,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -323,15 +314,13 @@ private fun NotebookActions(notebook: StudyNotebookView, dispatch: (String) -> U
     var name by rememberSaveable(notebook.id) { mutableStateOf(notebook.title) }
     ShelfSheet(notebook.title, "notebook-actions", close) {
         if (renaming) {
-            val focus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { focus.requestFocus() }
             fun save() {
                 val trimmed = name.trim()
                 if (trimmed.isNotEmpty() && trimmed != notebook.title) dispatch("noteRename:${notebook.id}:$trimmed")
                 close()
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NotebookNameField(name, { name = it }, Modifier.weight(1f), Modifier.focusRequester(focus).testTag("notebook-rename-field"), ::save)
+                NotebookNameField(name, { name = it }, Modifier.weight(1f), "notebook-rename-field", focused = true, onDone = ::save)
                 WordAction(stringResource(Res.string.scrap_cancel)) { renaming = false }
                 WordAction(stringResource(Res.string.scrap_save), strong = true) { save() }
             }
@@ -345,18 +334,25 @@ private fun NotebookActions(notebook: StudyNotebookView, dispatch: (String) -> U
 }
 
 @Composable
-internal fun NotebookNameField(name: String, onName: (String) -> Unit, modifier: Modifier, field: Modifier, onDone: () -> Unit = {}) {
+internal fun NotebookNameField(
+    name: String, onName: (String) -> Unit, modifier: Modifier, tag: String, focused: Boolean = false, onDone: () -> Unit = {},
+) {
     val label = stringResource(Res.string.scrap_notebook_name)
     Box(Modifier.heightIn(min = 48.dp).then(modifier).border(1.5.dp, Ink).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-        if (name.isEmpty()) Text(label, color = InkSecondary, fontSize = 16.sp, maxLines = 1)
-        BasicTextField(
-            name, { onName(it.take(60)) }, field.fillMaxWidth().semantics { contentDescription = label }, singleLine = true,
-            textStyle = TextStyle(color = Ink, fontSize = 16.sp), cursorBrush = SolidColor(Ink),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
-        )
+        NameInput(name, { onName(it.take(NOTEBOOK_NAME_LENGTH)) }, label, tag, focused, onDone, Modifier.fillMaxWidth())
     }
 }
+
+internal const val NOTEBOOK_NAME_LENGTH = 60
+
+/**
+ * One line to type a name into, without a frame of its own; [label] stands in it while it is empty. On an iPad it is the system's own text
+ * field, which also takes what an Apple Pencil writes on it.
+ */
+@Composable
+internal expect fun NameInput(
+    name: String, onName: (String) -> Unit, label: String, tag: String, focused: Boolean, onDone: () -> Unit, modifier: Modifier,
+)
 
 /** The bar a screen of the shelf opens with: the way back, what the screen is, and what finishes it. */
 @Composable

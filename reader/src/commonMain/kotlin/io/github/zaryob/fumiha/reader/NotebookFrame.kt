@@ -22,9 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +38,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -49,10 +45,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -564,23 +558,12 @@ private fun NotebookMorePage(
             if (trimmed.isNotEmpty() && notebookId.isNotEmpty() && trimmed != title) dispatch("noteRename:$notebookId:$trimmed")
             back()
         }
-        val nameLabel = stringResource(Res.string.scrap_notebook_name)
         Row(
             Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BasicTextField(
-                name,
-                { name = it.take(60) },
-                Modifier.weight(1f).heightIn(min = 48.dp).border(1.5.dp, Ink, RectangleShape).padding(horizontal = 12.dp, vertical = 12.dp)
-                    .testTag("notebook-rename-field").semantics { contentDescription = nameLabel },
-                singleLine = true,
-                textStyle = TextStyle(color = Ink, fontSize = 16.sp),
-                cursorBrush = SolidColor(Ink),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { save() }),
-            )
+            NotebookNameField(name, { name = it }, Modifier.weight(1f), "notebook-rename-field", onDone = save)
             BarButton(null, stringResource(Res.string.scrap_save), text = true, emphasized = true,
                 modifier = Modifier.testTag("notebook-rename-save"), onClick = save)
         }
