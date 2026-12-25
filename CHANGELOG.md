@@ -4,6 +4,32 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.4 — 2026-12-25
+
+- The titles of open books stand in the top bar, with an arrow and a count for those out of sight.
+- On a phone held sideways the menu lies along the right side and the pen bar along the foot of the page.
+- EPUB pages are numbered by the screens you turn, on Android and iPhone.
+- The curl turns the page over like a sheet of paper. A slide moves the old page off the new one.
+- A mark, a note or a quote opened from a list lights up for a moment on its page.
+- A tap at the side of a long highlight turns the page. A second tap on the highlight opens the menu.
+- Menus close when the page turns, and messages leave by themselves.
+- Notebooks have the book's shapes, with their line styles and the fill. The fill's colours fold once an area is filled.
+- A notebook exported to PDF has one page for each of its own and looks as it does on screen.
+- The ballpoint, pencil, charcoal and brush are as thick as the fountain pen at the same number. On BOOX its own brush still swells with pressure. Strokes already written keep their width.
+- A line drawn with a finger stays when the pen comes near right after it.
+- Dragging the divider closes the page it is let go over, and the pages keep their size until then.
+- When you choose a folder, Fumiha asks once whether books put in it later should be added too. It says which files it could not read.
+- Synced books whose file is not on this device show in the library, marked as not on it.
+- Reading times are part of sync. On iPhone and iPad, iCloud and Google Drive can be on together.
+- Android: the natural voice is made faster, a chapter is prepared sooner on a slow phone with the minutes left shown, and the volume keys set the voice while a book is read aloud.
+- BOOX: with your permission, asked for once, the device's sleep time follows the reading sleep timer while a book is open and is put back when you leave it.
+- BOOX: the light sliders move when the light is set from the edge of the screen.
+- iPhone: handwriting in an EPUB stays with its words, as on Android.
+- iPhone: a search hit, a mark, a bookmark and the last reading place open on the screen with their words.
+- iPhone: picking words no longer turns the page under the finger, and one menu shows, clear of the words.
+- iPhone: alignment, indent and the other text layout settings work, and so do the sleep timer, the page direction of a PDF and rows or vertical lines in a Japanese book.
+- iPhone: a book read from the right turns the same way by tap, swipe and slider.
+
 ## v1.1.3 — 2026-12-23
 
 - Handwriting on an EPUB stays with its text on Android: a stroke on a word or in the margin moves with that word when a side page opens, the divider is dragged, the type changes size or the screen turns. Strokes written before this version, and strokes far from any line, stay in the layout they were written in.
