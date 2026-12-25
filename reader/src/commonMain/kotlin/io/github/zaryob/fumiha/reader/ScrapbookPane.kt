@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
 import io.github.zaryob.fumiha.core.ui.pageTurn
 import io.github.zaryob.fumiha.reader.resources.*
 import androidx.compose.foundation.Canvas
@@ -1265,6 +1267,8 @@ private fun ScrapSheet(
                         )
                     }
                 }
+                val lit = book.lit
+                val litNow = io.github.zaryob.fumiha.core.ui.litStrength(lit) { if (book.lit === lit) book.lit = null }
                 page.items.forEach { item ->
                     androidx.compose.runtime.key(item.id) {
                         val selected = item.id in book.selection
@@ -1282,6 +1286,10 @@ private fun ScrapSheet(
                                         }
                                     }
                                 }
+                                .then(if (item.id == lit?.id) Modifier.drawWithContent {
+                                    drawContent()
+                                    drawRoundRect(Color.Gray.copy(alpha = .4f * litNow), cornerRadius = CornerRadius(unit(14f).toPx()))
+                                } else Modifier)
                                 .testTag("scrapbook-item-${item.kind}"),
                         ) {
                             if (item.isQuote) QuoteCard(item, selected, ::unit, ::font) { dispatch("scrapSource:${item.id}") }

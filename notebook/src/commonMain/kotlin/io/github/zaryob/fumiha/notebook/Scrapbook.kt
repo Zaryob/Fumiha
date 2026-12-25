@@ -819,6 +819,8 @@ class ScrapbookController(
     /** Beside a book the pen bar opens from the round button and stays until it is closed. */
     var penBarOpen by mutableStateOf(false)
     var selection by mutableStateOf(emptySet<String>())
+    /** The box the reader has just come to from its book, while it lights up. */
+    var lit by mutableStateOf<LitBox?>(null)
     /** A quote taken from the book that is waiting for a place on the page. */
     var pending by mutableStateOf<ScrapItem?>(null)
     /**
@@ -894,6 +896,7 @@ class ScrapbookController(
         if (id == notebookId && loaded) {
             goTo(page)
             selection = if (itemId.isNotEmpty()) setOf(itemId) else emptySet()
+            lit = itemId.takeIf { it.isNotEmpty() }?.let(::LitBox)
             mode = "select"
             pendingSelection = null
         } else {
@@ -958,6 +961,7 @@ class ScrapbookController(
                 pageIndex = (target?.second ?: loadPosition(id)).coerceIn(0, pages.lastIndex)
                 if (target != null && target.third.isNotEmpty()) {
                     selection = setOf(target.third)
+                    lit = LitBox(target.third)
                     mode = "select"
                 }
                 // Steps apply to the pages they were taken on; a notebook changed elsewhere since starts afresh.
@@ -1426,3 +1430,6 @@ fun shapeOnSheet(sheet: ScrapPage, shape: String, from: Pair<Float, Float>, to: 
 
 /** A drag shorter than this, in sheet units, is a touch and not a shape. */
 private const val SHAPE_LEAST = 6f
+
+/** One coming to the box [id] of a page: a new one each time, so that the same box lights up again. */
+class LitBox(val id: String)
