@@ -53,8 +53,17 @@ internal fun SelectionLayer(
             SelectionGrip("end", geometry.end - origin, geometry.endLine, geometry.surface, dispatch)
         }
         Box(Modifier.appearSoftly(rise = 6.dp).layout { measurable, constraints ->
-            val menu = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
             val margin = 12.dp.roundToPx()
+            // On a phone on its side the menu is taller than the room over or under the words, and lay
+            // on them. It takes the larger of the two there, and scrolls in it.
+            val room = geometry?.bounds?.translate(-origin)?.let { words ->
+                val wide = minOf(460.dp.roundToPx(), constraints.maxWidth - margin * 2) + margin * 2
+                if (words.left >= wide || constraints.maxWidth - words.right >= wide) return@let null
+                val over = words.top - margin * 2
+                val under = constraints.maxHeight - words.bottom - (if (existing) 12.dp else 52.dp).toPx() - margin
+                maxOf(over, under, 110.dp.toPx()).roundToInt().coerceAtMost(constraints.maxHeight)
+            } ?: constraints.maxHeight
+            val menu = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = room))
             val maxX = (constraints.maxWidth - menu.width - margin).coerceAtLeast(margin)
             val maxY = (constraints.maxHeight - menu.height - margin).coerceAtLeast(margin)
             val (x, y) = if (geometry == null) {
