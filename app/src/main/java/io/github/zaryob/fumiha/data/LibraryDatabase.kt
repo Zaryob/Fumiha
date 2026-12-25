@@ -23,6 +23,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         if (!db.isReadOnly) db.execSQL(
             "CREATE TABLE IF NOT EXISTS reading_position_times (book TEXT PRIMARY KEY NOT NULL, saved_at INTEGER NOT NULL)",
         )
+        if (!db.isReadOnly) SYNC_TABLES.forEach(db::execSQL)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -186,49 +187,68 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         """.trimIndent(), arrayOf<Any>(started, duration, book))
     }
 
-    /** All the time recorded in one book. */
+    /** All the time recorded in one book on this device, which is what its pace here is judged by. */
     fun readingMillis(book: String): Long =
         readableDatabase.rawQuery("SELECT COALESCE(SUM(duration), 0) FROM reading_sessions WHERE book = ?", arrayOf(book)).use {
             if (it.moveToFirst()) it.getLong(0) else 0L
         }
 
-    /** Time per day between [dayBoundaries], and per book: ever, on the day starting at [today], and over the whole span. */
+    /**
+     * Time per day between [dayBoundaries], and per book: ever, on the day starting at [today], and over
+     * the whole span. It is the time read on every device synced with, each minute once.
+     */
     fun readingSessions(dayBoundaries: List<Long>, today: Long = dayBoundaries.first()): ReadingSessionTotals = readableDatabase.run {
-        val byBook = rows("SELECT book, SUM(duration) FROM reading_sessions GROUP BY book ORDER BY SUM(duration) DESC, book") {
-            getString(0) to getLong(1)
-        }.toMap()
-        fun booksBetween(from: Long, to: Long) = rows(
-            "SELECT book, SUM(duration) FROM reading_sessions WHERE started >= CAST(? AS INTEGER) AND started < CAST(? AS INTEGER) " +
-                "GROUP BY book ORDER BY SUM(duration) DESC, book",
-            arrayOf(from.toString(), to.toString()),
-        ) { getString(0) to getLong(1) }.toMap()
-        val days = dayTotals(dayBoundaries)
+        val log = readingLog()
+        val ids = HashMap<BookFile, MutableList<String>>()
+        for (book in readBooks()) ids.getOrPut(BackupBookKey(book).file, ::ArrayList) += book.id
+        for (book in elsewhereBooks()) ids.getOrPut(book.key.file, ::ArrayList) += ELSEWHERE_ID + book.id
+        fun Map<BookFile, Long>.byId() = entries.sortedByDescending { it.value }
+            .flatMap { (file, millis) -> ids[file].orEmpty().map { it to millis } }.toMap()
         ReadingSessionTotals(
-            days.toList(),
-            byBook,
-            todayBooksMillis = booksBetween(today, today + 86_400_000L),
-            weekBooksMillis = booksBetween(dayBoundaries.first(), dayBoundaries.last()),
+            log.daysMillis(dayBoundaries),
+            log.booksMillis().byId(),
+            todayBooksMillis = log.booksMillis(today, today + 86_400_000L).byId(),
+            weekBooksMillis = log.booksMillis(dayBoundaries.first(), dayBoundaries.last()).byId(),
+            totalMillis = log.totalMillis(),
         )
     }
 
-    /** Reading time per day between [dayBoundaries], a session that runs past midnight split between the days. */
-    private fun dayTotals(dayBoundaries: List<Long>): LongArray {
-        val days = LongArray(dayBoundaries.size - 1)
-        readableDatabase.rawQuery("SELECT started, duration FROM reading_sessions WHERE started < ? AND started + duration > CAST(? AS INTEGER)",
-            arrayOf(dayBoundaries.last().toString(), dayBoundaries.first().toString())).use { cursor ->
-            while (cursor.moveToNext()) {
-                val start = cursor.getLong(0)
-                val end = start + cursor.getLong(1)
-                for (index in days.indices) {
-                    days[index] += (minOf(end, dayBoundaries[index + 1]) - maxOf(start, dayBoundaries[index])).coerceAtLeast(0)
-                }
-            }
-        }
-        return days
+    /** Reading time per day between the calendar days in [dayBoundaries], oldest first, on every device. */
+    fun readingDays(dayBoundaries: List<Long>): List<Long> = readableDatabase.readingLog().daysMillis(dayBoundaries)
+
+    /** The name this device reads under in the log, made up the first time. */
+    private fun SQLiteDatabase.syncDevice(): String {
+        rows("SELECT id FROM sync_device LIMIT 1") { getString(0) }.firstOrNull()?.let { return it }
+        return newSyncId().also { execSQL("INSERT INTO sync_device VALUES (?)", arrayOf(it)) }
     }
 
-    /** Reading time per day between the calendar days in [dayBoundaries], oldest first. */
-    fun readingDays(dayBoundaries: List<Long>): List<Long> = dayTotals(dayBoundaries).toList()
+    /** When every book was read on every device: what syncs brought, and what this device recorded itself. */
+    private fun SQLiteDatabase.readingLog(): ReadingLog {
+        val device = syncDevice()
+        val files = readBooks().associate { it.id to BackupBookKey(it).file }
+        val own = rows("SELECT book, started, duration FROM reading_sessions") {
+            files[getString(0)]?.let { ReadTime(device, it, listOf(ReadSpan(getLong(1), getLong(1) + getLong(2)))) }
+        }.filterNotNull()
+        return keptReadingLog() + ReadingLog.of(own)
+    }
+
+    private fun SQLiteDatabase.keptReadingLog() = ReadingLog.of(
+        rows("SELECT device, filename, format, size, title, author, spans FROM reading_log") {
+            ReadTime(getString(0), BookFile(getString(1), getString(2), getLong(3), getString(4), getString(5)), readSpans(getString(6)))
+        },
+    )
+
+    /** Adds [log] to what is kept; nothing kept is ever taken away. */
+    private fun SQLiteDatabase.keepReadingLog(log: ReadingLog) {
+        val kept = keptReadingLog()
+        val known = kept.times.toHashSet()
+        for (time in (kept + log).times) {
+            if (time in known) continue
+            val (device, book, spans) = time
+            execSQL("INSERT OR REPLACE INTO reading_log VALUES (?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(device, book.filename, book.format, book.size, book.title, book.author, writeSpans(spans)))
+        }
+    }
 
     private fun createReaderAttachments(db: SQLiteDatabase) = db.execSQL("""
         CREATE TABLE reader_attachments (
@@ -309,7 +329,33 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 Bookshelf(getLong(0), getString(1))
             },
             books,
+            elsewhereShown(books),
+            finishedElsewhere(books),
         )
+    }
+
+    /** The books of other devices the library shows; those a sync names again as books of this one are not among them. */
+    private fun SQLiteDatabase.elsewhereShown(books: List<Book>): List<Book> {
+        val here = books.mapTo(HashSet()) { BackupBookKey(it).file }
+        return elsewhereRows().filter { it.shown && it.key.file !in here }.map { book ->
+            Book(
+                ELSEWHERE_ID + book.id, book.key.filename, book.key.format, book.key.title, book.key.author,
+                size = book.key.size, opened = book.opened, progress = book.progress,
+            )
+        }
+    }
+
+    /**
+     * How many books were read to the end that are not among the [books] the library shows, so that
+     * the count is the same on every device: those of other devices, and those put away here that the
+     * other devices know of.
+     */
+    private fun SQLiteDatabase.finishedElsewhere(books: List<Book>): Int {
+        val here = books.mapTo(HashSet()) { BackupBookKey(it).file }
+        val synced = everHeld()
+        val away = readBooks("WHERE progress = 100").filter { it.id.digest() in synced }.map { BackupBookKey(it).file } +
+            elsewhereRows().filter { it.progress == 100 }.map { it.key.file }
+        return away.filterTo(HashSet()) { it !in here }.size
     }
 
     fun knownBooks(): Map<String, Book> = readableDatabase.readBooks().associateBy(Book::id)
@@ -326,7 +372,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         }
     }
 
-    fun backup(): LibraryBackup = readableDatabase.run {
+    fun backup(): LibraryBackup = readableDatabase.backup()
+
+    /** The library with what the books in [always] keep too when that is nothing, and without the copies in [without]. */
+    private fun SQLiteDatabase.backup(always: Set<String> = emptySet(), without: Set<String> = emptySet()): LibraryBackup {
         val shelves = rows("SELECT id, name FROM shelves ORDER BY id") { getLong(0) to getString(1) }.toMap()
         val positions = rows("SELECT book, location FROM reading_positions") { getString(0) to getString(1) }.toMap()
         val placedAt = rows("SELECT book, saved_at FROM reading_position_times") { getString(0) to getLong(1) }.toMap()
@@ -339,11 +388,13 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         val allBooks = readBooks()
         val booksById = allBooks.associateBy(Book::id)
         val books = allBooks.mapNotNull { book ->
+            val digest = book.id.digest()
+            if (digest in without) return@mapNotNull null
             val shelf = shelves[book.shelfId]
             val position = positions[book.id]
             val notes = attachments[book.id].orEmpty()
-            if (shelf == null && position == null && book.progress == null && notes.isEmpty()) return@mapNotNull null
-            BackupBook(book.id.digest(), BackupBookKey(book), shelf, book.progress, position, book.opened, notes,
+            if (shelf == null && position == null && book.progress == null && notes.isEmpty() && digest !in always) return@mapNotNull null
+            BackupBook(digest, BackupBookKey(book), shelf, book.progress, position, book.opened, notes,
                 placedAt[book.id].takeIf { position != null })
         }
         val studyNotebooks = rows("SELECT id, title, template, book_id, updated_at, cover FROM study_notebooks WHERE deleted_at = 0") {
@@ -389,7 +440,114 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         ) {
             BackupStudyPage(getString(0), getInt(1), getString(2))
         }
-        LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries, studyPages)
+        return LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries, studyPages)
+    }
+
+    /** What this device brings to a sync with [place]: its own library, and what it keeps for other devices. */
+    fun syncLibrary(place: String): SyncLibrary = writableDatabase.transaction {
+        takeWaiting()
+        val held = rows("SELECT book FROM sync_held WHERE place = ?", arrayOf(place)) { getString(0) }.toSet()
+        SyncLibrary(librarySynced(syncCopies()), readingLog(), held.takeIf { it.isNotEmpty() })
+    }
+
+    /** The books that take part in a sync, one for each file; see [syncedCopies]. */
+    private fun SQLiteDatabase.syncCopies(): List<SyncCopy> {
+        val here = rows("SELECT DISTINCT book FROM locations") { getString(0) }.toSet()
+        return syncedCopies(readBooks().map { SyncCopy(it.id.digest(), BackupBookKey(it), it.id in here, it.opened) }, everHeld())
+    }
+
+    private fun SQLiteDatabase.everHeld(): Set<String> = rows("SELECT DISTINCT book FROM sync_held") { getString(0) }.toSet()
+
+    private fun SQLiteDatabase.librarySynced(copies: List<SyncCopy>): LibraryBackup {
+        val taking = copies.mapTo(HashSet()) { it.id }
+        val library = backup(always = everHeld(), without = readBooks().map { it.id.digest() }.filterTo(HashSet()) { it !in taking })
+        return library.copy(books = library.books + elsewhereRecords())
+    }
+
+    /** The books whose file is on another device, those the reader removed here among them. */
+    fun elsewhereBooks(): List<ElsewhereBook> = readableDatabase.elsewhereRows()
+
+    private fun SQLiteDatabase.elsewhereRows() = rows(
+        "SELECT id, filename, format, size, title, author, progress, opened, removed_at FROM elsewhere_books",
+    ) {
+        ElsewhereBook(
+            getString(0),
+            BackupBookKey(getString(1), BookFormat.valueOf(getString(2)), getLong(3), getString(4), getString(5)),
+            if (isNull(6)) null else getInt(6), if (isNull(7)) null else getLong(7), if (isNull(8)) null else getLong(8),
+        )
+    }
+
+    private fun SQLiteDatabase.elsewhereRecords(): List<BackupBook> {
+        val attachments = rows("SELECT book, kind, slot, payload FROM elsewhere_attachments ORDER BY book, kind, slot") {
+            getString(0) to BackupAttachment(getString(1), getString(2), getString(3))
+        }.groupBy({ it.first }, { it.second })
+        return rows("SELECT id, filename, format, size, title, author, shelf, progress, location, opened, placed_at FROM elsewhere_books ORDER BY id") {
+            BackupBook(
+                id = getString(0),
+                key = BackupBookKey(getString(1), BookFormat.valueOf(getString(2)), getLong(3), getString(4), getString(5)),
+                shelf = if (isNull(6)) null else getString(6),
+                progress = if (isNull(7)) null else getInt(7),
+                location = if (isNull(8)) null else getString(8),
+                opened = if (isNull(9)) null else getLong(9),
+                attachments = attachments[getString(0)].orEmpty(),
+                placedAt = if (isNull(10)) null else getLong(10),
+            )
+        }
+    }
+
+    private fun SQLiteDatabase.putElsewhere(record: BackupBook) {
+        val removedAt = rows("SELECT removed_at FROM elsewhere_books WHERE id = ? AND removed_at IS NOT NULL", arrayOf(record.id)) { getLong(0) }.firstOrNull()
+        execSQL("DELETE FROM elsewhere_books WHERE id = ?", arrayOf(record.id))
+        execSQL("INSERT INTO elsewhere_books VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", arrayOf<Any?>(
+            record.id, record.key.filename, record.key.format.name, record.key.size, record.key.title, record.key.author,
+            record.shelf, record.progress, record.location, record.opened, record.placedAt, removedAt,
+        ))
+        for (attachment in record.attachments) {
+            execSQL("INSERT OR REPLACE INTO elsewhere_attachments VALUES (?, ?, ?, ?)",
+                arrayOf(record.id, attachment.kind, attachment.slot, attachment.payload))
+        }
+    }
+
+    /**
+     * Gives every book here what was kept of it while its file was on other devices alone: the place,
+     * the marks and the notes. It is done as the file comes, before the book can be opened at its
+     * first page and that taken for the place last reached.
+     */
+    private fun SQLiteDatabase.takeWaiting() {
+        if (rows("SELECT 1 FROM elsewhere_books LIMIT 1") { true }.isEmpty()) return
+        val copies = syncCopies().filter { it.here }.associateBy { it.key.file }
+        val waiting = elsewhereRecords().filter { it.key.file in copies }
+        if (waiting.isEmpty()) return
+        val ids = readBooks().associate { it.id.digest() to it.id }
+        val library = backup().books.associateBy { it.id }
+        for (record in waiting) {
+            val copy = copies.getValue(record.key.file)
+            val book = ids.getValue(copy.id)
+            val joined = joinBooks(library[copy.id]
+                ?: BackupBook(copy.id, copy.key, null, null, null, copy.opened, emptyList()), record)
+            writePlace(book, joined)
+            for (attachment in joined.attachments) writeAttachment(book, attachment)
+            // What each cloud's last sync knew of the record, it now knows of the book.
+            execSQL("INSERT OR IGNORE INTO sync_held (place, book) SELECT place, ? FROM sync_held WHERE book = ?", arrayOf(copy.id, record.id))
+            if (record.id != copy.id) execSQL("DELETE FROM sync_held WHERE book = ?", arrayOf(record.id))
+            execSQL("DELETE FROM elsewhere_books WHERE id = ?", arrayOf(record.id))
+        }
+    }
+
+    private fun SQLiteDatabase.writePlace(book: String, record: BackupBook) {
+        if (record.location != null) {
+            execSQL("INSERT OR REPLACE INTO reading_positions VALUES (?, ?)", arrayOf(book, record.location))
+            record.placedAt?.let { at ->
+                execSQL("INSERT OR REPLACE INTO reading_position_times VALUES (?, ?)", arrayOf<Any>(book, at))
+            }
+        }
+        execSQL("UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
+            arrayOf<Any?>(record.progress, record.opened, book))
+    }
+
+    private fun SQLiteDatabase.writeAttachment(book: String, attachment: BackupAttachment) {
+        execSQL("INSERT OR REPLACE INTO reader_attachments VALUES (?, ?, ?, ?)",
+            arrayOf(book, attachment.kind, attachment.slot, attachment.payload))
     }
 
     fun restoreBackup(backup: LibraryBackup): RestoreResult {
@@ -397,8 +555,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         writableDatabase.transaction {
             val books = readBooks()
             val byId = books.associateBy { it.id.digest() }
-            val byKey = books.groupBy(::BackupBookKey)
-            val incomingKeys = backup.books.groupingBy { it.key }.eachCount()
+            val byKey = books.groupBy { BackupBookKey(it).file }
+            val incomingKeys = backup.books.groupingBy { it.key.file }.eachCount()
             val exactMatches = backup.books.mapNotNull { record ->
                 byId[record.id]?.takeIf { it.format == record.key.format }?.let { record.id to it }
             }.toMap()
@@ -409,8 +567,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             }
             val resolvedBookByDigest = mutableMapOf<String, Book>()
             for (record in backup.books) {
-                val book = exactMatches[record.id] ?: byKey[record.key]?.singleOrNull()?.takeIf {
-                    record.key.size > 0 && incomingKeys[record.key] == 1 && restored.add(it.id)
+                val book = exactMatches[record.id] ?: byKey[record.key.file]?.singleOrNull()?.takeIf {
+                    record.key.size > 0 && incomingKeys[record.key.file] == 1 && restored.add(it.id)
                 } ?: continue
                 resolvedBookByDigest[record.id] = book
                 matched++
@@ -435,7 +593,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                     resolvedBookByDigest[digestId]?.let { return it.id }
                     byId[digestId]?.let { return it.id }
                 }
-                return key?.let { byKey[it]?.singleOrNull()?.id }
+                return key?.let { byKey[it.file]?.singleOrNull()?.id }
             }
             for (nb in backup.studyNotebooks) {
                 execSQL(
@@ -475,31 +633,28 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
 
     /**
      * Makes this library hold [merged], the state two devices agreed on, where it held [local] when
-     * the sync began. What changed here since is left as it is now, and only what differs is written
-     * (see syncChanges). What [merged] dropped was removed on the other device: a mark goes, a notebook
-     * goes to the bin, from which it can still be brought back.
+     * the sync with [place] began. What changed here since is left as it is now, and only what differs
+     * is written (see takeSync). What [merged] dropped was removed on the other device: a mark goes, a
+     * notebook goes to the bin, from which it can still be brought back. A book whose file is not here
+     * is kept as it is for the devices that have it, and [log] is the reading time of all of them.
      */
-    fun applySync(local: LibraryBackup, merged: LibraryBackup): SyncApplied = writableDatabase.transaction {
-        val changes = syncChanges(local, backup(), merged)
+    fun applySync(
+        local: LibraryBackup,
+        merged: LibraryBackup,
+        log: ReadingLog? = null,
+        place: String = DRIVE_PLACE,
+    ): SyncApplied = writableDatabase.transaction {
+        val copies = syncCopies()
+        val taken = takeSync(local, librarySynced(copies), merged, copies)
+        val changes = taken.changes
         val books = readBooks()
         val byId = books.associateBy { it.id.digest() }
-        val byKey = books.groupBy(::BackupBookKey)
-        fun bookFor(record: BackupBook) =
-            byId[record.id]?.takeIf { it.format == record.key.format } ?: byKey[record.key]?.singleOrNull()
+        val byFile = copies.associate { it.key.file to byId.getValue(it.id) }
+        fun bookFor(record: BackupBook) = taken.own[record.id]?.let(byId::get)
         for (name in merged.shelves) {
             execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
         }
-        for (record in changes.places) {
-            val book = bookFor(record) ?: continue
-            if (record.location != null) {
-                execSQL("INSERT OR REPLACE INTO reading_positions VALUES (?, ?)", arrayOf(book.id, record.location))
-                record.placedAt?.let { at ->
-                    execSQL("INSERT OR REPLACE INTO reading_position_times VALUES (?, ?)", arrayOf<Any>(book.id, at))
-                }
-            }
-            execSQL("UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
-                arrayOf<Any?>(record.progress, record.opened, book.id))
-        }
+        for (record in changes.places) writePlace((bookFor(record) ?: continue).id, record)
         val touched = HashSet<String>()
         for (change in changes.removeAttachments) {
             val book = bookFor(change.book) ?: continue
@@ -509,12 +664,16 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         }
         for (change in changes.putAttachments) {
             val book = bookFor(change.book) ?: continue
-            execSQL("INSERT OR REPLACE INTO reader_attachments VALUES (?, ?, ?, ?)",
-                arrayOf(book.id, change.attachment.kind, change.attachment.slot, change.attachment.payload))
+            writeAttachment(book.id, change.attachment)
             touched += book.id
         }
+        for (id in taken.dropElsewhere) execSQL("DELETE FROM elsewhere_books WHERE id = ?", arrayOf(id))
+        taken.putElsewhere.forEach { putElsewhere(it) }
+        execSQL("DELETE FROM sync_held WHERE place = ?", arrayOf(place))
+        for (id in taken.held + SYNC_HELD_KNOWN) execSQL("INSERT INTO sync_held VALUES (?, ?)", arrayOf(place, id))
+        log?.let { keepReadingLog(it) }
         fun studyBook(digestId: String?, key: BackupBookKey?): String? =
-            digestId?.let { byId[it]?.id } ?: key?.let { byKey[it]?.singleOrNull()?.id }
+            digestId?.let { byId[it]?.id } ?: key?.let { byFile[it.file]?.id }
         val now = System.currentTimeMillis()
         for (nb in changes.putNotebooks) {
             execSQL(
@@ -557,7 +716,18 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 arrayOf<Any?>(page.notebookId, page.page, page.payload, now),
             )
         }
-        SyncApplied(touched, changes.touchesNotebooks)
+        var linked = false
+        for (nb in changes.linkNotebooks) {
+            val book = studyBook(nb.bookId, nb.bookKey) ?: continue
+            execSQL("UPDATE study_notebooks SET book_id = ? WHERE id = ? AND book_id IS NULL", arrayOf(book, nb.id))
+            linked = true
+        }
+        for (entry in changes.linkEntries) {
+            val book = studyBook(entry.bookId, entry.bookKey) ?: continue
+            execSQL("UPDATE study_entries SET book_id = ? WHERE id = ? AND book_id IS NULL", arrayOf(book, entry.id))
+            linked = true
+        }
+        SyncApplied(touched, linked || changes.touchesNotebooks)
     }
 
     private fun SQLiteDatabase.insertBackupAttachment(book: String, attachment: BackupAttachment) {
@@ -579,6 +749,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             })
         }
         for (found in scan.books) upsertBook(found, added)
+        takeWaiting()
     }
 
     fun addOpenedBook(source: Source, found: FoundBook, added: Long) = writableDatabase.transaction {
@@ -586,6 +757,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         execSQL("INSERT OR IGNORE INTO folders VALUES (?, ?, NULL, ?)", arrayOf(source.uri, source.uri, source.name))
         upsertBook(found, added)
         execSQL("UPDATE books SET hidden = 0 WHERE id = ?", arrayOf(found.book.id))
+        takeWaiting()
     }
 
     private fun SQLiteDatabase.upsertBook(found: FoundBook, added: Long) {
@@ -1058,3 +1230,9 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
 }
 
 private val CUSTOM_TEMPLATE_ON_PAGE = Regex(""""template":"(custom:[^"]+)"""")
+
+/** Google Drive among the clouds a book may be held from; the only one on Android. */
+internal const val DRIVE_PLACE = "drive"
+
+/** Before the id of a book whose file is on another device, so that no file here can have the same. */
+internal const val ELSEWHERE_ID = "elsewhere:"

@@ -894,7 +894,7 @@ internal class ReadingModel(
                 val stats = CatalogReadingStats(
                     totals.daysMillis[today.dayOfWeek.value - 1],
                     totals.daysMillis,
-                    totals.booksMillis.values.sum(),
+                    totals.totalMillis,
                     byUiId(totals.booksMillis),
                     todayBooksMillis = byUiId(totals.todayBooksMillis),
                     weekBooksMillis = byUiId(totals.weekBooksMillis),
@@ -7034,7 +7034,7 @@ internal class ReadingModel(
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
         val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
-            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "notes.sort", "r.a.enc",
+            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
@@ -7255,6 +7255,8 @@ internal class ReadingModel(
                     refreshOpenBookAttachments()
                 }
                 if (result.touchedNotebooks) refreshStudyNotebooks(reload = true)
+                // The time read on the other devices has come with it.
+                if (state.s("screen") == "stats" || state.s("screen") == "profile") loadReadingStats()
                 if (!quiet) report(app.getString(R.string.sync_drive_done))
             } catch (error: CancellationException) {
                 throw error
@@ -7540,6 +7542,7 @@ internal class ReadingModel(
             "lib.sort" to preferences.getString("lib.sort", "recent"),
             "notes.sort" to preferences.getString("notes.sort", "recent"),
             "lib.asc" to preferences.getBoolean("lib.asc", false),
+            "lib.elsewhereHidden" to preferences.getBoolean("lib.elsewhereHidden", false),
         ))
     }
 
@@ -7946,6 +7949,8 @@ internal class ReadingModel(
                 CatalogSource(src.uri, src.name, sourceBookCounts[src.uri]?.size ?: 0)
             },
             loading = loading, hasSources = snapshot.sources.isNotEmpty(), appVersion = BuildConfig.VERSION_NAME,
+            elsewhere = snapshot.elsewhere.map { elsewhereView(it, current) },
+            finishedElsewhere = snapshot.finishedElsewhere,
         )
         state = state.withCatalog(views, catalog)
         if (knownNotebooks.isNotEmpty()) {
@@ -7957,6 +7962,16 @@ internal class ReadingModel(
         if (leader == null) syncTabs()
         pendingDeepLink?.let { (bookId, page) -> openDeepLink(bookId, page) }
     }
+
+    /** A book of another device as the library shows it. It is not among [books], so nothing here can open it. */
+    private fun elsewhereView(book: Book, now: Long) = DemoBook(
+        id = uiIds.getOrPut(book.id) { uiIds.size + 1 },
+        t = resolveBookTitle(book.title, book.filename), a = book.author, f = book.format.label, p = book.progress ?: 0,
+        series = "", sn = 0, tags = emptyList(), mb = book.size / 1048576.0, dir = "",
+        last = book.opened?.let { TimeUnit.MILLISECONDS.toDays((now - it).coerceAtLeast(0)).coerceAtMost(998).toInt() } ?: 999,
+        added = 0, pages = 0, fixed = book.format.isFixedLayout, filename = book.filename,
+        openedAt = book.opened ?: 0, elsewhere = true,
+    )
 
     private fun savePdfPosition(position: PdfReadingPosition, lastPage: Int = position.page) {
         val pages = state.document.pages

@@ -410,7 +410,7 @@ private fun ProfileTextField(
 @Composable
 private fun ReadingSummary(state: UiState, stats: CatalogReadingStats?) {
     val totalMillis = stats?.totalMillis ?: 128L * 3_600_000L
-    val finished = state.books.count { it.p == 100 }
+    val finished = state.finishedBooks
     val streak = state.i("readingStreak")
     val todayMinutes = ((stats?.todayMillis ?: 42L * 60_000L) / 60_000L).toInt().coerceAtLeast(0)
     val goal = state.i("opt.goal", DAILY_GOAL_DEFAULT).coerceIn(DAILY_GOAL_MIN, DAILY_GOAL_MAX)

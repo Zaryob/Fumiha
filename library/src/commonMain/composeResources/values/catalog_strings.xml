@@ -74,14 +74,14 @@
     <string name="catalog_sync_status_disconnected">Not connected</string>
     <string name="catalog_sync_never">Not synced yet</string>
     <string name="catalog_sync_drive">Sync with Google Drive</string>
-    <string name="catalog_sync_drive_help">Keeps reading settings, places, highlights, notes and notebooks alike on your devices, in Fumiha's own folder in your Drive. Books, voices and dictionaries stay on each device.</string>
+    <string name="catalog_sync_drive_help">Keeps reading settings, places, reading time, highlights, notes and notebooks alike on your devices, in Fumiha's own folder in your Drive. Books, voices and dictionaries stay on each device.</string>
     <string name="catalog_sync_drive_last">Last synced: %1$s</string>
     <string name="catalog_sync_connect">Connect</string>
     <string name="catalog_sync_now">Sync now</string>
     <string name="catalog_sync_forget">Disconnect and delete</string>
     <string name="catalog_sync_forget_help">Deletes the copy on Google Drive and takes back Fumiha's permission. What is on this device stays.</string>
     <string name="catalog_sync_icloud">Sync with iCloud</string>
-    <string name="catalog_sync_icloud_help">Keeps places, highlights, notes and notebooks alike on your iPhone and iPad, in your own iCloud. Books stay on each device.</string>
+    <string name="catalog_sync_icloud_help">Keeps places, reading time, highlights, notes and notebooks alike on your iPhone and iPad, in your own iCloud. Books stay on each device.</string>
     <string name="catalog_sync_turn_on">Turn on</string>
     <string name="catalog_sync_icloud_off">Turn off and delete</string>
     <string name="catalog_sync_icloud_off_help">Deletes the copy in iCloud. What is on this device stays.</string>

@@ -74,14 +74,14 @@
     <string name="catalog_sync_status_disconnected">Bağlı değil</string>
     <string name="catalog_sync_never">Henüz eşitlenmedi</string>
     <string name="catalog_sync_drive">Google Drive ile eşitle</string>
-    <string name="catalog_sync_drive_help">Okuma ayarlarını, kalınan yerleri, vurguları, notları ve defterleri cihazlarınızda aynı tutar; Drive'ınızda Fumiha'ya ayrılmış klasörde. Kitaplar, sesler ve sözlükler her cihazda kalır.</string>
+    <string name="catalog_sync_drive_help">Okuma ayarlarını, kalınan yerleri, okuma süresini, vurguları, notları ve defterleri cihazlarınızda aynı tutar; Drive'ınızda Fumiha'ya ayrılmış klasörde. Kitaplar, sesler ve sözlükler her cihazda kalır.</string>
     <string name="catalog_sync_drive_last">Son eşitleme: %1$s</string>
     <string name="catalog_sync_connect">Bağlan</string>
     <string name="catalog_sync_now">Şimdi eşitle</string>
     <string name="catalog_sync_forget">Bağlantıyı kes ve sil</string>
     <string name="catalog_sync_forget_help">Google Drive'daki kopyayı siler ve Fumiha'nın iznini geri alır. Bu cihazdakiler yerinde kalır.</string>
     <string name="catalog_sync_icloud">iCloud ile eşitle</string>
-    <string name="catalog_sync_icloud_help">Kalınan yerleri, vurguları, notları ve defterleri iPhone ve iPad'inizde aynı tutar; kendi iCloud'unuzda. Kitaplar her cihazda kalır.</string>
+    <string name="catalog_sync_icloud_help">Kalınan yerleri, okuma süresini, vurguları, notları ve defterleri iPhone ve iPad'inizde aynı tutar; kendi iCloud'unuzda. Kitaplar her cihazda kalır.</string>
     <string name="catalog_sync_turn_on">Aç</string>
     <string name="catalog_sync_icloud_off">Kapat ve sil</string>
     <string name="catalog_sync_icloud_off_help">iCloud'daki kopyayı siler. Bu cihazdakiler yerinde kalır.</string>

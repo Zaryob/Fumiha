@@ -769,7 +769,8 @@ class ReaderToolsTest {
             val stats = library.readingSessions(listOf(10, 15, 30))
             assertEquals(listOf(5L, 10L), stats.daysMillis)
             assertEquals(mapOf("id" to 25L), stats.booksMillis)
-            assertEquals(mapOf("id" to 10L), stats.weekBooksMillis)
+            // What runs over the edges of the week is cut there, as the days are.
+            assertEquals(mapOf("id" to 15L), stats.weekBooksMillis)
             val book = Book("id", "A.pdf", BookFormat.PDF, "A", size = 1)
             library.addReadingCoverage(book, BitSet().apply { set(0) })
             library.addReadingCoverage(book, BitSet().apply { set(8) })

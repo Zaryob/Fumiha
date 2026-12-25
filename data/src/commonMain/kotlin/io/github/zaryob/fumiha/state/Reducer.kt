@@ -130,6 +130,11 @@ internal class Reducer(private var state: UiState) {
                 save("lib.book", delta)
                 save("sheet", "book")
             }
+            // A book whose file is on another device: told so, in place of being opened.
+            "elsewhere" -> {
+                save("lib.book", delta)
+                save("sheet", "elsewhere")
+            }
             "open" -> open(delta)
             "tabclose" -> closeTab(delta)
             "finish" -> state = state.copy(books = state.books.map { book ->

@@ -4,8 +4,9 @@ import kotlin.random.Random
 
 /**
  * What one device sends another through the reader's own cloud folder: the reading settings, the
- * place reached in each book, its marks and notes, and the notebooks. Books themselves, voices and
- * dictionaries stay on each device; a book is known only by its name, size and author.
+ * place reached in each book, its marks and notes, the notebooks, and when each book was read. Books
+ * themselves, voices and dictionaries stay on each device; a book is known by its file's name and
+ * size, and is shown by its title and author where its file is not.
  */
 data class SyncState(
     val library: LibraryBackup,
@@ -24,6 +25,11 @@ data class SyncState(
      * back in on the next sync, so an older app can never lose the profile for good.
      */
     val profile: SyncProfile? = null,
+    /**
+     * When each book was read, on every device that ever synced. Optional like the profile, and kept
+     * the same way: an older version drops it from the file, and each device puts back all it knows.
+     */
+    val readingLog: ReadingLog? = null,
 ) {
     fun toJson(): String = buildString {
         append("{\"version\":").append(SYNC_VERSION)
@@ -38,10 +44,14 @@ data class SyncState(
             appendQuoted(value)
         }
         append('}')
-        // The profile stands before the library: the reader above finds the library by its own
+        // The profile and the reading log stand before the library: the reader above finds the library by its own
         // field name and reads everything before it as small fields.
         profile?.let {
             append(",\"profile\":")
+            append(it.toJson())
+        }
+        readingLog?.let {
+            append(",\"readingLog\":")
             append(it.toJson())
         }
         append(",\"library\":")
@@ -77,6 +87,7 @@ data class SyncState(
                     settingsAt = (fields["settingsAt"] as? Number)?.toLong() ?: 0L,
                     generation = fields["generation"] as? String ?: "",
                     profile = (fields["profile"] as? Map<*, *>)?.let { SyncProfile.read(it) },
+                    readingLog = fields["readingLog"]?.let { ReadingLog.read(it as Map<*, *>) },
                 )
             } catch (error: Exception) {
                 throw SyncUnreadableException("Cannot read the library", error)
@@ -173,31 +184,74 @@ data class SyncProfile(
 /** A cloud copy that is there but cannot be read here; the sync stops and writes nothing. */
 class SyncUnreadableException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** What one sync does: the state this device and the cloud take, and whether the cloud copy is written. */
-class SyncPlan(val merged: SyncState, val write: Boolean)
+/**
+ * What one sync does: the state this device and the cloud take, whether the cloud copy is written,
+ * and whether it [brought] this device anything another cloud may not have yet.
+ */
+class SyncPlan(val merged: SyncState, val write: Boolean, val brought: Boolean)
 
 /**
  * One sync, decided before anything is written. [remotes] is the cloud copy's text, then any versions
  * of it the cloud kept side by side after two devices wrote at once; empty when there is no copy.
- * [base] is what this device kept from its last sync. Throws, and nothing is to be written, when any
- * of the cloud's texts cannot be read.
+ * [base] is what this device kept from its last sync, and [held] the ids of the books it had taken
+ * from it then ([SyncTaken.held]); null when that was not written down yet, by an earlier version.
+ * Throws, and nothing is to be written, when any of the cloud's texts cannot be read.
  */
 @Throws(Exception::class)
-fun planSync(local: SyncState, remotes: List<String>, base: String?): SyncPlan {
-    if (remotes.isEmpty()) return SyncPlan(local.copy(generation = newSyncId()), write = true)
+fun planSync(local: SyncState, remotes: List<String>, base: String?, held: Set<String>?): SyncPlan {
+    if (remotes.isEmpty()) return SyncPlan(local.copy(generation = newSyncId()), write = true, brought = false)
     val states = remotes.map { SyncState.read(it) }
     val first = states.first()
     // Versions written side by side are joined keeping everything; neither is taken to have removed anything.
     val remote = states.drop(1).fold(first) { joined, other -> mergeSync(joined, other).copy(generation = first.generation) }
     val agreed = base?.let { SyncState.fromJson(it) }?.takeIf { it.generation == remote.generation }
-    val merged = mergeSync(local, remote, agreed)
-    return SyncPlan(merged, write = states.size > 1 || merged != first)
+    val merged = if (held == null) mergeSync(local, remote, agreed?.let { it.copy(library = it.library.surelyHeldBy(local.library)) })
+    else mergeSync(local, remote, agreed, held)
+    val brought = merged.readingLog != local.readingLog || merged.profile != local.profile ||
+        !merged.library.saysTheSameAs(local.library)
+    return SyncPlan(merged, write = states.size > 1 || !merged.saysTheSameAs(first), brought = brought)
+}
+
+/**
+ * What an earlier version kept from its last sync, with only the books this device surely held then.
+ * That version kept the books of other devices in the same list and did not say which they were. One
+ * whose file came here since has none of its marks yet, and they are not to be taken for removed.
+ */
+private fun LibraryBackup.surelyHeldBy(local: LibraryBackup): LibraryBackup {
+    val here = local.books.associateBy { it.id }
+    return copy(books = books.filter { old ->
+        val book = here[old.id] ?: return@filter false
+        // A mark's name and a drawing are like no other; the time a place was saved is as good.
+        (old.placedAt != null && old.placedAt == book.placedAt) ||
+            old.attachments.any { (it.kind == "annotation" || it.kind == "ink") && it in book.attachments }
+    })
+}
+
+/**
+ * Whether the two say the same, whichever device wrote them: each names books by ids of its own and
+ * lists things in its own order, and a file that differs only in that need not be written again.
+ */
+private fun SyncState.saysTheSameAs(other: SyncState): Boolean =
+    settings == other.settings && settingsAt == other.settingsAt && generation == other.generation &&
+        profile == other.profile && readingLog == other.readingLog && library.saysTheSameAs(other.library)
+
+private fun LibraryBackup.saysTheSameAs(other: LibraryBackup): Boolean {
+    fun LibraryBackup.said() = listOf(
+        shelves.toSet(),
+        books.associate { book ->
+            book.key.file to listOf(book.shelf != null, book.place, book.attachments.toSet())
+        },
+        studyNotebooks.associate { it.id to (it.copy(bookId = null, bookKey = null) to it.bookKey?.file) },
+        studyEntries.associate { it.id to (it.copy(bookId = null, bookKey = null) to it.bookKey?.file) },
+        studyPages.toSet(),
+    )
+    return books.size == other.books.size && said() == other.said()
 }
 
 /**
  * Two devices' states made one, given [base], the state both agreed on at their last sync (null on
  * the first). Settings come whole from the device that changed them last. A book is the same book on
- * both when its name, format, size, title and author agree.
+ * both when its file's name, format and size agree (see [BookFile]).
  *
  * Where only one device changed something since [base], its change stands. Where both changed it,
  * the place reached and the marks come from the device that opened the book last, and a notebook,
@@ -208,15 +262,19 @@ fun planSync(local: SyncState, remotes: List<String>, base: String?): SyncPlan {
  * What one device removed since [base] is removed from the result, even if the other changed it
  * meanwhile; without a base nothing is removed. Books themselves are never removed: each device keeps
  * its own, and a book only the other has is carried along for it.
+ *
+ * [held] are the ids of the books this device had taken when [base] was agreed on, all when null.
+ * The rest of [base] was not here then, so what this device lacks of it was never removed.
  */
-fun mergeSync(local: SyncState, remote: SyncState, base: SyncState? = null): SyncState {
+fun mergeSync(local: SyncState, remote: SyncState, base: SyncState? = null, held: Set<String>? = null): SyncState {
     val settings = if (remote.settingsAt > local.settingsAt) remote.settings else local.settings
     return SyncState(
-        mergeLibraries(local.library, remote.library, base?.library),
+        mergeLibraries(local.library, remote.library, base?.library, held),
         settings,
         maxOf(local.settingsAt, remote.settingsAt),
         remote.generation,
         mergeProfile(local.profile, remote.profile),
+        remote.readingLog?.let { theirs -> local.readingLog?.plus(theirs) ?: theirs } ?: local.readingLog,
     )
 }
 
@@ -249,37 +307,27 @@ private fun SyncProfile.withPhotoOf(other: SyncProfile?): SyncProfile {
     return copy(photo = other.photo, photoHash = other.photoHash)
 }
 
-fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBackup? = null): LibraryBackup {
+/** Joins two libraries as [mergeSync] says. */
+fun mergeLibraries(
+    local: LibraryBackup,
+    remote: LibraryBackup,
+    base: LibraryBackup? = null,
+    held: Set<String>? = null,
+): LibraryBackup {
     @Suppress("NAME_SHADOWING")
-    val remote = separateClashingNotebooks(local, remote, base)
-    val baseBooks = base?.books?.associateBy { it.key }
-    val localBooks = local.books.associateBy { it.key }
-    val remoteBooks = remote.books.associateBy { it.key }
-    val books = (localBooks.keys + remoteBooks.keys).map { key ->
-        val mine = localBooks[key]
-        val theirs = remoteBooks[key]
-        if (mine == null || theirs == null) return@map (mine ?: theirs)!!
-        val old = baseBooks?.get(key)
-        val remoteLater = (theirs.opened ?: 0L) > (mine.opened ?: 0L)
-        // Where both moved on, the place saved last stands; a book merely opened later does not take
-        // the reader back. Places kept before their time was written fall back on the opening.
-        val placedLater = mine.placedAt?.let { here -> theirs.placedAt?.let { there -> there > here } } ?: remoteLater
-        val placeFromTheirs = theirsWin(old?.place, mine.place, theirs.place, placedLater)
-        val (won, lost) = if (placeFromTheirs) theirs to mine else mine to theirs
-        val attachments = mergeKeyed(
-            base = baseBooks?.let { old?.attachments.orEmpty().associateBy { it.kind to it.slot } },
-            local = mine.attachments.associateBy { it.kind to it.slot },
-            remote = theirs.attachments.associateBy { it.kind to it.slot },
-        ) { _, _ -> remoteLater }
-        mine.copy(
-            shelf = mine.shelf ?: theirs.shelf,
-            progress = won.progress ?: lost.progress,
-            location = won.location ?: lost.location,
-            opened = won.opened ?: lost.opened,
-            attachments = attachments.values.toList(),
-            placedAt = won.placedAt ?: lost.placedAt,
-        )
-    }
+    val local = local.withOneRecordPerFile()
+    @Suppress("NAME_SHADOWING")
+    val remote = separateClashingNotebooks(local, remote.withOneRecordPerFile(), base)
+    val agreedBooks = base?.withOneRecordPerFile()?.books.orEmpty()
+    val agreedByFile = agreedBooks.associateBy { it.key.file }
+    val agreedById = agreedBooks.associateBy { it.id }
+    val theirsOf = pairBooks(local.books, remote.books)
+    val shared = theirsOf.values.mapTo(HashSet()) { it.key.file }
+    val books = local.books.map { mine ->
+        val theirs = theirsOf[mine.id] ?: return@map mine
+        val old = (agreedByFile[mine.key.file] ?: agreedById[mine.id])?.takeIf { held == null || mine.id in held }
+        if (old == null) joinBooks(mine, theirs) else mergeBook(mine, theirs, old)
+    } + remote.books.filter { it.key.file !in shared }
 
     val localNotebooks = local.studyNotebooks.associateBy { it.id }
     val remoteNotebooks = remote.studyNotebooks.associateBy { it.id }
@@ -289,14 +337,23 @@ fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBac
         base = base?.studyNotebooks?.associateBy { it.id },
         local = localNotebooks,
         remote = remoteNotebooks,
-        same = { a, b -> a.copy(bookId = null) == b.copy(bookId = null) },
-    ) { mine, theirs -> theirs.updatedAt > mine.updatedAt }
+        same = ::sameNotebook,
+    ) { mine, theirs -> theirs.updatedAt > mine.updatedAt }.mapValues { (id, won) ->
+        if (won.bookKey != null) won else localNotebooks[id]?.takeIf { it.bookKey != null }.or(remoteNotebooks[id])
+            ?.let { won.copy(bookId = it.bookId, bookKey = it.bookKey) } ?: won
+    }
+    val localEntries = local.studyEntries.associateBy { it.id }
+    val remoteEntries = remote.studyEntries.associateBy { it.id }
     val entries = mergeKeyed(
         base = base?.studyEntries?.associateBy { it.id },
-        local = local.studyEntries.associateBy { it.id },
-        remote = remote.studyEntries.associateBy { it.id },
+        local = localEntries,
+        remote = remoteEntries,
         same = ::sameEntry,
-    ) { _, theirs -> remoteChangedLater(theirs.notebookId) }.values.filter { it.notebookId in notebooks }
+    ) { _, theirs -> remoteChangedLater(theirs.notebookId) }.values.filter { it.notebookId in notebooks }.map { won ->
+        // A device without the book does not know what the entry is about; the one that has it does.
+        if (won.bookKey != null) won else localEntries[won.id]?.takeIf { it.bookKey != null }.or(remoteEntries[won.id])
+            ?.let { won.copy(bookId = it.bookId, bookKey = it.bookKey) } ?: won
+    }
     val pages = mergeKeyed(
         base = base?.studyPages?.associateBy { it.notebookId to it.page },
         local = local.studyPages.associateBy { it.notebookId to it.page },
@@ -304,19 +361,93 @@ fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBac
     ) { _, theirs -> remoteChangedLater(theirs.notebookId) }.values.filter { it.notebookId in notebooks }
     return LibraryBackup(
         shelves = (local.shelves + remote.shelves).distinct(),
-        books = books,
+        books = withIdsOfTheirOwn(books),
         studyNotebooks = notebooks.values.toList(),
         studyEntries = entries,
         studyPages = pages,
     )
 }
 
+/** The other side's record of each of [local], by the id of the book here: of the same file, or else of the same id. */
+private fun pairBooks(local: List<BackupBook>, remote: List<BackupBook>): Map<String, BackupBook> {
+    val byFile = remote.associateBy { it.key.file }
+    val pairs = HashMap<String, BackupBook>()
+    for (mine in local) byFile[mine.key.file]?.let { pairs[mine.id] = it }
+    // A file renamed or written to since the last sync keeps its id, and is the same book.
+    val taken = pairs.values.mapTo(HashSet()) { it.key.file }
+    val byId = remote.filter { it.key.file !in taken }.associateBy { it.id }
+    for (mine in local) {
+        if (mine.id in pairs) continue
+        byId[mine.id]?.takeIf { it.key.format == mine.key.format }?.let { pairs[mine.id] = it }
+    }
+    return pairs
+}
+
+/** One book as both devices have it, given [old], what they agreed on last; see [mergeSync]. */
+private fun mergeBook(mine: BackupBook, theirs: BackupBook, old: BackupBook): BackupBook {
+    val remoteLater = (theirs.opened ?: 0L) > (mine.opened ?: 0L)
+    val placeFromTheirs = theirsWin(old.place, mine.place, theirs.place, placedLater(mine, theirs))
+    val (won, lost) = if (placeFromTheirs) theirs to mine else mine to theirs
+    val agreed = old.attachments.associateBy { it.kind to it.slot }
+    val here = mine.attachments.associateBy { it.kind to it.slot }
+    val there = theirs.attachments.associateBy { it.kind to it.slot }
+    val attachments = mergeKeyed(agreed, here, there) { _, _ -> remoteLater }.map { (slot, taken) ->
+        // Both made something in a slot that was empty when they last agreed: neither replaces the other.
+        val ours = here[slot]
+        val other = there[slot]
+        if (slot in agreed || ours == null || other == null) taken else joinAttachments(ours, other, remoteLater)
+    }
+    return mine.copy(
+        shelf = mine.shelf ?: theirs.shelf,
+        progress = won.progress ?: lost.progress,
+        location = won.location ?: lost.location,
+        opened = won.opened ?: lost.opened,
+        attachments = attachments,
+        placedAt = won.placedAt ?: lost.placedAt,
+    )
+}
+
+/**
+ * The books with no id given twice, which would make the file unreadable on every device. Two may
+ * come to share one when a file was renamed and another took its name; the first keeps the id.
+ */
+private fun withIdsOfTheirOwn(books: List<BackupBook>): List<BackupBook> {
+    val taken = HashSet<String>()
+    if (books.all { taken.add(it.id) }) return books
+    taken.clear()
+    val all = books.mapTo(HashSet()) { it.id }
+    return books.map { book ->
+        if (taken.add(book.id)) return@map book
+        var id = book.id
+        while (id in all) id = nextId(id, book.key)
+        all += id
+        taken += id
+        book.copy(id = id)
+    }
+}
+
+/** An id of the same form, always the same for the same book, so that two devices come to the same one. */
+private fun nextId(id: String, key: BackupBookKey): String {
+    val text = "$id|${key.filename}|${key.format.name}|${key.size}|${key.title}|${key.author}"
+    return (0 until 4).joinToString("") { part ->
+        var hash = -0x340d631b7bdddcdbL + part
+        for (ch in text) hash = (hash xor ch.code.toLong()) * 0x100000001b3L
+        hash.toULong().toString(16).padStart(16, '0')
+    }
+}
+
+private fun <V : Any> V?.or(other: V?): V? = this ?: other
+
 private data class Place(val progress: Int?, val location: String?, val opened: Long?, val placedAt: Long?)
 
 private val BackupBook.place get() = Place(progress, location, opened, placedAt)
 
+private fun sameNotebook(a: BackupStudyNotebook, b: BackupStudyNotebook) =
+    a.copy(bookId = null, bookKey = null) == b.copy(bookId = null, bookKey = null)
+
 /** An entry's own content; which book it points to is written differently on each device. */
-private fun sameEntry(a: BackupStudyEntry, b: BackupStudyEntry) = a.copy(bookId = null) == b.copy(bookId = null)
+private fun sameEntry(a: BackupStudyEntry, b: BackupStudyEntry) =
+    a.copy(bookId = null, bookKey = null) == b.copy(bookId = null, bookKey = null)
 
 /**
  * Whether the other device's copy is taken where the two differ: the one that kept what both last
@@ -400,6 +531,9 @@ class SyncChanges(
     val removeEntries: List<String>,
     val putPages: List<BackupStudyPage>,
     val removePages: List<BackupStudyPage>,
+    /** Notebooks and entries that are as they were, but whose book the other device knows and this one did not. */
+    val linkNotebooks: List<BackupStudyNotebook> = emptyList(),
+    val linkEntries: List<BackupStudyEntry> = emptyList(),
 ) {
     /** The books whose marks, notes or ink change. */
     val touchedBooks: Set<BackupBookKey> get() = (putAttachments + removeAttachments).mapTo(HashSet()) { it.book.key }
@@ -417,14 +551,14 @@ class SyncAttachment(val book: BackupBook, val attachment: BackupAttachment)
  * Only what differs is written.
  */
 fun syncChanges(local: LibraryBackup, current: LibraryBackup, merged: LibraryBackup): SyncChanges {
-    val localBooks = local.books.associateBy { it.key }
-    val currentBooks = current.books.associateBy { it.key }
+    val localBooks = local.books.associateBy { it.key.file }
+    val currentBooks = current.books.associateBy { it.key.file }
     val places = ArrayList<BackupBook>()
     val putAttachments = ArrayList<SyncAttachment>()
     val removeAttachments = ArrayList<SyncAttachment>()
     for (record in merged.books) {
-        val before = localBooks[record.key]
-        val present = currentBooks[record.key]
+        val before = localBooks[record.key.file]
+        val present = currentBooks[record.key.file]
         // A book removed here while the sync was away is left alone.
         if (before != null && present == null) continue
         if (before?.place == present?.place && record.place != present?.place) places += record
@@ -448,11 +582,13 @@ fun syncChanges(local: LibraryBackup, current: LibraryBackup, merged: LibraryBac
         local.studyNotebooks.associateBy { it.id },
         current.studyNotebooks.associateBy { it.id },
         merged.studyNotebooks.associateBy { it.id },
+        ::sameNotebook,
     )
     val entries = diff(
         local.studyEntries.associateBy { it.id },
         current.studyEntries.associateBy { it.id },
         merged.studyEntries.associateBy { it.id },
+        ::sameEntry,
     )
     val pages = diff(
         local.studyPages.associateBy { it.notebookId to it.page },
@@ -470,28 +606,36 @@ fun syncChanges(local: LibraryBackup, current: LibraryBackup, merged: LibraryBac
         removeEntries = entries.remove.filter { it.notebookId in keptNotebooks }.map { it.id },
         putPages = pages.put,
         removePages = pages.remove.filter { it.notebookId in keptNotebooks },
+        linkNotebooks = notebooks.alike.filter { (now, wanted) -> now.bookKey == null && wanted.bookKey != null }.map { it.second },
+        linkEntries = entries.alike.filter { (now, wanted) -> now.bookKey == null && wanted.bookKey != null }.map { it.second },
     )
 }
 
-private class Diff<V>(val put: List<V>, val remove: List<V>)
+private class Diff<V>(val put: List<V>, val remove: List<V>, val alike: List<Pair<V, V>>)
 
-private fun <K, V> diff(local: Map<K, V>, current: Map<K, V>, merged: Map<K, V>): Diff<V> {
+private fun <K, V> diff(
+    local: Map<K, V>,
+    current: Map<K, V>,
+    merged: Map<K, V>,
+    same: (V, V) -> Boolean = { a, b -> a == b },
+): Diff<V> {
     val put = ArrayList<V>()
     val remove = ArrayList<V>()
+    val alike = ArrayList<Pair<V, V>>()
     for (key in current.keys + merged.keys) {
         val now = current[key]
         if (local[key] != now) continue
         val wanted = merged[key]
         when {
-            wanted == now -> Unit
-            wanted == null -> remove += now!!
+            wanted == null -> now?.let { remove += it }
+            now != null && same(now, wanted) -> alike += now to wanted
             else -> put += wanted
         }
     }
-    return Diff(put, remove)
+    return Diff(put, remove, alike)
 }
 
-private fun StringBuilder.appendQuoted(text: String) {
+internal fun StringBuilder.appendQuoted(text: String) {
     append('"')
     for (ch in text) when {
         ch == '"' -> append("\\\"")

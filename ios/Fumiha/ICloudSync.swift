@@ -58,6 +58,8 @@ final class ICloudSync: @unchecked Sendable {
     /// A sync that has written iCloud and waits for this device to take `merged`; see `accept`.
     struct Pending {
         let merged: SyncState
+        /// Whether it brought this device anything another cloud may not have yet.
+        let brought: Bool
         fileprivate let json: String
     }
 
@@ -65,7 +67,7 @@ final class ICloudSync: @unchecked Sendable {
     /// `merged` and then calls `accept`; until it does, the next sync does not count on it. A copy
     /// that is there but cannot be read (not downloaded yet, or written by a newer version) stops
     /// the sync with an error and nothing is written. Call off the main thread.
-    func sync(local: SyncState) throws -> Pending {
+    func sync(local: SyncState, held: Set<String>? = nil) throws -> Pending {
         guard let url = remoteURL() else { throw CocoaError(.fileNoSuchFile) }
         try? FileManager.default.startDownloadingUbiquitousItem(at: url)
         // A copy iCloud knows of but has not brought down yet is not "no copy".
@@ -91,7 +93,7 @@ final class ICloudSync: @unchecked Sendable {
         // Earlier versions kept a copy of the state before each sync that nothing ever read.
         try? FileManager.default.removeItem(at: supportDirectory.appendingPathComponent("before-last-sync.json"))
         let base = try? String(contentsOf: baseURL, encoding: .utf8)
-        let plan = try LibrarySyncKt.planSync(local: local, remotes: texts, base: base)
+        let plan = try LibrarySyncKt.planSync(local: local, remotes: texts, base: base, held: held)
         let json = plan.merged.toJson()
         if plan.write {
             var writeError: Error?
@@ -105,7 +107,7 @@ final class ICloudSync: @unchecked Sendable {
                 try? NSFileVersion.removeOtherVersionsOfItem(at: url)
             }
         }
-        return Pending(merged: plan.merged, json: json)
+        return Pending(merged: plan.merged, brought: plan.brought, json: json)
     }
 
     /// Records that this device now holds what `pending` wrote, so the next sync knows what was

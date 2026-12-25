@@ -199,6 +199,8 @@ final class DriveSync: @unchecked Sendable {
     /// A sync that has written Drive and waits for this device to take `merged`; see `accept`.
     struct Pending {
         let merged: SyncState
+        /// Whether it brought this device anything another cloud may not have yet.
+        let brought: Bool
         fileprivate let json: String
         fileprivate let account: String
     }
@@ -206,7 +208,7 @@ final class DriveSync: @unchecked Sendable {
     /// Merges `local` with the Drive copy and writes the result back, like Android's DriveSync:
     /// read, plan, check the copy did not change meanwhile, then write. A copy that is there but
     /// cannot be read stops the sync with an error and nothing is written. Call off the main thread.
-    func sync(local: SyncState) async throws -> Pending {
+    func sync(local: SyncState, held: Set<String>? = nil) async throws -> Pending {
         guard let account = tokens.read(Account.refresh) else { throw DriveError.notConnected }
         try? FileManager.default.removeItem(at: supportDirectory.appendingPathComponent("before-last-sync.json"))
         let base = try? String(contentsOf: baseURL, encoding: .utf8)
@@ -218,7 +220,7 @@ final class DriveSync: @unchecked Sendable {
                 let (text, etag) = try await download(fileID, token: token)
                 remote = (fileID, text, etag)
             }
-            let plan = try LibrarySyncKt.planSync(local: local, remotes: remote.map { [$0.text] } ?? [], base: base)
+            let plan = try LibrarySyncKt.planSync(local: local, remotes: remote.map { [$0.text] } ?? [], base: base, held: held)
             let json = plan.merged.toJson()
             if plan.write {
                 if let remote {
@@ -236,7 +238,7 @@ final class DriveSync: @unchecked Sendable {
                     try await upload(nil, json: json, etag: nil, token: token)
                 }
             }
-            return Pending(merged: plan.merged, json: json, account: account)
+            return Pending(merged: plan.merged, brought: plan.brought, json: json, account: account)
         }
         throw DriveError.unstable
     }

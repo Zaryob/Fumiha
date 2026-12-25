@@ -101,6 +101,10 @@ data class LibrarySnapshot(
     val folders: List<Folder> = emptyList(),
     val shelves: List<Bookshelf> = emptyList(),
     val books: List<Book> = emptyList(),
+    /** Books synced from other devices whose file is not on this one: to be seen, not opened. */
+    val elsewhere: List<Book> = emptyList(),
+    /** Books read to the end that are not among [books], but count on the devices synced with. */
+    val finishedElsewhere: Int = 0,
 )
 
 data class ReaderNotes(val annotations: Map<String, String>, val ink: Map<String, String>, val text: String)
@@ -109,6 +113,8 @@ data class ReadingSessionTotals(
     val booksMillis: Map<String, Long>,
     val todayBooksMillis: Map<String, Long> = emptyMap(),
     val weekBooksMillis: Map<String, Long> = emptyMap(),
+    /** All of it, a minute read on two devices at once counted once; less than the books' sum when two were read at once. */
+    val totalMillis: Long = booksMillis.values.sum(),
 )
 
 data class LibraryPreferences(
