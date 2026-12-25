@@ -625,19 +625,10 @@ internal class ReadingModel(
                     "itemId" to item.id,
                 ),
             )
-            refreshBookScrapQuotes()
+            readQuotesOnceSaved()
         },
-        onPagesRearranged = {
-            // The book's list of quotes names notebook pages by number; read it again once saved.
-            viewModelScope.launch {
-                try {
-                    scrapbook.awaitWrites()
-                } catch (_: IllegalStateException) {
-                    // The write failure is already reported; the list is read as storage has it.
-                }
-                refreshBookScrapQuotes()
-            }
-        },
+        // The book's list of quotes names notebook pages by number.
+        onPagesRearranged = { readQuotesOnceSaved() },
     )
     private var notebookRefresh: Job? = null
     /** One choice of a book's notebook at a time: two first opens must not make two notebooks. */
@@ -8503,6 +8494,18 @@ internal class ReadingModel(
             id, "quote", 0f, 0f, width, text, bookKey = book.id, bookTitle = title,
             page = page, location = target.copy(page = page).encodeCitation(), pageLabel = label,
         )
+    }
+
+    /** The list of a book's quotes is read from storage: read any sooner it lacked the one just placed. */
+    private fun readQuotesOnceSaved() {
+        viewModelScope.launch {
+            try {
+                scrapbook.awaitWrites()
+            } catch (_: IllegalStateException) {
+                // The write failure is already reported; the list is read as storage has it.
+            }
+            refreshBookScrapQuotes()
+        }
     }
 
     private fun refreshBookScrapQuotes(targetBookId: String? = readingBook?.id) {
