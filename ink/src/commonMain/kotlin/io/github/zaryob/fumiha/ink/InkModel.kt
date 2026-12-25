@@ -400,25 +400,94 @@ internal fun strokeErasedBy(
 /**
  * The eraser path as a closed region when it was drawn as a loop, so the area eraser clears what
  * the loop encloses and not only the ink under its outline. A back-and-forth rub also ends near
- * where it began but encloses almost nothing, and stays a plain rub.
+ * where it began but encloses almost nothing, and stays a plain rub. A loop whose ends run on past
+ * each other is closed where its line crosses itself. Ask [insideEraserLoop] what lies in it.
  */
 fun eraserLoop(points: List<Pair<Float, Float>>): List<Pair<Float, Float>>? {
     if (points.size < 6) return null
-    val perimeter = points.zipWithNext().sumOf { (a, b) ->
-        kotlin.math.hypot((b.first - a.first).toDouble(), (b.second - a.second).toDouble())
-    }.toFloat()
-    val first = points.first()
-    val last = points.last()
-    val gap = kotlin.math.hypot((last.first - first.first).toDouble(), (last.second - first.second).toDouble()).toFloat()
-    if (perimeter < 90f || gap > perimeter * 0.25f) return null
+    val perimeter = pathLength(points)
+    if (perimeter < LOOP_LEAST) return null
+    val gap = distance(points.first(), points.last())
+    if (gap <= perimeter * 0.25f && enclosesEnough(points, perimeter)) return points
+    return crossedLoop(points, perimeter)
+}
+
+/** A round shorter than this is a dab of the eraser, not a loop. */
+private const val LOOP_LEAST = 90f
+
+private fun distance(a: Pair<Float, Float>, b: Pair<Float, Float>): Float =
+    kotlin.math.hypot((b.first - a.first).toDouble(), (b.second - a.second).toDouble()).toFloat()
+
+private fun pathLength(points: List<Pair<Float, Float>>): Float =
+    points.zipWithNext().sumOf { (a, b) -> distance(a, b).toDouble() }.toFloat()
+
+private fun loopArea(points: List<Pair<Float, Float>>): Double {
     var twiceArea = 0.0
     for (i in points.indices) {
         val (x1, y1) = points[i]
         val (x2, y2) = points[(i + 1) % points.size]
         twiceArea += x1.toDouble() * y2 - x2.toDouble() * y1
     }
-    val area = kotlin.math.abs(twiceArea) / 2.0
-    return points.takeIf { area >= perimeter.toDouble() * perimeter * 0.012 }
+    return kotlin.math.abs(twiceArea) / 2.0
+}
+
+private fun enclosesEnough(points: List<Pair<Float, Float>>, perimeter: Float): Boolean =
+    loopArea(points) >= perimeter.toDouble() * perimeter * 0.012
+
+/**
+ * The widest part of the path that leaves a point and comes back to it by crossing itself, when it
+ * makes up a good part of the path. The crossings of a rub cut off slivers, which enclose nothing.
+ */
+private fun crossedLoop(points: List<Pair<Float, Float>>, length: Float): List<Pair<Float, Float>>? {
+    // A stylus reports hundreds of points; a couple of hundred show the crossings as well.
+    val step = maxOf(2f, length / 200f)
+    val path = ArrayList<Pair<Float, Float>>()
+    for (point in points) if (path.isEmpty() || distance(path.last(), point) >= step) path += point
+    var best: List<Pair<Float, Float>>? = null
+    var bestArea = 0.0
+    for (i in 0 until path.lastIndex) for (j in i + 2 until path.lastIndex) {
+        val at = crossing(path[i], path[i + 1], path[j], path[j + 1]) ?: continue
+        val loop = listOf(at) + path.subList(i + 1, j + 1)
+        val around = pathLength(loop) + distance(loop.last(), at)
+        if (around < LOOP_LEAST || around < length * 0.4f || !enclosesEnough(loop, around)) continue
+        val area = loopArea(loop)
+        if (area > bestArea) {
+            best = loop
+            bestArea = area
+        }
+    }
+    return best
+}
+
+/** Where the lines a-b and c-d cross, or null when they do not. */
+private fun crossing(
+    a: Pair<Float, Float>, b: Pair<Float, Float>, c: Pair<Float, Float>, d: Pair<Float, Float>,
+): Pair<Float, Float>? {
+    val rx = b.first - a.first
+    val ry = b.second - a.second
+    val sx = d.first - c.first
+    val sy = d.second - c.second
+    val cross = rx * sy - ry * sx
+    if (kotlin.math.abs(cross) < 1e-6f) return null
+    val t = ((c.first - a.first) * sy - (c.second - a.second) * sx) / cross
+    val u = ((c.first - a.first) * ry - (c.second - a.second) * rx) / cross
+    return if (t in 0f..1f && u in 0f..1f) a.first + t * rx to a.second + t * ry else null
+}
+
+/**
+ * Whether the eraser went round this point, once or more. [pointInLoop] takes what is gone round
+ * twice for outside, which kept the ink a hand had circled over and over.
+ */
+fun insideEraserLoop(x: Float, y: Float, loop: List<Pair<Float, Float>>): Boolean {
+    var turns = 0
+    var j = loop.lastIndex
+    for (i in loop.indices) {
+        val (xi, yi) = loop[i]
+        val (xj, yj) = loop[j]
+        if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) turns += if (yi > yj) 1 else -1
+        j = i
+    }
+    return turns != 0
 }
 
 fun pointInLoop(x: Float, y: Float, loop: List<Pair<Float, Float>>): Boolean {
@@ -450,7 +519,7 @@ fun eraseStrokesWithMode(
     if (hitIndices.isEmpty() && loop == null) return strokes
     val eraserSegs = eraserPoints.zipWithNext()
     fun pointErased(x: Float, y: Float, extraHalfW: Float): Boolean {
-        if (loop != null && pointInLoop(x, y, loop)) return true
+        if (loop != null && insideEraserLoop(x, y, loop)) return true
         val dSq = (radius + extraHalfW) * (radius + extraHalfW)
         return eraserPoints.any { (ex, ey) -> (ex - x) * (ex - x) + (ey - y) * (ey - y) <= dSq } ||
             eraserSegs.any { (a, b) -> pointNearSegment(x, y, a.first, a.second, b.first, b.second, dSq) }
@@ -464,7 +533,7 @@ fun eraseStrokesWithMode(
         val samples = parseInkSamples(stroke.pts)
         if (samples.size < 2) {
             val only = samples.firstOrNull()
-            if (index !in hitIndices && (only == null || loop == null || !pointInLoop(only.x, only.y, loop))) out += stroke
+            if (index !in hitIndices && (only == null || loop == null || !insideEraserLoop(only.x, only.y, loop))) out += stroke
             return@forEachIndexed
         }
         val halfW = (maxOf(stroke.w, stroke.pageWidth) / 4f).coerceAtMost(8f)
