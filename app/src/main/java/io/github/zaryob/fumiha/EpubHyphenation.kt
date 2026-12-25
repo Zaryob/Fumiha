@@ -230,18 +230,21 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
       var first = range.getClientRects(), next = first[first.length - 1];
       return next && Math.abs(next.left - box.right) > 24 ? box : null;
     }
-    // A long chapter has tens of thousands of these: they are looked at a few at a time.
+    // A long chapter has tens of thousands of these: they are looked at a few at a time, and the page
+    // is touched once, at the end, so that looking never has it laid out again.
+    var found = [];
     function step() {
       if (mine !== pass) return;
-      var some = Array.prototype.slice.call(marks, at, at + 600), found = [];
-      some.forEach(function (mark) { var box = end(mark); if (box) found.push([mark, box, document.createElement('i')]); });
+      for (var stop = Math.min(at + 600, marks.length); at < stop; at++) {
+        var box = end(marks[at]);
+        if (box) found.push([marks[at], box, document.createElement('i')]);
+      }
+      if (at < marks.length) { setTimeout(step, 16); return; }
       found.forEach(function (f) { f[2].className = 'fh-hang'; f[0].appendChild(f[2]); });
-      found.map(function (f) { return f[2].getBoundingClientRect(); }).forEach(function (r, i) {
+      found.map(function (f) { return f[2].getClientRects()[0]; }).forEach(function (r, i) {
         var box = found[i][1];
-        found[i][2].style.transform = 'translate(' + (box.right - r.left) + 'px,' + (box.top - r.top) + 'px)';
+        if (r) found[i][2].style.transform = 'translate(' + (box.right - r.left) + 'px,' + (box.top - r.top) + 'px)';
       });
-      at += some.length;
-      if (at < marks.length) { columns.clear(); setTimeout(step, 16); }
     }
     document.querySelectorAll('.fh-hang').forEach(function (old) { old.remove(); });
     if (shown) step();

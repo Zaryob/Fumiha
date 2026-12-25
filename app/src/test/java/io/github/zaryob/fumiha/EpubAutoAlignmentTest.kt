@@ -72,6 +72,10 @@ class EpubAutoAlignmentTest {
         assertTrue("if (window.fumihaHyphens) return;" in script)
         assertTrue("measureText" in script)
         assertFalse("a measuring element lays the whole page out again", "getBoundingClientRect" in script)
+        // The hyphens that did not fit are drawn once every line has been looked at, not while looking.
+        val looking = script.substringAfter("function step() {").substringBefore("if (at < marks.length)")
+        assertTrue("end(marks[at])" in looking)
+        assertFalse("the page is changed while it is being measured", "appendChild" in looking)
         // A page handed through twice carries the script once.
         val page = "<html><head><title>t</title></head><body><p>a</p></body></html>".toByteArray()
         val once = withScriptInHead(page, script)
