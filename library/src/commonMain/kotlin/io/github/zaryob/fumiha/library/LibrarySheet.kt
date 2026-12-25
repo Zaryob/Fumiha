@@ -133,7 +133,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             }
         }
         // Made from a book's own sheet or a selection, the new shelf takes those books in at once.
-        "newShelf", "newShelfWith" -> Sheet("Yeni raf", close, modifier) {
+        "newShelf", "newShelfWith" -> Sheet("Yeni raf", close, modifier.imePadding()) {
             var name by remember { mutableStateOf("") }
             val existing = remember(state.shelves) {
                 state.shelves.mapTo(mutableSetOf()) { it.n.trim().lowercase() }
@@ -159,7 +159,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
             val catalogId = shelf?.catalogId
             if (shelf != null && catalogId != null) {
-                Sheet(stringResource(Res.string.catalog_rename_shelf), close, modifier) {
+                Sheet(stringResource(Res.string.catalog_rename_shelf), close, modifier.imePadding()) {
                     var name by remember(catalogId, shelf.n) { mutableStateOf(shelf.n) }
                     val clean = name.trim()
                     LibraryText(stringResource(Res.string.catalog_shelf_name))

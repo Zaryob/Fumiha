@@ -83,6 +83,7 @@ import io.github.zaryob.fumiha.core.ui.HighlightAmber
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
@@ -503,10 +504,13 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
     val selected = (state.value("zsel") as? Number)?.toInt()
     val zones = state.strings("zones")
     BoxWithConstraints(modifier.fillMaxSize().background(Paper).clipToBounds().testTag("reader-zones")) {
-        val footerHeight = maxHeight * .32f
+        // A phone on its side has no height for a foot: what a zone does is chosen beside the map there.
+        val beside = LocalWindowLayout.current.isShortWindow && LocalWindowLayout.current.showsSideBySide
+        val footerHeight = if (beside) 0.dp else maxHeight * .32f
+        val sideWidth = if (beside) maxWidth * .46f else 0.dp
         if (state.catalog == null) FlowPage(state, Modifier.fillMaxSize(), preview = true)
         else PaperTemplateSurface(template = "blank", modifier = Modifier.fillMaxSize()) {}
-        Column(Modifier.fillMaxSize().padding(top = 64.dp, bottom = footerHeight)) {
+        Column(Modifier.fillMaxSize().padding(top = 64.dp, bottom = footerHeight, end = sideWidth)) {
             repeat(3) { r ->
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     repeat(3) { c ->
@@ -533,8 +537,9 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
             }
         }
         ReaderHeading(tr("Dokunma bölgeleri"), Modifier.align(Alignment.TopCenter))
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight)
-            .background(PaperLift).topRule().padding(horizontal = 20.dp, vertical = 12.dp),
+        Column((if (beside) Modifier.align(Alignment.BottomEnd).padding(top = 64.dp).width(sideWidth).fillMaxHeight()
+            else Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight))
+            .background(PaperLift).topRule().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Strong("Hazır mod")

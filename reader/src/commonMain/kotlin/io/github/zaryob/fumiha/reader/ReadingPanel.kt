@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -268,7 +270,13 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     // may take the page's whole height, so a short list is whole and a long one shows the most of itself.
     val topBar = if (LocalWindowLayout.current.usesSideBar && !LocalEInk.current) 0.dp else 56.dp
     val bodyMax = (if (low) viewportHeight - topBar - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
-    val tocHeight = menuListHeight(viewportHeight, bodyMax, low)
+    // Over the keyboard a list has what is left under the top bar, and the menu's own buttons make
+    // room for it: the search box slid under the bar with what was being typed in it.
+    val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+    val typing = keyboard > 0.dp && panel == "toc"
+    val tocHeight = menuListHeight(viewportHeight, bodyMax, low).let { height ->
+        if (typing) minOf(height, (viewportHeight - keyboard - topBar).coerceAtLeast(110.dp)) else height
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -305,7 +313,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
         }
         val fontScale = LocalDensity.current.fontScale
         val corner = roundCornerRoom()
-        MirroredRow(
+        if (!typing) MirroredRow(
             // The rule belongs to the strip: drawn under the panel it scrolled out of sight with a long one.
             Modifier.fillMaxWidth().topRule(1.dp).padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (fontScale > 1.3f) 84.dp else 66.dp),
@@ -1470,6 +1478,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             if (notesFiltersActive) {
                 T(stringResource(Res.string.reader_notes_reset_filters), "notesFilterReset", horizontalPadding = 8.dp, fontSize = 12)
             }
+            // On a phone on its side a row of its own for this left the notes none.
+            if (LocalWindowLayout.current.isShortWindow && !notesSelectMode) {
+                T(stringResource(Res.string.tools_notes_export), "exportNotes", horizontalPadding = 8.dp, fontSize = 12)
+                if (book.fixed) T(stringResource(Res.string.reader_pen_marks), "inkMarks", horizontalPadding = 8.dp, fontSize = 12)
+                if (book.fixed && inkEntries > 0) T(stringResource(Res.string.tools_ink_pdf_export), "exportInkPdf", horizontalPadding = 8.dp, fontSize = 12)
+            }
         }
         if (notesSelectMode && state.b("r.notes.confirmDelete") && notesSelectedIds.isNotEmpty()) {
             MirroredRow(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1517,6 +1531,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             }
         }
     }
+    if (live && toc == "notes" && !notesSelectMode && LocalWindowLayout.current.isShortWindow) return
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when (toc) {
             "toc" -> if (live) {
@@ -1634,7 +1649,7 @@ internal fun EntryRow(
 ) {
     MirroredRow(
         modifier
-            .height(50.dp)
+            .then(if (match.isEmpty()) Modifier.heightIn(min = 50.dp) else Modifier.height(50.dp))
             .background(Paper)
             .then(
                 if (selected) Modifier.drawBehind {
@@ -1665,12 +1680,18 @@ internal fun EntryRow(
         }
         // A name too long for the line goes on to a second one; a search result keeps to one,
         // cut so that the word found is in it.
-        Text(snippet, Modifier.weight(1f), color = Ink, fontSize = 15.sp, lineHeight = 19.sp,
-            fontWeight = if (selected) FontWeight.Bold else if (indent > 0) FontWeight.Normal else FontWeight.Medium,
-            maxLines = if (match.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
+        // On a phone a long note of where the words come from stands under them: beside them it left
+        // so little room that the words were broken in two.
+        val under = match.isEmpty() && detail.length > 16 && LocalWindowLayout.current.isPhoneWidth
+        Column(Modifier.weight(1f).padding(vertical = if (under) 5.dp else 0.dp)) {
+            Text(snippet, color = Ink, fontSize = 15.sp, lineHeight = 19.sp,
+                fontWeight = if (selected) FontWeight.Bold else if (indent > 0) FontWeight.Normal else FontWeight.Medium,
+                maxLines = if (match.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (under) Text(detail, color = InkSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (handwriting != null) InkSnippetView(handwriting)
         // What stands at the end may not crowd out the words it belongs to.
-        Text(detail, Modifier.widthIn(max = 190.dp), color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+        if (!under) Text(detail, Modifier.widthIn(max = 190.dp), color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

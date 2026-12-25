@@ -148,6 +148,8 @@ import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+private val brokenLine = Regex("(?<=\\S)\n(?=\\S)")
+
 private val SHARED_HIGHLIGHT_SWATCHES = listOf(
     Color(0xFFD4A017),
     Color(0xFF2E5E8E),
@@ -262,7 +264,6 @@ fun SharedReaderToolDialog(
                 .background(Paper)
                 .border(1.5.dp, Ink)
                 .clickable(interactionSource = interactionSource, indication = null) {}
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         )
     }
@@ -298,6 +299,9 @@ fun SharedReaderToolCard(
 ) {
     CompositionLocalProvider(LocalDispatch provides dispatch) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // What is long scrolls between the title and the buttons: on a phone on its side the
+            // way to save a note, and the way out, lay under the screen's edge.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
@@ -308,7 +312,7 @@ fun SharedReaderToolCard(
                     lineHeight = 24.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                if (text.isNotBlank()) {
+                if (text.isNotBlank() && tool != "licenses") {
                     T(
                         stringResource(Res.string.tools_add_quote),
                         if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
@@ -329,7 +333,7 @@ fun SharedReaderToolCard(
             } else if (tool == "inkMark" && text.isBlank()) {
                 val message = if (state.b("r.tool.inkLoading")) Res.string.tools_ink_reading else Res.string.tools_ink_empty
                 Text(stringResource(message), color = InkSecondary)
-            } else {
+            } else if (tool != "licenses") {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -492,7 +496,9 @@ fun SharedReaderToolCard(
                 Text(stringResource(intro), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
                 if (licenseText.isNotBlank()) {
                     Text(
-                        licenseText,
+                        // The licence's own lines are as wide as a typewriter's; on a narrow page each broke
+                        // once more. Its paragraphs are laid out anew, its headings and lists stay.
+                        remember(licenseText, kind) { if (kind == "fumiha") licenseText.replace(brokenLine, " ") else licenseText },
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = 520.dp)
@@ -506,6 +512,8 @@ fun SharedReaderToolCard(
                         lineHeight = 18.sp,
                     )
                 }
+            }
+
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -195,7 +195,7 @@ private fun HomeTopBar(state: UiState, screen: String) {
         if (!phone) LibraryText("Fumiha", size = 21, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (iconsOnly) 6.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CollectionTab(stringResource(Res.string.lib_rail_library), screen == "library", "lib")
@@ -795,17 +795,21 @@ private fun CollectionHeadingRow(
         Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (LocalWindowLayout.current.isShortWindow) 4.dp else 14.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (backAction != null) {
-            HomeWordAction("‹", backAction, accessibilityLabel = tr("Geri"))
+        // The name keeps what its own buttons leave it, and the choice of collection stays at the end.
+        MirroredRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (canManageShelf) 2.dp else 10.dp)) {
+            if (backAction != null) {
+                HomeWordAction("‹", backAction, accessibilityLabel = tr("Geri"))
+            }
+            // A shelf's name shares a phone's width with its own buttons, so it is set smaller and on two lines.
+            val tight = canManageShelf && LocalWindowLayout.current.isPhoneWidth
+            LibraryText(title, Modifier.weight(1f, fill = false), size = if (tight) 17 else 22, bold = true, serif = true, color = Ink, maxLines = if (tight) 2 else 1)
+            if (canManageShelf) {
+                // The two words pushed the choice of collection off a phone's screen.
+                val phone = LocalWindowLayout.current.isPhoneWidth
+                HomeWordAction(tr("Yeniden adlandır"), "sheet:renameShelf", icon = "edit", asIcon = phone)
+                HomeWordAction(tr("Sil"), "sheet:deleteShelf", icon = "trash", asIcon = phone)
+            }
         }
-        LibraryText(title, Modifier.weight(1f, fill = false), size = 22, bold = true, serif = true, color = Ink, maxLines = 1)
-        if (canManageShelf) {
-            // The two words pushed the choice of collection off a phone's screen.
-            val phone = LocalWindowLayout.current.isPhoneWidth
-            HomeWordAction(tr("Yeniden adlandır"), "sheet:renameShelf", icon = "edit", asIcon = phone)
-            HomeWordAction(tr("Sil"), "sheet:deleteShelf", icon = "trash", asIcon = phone)
-        }
-        Spacer(Modifier.weight(0.01f))
         if (statusText.isNotEmpty()) {
             LibraryText(statusText, size = 13, color = InkSecondary, maxLines = 1)
         }

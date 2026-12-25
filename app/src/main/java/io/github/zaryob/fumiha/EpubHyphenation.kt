@@ -111,7 +111,9 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
     var style = document.createElement('style');
     style.textContent = '.fh-h{display:inline;margin:0;padding:0;border:0}' +
       ':root[style*="readium-advanced-on"][style*="bodyHyphens: auto"] .fh-h::after,' +
-      ':root[style*="readium-advanced-on"][style*="bodyHyphens:auto"] .fh-h::after{content:"\\00AD"}';
+      ':root[style*="readium-advanced-on"][style*="bodyHyphens:auto"] .fh-h::after{content:"\\00AD"}' +
+      '.fh-hang{position:absolute;left:0;top:0;margin:0;padding:0;border:0;text-indent:0;font:inherit;pointer-events:none}' +
+      '.fh-hang::before{content:"\\2010"}';
     document.head.appendChild(style);
     nodes.forEach(function (n) {
       var at = cuts(n.data);
@@ -198,6 +200,52 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
     var breakable = hyphenating && breaksNatively(list);
     root.classList.toggle('fh-justify', breakable || charsPerLine(list) >= MIN_CHARS);
   }
+  // Where a line is so full that its hyphen does not fit, the web view breaks the word all the same
+  // and leaves the hyphen out. There it is drawn hanging past the line's end, which moves nothing:
+  // the lines, the pages and what is written over them stay as they are.
+  var pass = 0;
+  function hang() {
+    var mine = ++pass, marks = document.querySelectorAll('.fh-h'), at = 0, columns = new Map();
+    if (!marks.length) return;
+    var shown = /--USER__bodyHyphens:\s*auto/.test(root.getAttribute('style') || '') && getComputedStyle(root).writingMode === 'horizontal-tb';
+    function edges(el) {
+      while (el.parentElement && getComputedStyle(el).display === 'inline') el = el.parentElement;
+      var known = columns.get(el);
+      if (!known) {
+        var pad = parseFloat(getComputedStyle(el).paddingRight) || 0;
+        known = Array.prototype.map.call(el.getClientRects(), function (r) { return [r.left, r.right - pad]; });
+        columns.set(el, known);
+      }
+      return known;
+    }
+    // Where the letter before [mark] ends, when its line ends there with no hyphen.
+    function end(mark) {
+      var before = mark.previousSibling, after = mark.nextSibling;
+      if (!before || !after || before.nodeType !== 3 || after.nodeType !== 3 || !before.length || !after.length || mark.offsetWidth > 0) return null;
+      var range = document.createRange();
+      range.setStart(before, before.length - 1); range.setEnd(before, before.length);
+      var last = range.getClientRects(), box = last[last.length - 1];
+      if (!box || !edges(mark.parentElement).some(function (e) { return box.right > e[1] - 24 && box.right <= e[1] + 2; })) return null;
+      range.setStart(after, 0); range.setEnd(after, 1);
+      var first = range.getClientRects(), next = first[first.length - 1];
+      return next && Math.abs(next.left - box.right) > 24 ? box : null;
+    }
+    // A long chapter has tens of thousands of these: they are looked at a few at a time.
+    function step() {
+      if (mine !== pass) return;
+      var some = Array.prototype.slice.call(marks, at, at + 600), found = [];
+      some.forEach(function (mark) { var box = end(mark); if (box) found.push([mark, box, document.createElement('i')]); });
+      found.forEach(function (f) { f[2].className = 'fh-hang'; f[0].appendChild(f[2]); });
+      found.map(function (f) { return f[2].getBoundingClientRect(); }).forEach(function (r, i) {
+        var box = found[i][1];
+        found[i][2].style.transform = 'translate(' + (box.right - r.left) + 'px,' + (box.top - r.top) + 'px)';
+      });
+      at += some.length;
+      if (at < marks.length) { columns.clear(); setTimeout(step, 16); }
+    }
+    document.querySelectorAll('.fh-hang').forEach(function (old) { old.remove(); });
+    if (shown) step();
+  }
   function watch() {
     var style = document.createElement('style');
     style.textContent = 'body p,body li,body blockquote{text-wrap:pretty;hyphenate-limit-chars:6 3 2}' +
@@ -205,12 +253,13 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
       ':root.fh-justify[style*="readium-advanced-on"][style*="--USER__textAlign"]{text-align:justify}';
     document.head.appendChild(style);
     var timer = 0;
-    function later() { clearTimeout(timer); timer = setTimeout(align, 30); }
+    function later() { clearTimeout(timer); timer = setTimeout(function () { align(); setTimeout(hang, 120); }, 30); }
     new MutationObserver(later).observe(root, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('resize', later);
     window.addEventListener('load', later);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
     align();
+    later();
   }
   function run() {
     if (!document.body) return;

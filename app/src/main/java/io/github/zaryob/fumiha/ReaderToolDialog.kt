@@ -8,24 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,18 +27,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.reader.SharedReaderToolCard
 import io.github.zaryob.fumiha.reader.SharedRelinkDialog
 import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.Paper
-import io.github.zaryob.fumiha.core.ui.T
 
 @Composable
 internal fun ReaderToolDialog(
@@ -94,19 +78,19 @@ internal fun ReaderToolDialog(
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
         }
     } else if (tool == "licenses") {
-        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
-            AndroidDocumentDialogContent(
-                state = state,
-                tool = tool,
-                text = text,
-                title = title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Paper)
-                    .border(1.5.dp, Ink)
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-            )
+        Dialog(onDismissRequest = { dispatch("dismissTool") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.padding(20.dp)) {
+                SharedReaderToolCard(
+                    state = state,
+                    tool = tool,
+                    text = text,
+                    title = stringResource(title),
+                    note = "",
+                    onNoteChange = {},
+                    dispatch = dispatch,
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp),
+                )
+            }
         }
     } else {
         val keyboard = LocalSoftwareKeyboardController.current
@@ -155,78 +139,8 @@ internal fun ReaderToolDialog(
                     .background(Paper)
                     .border(1.5.dp, Ink)
                     .clickable(interactionSource = interactionSource, indication = null) {}
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 16.dp),
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AndroidDocumentDialogContent(
-    state: UiState,
-    tool: String,
-    text: String,
-    title: Int,
-    modifier: Modifier,
-) {
-    Column(
-        modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(title),
-                Modifier.weight(1f),
-                color = Ink,
-                fontFamily = FontFamily.Serif,
-                fontSize = 18.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        if (tool == "relink") {
-            val missingLabel = text.ifBlank { stringResource(ReaderR.string.scrap_source) }
-            Text(stringResource(ReaderR.string.tools_relink_missing, missingLabel), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
-            val matches = (state.value("r.tool.relinkMatches") as? List<*>).orEmpty()
-                .filterIsInstance<Pair<*, *>>()
-            if (matches.isNotEmpty()) {
-                Text(stringResource(ReaderR.string.tools_relink_matches), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                LazyColumn(Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(matches) { (bookId, bookTitle) ->
-                        val id = bookId?.toString().orEmpty()
-                        val label = bookTitle?.toString().orEmpty()
-                        if (id.isNotEmpty() && label.isNotEmpty()) {
-                            T(label, "relinkSelect:$id", Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            }
-        } else if (tool == "licenses") {
-            val intro = if (state.s("r.tool.licenseKind") == "fumiha") R.string.tools_license_fumiha else R.string.tools_license_third_party
-            Text(stringResource(intro), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
-            if (text.isNotBlank()) {
-                Text(
-                    text,
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 560.dp)
-                        .background(Paper)
-                        .border(1.dp, Ink)
-                        .verticalScroll(rememberScrollState())
-                        .padding(12.dp),
-                    color = InkSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (tool == "relink") T(stringResource(ReaderR.string.tools_relink_choose_file), "relinkPickFile", selected = true)
-            Spacer(Modifier.weight(1f))
-            T(stringResource(ReaderR.string.tools_close), "dismissTool")
         }
     }
 }
