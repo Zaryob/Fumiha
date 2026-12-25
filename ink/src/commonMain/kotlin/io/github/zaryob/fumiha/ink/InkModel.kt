@@ -421,7 +421,7 @@ private fun distance(a: Pair<Float, Float>, b: Pair<Float, Float>): Float =
 private fun pathLength(points: List<Pair<Float, Float>>): Float =
     points.zipWithNext().sumOf { (a, b) -> distance(a, b).toDouble() }.toFloat()
 
-private fun loopArea(points: List<Pair<Float, Float>>): Double {
+internal fun loopArea(points: List<Pair<Float, Float>>): Double {
     var twiceArea = 0.0
     for (i in points.indices) {
         val (x1, y1) = points[i]

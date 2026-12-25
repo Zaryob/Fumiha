@@ -726,8 +726,10 @@ private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) 
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // A mark shows the colour it has; words not marked yet show the one they would get.
+        val chosen = if (state.s("r.tool.mode") == "annotation") state.i("r.tool.color", -1) else state.i("r.hlc")
         SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
-            val active = state.i("r.hlc") == index
+            val active = chosen == index
             val label = stringResource(colorLabels[index])
             if (index > 0) SharedStripDivider()
             Row(

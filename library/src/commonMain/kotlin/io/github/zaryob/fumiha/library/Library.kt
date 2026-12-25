@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import io.github.zaryob.fumiha.core.ui.prototypeBodyTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -180,6 +181,7 @@ private fun HomeTopBar(state: UiState, screen: String) {
     val live = state.catalog != null
     // On a phone the app's name would push the notebooks off the bar, so the two entries stand there alone.
     val phone = LocalWindowLayout.current.isPhoneWidth
+    val iconsOnly = phone && !homeWordsFit(state, screen)
     MirroredRow(
         Modifier
             .fillMaxWidth()
@@ -200,13 +202,39 @@ private fun HomeTopBar(state: UiState, screen: String) {
             CollectionTab(stringResource(Res.string.lib_home_notebooks), screen == "notes", "notesIndex")
         }
         if (!live || state.books.isNotEmpty()) {
-            HomeWordAction("Ara", "go:search", icon = "search")
+            HomeWordAction("Ara", "go:search", icon = "search", asIcon = iconsOnly)
         }
         // On the notebooks' shelf the first place makes a new one; adding books belongs to the library.
-        if (!live || screen == "library") HomeWordAction(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source", icon = "plus")
+        if (!live || screen == "library") HomeWordAction(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source", icon = "plus", asIcon = iconsOnly)
         HomeMoreAction(stringResource(Res.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
         // The reader's own profile sits at the end of the library bar, as a round avatar.
         if (screen == "library") ProfileAvatarButton(state)
+    }
+}
+
+/**
+ * Whether the bar's words stand beside each other on this phone, in this language and type size.
+ * Where they do not, searching and adding are shown by their icons: the last letters of the
+ * notebooks' name went under them.
+ */
+@Composable
+private fun homeWordsFit(state: UiState, screen: String): Boolean {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+    val tabs = listOf(stringResource(Res.string.lib_rail_library), stringResource(Res.string.lib_home_notebooks))
+    val words = listOfNotNull(
+        tr("Ara").takeIf { state.catalog == null || state.books.isNotEmpty() },
+        stringResource(Res.string.lib_home_add).takeIf { state.catalog == null || screen == "library" },
+    )
+    val width = LocalWindowLayout.current.widthDp
+    return remember(tabs, words, width, density, screen) {
+        fun wide(text: String, size: Int) = with(density) { measurer.measure(text, style.copy(fontSize = size.sp), maxLines = 1).size.width.toDp() }
+        // The tabs with their gap, the words with their room, the dots, the profile and the bar's own edges.
+        val taken = tabs.fold(18.dp) { sum, tab -> sum + wide(tab, 15) + 4.dp } +
+            words.fold(0.dp) { sum, word -> sum + maxOf(48.dp, wide(word, 14) + 12.dp) + 2.dp } +
+            50.dp + (if (screen == "library") 50.dp else 0.dp) + 28.dp
+        taken <= width.dp
     }
 }
 
@@ -514,7 +542,20 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                 }
             }
 
-            if (selection) {
+            if (selection && window.isPhoneWidth) {
+                // A phone has no room for the count beside four actions; it was stacked letter by letter.
+                Column(Modifier.fillMaxWidth().background(Paper).bottomLine(1.5.dp).padding(horizontal = dimensions.pad, vertical = 6.dp)) {
+                    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LibraryText(pluralStringResource(Res.plurals.lib_selected_count, selected.size, selected.size), Modifier.weight(1f), size = 15, bold = true)
+                        T("Vazgeç", "select", outlined = false)
+                    }
+                    Row(Modifier.fillMaxWidth()) {
+                        B("shelf", "Rafa ekle", "sheet:shelfpick", Modifier.weight(1f), disabled = selected.isEmpty())
+                        B("trash", "Sil", "sheet:del", Modifier.weight(1f), disabled = selected.isEmpty())
+                        B("select", "Tümünü seç", "selall", Modifier.weight(1f))
+                    }
+                }
+            } else if (selection) {
                 MirroredRow(
                     Modifier.fillMaxWidth().background(Paper).bottomLine(1.5.dp).padding(horizontal = dimensions.pad, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -757,12 +798,14 @@ private fun CollectionHeadingRow(
         if (backAction != null) {
             HomeWordAction("‹", backAction, accessibilityLabel = tr("Geri"))
         }
-        LibraryText(title, size = 22, bold = true, serif = true, color = Ink, maxLines = 1)
+        LibraryText(title, Modifier.weight(1f, fill = false), size = 22, bold = true, serif = true, color = Ink, maxLines = 1)
         if (canManageShelf) {
-            HomeWordAction(tr("Yeniden adlandır"), "sheet:renameShelf")
-            HomeWordAction(tr("Sil"), "sheet:deleteShelf")
+            // The two words pushed the choice of collection off a phone's screen.
+            val phone = LocalWindowLayout.current.isPhoneWidth
+            HomeWordAction(tr("Yeniden adlandır"), "sheet:renameShelf", icon = "edit", asIcon = phone)
+            HomeWordAction(tr("Sil"), "sheet:deleteShelf", icon = "trash", asIcon = phone)
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(0.01f))
         if (statusText.isNotEmpty()) {
             LibraryText(statusText, size = 13, color = InkSecondary, maxLines = 1)
         }
@@ -789,10 +832,11 @@ private fun HomeWordAction(
     accessibilityLabel: String = tr(label),
     /** Shown in the word's place where large type leaves no room for it on a phone. */
     icon: String? = null,
+    asIcon: Boolean = false,
 ) {
     val display = tr(label)
     // With type enlarged on a phone the words would push the two collections off the bar.
-    if (icon != null && LocalDensity.current.fontScale > 1.25f && LocalWindowLayout.current.isPhoneWidth) {
+    if (icon != null && (asIcon || LocalDensity.current.fontScale > 1.25f && LocalWindowLayout.current.isPhoneWidth)) {
         Box(
             Modifier.size(48.dp).semantics { contentDescription = accessibilityLabel }.action(action, role = Role.Button),
             contentAlignment = Alignment.Center,

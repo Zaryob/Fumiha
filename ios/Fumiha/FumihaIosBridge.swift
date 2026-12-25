@@ -3462,11 +3462,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
-        case "newShelf":
+        case "newShelf", "newShelfWith":
             let name = arg.trimmingCharacters(in: .whitespacesAndNewlines)
             if !name.isEmpty {
                 do {
-                    _ = try store.createShelf(name: name)
+                    let shelf = try store.createShelf(name: name)
+                    if sub == "newShelfWith" {
+                        for id in targetUiIds(in: state) {
+                            if let book = bookById[id] { try store.assignShelf(bookId: book.id, shelfId: shelf.id) }
+                        }
+                        if state.b(path: "lib.select", default: false) { controller.reduceAction(action: "selend") }
+                    }
                     controller.reduceAction(action: "sheet:")
                     refreshCatalog()
                 } catch {
@@ -6569,7 +6575,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.tool.note": row.note,
                 "r.tool.ink": row.ink,
                 "r.tool.undo": [Any](),
-                "r.hlc": max(0, row.colorIndex),
+                "r.tool.color": row.style == "highlight" ? row.colorIndex : -1,
                 "r.menu": false,
             ]))
             return true

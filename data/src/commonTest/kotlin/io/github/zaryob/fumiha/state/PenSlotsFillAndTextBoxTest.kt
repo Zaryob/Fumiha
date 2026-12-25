@@ -80,6 +80,15 @@ class PenSlotsFillAndTextBoxTest {
     }
 
     @Test
+    fun aNewColourTakesThePlaceOfTheOneAlreadyInTheArea() {
+        val outer = "100,100 500,100 500,500 100,500 100,100"
+        val inner = "200,200 350,200 350,350 200,350 200,200"
+        var state = initialCatalogState().update("screen" to "reader", "r.book" to 1, "r.page" to 1)
+        for (fill in listOf("#2E5E8E:$outer", "#3D7051:$inner", "#D4A017:$outer")) state = state.reduce("inkFill:page:$fill")
+        assertEquals(listOf("#D4A017", "#3D7051"), state.ink(split = false).map { it.c })
+    }
+
+    @Test
     fun textBoxAndFillTargetPageOrSplitSurfaceIndependently() {
         var state = initialCatalogState().update("screen" to "reader", "r.book" to 1, "r.page" to 1)
         state = state.reduce("inkFill:page:#2E5E8E:100,100 300,100 300,300 100,300 100,100")

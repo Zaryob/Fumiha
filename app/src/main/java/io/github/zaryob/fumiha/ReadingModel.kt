@@ -5167,6 +5167,7 @@ internal class ReadingModel(
         textFocus = mark.target
         state = state.update("r.tool.mode" to "annotation", "r.tool.id" to id,
             "r.tool.text" to mark.target.text, "r.tool.note" to mark.note, "r.tool.ink" to mark.ink,
+            "r.tool.color" to (if (mark.style == "highlight") mark.colorIndex else -1),
             "r.tool.undo" to emptyList<Any>())
     }
 
@@ -7594,11 +7595,17 @@ internal class ReadingModel(
             "restore" -> write { repository.restoreHidden() }
             "hide" -> write { repository.hide(selected); closeSheet() }
             "move" -> write { repository.move(selected, action.substringAfter(':').toLongOrNull()); closeSheet() }
-            "newShelf" -> {
+            "newShelf", "newShelfWith" -> {
                 val name = action.substringAfter(':').trim()
                 val duplicate = repository.library.value.shelves.any { it.name.equals(name, ignoreCase = true) }
                 if (duplicate) report(getApplication<Application>().getString(R.string.tools_shelf_exists))
-                else write { repository.saveShelf(null, name); closeSheet() }
+                else write {
+                    repository.saveShelf(null, name)
+                    if (action.startsWith("newShelfWith:")) {
+                        repository.library.value.shelves.firstOrNull { it.name == name }?.let { repository.move(selected, it.id) }
+                    }
+                    closeSheet()
+                }
             }
             "renameShelf" -> {
                 val rest = action.substringAfter(':')

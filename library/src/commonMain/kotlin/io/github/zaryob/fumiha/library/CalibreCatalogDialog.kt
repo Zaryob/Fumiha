@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,11 +119,16 @@ fun SharedCalibreCatalogDialog(
                     .border(1.5.dp, Ink).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(Res.string.calibre_title), color = Ink, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(Res.string.calibre_title), Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                     CalibreButton(stringResource(Res.string.calibre_close), onClick = onClose)
                 }
                 if (feed == null) {
+                    // The fields scroll where the window is low; the way to connect stays under them.
+                    Column(
+                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                     OutlinedTextField(
                         state.address,
                         onAddressChange,
@@ -150,6 +157,7 @@ fun SharedCalibreCatalogDialog(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
+                    }
                     CalibreButton(
                         stringResource(Res.string.calibre_connect),
                         selected = true,

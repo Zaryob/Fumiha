@@ -509,6 +509,19 @@ fun findEnclosingClosedPolygon(
     return bestPolygon
 }
 
+/**
+ * Whether two fills paint the same area: a new colour then takes the earlier one's place, which
+ * under a second translucent layer turned into a muddy third.
+ */
+fun fillsSameArea(first: List<Pair<Float, Float>>, second: List<Pair<Float, Float>>): Boolean {
+    val a = boundingBoxOfPoints(first) ?: return false
+    val b = boundingBoxOfPoints(second) ?: return false
+    if (a.indices.any { abs(a[it] - b[it]) > 2f }) return false
+    val here = loopArea(first)
+    val there = loopArea(second)
+    return abs(here - there) <= max(4.0, max(here, there) * 0.02)
+}
+
 /** Returns the index of an existing textbox stroke near ([tapX], [tapY]), or -1 if none was hit. */
 fun findTextBoxIndexAt(strokes: List<DemoStroke>, tapX: Float, tapY: Float): Int {
     for (index in strokes.indices.reversed()) {

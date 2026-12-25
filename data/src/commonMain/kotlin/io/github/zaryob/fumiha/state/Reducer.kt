@@ -316,7 +316,13 @@ internal class Reducer(private var state: UiState) {
                 if (text("r.pen.tool") == "fill") penFold()
                 if (pts.isNotBlank()) {
                     val stroke = DemoStroke(2f, color, pts, kind = "fill").inkFields()
-                    commitInkEdit(splitMode, list(strokeKey(splitMode)) + stroke)
+                    val before = list(strokeKey(splitMode))
+                    val area = parseStrokePoints(pts)
+                    val old = before.indexOfLast { item ->
+                        val painted = (item as? Map<*, *>)?.takeIf { it["kind"] == "fill" }?.let(::parseDemoStroke)
+                        painted != null && io.github.zaryob.fumiha.ink.fillsSameArea(parseStrokePoints(painted.pts), area)
+                    }
+                    commitInkEdit(splitMode, if (old < 0) before + stroke else before.toMutableList().also { it[old] = stroke })
                 }
             }
             "inkTextCommit" -> {

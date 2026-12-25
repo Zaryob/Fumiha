@@ -78,31 +78,13 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
         }
         "source" -> Sheet(tr("Koleksiyon"), close, modifier) {
             val activeSource = state.s("lib.source", "all")
-            SheetListRow(
-                label = stringResource(Res.string.lib_all_documents),
-                action = "set:lib.source:all",
-                selected = activeSource == "all",
-            )
-            SheetListRow(
-                label = stringResource(Res.string.lib_rail_folders),
-                action = "set:lib.source:folders",
-                selected = activeSource == "folders",
-            )
-            SheetListRow(
-                label = tr("Raflar"),
-                action = "set:lib.source:shelves",
-                selected = activeSource == "shelves",
-            )
-            SheetListRow(
-                label = stringResource(Res.string.lib_source_favorites),
-                action = "set:lib.source:favorites",
-                selected = activeSource == "favorites",
-            )
-            SheetListRow(
-                label = stringResource(Res.string.lib_filter_ellipsis),
-                action = "sheet:filter",
-                lastRow = true,
-            )
+            SheetRows(listOf(
+                Choice(stringResource(Res.string.lib_all_documents), "set:lib.source:all", activeSource == "all"),
+                Choice(stringResource(Res.string.lib_rail_folders), "set:lib.source:folders", activeSource == "folders"),
+                Choice(tr("Raflar"), "set:lib.source:shelves", activeSource == "shelves"),
+                Choice(stringResource(Res.string.lib_source_favorites), "set:lib.source:favorites", activeSource == "favorites"),
+                Choice(stringResource(Res.string.lib_filter_ellipsis), "sheet:filter"),
+            ))
         }
         "home" -> Sheet(stringResource(Res.string.lib_home_more), close, modifier) {
             val covers = state.s("lib.view", "cover") == "cover"
@@ -117,17 +99,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 add(tr("İstatistik") to "go:stats")
                 add(tr("Ayarlar") to "go:settings")
             }
-            // A phone on its side cannot show them one under the other, and the settings stood out of sight.
-            val window = LocalWindowLayout.current
-            val across = if (window.isShortWindow && window.showsSideBySide) 2 else 1
-            rows.chunked(across).forEachIndexed { index, line ->
-                val last = index == (rows.size - 1) / across
-                if (across == 1) SheetListRow(line[0].first, line[0].second, lastRow = last)
-                else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    line.forEach { (label, action) -> Box(Modifier.weight(1f)) { SheetListRow(label, action, lastRow = last) } }
-                    if (line.size < across) Spacer(Modifier.weight(1f))
-                }
-            }
+            SheetRows(rows.map { (label, action) -> Choice(label, action) })
         }
         "sort" -> Sheet("Sırala", close, modifier) {
             FlowRow(
@@ -160,7 +132,8 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 T(stringResource(Res.string.lib_elsewhere_add), "catalog:openFile", icon = "plus", selected = true)
             }
         }
-        "newShelf" -> Sheet("Yeni raf", close, modifier) {
+        // Made from a book's own sheet or a selection, the new shelf takes those books in at once.
+        "newShelf", "newShelfWith" -> Sheet("Yeni raf", close, modifier) {
             var name by remember { mutableStateOf("") }
             val existing = remember(state.shelves) {
                 state.shelves.mapTo(mutableSetOf()) { it.n.trim().lowercase() }
@@ -178,7 +151,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             )
             T(
                 stringResource(Res.string.catalog_save),
-                "catalog:newShelf:$clean",
+                "catalog:$sheet:$clean",
                 disabled = clean.isBlank() || clean.lowercase() in existing,
             )
         }
@@ -227,7 +200,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 state.shelves.forEach { shelf ->
                     T("${shelf.n} · ${shelf.ids.size}", if (live) "catalog:move:${shelf.catalogId}" else "stub:“${shelf.n}” rafına eklendi")
                 }
-                if (live) T("+ Yeni raf", "sheet:newShelf") else T("+ Yeni raf", "stub:Yeni raf: ad girişi alt kartta açılır")
+                if (live) T("+ Yeni raf", "sheet:newShelfWith") else T("+ Yeni raf", "stub:Yeni raf: ad girişi alt kartta açılır")
             }
         }
         "del" -> {
@@ -257,6 +230,21 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                     T("Vazgeç", close)
                 }
             }
+        }
+    }
+}
+
+/** The rows of a sheet's list, in two columns on a phone on its side, where the last ones stood out of sight. */
+@Composable
+private fun SheetRows(rows: List<Choice>) {
+    val window = LocalWindowLayout.current
+    val across = if (window.isShortWindow && window.showsSideBySide) 2 else 1
+    rows.chunked(across).forEachIndexed { index, line ->
+        val last = index == (rows.size - 1) / across
+        if (across == 1) SheetListRow(line[0].label, line[0].action, line[0].selected, last)
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            line.forEach { Box(Modifier.weight(1f)) { SheetListRow(it.label, it.action, it.selected, last) } }
+            if (line.size < across) Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -340,7 +328,7 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            T(stringResource(Res.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"))
+            T(stringResource(Res.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"), wrapLabel = true)
             if (state.elsewhere.isNotEmpty()) {
                 T(stringResource(Res.string.lib_elsewhere_show), "tog:lib.elsewhereHidden", selected = !state.b("lib.elsewhereHidden"))
             }

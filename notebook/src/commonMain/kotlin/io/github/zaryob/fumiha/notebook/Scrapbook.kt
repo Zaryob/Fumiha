@@ -22,6 +22,7 @@ import io.github.zaryob.fumiha.ink.decodeStudyInk
 import io.github.zaryob.fumiha.ink.findScribbleErasedIndices
 import io.github.zaryob.fumiha.ink.buildShapeStrokePoints
 import io.github.zaryob.fumiha.ink.eraseStrokesWithMode
+import io.github.zaryob.fumiha.ink.fillsSameArea
 import io.github.zaryob.fumiha.ink.findEnclosingClosedPolygon
 import io.github.zaryob.fumiha.ink.notebookInkColor
 import io.github.zaryob.fumiha.ink.parseStrokePoints
@@ -1310,7 +1311,11 @@ class ScrapbookController(
     fun fillAt(x: Float, y: Float, color: String): Boolean {
         val lines = page.strokes.map { DemoStroke(it.width, it.color, encodeInkSamples(it.samples()), it.kind) }
         val area = findEnclosingClosedPolygon(lines, x, y) ?: return false
-        edit { it.copy(strokes = it.strokes + ScrapStroke(newId("s"), 2f, color, area, "fill")) }
+        val fill = ScrapStroke(newId("s"), 2f, color, area, "fill")
+        edit { page ->
+            val old = page.strokes.indexOfLast { it.kind == "fill" && fillsSameArea(it.samples().map { at -> at.x to at.y }, area) }
+            page.copy(strokes = if (old < 0) page.strokes + fill else page.strokes.toMutableList().also { it[old] = fill })
+        }
         return true
     }
 
