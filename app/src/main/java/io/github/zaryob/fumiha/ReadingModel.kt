@@ -635,6 +635,8 @@ internal class ReadingModel(
     private val notebookChoice = Mutex()
     /** Where the selection sits on screen, so its menu can open beside it instead of over it. */
     var selectionAnchor by mutableStateOf<SelectionGeometry?>(null)
+    /** A handle of the selection is being dragged: its strip would lie over the lines the finger is on. */
+    var selectionDragging by mutableStateOf(false)
     private var pendingRelink: PendingRelink? = null
     private var pendingDeepLink: Pair<String, Int?>? = null
     private var dictionaryWrite: Job? = null

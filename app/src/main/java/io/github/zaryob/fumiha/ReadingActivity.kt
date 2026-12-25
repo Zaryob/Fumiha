@@ -815,7 +815,7 @@ class ReadingActivity : FragmentActivity() {
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                         io.github.zaryob.fumiha.library.SyncOfferDialog(state, primary.syncOfferGate)
                         val dragQuote = primary.activeScrapDragQuote()
-                        ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
+                        if (!model.selectionDragging || state.s("r.tool.mode") != "selection") ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
                             { ScrapbookDragHandle(notebookReader.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
                                 onDrop = { dispatch("dismissTool") }) }
                         }, dispatch = ::dispatch)
@@ -2853,7 +2853,23 @@ class ReadingActivity : FragmentActivity() {
         // A mark saved, a note begun or the strip closed: the selection on the page has been used.
         val toolMode = state.s("r.tool.mode")
         LaunchedEffect(toolMode) {
-            if (toolMode != "selection") releaseEpubSelection(model)
+            model.selectionDragging = false
+            if (toolMode != "selection") {
+                releaseEpubSelection(model)
+                return@LaunchedEffect
+            }
+            // The system says nothing while a handle is dragged, and starts the selection anew once it is
+            // let go (see settle): the page itself is asked whether its selection is changing.
+            var since = 0L
+            while (epubPageSelection) {
+                delay(EPUB_DRAG_CHECK_MS)
+                val changing = navigator?.evaluateJavascript(EPUB_SELECTION_CHANGING_SCRIPT) == "true"
+                val now = android.os.SystemClock.uptimeMillis()
+                if (changing) {
+                    since = now
+                    model.selectionDragging = true
+                } else if (model.selectionDragging && now - since > EPUB_DRAG_MOST_MS) model.selectionDragging = false
+            }
         }
     }
 
@@ -2916,6 +2932,7 @@ class ReadingActivity : FragmentActivity() {
             epubSelectionSettle = lifecycleScope.launch {
                 delay(EPUB_SELECTION_SETTLE_MS)
                 if (epubSelectionMode !== mode) return@launch
+                model.selectionDragging = false
                 val navigator = model.epubNavigator ?: return@launch
                 val selection = navigator.selection() ?: return@launch
                 val key = selection.place.encoded()
@@ -3011,3 +3028,11 @@ private val UNASKED = setOf("messageOver", "dictionaryMessageOver")
 
 /** How long the words gone to wait for their chapter to be drawn before they are not lit at all. */
 private const val LIT_WAIT_MS = 5_000L
+
+/** How often a page is asked whether its selection is changing, and how long a handle held still is waited for. */
+private const val EPUB_DRAG_CHECK_MS = 150L
+private const val EPUB_DRAG_MOST_MS = 8_000L
+
+private const val EPUB_SELECTION_CHANGING_SCRIPT = "(function(){var w=window;" +
+    "if(!w.__fumihaPicked){w.__fumihaPicked=1;document.addEventListener('selectionchange',function(){w.__fumihaPicked=Date.now();});}" +
+    "return w.__fumihaPicked>1&&Date.now()-w.__fumihaPicked<300;})()"
