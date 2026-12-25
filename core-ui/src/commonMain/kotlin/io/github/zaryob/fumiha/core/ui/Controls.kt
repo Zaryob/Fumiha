@@ -280,6 +280,30 @@ private fun TextControl(
     }
 }
 
+/**
+ * Text in a narrow place that is written smaller rather than have a word broken in two. It may still
+ * go on to the next line between its words, [maxLines] of them.
+ */
+@Composable
+fun WholeWords(
+    text: String, modifier: Modifier = Modifier, fontSize: Int = 14, color: Color = Ink, fontWeight: FontWeight = FontWeight.Medium,
+    textAlign: TextAlign = TextAlign.Start, maxLines: Int = 2, inner: Modifier = Modifier,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = if (textAlign == TextAlign.Center) Alignment.Center else Alignment.CenterStart) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val style = LocalTextStyle.current.copy(fontWeight = fontWeight)
+        val room = constraints.maxWidth
+        val bounded = constraints.hasBoundedWidth
+        val size = remember(text, room, style, androidx.compose.ui.platform.LocalDensity.current) {
+            if (!bounded) fontSize else (fontSize downTo 8).firstOrNull { size ->
+                text.split(' ').all { measurer.measure(it, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width <= room }
+            } ?: 8
+        }
+        Text(text, inner, color = color, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = fontWeight, textAlign = textAlign,
+            maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 data class Choice(
     val label: String,
     val action: String,

@@ -325,7 +325,7 @@ fun ScrapbookPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(stringResource(Res.string.scrap_place_hint), Modifier.weight(1f), color = Ink, fontSize = 14.sp, maxLines = 2)
+                            Text(stringResource(Res.string.scrap_place_hint), Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
                             // The quote stays waiting while another notebook is chosen; it goes where it is placed.
                             if (notebooks.size > 1 && !besideBook && placement != "window") {
                                 BarButton(null, stringResource(Res.string.scrap_other_notebook), text = true,

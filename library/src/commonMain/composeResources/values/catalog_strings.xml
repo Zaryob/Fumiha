@@ -43,7 +43,7 @@
     <string name="catalog_exit_confirm_help">Ask before closing the book when pressing Back</string>
     <string name="catalog_export_folder">Notes export folder</string>
     <string name="catalog_export_folder_ask">Ask</string>
-    <string name="catalog_export_folder_notes">note folder</string>
+    <string name="catalog_export_folder_notes">“note” folder</string>
     <string name="catalog_export_folder_beside">Beside book</string>
     <string name="catalog_export_include_chapter">Include chapter info</string>
     <string name="catalog_export_include_time">Include timestamp</string>

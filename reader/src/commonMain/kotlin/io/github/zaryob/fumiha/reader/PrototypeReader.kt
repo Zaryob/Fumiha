@@ -1632,8 +1632,10 @@ private fun ReaderError(state: UiState, modifier: Modifier) {
         ReaderHeading(if (live) state.s("r.filename") else "bozuk-dosya.epub")
         Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(tr("Bu dosya açılamadı."), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(state.s("msg").ifEmpty { stringResource(Res.string.reader_broken_message) }, fontSize = 17.sp, textAlign = TextAlign.Center)
+            // What went wrong already says that the book did not open; the same words stood over it once more.
+            val reason = state.s("msg")
+            Text(reason.ifEmpty { tr("Bu dosya açılamadı.") }, fontSize = if (reason.length > 60) 18.sp else 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (reason.isEmpty()) Text(stringResource(Res.string.reader_broken_message), fontSize = 17.sp, textAlign = TextAlign.Center)
             MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("Kitaplığa dön", "back")
                 T("Birlikte aç", if (live) "catalog:external:${state.i("r.book")}" else "stub:Yüklü okuyucular listelenir")

@@ -78,6 +78,7 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.UpperLabel
+import io.github.zaryob.fumiha.core.ui.WholeWords
 import io.github.zaryob.fumiha.core.ui.action
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -454,7 +455,7 @@ private fun ProfileStat(label: String, value: String, modifier: Modifier = Modif
         modifier.background(PaperLift).border(1.5.dp, Ink).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        LibraryText(label, maxLines = 2)
+        WholeWords(label, Modifier.fillMaxWidth(), maxLines = 3)
         LibraryText(value, size = 22, bold = true, serif = true, maxLines = 2)
     }
 }

@@ -43,7 +43,7 @@
     <string name="catalog_exit_confirm_help">Geri tuşuna basıldığında kitabı kapatmadan önce sorar</string>
     <string name="catalog_export_folder">Not dışa aktarma klasörü</string>
     <string name="catalog_export_folder_ask">Sor</string>
-    <string name="catalog_export_folder_notes">note klasörü</string>
+    <string name="catalog_export_folder_notes">“note” klasörü</string>
     <string name="catalog_export_folder_beside">Kitabın yanı</string>
     <string name="catalog_export_include_chapter">Bölüm bilgisini dahil et</string>
     <string name="catalog_export_include_time">Zaman damgasını dahil et</string>

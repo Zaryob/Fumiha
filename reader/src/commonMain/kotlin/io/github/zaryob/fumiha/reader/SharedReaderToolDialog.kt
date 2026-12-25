@@ -144,6 +144,7 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.WholeWords
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -790,21 +791,18 @@ private fun SharedStripCell(
                 if (active) selected = true
             }
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        WholeWords(
             text,
-            modifier = if (active) Modifier.drawBehind {
+            Modifier.fillMaxWidth(),
+            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            inner = if (active) Modifier.drawBehind {
                 val h = 2.dp.toPx()
                 drawRect(Ink, Offset(0f, size.height + 2.dp.toPx()), Size(size.width, h))
             } else Modifier,
-            color = Ink,
-            fontSize = 14.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-            lineHeight = 16.sp,
-            maxLines = 2,
-            textAlign = TextAlign.Center,
         )
     }
 }

@@ -2178,6 +2178,7 @@ private fun FixedPageTone(state: UiState) {
 }
 
 /** The settings that belong to the chosen page layout; nothing for layouts that have none. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LayoutModeOptions(state: UiState, mode: String) {
     when (mode) {
@@ -2186,7 +2187,7 @@ private fun LayoutModeOptions(state: UiState, mode: String) {
                 StateSegment(state, "r.pdf.crop", "auto" to "Otomatik", "manual" to "Elle", modifier = Modifier.weight(1f))
             }
             if (state.s("r.pdf.crop") == "manual") {
-                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Only a crop drawn by hand can differ between odd and even pages; the automatic one measures each page.
                     T("Tek ve çift sayfa ayrı", "tog:r.pdf.odd", selected = state.b("r.pdf.odd"))
                     T(stringResource(Res.string.tools_pdf_draw_crop), "pdfCropSelect", selected = state.b("r.pdf.cropSelect"))

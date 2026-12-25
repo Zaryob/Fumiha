@@ -44,7 +44,7 @@
     <string name="catalog_exit_confirm_help">戻るキーで本を閉じる前に確認メッセージを表示します</string>
     <string name="catalog_export_folder">メモの出力先フォルダ</string>
     <string name="catalog_export_folder_ask">毎回確認</string>
-    <string name="catalog_export_folder_notes">note フォルダ</string>
+    <string name="catalog_export_folder_notes">「note」フォルダ</string>
     <string name="catalog_export_folder_beside">本と同じ場所</string>
     <string name="catalog_export_include_chapter">章情報を含める</string>
     <string name="catalog_export_include_time">日時を含める</string>

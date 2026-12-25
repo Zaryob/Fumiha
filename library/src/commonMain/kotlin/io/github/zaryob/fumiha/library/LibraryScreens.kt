@@ -8,6 +8,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
@@ -883,7 +886,10 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             categories.forEachIndexed { position, category ->
-                                T(category.label, "set:set.cat:$position", selected = index == position, outlined = !live)
+                                // The open group is brought into sight, whole, where the row is wider than the screen.
+                                val here = remember { BringIntoViewRequester() }
+                                LaunchedEffect(index) { if (index == position) here.bringIntoView() }
+                                T(category.label, "set:set.cat:$position", Modifier.bringIntoViewRequester(here), selected = index == position, outlined = !live)
                             }
                         }
                     }
@@ -932,7 +938,7 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                 }
             }
             if (category.isNotEmpty() || entry.help.isNotEmpty()) {
-                val help = if (category.isEmpty()) entry.help else "${tr(category)} · ${entry.help}"
+                val help = if (category.isEmpty()) entry.help else listOf(tr(category), entry.help).filter(String::isNotEmpty).joinToString(" · ")
                 LibraryText(help)
             }
         }
@@ -972,7 +978,8 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
         label(Modifier.fillMaxWidth())
         input(Modifier.fillMaxWidth())
     } else MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        label(Modifier.fillMaxWidth(if (control is SettingControl.Number) 0.25f else 0.375f))
+        // Words with nothing beside them have the row to themselves.
+        label(Modifier.fillMaxWidth(if (control == null) 1f else if (control is SettingControl.Number) 0.25f else 0.375f))
         input(Modifier.weight(1f))
     }
 }

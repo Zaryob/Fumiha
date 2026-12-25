@@ -1482,7 +1482,7 @@ private fun PenRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, Modifier.size(24.dp), fg)
-        Text(label, Modifier.weight(1f), color = fg, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        io.github.zaryob.fumiha.core.ui.WholeWords(label, Modifier.weight(1f), fontSize = 16, color = fg)
         if (state != null) Text(state, color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         if (switch) SwitchMark(selected)
         if (trailing != null) Icon(trailing, Modifier.size(20.dp), fg)
