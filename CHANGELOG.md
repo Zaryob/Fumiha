@@ -4,6 +4,12 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.3 — 2026-12-27
+
+- On a phone a finger writes while the pen bar is folded. Before, the pen looked out but drew nothing.
+- A line can begin at the very edge of a page: one begun in the margin starts where it reaches the text, and on an iPhone the swipe from the left edge no longer puts the pen away.
+- On an iPhone the handwriting stays on its page while the page is turned, instead of vanishing a moment before.
+
 ## v1.2.2 — 2026-12-26
 
 - On a phone "More" in the reading menu is a list with a sign on each row: write in the book, place in the book, side by side, open books, share and export, reading settings, close the book.
