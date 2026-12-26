@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.5 — 2026-12-26
+
+- The area eraser clears what it went round, however often the line circles it and wherever its ends cross.
+- iPhone and iPad: a notebook's name is typed in the system's own text field, so an Apple Pencil can write it.
+- On a phone the library's bars and sheets, notes, touch zones and the Calibre window fit the screen, and the search box stays above the keyboard.
+- On a phone held sideways the selection menu stays off the words.
+- A new fill takes the place of the old one.
+- Android: where a hyphen does not fit at a line's end, it is drawn after the last letter.
+
 ## v1.1.4 — 2026-12-25
 
 - The titles of open books stand in the top bar, with an arrow and a count for those out of sight.
