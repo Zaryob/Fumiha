@@ -4,6 +4,16 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.6 — 2026-12-26
+
+- On a phone the pen bar shows a pen, the eraser and undo at once, and the tool in hand is always in sight.
+- A quote waiting for its place in a notebook says so on two short rows, not on half the page.
+- The question before a notebook is deleted for good, and the one before a book leaves the library, show all their words.
+- On a phone the live note has a row for its notebook's name, and the top bar shows the book being read when two are open.
+- The selection's menu keeps off the listening bar.
+- Android: the home screen cards fit their size. Titles are whole, and a book without a cover shows its title in whole words.
+- iPhone: small widgets have room for their titles.
+
 ## v1.1.5 — 2026-12-26
 
 - The area eraser clears what it went round, however often the line circles it and wherever its ends cross.
