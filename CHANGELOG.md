@@ -4,6 +4,12 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.4 — 2026-12-27
+
+- On a phone, choosing words opens a sheet at the foot of the screen: the kinds of mark, the colours, and dictionary, translate, note, notebook, copy, listen, search and share as one grid. If the chosen words are low on the page, the sheet opens at the top instead.
+- The dictionary, the translation and a note open as sheets too, with a cross at the top to close them.
+- The translation sheet names its two languages in words.
+
 ## v1.2.3 — 2026-12-27
 
 - On a phone a finger writes while the pen bar is folded. Before, the pen looked out but drew nothing.
