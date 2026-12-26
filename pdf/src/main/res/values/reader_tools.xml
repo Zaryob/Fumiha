@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_pdf_browser">Page Browser</string>
+    <string name="tools_pdf_browser">All pages</string>
     <string name="tools_pdf_browser_columns">%1$d columns</string>
     <string name="tools_pdf_browser_jump">Go to preview</string>
     <string name="tools_pdf_browser_target">Preview target</string>

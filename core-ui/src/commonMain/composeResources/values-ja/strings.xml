@@ -23,7 +23,7 @@
     <string name="p_raflar">本棚</string>
     <string name="p_yeni_raf">新しい本棚</string>
     <string name="p_yeni_raf_2">＋ 新しい本棚</string>
-    <string name="p_tarama_yollarindaki_her_sey">スキャン対象のすべて</string>
+    <string name="p_tarama_yollarindaki_her_sey">本のフォルダのすべて</string>
     <string name="p_dosya_sistemi_yapisi">フォルダ構成</string>
     <string name="p_senin_olusturduklarin">自分の本棚</string>
     <string name="p_okumaya_devam_et">続きを読む</string>
@@ -53,7 +53,7 @@
     <string name="p_bu_gorunume_sabitle">この表示に固定</string>
     <string name="p_temizle">クリア</string>
     <string name="p_ac">開く</string>
-    <string name="p_birlikte_ac">アプリで開く</string>
+    <string name="p_birlikte_ac">別のアプリで開く</string>
     <string name="p_yeniden_adlandir">名前を変更</string>
     <string name="p_okunmadi_yap">未読にする</string>
     <string name="p_bitti_isaretle">読了にする</string>
@@ -84,7 +84,7 @@
     <string name="p_cum">金</string>
     <string name="p_cmt">土</string>
     <string name="p_paz">日</string>
-    <string name="p_tarama_yollari">スキャン対象</string>
+    <string name="p_tarama_yollari">本のフォルダ</string>
     <string name="p_kitaplar_indirilenler">/Books, /Downloads</string>
     <string name="p_degistir">変更</string>
     <string name="p_acilista_klasorleri_tara">起動時にフォルダをスキャン</string>
@@ -426,7 +426,7 @@
     <string name="p_kareli">方眼</string>
     <string name="p_duz">無地</string>
     <string name="p_masam">マイデスク</string>
-    <string name="p_yan_masa">学習デスク</string>
+    <string name="p_yan_masa">学習メモ</string>
     <string name="p_el_yazisi_deftere_tasindi">手書きはノートに保存しました</string>
     <string name="p_tam_not">全画面ノート</string>
     <string name="p_deftere_ekle">ノートに追加</string>
@@ -448,8 +448,8 @@
     <string name="p_notlar_ve_vurgular">メモとハイライト</string>
     <string name="p_kitap_haritasi">ブックマップ</string>
     <string name="p_karsilastir">比較</string>
-    <string name="p_sayfayi_metin_olarak_oku">ページをテキストで読む</string>
-    <string name="p_ocr_ve_arama_kapsami">OCR と検索の範囲</string>
+    <string name="p_sayfayi_metin_olarak_oku">ページの文字を表示</string>
+    <string name="p_ocr_ve_arama_kapsami">スキャンしたページを検索</string>
     <string name="p_disa_aktar">書き出し</string>
     <string name="p_ekran_ve_ayarlar">表示と設定</string>
     <string name="p_karsilastirmayi_kapat">比較を閉じる</string>
@@ -481,7 +481,7 @@
     <string name="p_belgeler">資料</string>
     <string name="p_isaretler">マーク</string>
     <string name="p_kitap">本</string>
-    <string name="p_sayfa_yonu">ページの方向</string>
+    <string name="p_sayfa_yonu">読む方向</string>
     <string name="p_furigana_gizle">ふりがなを隠す</string>
     <string name="p_klasor_bos">このフォルダーに表示するファイルはありません。</string>
     <string name="p_yakina_gonder">近くに送る</string>
@@ -492,4 +492,9 @@
     <string name="p_kaydir">スライド</string>
     <string name="p_kivir">めくり</string>
     <string name="p_cihaz_sesi">端末の声</string>
+    <string name="p_ince">細い</string>
+    <string name="p_orta">中</string>
+    <string name="p_yari_kalin">やや太い</string>
+    <string name="p_kalin">太い</string>
+    <string name="p_cok_kalin">極太</string>
 </resources>

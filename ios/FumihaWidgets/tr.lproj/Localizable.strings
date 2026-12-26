@@ -1,12 +1,12 @@
 "Library" = "Kitaplık";
-"Add a book to begin reading." = "Okumaya başlamak için bir kitap ekleyin.";
-"Jump back into your recently opened and added books." = "Son açılan ve eklenen kitaplarınıza hızlıca dönün.";
+"Add a book to begin reading." = "Okumaya başlamak için bir kitap ekle.";
+"Jump back into your recently opened and added books." = "Son açılan ve eklenen kitaplarına hızlıca dön.";
 "Notebooks" = "Defterler";
 "New notebook" = "Yeni defter oluştur";
 "1 page" = "1 sayfa";
 "%lld pages" = "%lld sayfa";
-"Open your study notebooks or start a new page right away." = "Çalışma defterlerinizi açın veya doğrudan yeni bir sayfa başlatın.";
+"Open your study notebooks or start a new page right away." = "Çalışma defterlerini aç veya doğrudan yeni bir sayfa başlat.";
 "No books yet" = "Henüz kitap yok";
 "No notebooks yet" = "Henüz defter yok";
 "Library & Notebooks" = "Kitaplık ve Defterler";
-"See your recent books and study notebooks at a glance." = "Son kitaplarınız ile çalışma defterlerinize tek bakışta erişin.";
+"See your recent books and study notebooks at a glance." = "Son kitaplarına ve çalışma defterlerine tek bakışta eriş.";

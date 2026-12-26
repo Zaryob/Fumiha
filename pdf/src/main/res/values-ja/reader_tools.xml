@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_pdf_browser">ページ一覧</string>
+    <string name="tools_pdf_browser">すべてのページ</string>
     <string name="tools_pdf_browser_columns">%1$d列</string>
     <string name="tools_pdf_browser_jump">プレビューへ移動</string>
     <string name="tools_pdf_browser_target">プレビュー先</string>

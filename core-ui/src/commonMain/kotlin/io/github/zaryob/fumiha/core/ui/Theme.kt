@@ -1,6 +1,10 @@
 package io.github.zaryob.fumiha.core.ui
 
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.node.invalidateDraw
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -118,6 +122,45 @@ private object NoIndication : IndicationNodeFactory {
     override fun hashCode(): Int = 0
 }
 
+/**
+ * A row, a cover or a button of a bar goes one tone darker for as long as it is pressed, and is as
+ * it was the moment it is let go: nothing fades in or out.
+ */
+private object PressTone : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressToneNode(interactionSource)
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = 1
+}
+
+private class PressToneNode(private val interactions: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private var pressed = false
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var held = 0
+            interactions.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> held++
+                    is PressInteraction.Release, is PressInteraction.Cancel -> held--
+                }
+                if ((held > 0) != pressed) {
+                    pressed = held > 0
+                    invalidateDraw()
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (pressed) drawRect(Color(0x1415171C))
+    }
+}
+
+/** How a row shows that it is pressed. E-ink shows nothing: a tone there is one more refresh. */
+@Composable
+fun pressTone(): Indication? = if (LocalEInk.current) null else PressTone
+
 /** The window's narrow side, the boundary [WindowLayout.isLargeScreen] keeps for these tablets. */
 private const val LARGE_SCREEN_UI_SCALE = 1.15f
 
@@ -155,7 +198,9 @@ fun PrototypeTheme(
             val own = if (look.shadows) ownFontFamily() else null
             CompositionLocalProvider(
                 LocalUiFont provides (own ?: FontFamily.SansSerif),
-                LocalTitleFont provides (own ?: FontFamily.Serif),
+                // Where the app's own face has no letters for the language, headings take the system's
+                // sans with the rest: only e-ink sets them in a serif.
+                LocalTitleFont provides (own ?: if (look.shadows) FontFamily.SansSerif else FontFamily.Serif),
             ) {
                 ProvideTextStyle(
                     if (own != null) prototypeBodyTextStyle().copy(fontFamily = own) else prototypeBodyTextStyle(),
@@ -191,7 +236,7 @@ fun Modifier.action(action: String, enabled: Boolean = true, role: Role = Role.B
         enabled = enabled,
         role = role,
         interactionSource = null,
-        indication = null,
+        indication = pressTone(),
         onClick = { dispatch(action) },
     )
 }

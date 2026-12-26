@@ -163,4 +163,6 @@
     <string name="lib_profile_photo_remove">写真を削除</string>
     <string name="lib_profile_reader">読者</string>
     <string name="lib_profile_no_book">まだ本がありません</string>
+    <string name="lib_select_first">先に本を選択</string>
+    <string name="lib_profile_genre_full">ジャンルは%1$d件までです。追加するには1件削除してください。</string>
 </resources>

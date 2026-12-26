@@ -66,7 +66,7 @@
     <string name="lib_notes_new">Yeni defter</string>
     <string name="lib_notes_new_hint">Defter adı</string>
     <string name="lib_notes_create">Oluştur</string>
-    <string name="lib_notes_empty">Bu defterde henüz kayıt yok. Kitaptan alıntı yapabilir veya aşağıdan not ekleyebilirsiniz.</string>
+    <string name="lib_notes_empty">Bu defterde henüz kayıt yok. Kitaptan alıntı yapabilir veya aşağıdan not ekleyebilirsin.</string>
     <string name="lib_notes_input_hint">Düşünce veya özet yaz…</string>
     <string name="lib_notes_save">Notu kaydet</string>
     <string name="lib_notes_jump_source">%1$s · s. %2$d</string>
@@ -141,13 +141,13 @@
     <string name="lib_filter_ellipsis">Filtrele…</string>
     <string name="lib_profile_title">Profil</string>
     <string name="lib_profile_open">Profili aç</string>
-    <string name="lib_profile_settings_help">Adınız, okuma özetiniz ve sevdiğiniz türler</string>
+    <string name="lib_profile_settings_help">Adın, okuma özetin ve sevdiğin türler</string>
     <string name="lib_profile_name">Ad</string>
-    <string name="lib_profile_name_hint">Adınız</string>
-    <string name="lib_profile_bio">Hakkınızda</string>
-    <string name="lib_profile_bio_hint">Kendinizden kısaca bahsedin</string>
+    <string name="lib_profile_name_hint">Adın</string>
+    <string name="lib_profile_bio">Hakkında</string>
+    <string name="lib_profile_bio_hint">Kendinden kısaca bahset</string>
     <string name="lib_profile_counter">%1$d/%2$d</string>
-    <string name="lib_profile_genres">Sevdiğiniz türler</string>
+    <string name="lib_profile_genres">Sevdiğin türler</string>
     <string name="lib_profile_genres_empty">Henüz tür eklenmedi.</string>
     <string name="lib_profile_genre_hint">Tür ekle</string>
     <string name="lib_profile_add">Ekle</string>
@@ -173,4 +173,6 @@
     <string name="lib_profile_photo_remove">Fotoğrafı kaldır</string>
     <string name="lib_profile_reader">Okur</string>
     <string name="lib_profile_no_book">Henüz kitap yok</string>
+    <string name="lib_select_first">Önce kitap seç</string>
+    <string name="lib_profile_genre_full">En çok %1$d tür eklenebilir. Yenisi için birini kaldır.</string>
 </resources>

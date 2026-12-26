@@ -20,7 +20,7 @@
         <item quantity="other">%1$d strokes · p. %2$d</item>
     </plurals>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
-    <string name="reader_you_are_here_position">you are here · Position %1$d</string>
+    <string name="reader_you_are_here_position">you are here · Page %1$d</string>
     <string name="reader_sample_mark">Now the city was silent, like a weary old man…</string>
     <string name="reader_sample_sentence">Now the city was silent, like a weary old man struggling to wake from a long sleep.</string>
     <string name="reader_note_title">Add note · p. %1$d</string>
@@ -53,13 +53,13 @@
         <item>When you get up in the morning, tell yourself that today you will meet people again.</item>
         <item>The coefficient of friction is proportional to the velocity itself, rather than its square.</item>
     </string-array>
-    <string name="reader_live_note_title">Live Study Note</string>
+    <string name="reader_live_note_title">Study note</string>
     <string name="reader_live_note_target">Target notebook</string>
     <string name="reader_live_note_text_mode">Keyboard</string>
     <string name="reader_live_note_ink_mode">Stylus Pad</string>
     <string name="reader_live_note_hint">Add reflection or synthesis to this quote…</string>
     <string name="reader_live_note_save">Save to Notebook</string>
-    <string name="reader_live_note_to_desk">Open in Side Desk</string>
+    <string name="reader_live_note_to_desk">Open beside book</string>
     <string name="reader_return_to_note">Back to %1$s</string>
     <string name="reader_return_to_study_note">Back to Study Note</string>
     <string name="reader_pen_sphere">Stylus toolbar</string>
@@ -157,8 +157,8 @@
     <string name="reader_search_content">Content</string>
     <string name="reader_search_marks">Bookmarks and annotations</string>
     <string name="reader_search_count">%1$d results</string>
-    <string name="reader_go_to_epub_position">Go to position</string>
-    <string name="reader_epub_position">Position</string>
+    <string name="reader_go_to_epub_position">Go to page</string>
+    <string name="reader_epub_position">Page</string>
     <string name="reader_compare_same">Same document</string>
     <string name="reader_compare_other">Compare another PDF</string>
     <string name="reader_compare_previous">Previous comparison page</string>
@@ -262,7 +262,7 @@
     <string name="reader_notes_filtered_count">%1$d / %2$d notes</string>
     <string name="reader_notes_filter_all">All</string>
     <string name="reader_notes_filter_highlight">Highlight</string>
-    <string name="reader_notes_filter_underline">Underline</string>
+    <string name="reader_notes_filter_underline">Underlined</string>
     <string name="reader_notes_filter_strike">Strikethrough</string>
     <string name="reader_notes_filter_wavy">Wavy</string>
     <string name="reader_notes_filter_ink">Handwriting</string>

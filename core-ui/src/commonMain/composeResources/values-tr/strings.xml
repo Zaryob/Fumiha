@@ -23,7 +23,7 @@
     <string name="p_raflar">Raflar</string>
     <string name="p_yeni_raf">Yeni raf</string>
     <string name="p_yeni_raf_2">+ Yeni raf</string>
-    <string name="p_tarama_yollarindaki_her_sey">Tarama yollarındaki her şey</string>
+    <string name="p_tarama_yollarindaki_her_sey">Kitap klasörlerindeki her şey</string>
     <string name="p_dosya_sistemi_yapisi">Dosya sistemi yapısı</string>
     <string name="p_senin_olusturduklarin">Senin oluşturdukların</string>
     <string name="p_okumaya_devam_et">Okumaya devam et</string>
@@ -53,7 +53,7 @@
     <string name="p_bu_gorunume_sabitle">Bu görünüme sabitle</string>
     <string name="p_temizle">Temizle</string>
     <string name="p_ac">Aç</string>
-    <string name="p_birlikte_ac">Birlikte aç</string>
+    <string name="p_birlikte_ac">Başka uygulamada aç</string>
     <string name="p_yeniden_adlandir">Yeniden adlandır</string>
     <string name="p_okunmadi_yap">Okunmadı yap</string>
     <string name="p_bitti_isaretle">Bitti işaretle</string>
@@ -84,7 +84,7 @@
     <string name="p_cum">Cum</string>
     <string name="p_cmt">Cmt</string>
     <string name="p_paz">Paz</string>
-    <string name="p_tarama_yollari">Tarama yolları</string>
+    <string name="p_tarama_yollari">Kitap klasörleri</string>
     <string name="p_kitaplar_indirilenler">/Kitaplar, /İndirilenler</string>
     <string name="p_degistir">Değiştir</string>
     <string name="p_acilista_klasorleri_tara">Açılışta klasörleri tara</string>
@@ -426,7 +426,7 @@
     <string name="p_kareli">Kareli</string>
     <string name="p_duz">Düz</string>
     <string name="p_masam">Masam</string>
-    <string name="p_yan_masa">Yan Masa</string>
+    <string name="p_yan_masa">Çalışma notu</string>
     <string name="p_el_yazisi_deftere_tasindi">El yazısı deftere taşındı</string>
     <string name="p_tam_not">Tam Not</string>
     <string name="p_deftere_ekle">Deftere ekle</string>
@@ -448,8 +448,8 @@
     <string name="p_notlar_ve_vurgular">Notlar ve vurgular</string>
     <string name="p_kitap_haritasi">Kitap haritası</string>
     <string name="p_karsilastir">Karşılaştır</string>
-    <string name="p_sayfayi_metin_olarak_oku">Sayfayı metin olarak oku</string>
-    <string name="p_ocr_ve_arama_kapsami">OCR ve arama kapsamı</string>
+    <string name="p_sayfayi_metin_olarak_oku">Sayfanın yazısını göster</string>
+    <string name="p_ocr_ve_arama_kapsami">Taranmış sayfada ara</string>
     <string name="p_disa_aktar">Dışa aktar</string>
     <string name="p_ekran_ve_ayarlar">Ekran ve ayarlar</string>
     <string name="p_karsilastirmayi_kapat">Karşılaştırmayı kapat</string>
@@ -481,7 +481,7 @@
     <string name="p_belgeler">Belgeler</string>
     <string name="p_isaretler">İşaretler</string>
     <string name="p_kitap">Kitap</string>
-    <string name="p_sayfa_yonu">Sayfa yönü</string>
+    <string name="p_sayfa_yonu">Okuma yönü</string>
     <string name="p_furigana_gizle">Furigana'yı gizle</string>
     <string name="p_klasor_bos">Bu klasörde gösterilecek dosya yok.</string>
     <string name="p_yakina_gonder">Yakına gönder</string>
@@ -492,4 +492,9 @@
     <string name="p_kaydir">Kaydır</string>
     <string name="p_kivir">Kıvır</string>
     <string name="p_cihaz_sesi">Cihaz sesi</string>
+    <string name="p_ince">İnce</string>
+    <string name="p_orta">Orta</string>
+    <string name="p_yari_kalin">Yarı kalın</string>
+    <string name="p_kalin">Kalın</string>
+    <string name="p_cok_kalin">Çok kalın</string>
 </resources>

@@ -119,7 +119,7 @@
 "Notes" = "メモ";
 "Handwriting" = "手書き";
 "Notes and highlights" = "メモとハイライト";
-"Position %lld" = "位置 %lld";
+"Position %lld" = "ページ %lld";
 "p. %lld" = "p. %lld";
 "%lld strokes" = "%lld画";
 "Underlined" = "下線";

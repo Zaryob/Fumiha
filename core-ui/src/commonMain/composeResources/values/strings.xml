@@ -23,7 +23,7 @@
     <string name="p_raflar">Shelves</string>
     <string name="p_yeni_raf">New shelf</string>
     <string name="p_yeni_raf_2">+ New shelf</string>
-    <string name="p_tarama_yollarindaki_her_sey">Everything in the scan locations</string>
+    <string name="p_tarama_yollarindaki_her_sey">Everything in the book folders</string>
     <string name="p_dosya_sistemi_yapisi">File system structure</string>
     <string name="p_senin_olusturduklarin">Your shelves</string>
     <string name="p_okumaya_devam_et">Continue reading</string>
@@ -53,7 +53,7 @@
     <string name="p_bu_gorunume_sabitle">Pin to this view</string>
     <string name="p_temizle">Clear</string>
     <string name="p_ac">Open</string>
-    <string name="p_birlikte_ac">Open with</string>
+    <string name="p_birlikte_ac">Open in another app</string>
     <string name="p_yeniden_adlandir">Rename</string>
     <string name="p_okunmadi_yap">Mark as unread</string>
     <string name="p_bitti_isaretle">Mark as finished</string>
@@ -84,7 +84,7 @@
     <string name="p_cum">Fri</string>
     <string name="p_cmt">Sat</string>
     <string name="p_paz">Sun</string>
-    <string name="p_tarama_yollari">Scan locations</string>
+    <string name="p_tarama_yollari">Book folders</string>
     <string name="p_kitaplar_indirilenler">/Books, /Downloads</string>
     <string name="p_degistir">Change</string>
     <string name="p_acilista_klasorleri_tara">Scan folders at startup</string>
@@ -426,7 +426,7 @@
     <string name="p_kareli">Grid</string>
     <string name="p_duz">Blank</string>
     <string name="p_masam">My Desk</string>
-    <string name="p_yan_masa">Study Desk</string>
+    <string name="p_yan_masa">Study note</string>
     <string name="p_el_yazisi_deftere_tasindi">The drawing was saved in your notebook</string>
     <string name="p_tam_not">Full Notes</string>
     <string name="p_deftere_ekle">Add to notebook</string>
@@ -448,8 +448,8 @@
     <string name="p_notlar_ve_vurgular">Notes and highlights</string>
     <string name="p_kitap_haritasi">Book map</string>
     <string name="p_karsilastir">Compare</string>
-    <string name="p_sayfayi_metin_olarak_oku">Read page as text</string>
-    <string name="p_ocr_ve_arama_kapsami">OCR and search coverage</string>
+    <string name="p_sayfayi_metin_olarak_oku">Show the page’s text</string>
+    <string name="p_ocr_ve_arama_kapsami">Search in scanned pages</string>
     <string name="p_disa_aktar">Export</string>
     <string name="p_ekran_ve_ayarlar">Display and settings</string>
     <string name="p_karsilastirmayi_kapat">Close comparison</string>
@@ -481,7 +481,7 @@
     <string name="p_belgeler">Documents</string>
     <string name="p_isaretler">Marks</string>
     <string name="p_kitap">Book</string>
-    <string name="p_sayfa_yonu">Page direction</string>
+    <string name="p_sayfa_yonu">Reading direction</string>
     <string name="p_furigana_gizle">Hide furigana</string>
     <string name="p_klasor_bos">There are no files to show in this folder.</string>
     <string name="p_yakina_gonder">Send nearby</string>
@@ -492,4 +492,9 @@
     <string name="p_kaydir">Slide</string>
     <string name="p_kivir">Curl</string>
     <string name="p_cihaz_sesi">Device voice</string>
+    <string name="p_ince">Light</string>
+    <string name="p_orta">Medium</string>
+    <string name="p_yari_kalin">Semi-bold</string>
+    <string name="p_kalin">Bold</string>
+    <string name="p_cok_kalin">Extra bold</string>
 </resources>

@@ -1024,6 +1024,23 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         (leader ?: this).route(this, action)
     }
 
+    /** What Back closes now, with what only this side knows: the notebook's pen and the sync question. */
+    private fun backLayerNow(): BackLayer {
+        val notebook = notebookHost.scrapbook
+        return state.backLayer(
+            notebookPen = state.s("r.split") == "text" && (notebook.mode == "pen" || notebook.penBarOpen),
+            syncOffer = syncOfferGate.showing != null,
+        )
+    }
+
+    /** Whether a swipe in from the screen's left edge has anything to close. An iPhone app is not left by it. */
+    fun canEdgeBack(): Boolean = voices != null || backLayerNow() != BackLayer.Leave
+
+    /** A swipe in from the screen's left edge: the same Back the drawn buttons send. */
+    fun edgeBack() {
+        if (canEdgeBack()) dispatch("back")
+    }
+
     private fun perform(action: String) {
         try {
             performAction(action)
@@ -1089,10 +1106,7 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         // the action its own button sends; the rest is the reducer's, by the same list.
         if (action == "back") {
             val notebook = notebookHost.scrapbook
-            val layer = state.backLayer(
-                notebookPen = state.s("r.split") == "text" && (notebook.mode == "pen" || notebook.penBarOpen),
-                syncOffer = syncOfferGate.showing != null,
-            )
+            val layer = backLayerNow()
             val closes = when (layer) {
                 BackLayer.NearbyReceive -> "share:refuse"
                 BackLayer.NearbySend -> "share:stop"

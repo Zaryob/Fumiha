@@ -1,13 +1,13 @@
 <resources>
-    <string name="tools_ocr_select_help">Drag over recognized text. To prepare a scanned page, open Read page as text first.</string>
+    <string name="tools_ocr_select_help">Drag over recognized text. To prepare a scanned page, open Show the page’s text first.</string>
     <string name="tools_pdf_text_previous">Previous page</string>
     <string name="tools_pdf_text_next">Next page</string>
     <string name="tools_pdf_figure">Figure from the original page</string>
-    <string name="tools_book_map_title">Book Map</string>
+    <string name="tools_book_map_title">Chapters and notes</string>
     <string name="tools_map_percent">%1$d%%</string>
     <string name="tools_map_page">Page %1$d of %2$d</string>
     <string name="tools_map_go_back">Return to position</string>
-    <string name="tools_map_position">Jump to position</string>
+    <string name="tools_map_position">Go to page</string>
     <string name="tools_map_visited">Visited</string>
     <string name="tools_map_annotations">Notes and highlights</string>
     <string name="tools_map_section">Section</string>

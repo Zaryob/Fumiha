@@ -118,7 +118,7 @@
 "Notes" = "Notes";
 "Handwriting" = "Handwriting";
 "Notes and highlights" = "Notes and highlights";
-"Position %lld" = "Position %lld";
+"Position %lld" = "Page %lld";
 "p. %lld" = "p. %lld";
 "%lld strokes" = "%lld strokes";
 "Underlined" = "Underlined";

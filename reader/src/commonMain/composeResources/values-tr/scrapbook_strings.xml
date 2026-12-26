@@ -109,7 +109,7 @@
     <string name="scrap_pdf_notebook_progress">%2$d sayfanın %1$d. sayfası hazırlanıyor…</string>
     <string name="scrap_custom_import_failed">Şablon içe aktarılamadı</string>
     <string name="scrap_pdf_notebook_failed">PDF deftere dönüştürülemedi</string>
-    <string name="scrap_pdf_pick_page">Şablon yapılacak sayfayı seçin</string>
+    <string name="scrap_pdf_pick_page">Şablon yapılacak sayfayı seç</string>
     <string name="scrap_no_recent_templates">Kullandığın şablonlar burada görünür.</string>
     <string name="scrap_open_window">Yeni Pencerede Aç</string>
     <string name="scrap_open_elsewhere">Bu defter başka bir pencerede açık.</string>

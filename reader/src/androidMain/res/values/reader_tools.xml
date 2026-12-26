@@ -2,10 +2,10 @@
     <string name="tools_pdf_reset_appearance">Reset this PDF’s appearance</string>
     <string name="tools_pdf_save_folder">Apply PDF appearance to this folder</string>
     <string name="tools_pdf_reset_folder">Reset this folder’s PDF appearance</string>
-    <string name="tools_pdf_ocr">OCR and search coverage</string>
-    <string name="tools_page_browser">Page Browser</string>
-    <string name="tools_pdf_text_view">Read page as text</string>
-    <string name="tools_book_map">Book Map</string>
+    <string name="tools_pdf_ocr">Search in scanned pages</string>
+    <string name="tools_page_browser">All pages</string>
+    <string name="tools_pdf_text_view">Show the page’s text</string>
+    <string name="tools_book_map">Chapters and notes</string>
     <string name="tools_listen">Listen</string>
     <string name="tools_speech_finish">Finish</string>
     <string name="tools_speech_previous">Previous sentence</string>
@@ -15,8 +15,8 @@
     <string name="tools_prepare_chapter">Prepare this chapter for listening</string>
     <string name="tools_prepare_stop">Stop preparing the chapter</string>
     <string name="tools_speech_making">Preparing</string>
-    <string name="tools_speech_back">Back</string>
-    <string name="tools_speech_ahead">Ahead</string>
+    <string name="tools_speech_back">Previous</string>
+    <string name="tools_speech_ahead">Next</string>
     <string name="tools_speech_pause">Pause</string>
     <string name="tools_speech_resume">Resume</string>
     <string name="tools_speech_voices">Voices</string>
@@ -26,7 +26,7 @@
     <string name="tools_reader_menu_hint">Tap the center for the menu</string>
     <string name="tools_quick_earlier">Move earlier</string>
     <string name="tools_quick_later">Move later</string>
-    <string name="tools_pdf_direction">Orientation</string>
+    <string name="tools_pdf_direction">Turn the screen</string>
     <string name="tools_pdf_portrait">Portrait</string>
     <string name="tools_pdf_landscape">Landscape</string>
     <string name="tools_searching">Searching this book…</string>

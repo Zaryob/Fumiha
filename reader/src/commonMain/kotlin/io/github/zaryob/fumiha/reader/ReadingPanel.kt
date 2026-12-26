@@ -1090,6 +1090,8 @@ internal fun ChapterProgressRail(
     val span = (max - min).coerceAtLeast(1.0)
     val clamped = value.coerceIn(min, max)
     val fraction = ((clamped - min) / span).toFloat().coerceIn(0f, 1f)
+    // On a phone and a colour tablet the part that is read is drawn over the line in the book's colour.
+    val readColor = io.github.zaryob.fumiha.core.ui.Accent.takeIf { !io.github.zaryob.fumiha.core.ui.LocalEInk.current }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -1147,6 +1149,11 @@ internal fun ChapterProgressRail(
         val tickHeight = 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
         drawRect(Ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
+        if (readColor != null) {
+            val thick = 4.dp.toPx()
+            val read = travel * fraction
+            drawRect(readColor, Offset(if (reversed) radius + travel - read else radius, y - thick / 2f), Size(read, thick))
+        }
         ticks.forEach { tick ->
             val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
             drawRect(Ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
@@ -1851,6 +1858,11 @@ private fun LookFlow(state: UiState): Boolean {
                 LiveTextLayoutControls(state)
             }
             else -> {
+                // Which books these settings are for is said here; it is chosen with the themes.
+                Text(
+                    stringResource(if (state.s("r.scope") == "book") Res.string.reader_look_scope_book else Res.string.reader_look_scope_all),
+                    color = InkSecondary, fontSize = 13.sp,
+                )
                 // The type first, then the page it stands on.
                 ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
                 MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")

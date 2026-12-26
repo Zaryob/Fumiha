@@ -273,6 +273,9 @@ internal fun BoxScope.FloatingTools(
     val penOn = state.b("r.pen.on")
     val tool = state.s("r.pen.tool")
     val sphereLabel = stringResource(Res.string.reader_pen_sphere)
+    // At rest over a book, on a phone and a colour tablet, the button is in the book's own colour;
+    // with the pen in hand it shows the tool, as it always did.
+    val restCloth = if (penOn || open || io.github.zaryob.fumiha.core.ui.LocalEInk.current) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
     val fillModeLabel = if (penOn && tool == "fill") stringResource(Res.string.reader_pen_fill) else null
     val compact = LocalWindowLayout.current.isSmallScreen
     val upper = savedY < .5f
@@ -314,8 +317,8 @@ internal fun BoxScope.FloatingTools(
                     .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Paper)
-                    .border(if (penOn || open) 2.dp else 1.5.dp, Ink, CircleShape)
+                    .background(restCloth?.color ?: Paper)
+                    .border(if (penOn || open) 2.dp else 1.5.dp, restCloth?.deep ?: Ink, CircleShape)
                     .semantics {
                         contentDescription = sphereLabel
                         if (fillModeLabel != null) stateDescription = fillModeLabel
@@ -327,8 +330,8 @@ internal fun BoxScope.FloatingTools(
                 when {
                     penOn && tool == "shapes" -> PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
                     penOn -> Icon(penToolIcon(tool), Modifier.size(28.dp), Ink)
-                    penAllowed -> Icon("pen", Modifier.size(28.dp), Ink)
-                    else -> Box(Modifier.size(18.dp).clip(CircleShape).background(Ink))
+                    penAllowed -> Icon("pen", Modifier.size(28.dp), restCloth?.words ?: Ink)
+                    else -> Box(Modifier.size(18.dp).clip(CircleShape).background(restCloth?.words ?: Ink))
                 }
             }
             val area = viewportHeight - bottomInset
@@ -920,6 +923,8 @@ fun PenRoundButton(
     onClick: () -> Unit,
 ) {
     val compact = LocalWindowLayout.current.isSmallScreen
+    // Over a book, on a phone and a colour tablet, the button is in the book's own colour.
+    val cloth = if (io.github.zaryob.fumiha.core.ui.LocalEInk.current) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
     Box(
         modifier
             .registerOverlayBounds("penButton", settled)
@@ -927,12 +932,12 @@ fun PenRoundButton(
             .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
             .size(48.dp)
             .clip(CircleShape)
-            .background(Paper)
-            .border(if (active) 2.dp else 1.5.dp, Ink, CircleShape)
+            .background(cloth?.color ?: Paper)
+            .border(if (active) 2.dp else 1.5.dp, if (cloth != null && !active) cloth.deep else Ink, CircleShape)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon("pen", Modifier.size(28.dp), Ink) }
+    ) { Icon("pen", Modifier.size(28.dp), cloth?.words ?: Ink) }
 }
 
 /** How wide the round pen button stands on the page, its own margin included. */

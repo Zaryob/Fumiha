@@ -309,6 +309,8 @@ private fun EditProfile(state: UiState) {
                     disabled = genres.size >= PROFILE_GENRE_LIMIT || input.isBlank(),
                 )
             }
+            // Why the button is dimmed once the list is full; an empty box needs no word.
+            if (genres.size >= PROFILE_GENRE_LIMIT) LibraryText(stringResource(Res.string.lib_profile_genre_full, PROFILE_GENRE_LIMIT))
         }
         ProfileField(
             stringResource(Res.string.lib_hero_reading_label),

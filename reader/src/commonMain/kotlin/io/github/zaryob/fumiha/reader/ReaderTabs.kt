@@ -147,6 +147,8 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
     val close = "${tr("Kapat")}: ${book.t}"
     // A title cut short is shown whole while the tab is held.
     var whole by remember { mutableStateOf(false) }
+    val line = io.github.zaryob.fumiha.core.ui.chosenLine(2.dp)
+    val lineColor = io.github.zaryob.fumiha.core.ui.Accent
     MirroredRow(
         modifier.height(52.dp).then(
             if (first) Modifier else Modifier.drawBehind {
@@ -175,7 +177,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
             }
             Text(
                 book.t,
-                Modifier.widthIn(max = width).then(if (selected) Modifier.bottomRule(2.dp).padding(bottom = 2.dp) else Modifier),
+                Modifier.widthIn(max = width).then(if (selected) Modifier.bottomRule(line, lineColor).padding(bottom = line) else Modifier),
                 color = Ink,
                 fontFamily = TitleFont,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,

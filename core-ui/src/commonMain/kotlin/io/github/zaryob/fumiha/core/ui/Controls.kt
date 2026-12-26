@@ -88,7 +88,10 @@ fun B(
     var showLabel by remember(display, action) { mutableStateOf(false) }
     val active = (selected || pressed) && !disabled
     val foreground = if (disabled) DisabledInk else Ink
-    val borderColor = if (disabled) DisabledInk else Ink
+    // What is chosen is marked in the book's colour; what is only pressed, in ink.
+    val mark = if (selected) Accent else Ink
+    val markHeight = if (selected) chosenLine(2.dp) else 2.dp
+    val borderColor = if (disabled) DisabledInk else mark
     Column(
         modifier = modifier
             .widthIn(min = if (iconOnly) 48.dp else 64.dp)
@@ -98,10 +101,10 @@ fun B(
                 when {
                     boxed -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
                     active -> Modifier.drawBehind {
-                        val h = 2.dp.toPx()
+                        val h = markHeight.toPx()
                         val pad = 8.dp.toPx()
                         drawRect(
-                            color = Ink,
+                            color = mark,
                             topLeft = Offset(pad, size.height - h),
                             size = Size((size.width - 2 * pad).coerceAtLeast(0f), h),
                         )
@@ -243,7 +246,10 @@ private fun TextControl(
     val active = (selected || primary || pressed) && !disabled
     val filled = primary && !disabled && !LocalEInk.current
     val foreground = if (disabled) DisabledInk else if (filled) Paper else Ink
-    val borderColor = if (disabled) DisabledInk else Ink
+    // What is chosen is marked in the book's colour; what is only pressed, and the main button, in ink.
+    val mark = if (selected && !primary) Accent else Ink
+    val markHeight = if (selected && !primary) chosenLine(2.5.dp) else 2.5.dp
+    val borderColor = if (disabled) DisabledInk else mark
     Row(
         modifier
             .widthIn(min = if (icon == null) 48.dp else 56.dp)
@@ -253,9 +259,9 @@ private fun TextControl(
                 when {
                     outerBorder -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
                     active -> Modifier.drawBehind {
-                        val h = 2.5.dp.toPx()
+                        val h = markHeight.toPx()
                         drawRect(
-                            color = Ink,
+                            color = mark,
                             topLeft = Offset(0f, size.height - h),
                             size = Size(size.width, h),
                         )
@@ -505,7 +511,7 @@ fun Chip(
         modifier
             .height(48.dp)
             .background(Paper)
-            .border(if (active) 2.dp else 1.dp, Ink),
+            .border(if (active) 2.dp else 1.dp, if (selected) Accent else Ink),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

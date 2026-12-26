@@ -2,10 +2,10 @@
     <string name="tools_pdf_reset_appearance">Bu PDF’nin görünümünü sıfırla</string>
     <string name="tools_pdf_save_folder">PDF görünümünü bu klasöre uygula</string>
     <string name="tools_pdf_reset_folder">Bu klasörün PDF görünümünü sıfırla</string>
-    <string name="tools_pdf_ocr">OCR ve arama kapsamı</string>
-    <string name="tools_page_browser">Sayfa Tarayıcısı</string>
-    <string name="tools_pdf_text_view">Sayfayı metin olarak oku</string>
-    <string name="tools_book_map">Kitap Haritası</string>
+    <string name="tools_pdf_ocr">Taranmış sayfada ara</string>
+    <string name="tools_page_browser">Bütün sayfalar</string>
+    <string name="tools_pdf_text_view">Sayfanın yazısını göster</string>
+    <string name="tools_book_map">Bölümler ve notlar</string>
     <string name="tools_listen">Dinle</string>
     <string name="tools_speech_finish">Bitir</string>
     <string name="tools_speech_previous">Önceki cümle</string>
@@ -15,8 +15,8 @@
     <string name="tools_prepare_chapter">Bölümü dinlemeye hazırla</string>
     <string name="tools_prepare_stop">Bölümü hazırlamayı durdur</string>
     <string name="tools_speech_making">Hazırlık</string>
-    <string name="tools_speech_back">Geri</string>
-    <string name="tools_speech_ahead">İleri</string>
+    <string name="tools_speech_back">Önceki</string>
+    <string name="tools_speech_ahead">Sonraki</string>
     <string name="tools_speech_pause">Duraklat</string>
     <string name="tools_speech_resume">Sürdür</string>
     <string name="tools_speech_voices">Sesler</string>
@@ -26,7 +26,7 @@
     <string name="tools_reader_menu_hint">Menü için ortaya dokun</string>
     <string name="tools_quick_earlier">Öne al</string>
     <string name="tools_quick_later">Arkaya al</string>
-    <string name="tools_pdf_direction">Ekran yönü</string>
+    <string name="tools_pdf_direction">Ekranı döndür</string>
     <string name="tools_pdf_portrait">Dikey</string>
     <string name="tools_pdf_landscape">Yatay</string>
     <string name="tools_searching">Kitapta aranıyor…</string>
@@ -73,7 +73,7 @@
     <string name="tools_names">Okunuşlar</string>
     <string name="tools_names_hint">Bir adı düzeltmek için kitapta seç, ··· menüsünden “Okunuşu düzelt”e dokun.</string>
     <string name="tools_relink_title">Alıntı kaynağını yeniden bağla</string>
-    <string name="tools_relink_missing">“%1$s” kitabı taşınmış, yeniden adlandırılmış veya silinmiş görünüyor. Kitaplıktan eşleşen bir kitap seçin veya dosyayı yeniden gösterin.</string>
+    <string name="tools_relink_missing">“%1$s” kitabı taşınmış, yeniden adlandırılmış veya silinmiş görünüyor. Kitaplıktan eşleşen bir kitap seç veya dosyayı yeniden göster.</string>
     <string name="tools_relink_matches">Kitaplık eşleşmeleri</string>
     <string name="tools_relink_choose_file">Yeniden ilişkilendir / Dosya seç</string>
     <string name="scrap_source">Kaynak</string>

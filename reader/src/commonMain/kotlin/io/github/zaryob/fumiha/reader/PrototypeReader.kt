@@ -171,15 +171,18 @@ fun PrototypeReader(
 ) {
     // Here, above everything that is laid out one way upright and another on its side.
     CloseMenusOnTurn(state)
-    when (state.s("screen")) {
-        "zones" -> ZonesScreen(state, modifier)
-        "qbset" -> QuickSettings(state, modifier)
-        else -> when {
-            state.b("r.err") -> ReaderError(state, modifier)
-            state.b("r.loading") -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(Res.string.reader_opening))
+    // What is chosen in the reader is marked in the colour of the book that is open.
+    CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalCloth provides io.github.zaryob.fumiha.core.ui.bookCloth(state.i("r.book"))) {
+        when (state.s("screen")) {
+            "zones" -> ZonesScreen(state, modifier)
+            "qbset" -> QuickSettings(state, modifier)
+            else -> when {
+                state.b("r.err") -> ReaderError(state, modifier)
+                state.b("r.loading") -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(Res.string.reader_opening))
+                }
+                else -> ReadingScreen(state, modifier, pageContent, comparisonContent, companion)
             }
-            else -> ReadingScreen(state, modifier, pageContent, comparisonContent, companion)
         }
     }
 }

@@ -8310,6 +8310,7 @@ final class FumihaWindowHostController: UIViewController {
     private let content: UIViewController
     private weak var controller: FumihaIosController?
     private(set) var shortcuts: ReaderKeyCommands?
+    private var edgeBack: EdgeBack?
 
     init(content: UIViewController, controller: FumihaIosController) {
         self.content = content
@@ -8354,6 +8355,14 @@ final class FumihaWindowHostController: UIViewController {
         content.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(content.view)
         content.didMove(toParent: self)
+        if let controller {
+            let back = EdgeBack(
+                canGoBack: { [weak controller] in controller?.canEdgeBack() ?? false },
+                goBack: { [weak controller] in controller?.edgeBack() }
+            )
+            back.attach(to: view)
+            edgeBack = back
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -8398,5 +8407,43 @@ final class FumihaWindowHostController: UIViewController {
         let bounds = view.bounds
         guard bounds.width > 0, bounds.height > 0 else { return false }
         return frame.height >= bounds.height * 0.9 || frame.width >= bounds.width * 0.9
+    }
+}
+
+/// A swipe in from the left edge of the screen goes back, as the drawn buttons do. Every other
+/// gesture waits for this one to fail, so the same swipe does not turn the page as well; a touch that
+/// starts anywhere but at the edge fails it at once, and so does one made while nothing is open to
+/// go back from. The Pencil never starts it: it writes up to the edge.
+final class EdgeBack: NSObject, UIGestureRecognizerDelegate {
+    private let canGoBack: () -> Bool
+    private let goBack: () -> Void
+
+    init(canGoBack: @escaping () -> Bool, goBack: @escaping () -> Void) {
+        self.canGoBack = canGoBack
+        self.goBack = goBack
+        super.init()
+    }
+
+    func attach(to view: UIView) {
+        let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+        pan.edges = .left
+        pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        pan.delegate = self
+        view.addGestureRecognizer(pan)
+    }
+
+    @objc private func swiped(_ pan: UIScreenEdgePanGestureRecognizer) {
+        guard pan.state == .ended, let view = pan.view else { return }
+        // A finger brought back to the edge has changed its mind.
+        if pan.translation(in: view).x > 48 { goBack() }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        canGoBack()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        true
     }
 }

@@ -923,9 +923,10 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
 /** A group of settings beside its own; the open one has the rule the open chapter has in the contents. */
 @Composable
 private fun SettingsTab(label: String, action: String, selected: Boolean) {
+    val chosen = io.github.zaryob.fumiha.core.ui.Accent
     Box(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { this.selected = selected }.action(action)
-            .then(if (selected) Modifier.drawBehind { drawRect(Ink, Offset.Zero, Size(3.dp.toPx(), size.height)) } else Modifier)
+            .then(if (selected) Modifier.drawBehind { drawRect(chosen, Offset.Zero, Size(3.dp.toPx(), size.height)) } else Modifier)
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) { LibraryText(label, size = 16, bold = selected, color = Ink, maxLines = 2) }

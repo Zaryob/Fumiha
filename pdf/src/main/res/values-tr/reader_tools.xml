@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>
+    <string name="tools_pdf_browser">Bütün sayfalar</string>
     <string name="tools_pdf_browser_columns">%1$d sütun</string>
     <string name="tools_pdf_browser_jump">Önizlemeye git</string>
     <string name="tools_pdf_browser_target">Önizleme hedefi</string>
@@ -13,7 +13,7 @@
     <string name="tools_notes_export_ink_notebook">El yazısı not defteri</string>
     <string name="tools_notes_export_page">Sayfa %1$d</string>
     <string name="tools_reflow_needs_ocr_title">Taranmış sayfa</string>
-    <string name="tools_reflow_needs_ocr_body">Bu sayfada gömülü metin katmanı yok. Sayfayı metin olarak akıtmak için OCR çalıştırabilir veya orijinal görünüme dönebilirsiniz.</string>
+    <string name="tools_reflow_needs_ocr_body">Bu sayfada gömülü metin katmanı yok. Sayfayı metin olarak akıtmak için OCR çalıştırabilir veya orijinal görünüme dönebilirsin.</string>
     <string name="tools_reflow_ocr_button">Bu sayfayı tara (OCR)</string>
     <string name="tools_reflow_ocr_running">Sayfadaki metin tanınıyor…</string>
     <string name="tools_reflow_back_original">Orijinal görünüme dön</string>

@@ -173,4 +173,6 @@
     <string name="lib_profile_photo_remove">Remove photo</string>
     <string name="lib_profile_reader">Reader</string>
     <string name="lib_profile_no_book">No book yet</string>
+    <string name="lib_select_first">Choose a book first</string>
+    <string name="lib_profile_genre_full">No more than %1$d genres. Remove one to add another.</string>
 </resources>

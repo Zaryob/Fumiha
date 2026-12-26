@@ -89,7 +89,7 @@ fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag:
             })
             .then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
             .semantics { if (chosen) selected = true }
-            .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = null, indication = io.github.zaryob.fumiha.core.ui.pressTone(), enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), color = if (enabled) Ink else InkTertiary, fontSize = 16.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal, maxLines = 1)

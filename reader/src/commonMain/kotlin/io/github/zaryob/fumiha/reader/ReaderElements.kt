@@ -211,7 +211,10 @@ internal fun ReaderControl(
 ) {
     val dispatch = LocalDispatch.current
     val tone = path.substringAfterLast('.').takeIf { path in listOf("r.pdf.contrast", "r.pdf.enh", "r.pdf.bleach", "r.pdf.sharpen", "r.pdf.watermark") }
+    // The weight of type is told in words: 400 says nothing to a reader.
+    val weights = if (path == "r.f.weight") listOf("İnce", "Normal", "Orta", "Yarı kalın", "Kalın", "Çok kalın").map { tr(it) } else null
     Control(path, label, state.n(path), min, max, step, unit = unit, modifier = Modifier.fillMaxWidth(),
+        valueWords = weights?.let { names -> { value -> names[((value - 300.0) / 100.0).toInt().coerceIn(0, names.lastIndex)] } },
         onPreview = tone?.let { key -> { value -> dispatch("pdfTonePreview:$key:${value?.toInt()?.toString().orEmpty()}") } })
 }
 

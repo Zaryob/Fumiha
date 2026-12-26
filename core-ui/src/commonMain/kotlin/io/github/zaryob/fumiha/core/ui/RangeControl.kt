@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
@@ -67,6 +68,11 @@ fun Control(
     ticks: List<Double> = emptyList(),
     accessibilityLabel: String = label,
     onPreview: ((Double?) -> Unit)? = null,
+    /**
+     * A name for each value, where a number says nothing to the reader, as with the weight of type.
+     * It stands where the number would, in a box of the same size, and is not typed into.
+     */
+    valueWords: ((Double) -> String)? = null,
 ) {
     val change = LocalDispatch.current
     val focusManager = LocalFocusManager.current
@@ -123,7 +129,12 @@ fun Control(
                         onPreview?.invoke(null)
                     },
                 )
-                BasicTextField(
+                if (valueWords != null) WholeWords(
+                    valueWords(quantize(live, min, max, step)),
+                    Modifier.width(76.dp).height(48.dp).background(Paper).border(1.dp, Ink).padding(horizontal = 3.dp)
+                        .semantics { contentDescription = description },
+                    fontSize = 15, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, leading = 2,
+                ) else BasicTextField(
                     value = field ?: displayNumber(live).replace('.', decimalSeparator),
                     onValueChange = { next -> field = next },
                     modifier = Modifier

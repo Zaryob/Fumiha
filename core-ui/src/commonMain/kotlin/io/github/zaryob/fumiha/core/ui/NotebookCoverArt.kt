@@ -40,12 +40,22 @@ private const val BINDING = 0.13f
  */
 @Composable
 fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Modifier = Modifier) {
-    val cloth = parsePaperInkColor(color)
-    val thread = if (cloth.luminance() > 0.5f) Ink else Paper
-    BoxWithConstraints(modifier.background(cloth).border(1.5.dp, Ink).clipToBounds().clearAndSetSemantics { }) {
+    // On a phone and a colour tablet the cover is bound in the cloth of its colour's name, has a
+    // darker spine and an elastic band, and casts a shadow instead of standing in a frame.
+    val bound = if (LocalEInk.current) null else notebookCloth(color)
+    val cloth = bound?.color ?: parsePaperInkColor(color)
+    val thread = if (bound != null) bound.words else if (cloth.luminance() > 0.5f) Ink else Paper
+    BoxWithConstraints(
+        modifier.then(if (bound == null) Modifier.background(cloth).border(1.5.dp, Ink) else Modifier.coverDepth().background(cloth))
+            .clipToBounds().clearAndSetSemantics { },
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val spine = size.width * BINDING
             clipRect(left = spine) { coverPattern(pattern, cloth, thread) }
+            if (bound != null) {
+                drawRect(bound.deep, size = Size(spine, size.height))
+                drawRect(bound.deep, Offset(size.width * 0.91f, 0f), Size(size.width * 0.045f, size.height))
+            }
             val line = (size.width * 0.012f).coerceAtLeast(1.dp.toPx())
             drawLine(thread, Offset(spine, 0f), Offset(spine, size.height), line)
             // Four holes, as a book is sewn by hand: closer to the ends than to each other.
@@ -62,7 +72,7 @@ fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Mo
                 Modifier.offset(maxWidth * 0.22f, maxHeight * 0.1f).width(maxWidth * 0.66f)
                     .background(PaperLift).border((maxWidth * 0.008f).coerceAtLeast(1.dp), Ink)
                     .padding(horizontal = maxWidth * 0.05f, vertical = maxWidth * 0.045f),
-                color = Ink, fontSize = text, lineHeight = line, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                color = Ink, fontSize = text, lineHeight = line, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                 maxLines = 4, overflow = TextOverflow.Ellipsis,
             )
         }

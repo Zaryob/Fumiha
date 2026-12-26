@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_ocr_select_help">認識されたテキストをなぞってください。スキャンしたページを準備するには、先に「ページをテキストで読む」を開いてください。</string>
+    <string name="tools_ocr_select_help">認識されたテキストをなぞってください。スキャンしたページを準備するには、先に「ページの文字を表示」を開いてください。</string>
     <string name="tools_pdf_text_previous">前のページ</string>
     <string name="tools_pdf_text_next">次のページ</string>
     <string name="tools_pdf_figure">元のページの図</string>
-    <string name="tools_book_map_title">ブックマップ</string>
+    <string name="tools_book_map_title">章とメモ</string>
     <string name="tools_map_percent">%1$d%%</string>
     <string name="tools_map_page">%1$d / %2$dページ</string>
     <string name="tools_map_go_back">元の位置に戻る</string>
-    <string name="tools_map_position">位置へ移動</string>
+    <string name="tools_map_position">ページへ移動</string>
     <string name="tools_map_visited">既読</string>
     <string name="tools_map_annotations">メモとハイライト</string>
     <string name="tools_map_section">セクション</string>
