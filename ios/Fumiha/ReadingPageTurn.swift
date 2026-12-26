@@ -1,4 +1,5 @@
 import UIKit
+@preconcurrency import FumihaKit
 
 /// How the page that was read gives way to the new one: it slides off it, or curls over as paper does.
 enum PageTurnStyle: String {
@@ -82,6 +83,18 @@ extension ReaderPageHostView {
         // Of the page alone: one turned a moment ago may still be leaving it.
         guard window != nil, !bounds.isEmpty,
               let picture = subviews.last(where: { !$0.isHidden })?.snapshotView(afterScreenUpdates: false) else { return }
+        // The handwriting is drawn over the page by the shared code, so the picture has none of it:
+        // a picture of the writing is laid on it, and the writing itself waits until the page has left.
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        if let data = FumihaIosRootKt.pageInkTake(), let ink = UIImage(data: data, scale: scale) {
+            let at = FumihaIosRootKt.pageInkFrame().map { CGFloat(truncating: $0) }
+            if at.count == 4, at[2] > 0, at[3] > 0 {
+                let inWindow = CGRect(x: at[0] / scale, y: at[1] / scale, width: at[2] / scale, height: at[3] / scale)
+                let writing = UIImageView(image: ink)
+                writing.frame = convert(inWindow, from: nil)
+                picture.addSubview(writing)
+            }
+        }
         let page = LeavingPage(picture: picture, frame: bounds)
         addSubview(page)
         leavingPage = page
@@ -90,6 +103,7 @@ extension ReaderPageHostView {
     func dropHeldPage() {
         leavingPage?.removeFromSuperview()
         leavingPage = nil
+        FumihaIosRootKt.pageInkRelease()
     }
 
     /// The page held leaves once the new one is drawn under it.

@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.runtime.DisposableEffect
 import io.github.zaryob.fumiha.ink.CommonSoftwareInk
 
 import androidx.compose.foundation.Canvas
@@ -123,7 +126,10 @@ internal actual fun InkLayer(
     // Beside a notebook a finger writes with the shared pen as with the book's own, unless only
     // the Pencil draws or the touch lock is on.
     // With the pen bar folded the Pencil writes on and the finger is the page's, whichever pen is out.
-    val barFolded = enabled && !(if (sharedPen) penLink?.barOpen != false else state.penExpanded())
+    // A phone has no Pencil: there the finger is the pen, and with the bar folded it writes on. Left
+    // to the page, a pen that was out and wrote nothing looked broken.
+    val fingerIsThePen = platform.UIKit.UIDevice.currentDevice.userInterfaceIdiom == platform.UIKit.UIUserInterfaceIdiomPhone
+    val barFolded = enabled && !fingerIsThePen && !(if (sharedPen) penLink?.barOpen != false else state.penExpanded())
     val stylusOnly = barFolded || sharedPenStylusOnly(
         sharedPen, bookPen,
         fingerMayWrite = sharedPenTakesFinger(
@@ -436,11 +442,23 @@ internal actual fun InkLayer(
     }
 
     val gate = remember { FingerGate() }
+    // A picture of the writing goes with the page as it is turned; see PageInkPicture.
+    val pictureKey = remember { Any() }
+    DisposableEffect(pictureKey) { onDispose { PageInkPicture.forget(pictureKey) } }
+    val heldForTurn = PageInkPicture.held
+    // A page that is held and never let go would leave the writing unseen: it comes back by itself.
+    LaunchedEffect(heldForTurn) {
+        if (heldForTurn) {
+            kotlinx.coroutines.delay(1500)
+            PageInkPicture.release()
+        }
+    }
     Box(
         modifier
             // Only while a pen is out: a page that just shows its handwriting takes no touch at all.
             .then(if (enabled) Modifier.opensFor(gate) else Modifier)
             .onSizeChanged { canvasSize = it }
+            .onGloballyPositioned { PageInkPicture.place(pictureKey, it.positionInWindow()) }
             .testTag("reader-ink"),
     ) {
         var hoverAt by remember { mutableStateOf<PencilHover?>(null) }
@@ -458,6 +476,10 @@ internal actual fun InkLayer(
         }
         Canvas(Modifier.matchParentSize()) {
             val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }
+            PageInkPicture.show(pictureKey, IntSize(size.width.toInt(), size.height.toInt()), density,
+                if (shown.isEmpty()) null else ({ clipToPaper { shown.forEach { drawEntry(it, isLassoPreview = false) } } }))
+            // While its page is leaving under a picture of the old writing, the new page's writing waits.
+            if (heldForTurn) return@Canvas
             clipToPaper {
                 shown.forEach { drawEntry(it, isLassoPreview = false) }
                 if (gesture.points.isNotEmpty() && !gesture.erasing) {

@@ -2257,6 +2257,15 @@ fun applyReadingStats(
 fun paceOfBook(readMillis: Long, visited: List<Int>, slots: Int, units: Int, usual: Long): io.github.zaryob.fumiha.state.BookPace? =
     io.github.zaryob.fumiha.state.bookPace(readMillis, visited.sorted().toIntArray(), slots, units.takeIf { it > 0 }, usual.takeIf { it > 0 })
 
+/** A picture of the handwriting on the page in sight, for the page as it is turned; the writing is held back until [pageInkRelease]. */
+fun pageInkTake(): platform.Foundation.NSData? = io.github.zaryob.fumiha.reader.PageInkPicture.take()
+
+/** Where that picture lies in the window, in pixels: left, top, width, height. */
+fun pageInkFrame(): List<Double> = io.github.zaryob.fumiha.reader.PageInkPicture.frame()
+
+/** The turned page has left: the writing is drawn again. */
+fun pageInkRelease() = io.github.zaryob.fumiha.reader.PageInkPicture.release()
+
 /** The number the foot line shows for the page [state] is at. */
 fun shownPageNumber(state: UiState): Int = state.screenPage
 
