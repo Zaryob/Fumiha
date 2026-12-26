@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.reader.SharedSelectionMenu
+import io.github.zaryob.fumiha.reader.listeningBarRoom
 import kotlin.math.roundToInt
 
 private const val GRIP_DRAG_INTERVAL_MS = 120L
@@ -52,7 +54,7 @@ internal fun SelectionLayer(
             SelectionGrip("start", geometry.start - origin, geometry.startLine, geometry.surface, dispatch)
             SelectionGrip("end", geometry.end - origin, geometry.endLine, geometry.surface, dispatch)
         }
-        Box(Modifier.appearSoftly(rise = 6.dp).layout { measurable, constraints ->
+        Box(Modifier.padding(bottom = listeningBarRoom(state)).appearSoftly(rise = 6.dp).layout { measurable, constraints ->
             val margin = 12.dp.roundToPx()
             // On a phone on its side the menu is taller than the room over or under the words, and lay
             // on them. It takes the larger of the two there, and scrolls in it.

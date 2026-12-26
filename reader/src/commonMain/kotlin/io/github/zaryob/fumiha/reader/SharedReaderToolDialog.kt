@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -214,6 +216,7 @@ fun SharedReaderToolDialog(
             Modifier
                 .fillMaxSize()
                 .then(scrim)
+                .padding(bottom = listeningBarRoom(state))
                 .padding(horizontal = 16.dp, vertical = 20.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -268,6 +271,14 @@ fun SharedReaderToolDialog(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         )
     }
+}
+
+/** What the listening bar takes at the foot of the page, which the selection's menu leaves free. */
+@Composable
+fun listeningBarRoom(state: UiState): Dp = when {
+    !state.b("r.tts") -> 0.dp
+    LocalDensity.current.fontScale > 1.3f -> 84.dp + roundCornerRoom()
+    else -> 60.dp + roundCornerRoom()
 }
 
 /** Where the selection's menu stands: over or under the words, and how much height it has there. */
