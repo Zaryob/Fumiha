@@ -13,7 +13,13 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
+import android.os.Bundle
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -38,6 +44,10 @@ import kotlinx.coroutines.launch
 /** Every card draws all cards: they read the same books and notebooks, and there are few of them. */
 open class FumihaWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
+        FumihaWidgets.update(context, goAsync())
+
+    /** Made larger or smaller, a card shows more or less in its rows. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
         FumihaWidgets.update(context, goAsync())
 }
 
@@ -64,6 +74,16 @@ class NotesWidgetProvider : FumihaWidgetProvider()
 
 /** The pages of the notebooks written in last, side by side. */
 class NotesGridWidgetProvider : FumihaWidgetProvider()
+
+/** The size a card has on the home screen, in dp, and what fits in it. Zero where the launcher does not say. */
+internal data class WidgetRoom(val width: Int, val height: Int) {
+    /** Room beside the covers for a word or two of the title. */
+    val showsPictures get() = width >= 200
+    /** Room in the heading for the button's word beside the plus. */
+    val showsNewWord get() = width >= 280
+    /** How tall each of a list's [rows] is, under the card's heading; tall where the launcher does not say. */
+    fun rowHeight(rows: Int): Int = if (height <= 0) 200 else (height - 80) / rows
+}
 
 internal object FumihaWidgets {
     private enum class Card(
@@ -132,7 +152,14 @@ internal object FumihaWidgets {
         try {
             if (placed.keys.any { it.library } && repository.library.value.books.isEmpty()) repository.load()
             val shelf = Shelf(context, repository)
-            for ((card, ids) in placed) manager.updateAppWidget(ids, views(context, card, shelf))
+            for ((card, ids) in placed) for (id in ids) {
+                val options = manager.getAppWidgetOptions(id)
+                val room = WidgetRoom(
+                    width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+                    height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+                )
+                manager.updateAppWidget(id, views(context, card, shelf, room))
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -156,17 +183,18 @@ internal object FumihaWidgets {
             }.also { notebooks = it }
     }
 
-    private suspend fun views(context: Context, card: Card, shelf: Shelf): RemoteViews {
-        if (!card.pair) return cardViews(context, card.library, card.columns, card.rows, shelf)
+    private suspend fun views(context: Context, card: Card, shelf: Shelf, room: WidgetRoom): RemoteViews {
+        if (!card.pair) return cardViews(context, card.library, card.columns, card.rows, shelf, room)
+        val half = room.copy(width = room.width / 2)
         val views = RemoteViews(context.packageName, R.layout.widget_pair)
         views.removeAllViews(R.id.widget_left)
         views.removeAllViews(R.id.widget_right)
-        views.addView(R.id.widget_left, cardViews(context, library = true, columns = card.columns, rows = card.rows, shelf = shelf))
-        views.addView(R.id.widget_right, cardViews(context, library = false, columns = card.columns, rows = card.rows, shelf = shelf))
+        views.addView(R.id.widget_left, cardViews(context, library = true, columns = card.columns, rows = card.rows, shelf = shelf, room = half))
+        views.addView(R.id.widget_right, cardViews(context, library = false, columns = card.columns, rows = card.rows, shelf = shelf, room = half))
         return views
     }
 
-    private suspend fun cardViews(context: Context, library: Boolean, columns: Int, rows: Int, shelf: Shelf): RemoteViews {
+    private suspend fun cardViews(context: Context, library: Boolean, columns: Int, rows: Int, shelf: Shelf, room: WidgetRoom): RemoteViews {
         val count = columns * rows
         val list = columns == 1
         val views = RemoteViews(context.packageName, R.layout.widget_card)
@@ -176,7 +204,7 @@ internal object FumihaWidgets {
             views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_library_title))
             views.setTextViewText(R.id.widget_empty, context.getString(R.string.widget_library_empty))
             views.setOnClickPendingIntent(R.id.widget_header, link(context, "fumiha://library"))
-            shelf.books.take(count).map { bookView(context, list, it, shelf.cover(it)) }
+            shelf.books.take(count).map { bookView(context, list, it, shelf.cover(it) ?: titleCover(it.title), room, rows) }
         } else {
             views.setImageViewResource(R.id.widget_icon, R.drawable.ic_widget_notes)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_notes_title))
@@ -185,8 +213,15 @@ internal object FumihaWidgets {
             views.setViewVisibility(R.id.widget_new, View.VISIBLE)
             // Text set in the layout is read in the launcher's language, not the app's.
             views.setTextViewText(R.id.widget_new_label, context.getString(R.string.widget_new_short))
+            // In a narrow card the word pushed the heading out; the plus alone says as much.
+            if (!room.showsNewWord) {
+                views.setViewVisibility(R.id.widget_new_label, View.GONE)
+                views.setViewVisibility(R.id.widget_icon, View.GONE)
+                views.setViewVisibility(R.id.widget_chevron, View.GONE)
+            }
+            views.setContentDescription(R.id.widget_new, context.getString(R.string.widget_new_short))
             views.setOnClickPendingIntent(R.id.widget_new, link(context, "fumiha://notes/new"))
-            shelf.notebooks().take(count).map { (notebook, preview) -> noteView(context, list, notebook, preview) }
+            shelf.notebooks().take(count).map { (notebook, preview) -> noteView(context, list, notebook, preview, room, rows) }
         }
         // Empty places keep every row and column the same size however few items there are.
         val blank = if (library) {
@@ -214,20 +249,23 @@ internal object FumihaWidgets {
         return views
     }
 
-    private fun bookView(context: Context, list: Boolean, book: Book, cover: Bitmap?): RemoteViews {
+    private fun bookView(context: Context, list: Boolean, book: Book, cover: Bitmap, room: WidgetRoom, rows: Int): RemoteViews {
         val row = RemoteViews(context.packageName, if (list) R.layout.widget_book_row else R.layout.widget_book_cell)
         row.setTextViewText(R.id.widget_item_title, book.title)
         if (list) {
             row.setTextViewText(R.id.widget_item_detail,
                 listOf(book.author.trim(), book.format.label).filter(String::isNotEmpty).joinToString("  ·  "))
+            // A low row has no height for the title's two lines, the author and the progress all at once.
+            if (!room.showsPictures) {
+                row.setViewVisibility(R.id.widget_thumb_place, View.GONE)
+                row.setViewVisibility(R.id.widget_item_progress, View.GONE)
+            } else {
+                val height = room.rowHeight(rows)
+                if (height < 106) row.setViewVisibility(R.id.widget_item_detail, View.GONE)
+                if (height < 88) row.setInt(R.id.widget_item_title, "setMaxLines", 1)
+            }
         }
-        if (cover != null) {
-            row.setImageViewBitmap(R.id.widget_thumb, cover)
-        } else {
-            row.setViewVisibility(R.id.widget_thumb, View.GONE)
-            row.setViewVisibility(R.id.widget_thumb_label, View.VISIBLE)
-            row.setTextViewText(R.id.widget_thumb_label, if (list) book.format.label else book.title)
-        }
+        row.setImageViewBitmap(R.id.widget_thumb, cover)
         val progress = book.progress
         if (book.opened == null || progress == null) {
             row.setViewVisibility(R.id.widget_item_bar, View.GONE)
@@ -242,12 +280,15 @@ internal object FumihaWidgets {
         return row
     }
 
-    private fun noteView(context: Context, list: Boolean, notebook: StudyNotebook, preview: NotebookPreview): RemoteViews {
+    private fun noteView(context: Context, list: Boolean, notebook: StudyNotebook, preview: NotebookPreview, room: WidgetRoom, rows: Int): RemoteViews {
         val row = RemoteViews(context.packageName, if (list) R.layout.widget_note_row else R.layout.widget_note_cell)
         row.setTextViewText(R.id.widget_item_title, notebook.title)
         val pages = context.resources.getQuantityString(R.plurals.widget_note_pages, preview.pageCount, preview.pageCount)
         val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(notebook.updatedAt))
-        row.setTextViewText(R.id.widget_item_detail, "$pages  ·  $date")
+        // With no room for both, the page count is whole and the date goes.
+        row.setTextViewText(R.id.widget_item_detail, if (list && !room.showsNewWord) pages else "$pages  ·  $date")
+        if (list && !room.showsPictures) row.setViewVisibility(R.id.widget_thumb_place, View.GONE)
+        if (list && room.rowHeight(rows) < 80) row.setInt(R.id.widget_item_title, "setMaxLines", 1)
         val width = if (list) 150 else COVER_WIDTH
         row.setImageViewBitmap(R.id.widget_thumb, notebookThumbnail(notebook, preview.page, width, (width * SCRAP_HEIGHT / SCRAP_WIDTH).roundToInt()))
         row.setOnClickPendingIntent(R.id.widget_item, link(context, "fumiha://notes?id=${Uri.encode(notebook.id)}"))
@@ -283,6 +324,27 @@ internal object FumihaWidgets {
             outline(this)
         }
         return framed
+    }
+
+    /**
+     * A cover for a book that has none: its title on plain paper, in type small enough for its
+     * longest word. As text in the layout it broke words anywhere and was stretched to its place.
+     */
+    private fun titleCover(title: String): Bitmap {
+        val bitmap = Bitmap.createBitmap(COVER_WIDTH, COVER_WIDTH * 4 / 3, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(0xFFF5F3EE.toInt())
+        val inside = COVER_WIDTH - 32
+        val type = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SERIF; color = 0xFF1E1D1B.toInt(); textSize = 44f }
+        val words = title.split(' ').filter(String::isNotEmpty)
+        while (type.textSize > 20f && words.any { type.measureText(it) > inside }) type.textSize -= 2f
+        val text = StaticLayout.Builder.obtain(title, 0, title.length, type, inside)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(5).setEllipsize(TextUtils.TruncateAt.END).build()
+        canvas.translate(16f, (bitmap.height - text.height) / 2f)
+        text.draw(canvas)
+        canvas.translate(-16f, -(bitmap.height - text.height) / 2f)
+        outline(canvas)
+        return bitmap
     }
 
     private fun outline(canvas: Canvas) {

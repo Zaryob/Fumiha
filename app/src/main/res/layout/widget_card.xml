@@ -57,6 +57,7 @@
                 android:textSize="14sp" />
         </LinearLayout>
         <ImageView
+            android:id="@+id/widget_chevron"
             android:layout_width="22dp"
             android:layout_height="22dp"
             android:importantForAccessibility="no"

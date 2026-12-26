@@ -18,32 +18,20 @@
         android:paddingTop="8dp"
         android:paddingBottom="8dp">
         <FrameLayout
+            android:id="@+id/widget_thumb_place"
             android:layout_width="64dp"
-            android:layout_height="88dp"
->
+            android:layout_height="match_parent"
+            android:layout_marginEnd="14dp">
             <ImageView
                 android:id="@+id/widget_thumb"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter" />
-            <TextView
-                android:id="@+id/widget_thumb_label"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:ellipsize="end"
-                android:fontFamily="serif"
-                android:background="@drawable/widget_thumb_frame"
-                android:gravity="center"
-                android:padding="4dp"
-                android:textColor="#1E1D1B"
-                android:textSize="10sp"
-                android:visibility="gone" />
         </FrameLayout>
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
             android:layout_weight="1"
             android:orientation="vertical">
             <TextView
@@ -64,7 +52,6 @@
                 android:maxLines="1"
                 android:textColor="#5B574F"
                 android:textSize="13sp" />
-
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

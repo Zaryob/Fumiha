@@ -206,7 +206,7 @@ struct FumihaLibraryWidgetView: View {
                 }
             }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .containerBackground(WidgetTheme.paper, for: .widget)
     }
@@ -220,7 +220,8 @@ struct FumihaLibraryWidgetView: View {
                     Text(book.title)
                         .font(.system(size: 12, weight: .semibold, design: .serif))
                         .foregroundStyle(WidgetTheme.ink)
-                        .lineLimit(3)
+                        .lineLimit(4)
+                        .minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     Text(book.progress > 0 ? "%\(book.progress)" : book.format)
                         .font(.system(size: 10, weight: .medium))
@@ -289,6 +290,8 @@ struct FumihaLibraryWidget: Widget {
         .configurationDisplayName("Library")
         .description("Jump back into your recently opened and added books.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        // The cards keep their own margin; with the system\'s added to it a small one had room for half a word.
+        .contentMarginsDisabled()
     }
 }
 
@@ -312,6 +315,8 @@ struct FumihaNotebooksWidgetView: View {
                     Text(String(localized: "New notebook"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(WidgetTheme.ink)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .overlay(Rectangle().stroke(WidgetTheme.ink, lineWidth: 1))
@@ -344,6 +349,7 @@ struct FumihaNotebooksWidgetView: View {
                                         .font(.system(size: family == .systemSmall ? 12 : 13, weight: .semibold, design: .serif))
                                         .foregroundStyle(WidgetTheme.ink)
                                         .lineLimit(family == .systemSmall ? 2 : 1)
+                                        .minimumScaleFactor(0.85)
                                     Text(notebookDetailLabel(nb))
                                         .font(.system(size: 10))
                                         .foregroundStyle(WidgetTheme.inkSecondary)
@@ -360,7 +366,7 @@ struct FumihaNotebooksWidgetView: View {
                 }
             }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .containerBackground(WidgetTheme.paper, for: .widget)
     }
@@ -376,6 +382,8 @@ struct FumihaNotebooksWidget: Widget {
         .configurationDisplayName("Notebooks")
         .description("Open your study notebooks or start a new page right away.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        // The cards keep their own margin; with the system\'s added to it a small one had room for half a word.
+        .contentMarginsDisabled()
     }
 }
 
@@ -460,6 +468,8 @@ struct FumihaDeskWidget: Widget {
         .configurationDisplayName("Library & Notebooks")
         .description("See your recent books and study notebooks at a glance.")
         .supportedFamilies([.systemLarge])
+        // The cards keep their own margin; with the system\'s added to it a small one had room for half a word.
+        .contentMarginsDisabled()
     }
 }
 
