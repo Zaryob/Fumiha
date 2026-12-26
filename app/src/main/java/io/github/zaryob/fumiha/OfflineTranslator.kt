@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.common.model.DownloadConditions
@@ -11,9 +13,13 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -193,6 +199,22 @@ internal class OfflineTranslator(private val context: Context) {
         return missing
     }
 
+    /** Whether a model could come now: over any connection, or with [wifiOnly] over Wi-Fi or a cable. */
+    private fun connected(wifiOnly: Boolean): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = connectivity.activeNetwork ?: return false
+        if (!wifiOnly) return true
+        val carries = connectivity.getNetworkCapabilities(network) ?: return false
+        return carries.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || carries.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    /**
+     * Waits for [download] as long as there is something for it to come over. ML Kit itself never
+     * gives up without a connection, so the page would say it is downloading for good.
+     */
+    private suspend fun whileConnected(wifiOnly: Boolean, download: suspend () -> Unit) =
+        failWhenGone({ connected(wifiOnly) }, download)
+
     /** The models being fetched, by their two languages, and whether only over Wi-Fi. */
     private val fetching = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Boolean>()
 
@@ -221,7 +243,7 @@ internal class OfflineTranslator(private val context: Context) {
                 val conditions = DownloadConditions.Builder().apply {
                     if (onWifiOnly) requireWifi()
                 }.build()
-                translator.downloadModelIfNeeded(conditions).awaitResult()
+                whileConnected(onWifiOnly) { translator.downloadModelIfNeeded(conditions).awaitResult() }
                 fetching.remove(src to dst)
             }
             onStatus("translating")
@@ -244,6 +266,20 @@ internal class OfflineTranslator(private val context: Context) {
         clients.values.forEach { runCatching { it.close() } }
         clients.clear()
     }
+}
+
+/** Runs [work], and fails once [present] has answered no for [patience] looks in a row, [pause] ms apart. */
+internal suspend fun failWhenGone(present: () -> Boolean, work: suspend () -> Unit, patience: Int = 5, pause: Long = 1_000L) = coroutineScope {
+    val watch = launch {
+        var missed = 0
+        while (missed < patience) {
+            missed = if (present()) 0 else missed + 1
+            delay(pause)
+        }
+        throw IOException("No connection")
+    }
+    work()
+    watch.cancel()
 }
 
 private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { cont ->

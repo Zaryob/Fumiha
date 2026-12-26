@@ -2989,7 +2989,8 @@ internal class ReadingModel(
                 if (selectedOnly) {
                     state = state.update("r.notes.select" to false, "r.notes.selected" to emptyList<String>())
                 }
-                report(app.getString(R.string.tools_export_saved_named, displayName))
+                // The card with the file's name and its Open button says so; a second notice only repeated it.
+                report(null)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -3131,7 +3132,8 @@ internal class ReadingModel(
                 if (selectedIds != null) {
                     state = state.update("r.notes.select" to false, "r.notes.selected" to emptyList<String>())
                 }
-                report(app.getString(R.string.tools_export_saved_named, displayName))
+                // The card with the file's name and its Open button says so; a second notice only repeated it.
+                report(null)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -3170,7 +3172,8 @@ internal class ReadingModel(
                 }
                 val displayName = exportDisplayName(app, uri, title.ifBlank { "ink" } + ".pdf")
                 state = state.update("exportedFileUri" to uri.toString(), "exportedFileName" to displayName, "exportedFileMime" to "application/pdf")
-                report(app.getString(R.string.tools_export_saved_named, displayName))
+                // The card with the file's name and its Open button says so; a second notice only repeated it.
+                report(null)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -3250,7 +3253,8 @@ internal class ReadingModel(
                     else -> "application/pdf"
                 }
                 state = state.update("exportedFileUri" to uri.toString(), "exportedFileName" to displayName, "exportedFileMime" to mime)
-                report(app.getString(R.string.tools_export_saved_named, displayName))
+                // The card with the file's name and its Open button says so; a second notice only repeated it.
+                report(null)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -4568,7 +4572,7 @@ internal class ReadingModel(
         if (state.s("r.tool.mode") in listOf("voices", "name")) stopSampling()
         dictionaryLookup?.cancel()
         voiceLookup?.cancel()
-        if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "annotation", "annotationNote", "inkMark")) textFocus = null
+        if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "translate", "name", "annotation", "annotationNote", "inkMark")) textFocus = null
         draftSelection = null
         pdfSelectionEnds = null
         selectionAnchor = null
@@ -5234,7 +5238,9 @@ internal class ReadingModel(
         if (state.value("r.translate.srcAuto") == false) return currentSrc
         val (detected, unsupported) = detectTranslationSourceLanguage(text, currentBookMetadataLanguage())
         if (unsupported != null) {
-            state = state.update("r.translate.unsupportedLang" to unsupported)
+            val locale = getApplication<Application>().resources.configuration.locales[0]
+            val name = java.util.Locale.forLanguageTag(unsupported).getDisplayLanguage(locale)
+            state = state.update("r.translate.unsupportedLang" to name.ifBlank { unsupported })
             return currentSrc
         }
         if (detected != null) {

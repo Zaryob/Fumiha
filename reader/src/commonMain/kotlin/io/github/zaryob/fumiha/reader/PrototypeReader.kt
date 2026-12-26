@@ -909,9 +909,9 @@ private fun ReadingScreen(
                     // A centred side bar keeps clear of the status footer on both ends.
                     val penRoom = if (effectivePenDock != "bottom") footerHeight * 2 else bottomPad
                     PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
-                } else if (showFloating && besidePages && split == "other" && !threePanel) {
-                    // The list a second book is chosen from is not written on, and its search box
-                    // is typed in: the pen button keeps to the book's own page beside it.
+                } else if (showFloating && besidePages && split in listOf("other", "translate") && !threePanel) {
+                    // The list a second book is chosen from and the page's translation are not
+                    // written on: the pen button keeps to the book's own page and off their words.
                     val share = if (splitHorizontal) splitBookShare else stackedBookShare
                     val bookFirst = !splitSwap
                     val area = if (splitHorizontal) {

@@ -845,7 +845,8 @@ class ReadingActivity : FragmentActivity() {
                                     color = Color(0xFF1E1D1B),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
+                                    // On one line a phone cut the name before the word that says what happened to it.
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Box(

@@ -484,7 +484,8 @@ internal fun languageName(code: String): String = when (code.lowercase()) {
     "ru" -> stringResource(Res.string.reader_lang_ru)
     "ar" -> stringResource(Res.string.reader_lang_ar)
     "zh" -> stringResource(Res.string.reader_lang_zh)
-    else -> code.uppercase()
+    // A language the translator does not know comes with its name from the platform.
+    else -> if (code.length > 3) code else code.uppercase()
 }
 
 /** The codes named in a list such as "en + tr", in the order they stand. */
@@ -544,7 +545,9 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
         status == "downloading" -> said("", stringResource(Res.string.reader_translate_downloading))
         status == "translating" && result.isBlank() -> said("", stringResource(Res.string.reader_translate_working))
         status == "empty" -> said("", stringResource(Res.string.reader_translate_empty))
-        status == "error" -> said("", state.s("r.translate.error").ifBlank { stringResource(Res.string.reader_translate_error) })
+        status == "error" -> said("", state.s("r.translate.error").ifBlank { stringResource(Res.string.reader_translate_error) }) {
+            T(stringResource(Res.string.tools_translate_retry), "translatePage", wrapLabel = true)
+        }
         else -> Column(
             modifier.then(menu).verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 26.dp, top = 28.dp, bottom = 12.dp)
                 .testTag("side-translate-text"),
@@ -568,7 +571,11 @@ private fun androidx.compose.foundation.layout.BoxScope.TranslationStatus(state:
     val src = state.s("r.translate.src", "en").ifBlank { "en" }
     val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
     var choosing by remember { mutableStateOf(false) }
-    val pair = stringResource(Res.string.reader_side_language_pair, languageName(src), languageName(dst))
+    val pair = stringResource(
+        Res.string.reader_side_language_pair,
+        languageName(state.s("r.translate.unsupportedLang").ifBlank { src }),
+        languageName(dst),
+    )
     if (choosing) {
         // The two languages open over the foot of the page, so the page keeps its size and place.
         // A language once chosen, the list has done its work and goes.
@@ -587,8 +594,7 @@ private fun androidx.compose.foundation.layout.BoxScope.TranslationStatus(state:
             androidx.compose.runtime.CompositionLocalProvider(LocalDispatch provides chosen) {
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     T("⇄", "translateSwap", horizontalPadding = 12.dp)
-                    T(stringResource(Res.string.reader_translate_refresh), "translatePage", Modifier.weight(1f, fill = false), wrapLabel = true)
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    T(stringResource(Res.string.reader_translate_refresh), "translatePage", Modifier.weight(1f), wrapLabel = true)
                     T("✕", "", Modifier.clickable(role = Role.Button) { choosing = false }, horizontalPadding = 12.dp)
                 }
                 listOf("src" to stringResource(Res.string.reader_side_translate_from), "dst" to stringResource(Res.string.reader_side_translate_to))

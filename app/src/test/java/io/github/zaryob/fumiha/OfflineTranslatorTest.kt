@@ -4,6 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class OfflineTranslatorTest {
 
@@ -47,5 +51,23 @@ class OfflineTranslatorTest {
         assertTrue(wordChunks.size >= 3)
         assertTrue(wordChunks.all { it.length <= 60 })
         assertEquals(longText, wordChunks.joinToString(" "))
+    }
+
+    @Test
+    fun aDownloadIsGivenUpOnceTheConnectionStaysGone() {
+        val failure = runCatching {
+            runBlocking { withTimeout(5_000) { failWhenGone({ false }, { awaitCancellation() }, patience = 3, pause = 10) } }
+        }.exceptionOrNull()
+        assertTrue("$failure", failure is java.io.IOException)
+    }
+
+    @Test
+    fun aConnectionThatOnlyBlinksDoesNotEndTheDownload() {
+        var looks = 0
+        var done = false
+        runBlocking {
+            failWhenGone({ looks++ % 2 == 0 }, { delay(150); done = true }, patience = 3, pause = 10)
+        }
+        assertTrue(done)
     }
 }
