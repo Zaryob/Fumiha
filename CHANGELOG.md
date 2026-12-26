@@ -4,6 +4,14 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.12 — 2026-12-26
+
+- On a phone the look of a book has a first page with the type size, the ground and two quick choices, and the type settings on a page behind it. The book's page changes behind them as you touch.
+- After a jump from the contents or a link, the foot of the page offers the page you came from, for three turns.
+- A book that is opening shows its cover and name, and can be given up.
+- A phone has one choice for how long the screen stays on: the phone's own time, always, or a number of minutes.
+- A PDF page read from its picture says that there may be mistakes and offers the original page.
+
 ## v1.1.11 — 2026-12-26
 
 - On a phone the reading menu is one panel at the foot of the page, and the page under it no longer moves. The way back, search, the pen and the bookmark stand in one row.
