@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.10 — 2026-12-26
+
+- A book has a colour, taken from its cover: it stands behind the book you read last, under its cover on the shelf, under its tab and on the pen button. On e-ink there is no such colour.
+- On phones and colour tablets covers and notebooks cast a shadow, and the two cards at the head of the library lie on cloth.
+- Words are plainer: Page instead of Position, Open in another app, type weights by name. The look panel says whether its settings are for this book or for all. Turkish speaks to one reader.
+- A dimmed button says why: Choose a book first in the selection bar, and the limit under the genres.
+- iPhone and iPad: a swipe in from the left edge goes back.
+- The names under the listening buttons are set smaller where they do not fit, instead of being broken in two.
+
 ## v1.1.9 — 2026-12-26
 
 - Back closes what was opened last: the menu, the pen, the page beside the book, then the book. In the library it closes an open window, a sheet, a shelf or a filter before it leaves the app.
