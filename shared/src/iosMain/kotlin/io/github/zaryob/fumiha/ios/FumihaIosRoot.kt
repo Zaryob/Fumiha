@@ -1034,8 +1034,16 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         )
     }
 
-    /** Whether a swipe in from the screen's left edge has anything to close. An iPhone app is not left by it. */
-    fun canEdgeBack(): Boolean = voices != null || backLayerNow() != BackLayer.Leave
+    /**
+     * Whether a swipe in from the screen's left edge has anything to close. An iPhone app is not left
+     * by it. While a pen is what it would close, the swipe is the pen's: a finger writes from the
+     * very edge of the page, and a line begun there put the pen away.
+     */
+    fun canEdgeBack(): Boolean {
+        if (voices != null) return true
+        val layer = backLayerNow()
+        return layer != BackLayer.Leave && layer != BackLayer.Pen && layer != BackLayer.NotebookPen
+    }
 
     /** A swipe in from the screen's left edge: the same Back the drawn buttons send. */
     fun edgeBack() {

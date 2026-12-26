@@ -161,6 +161,8 @@ private class PenGesture {
     var pointerStartPoint = Offset.Zero
     var lastPaperPoint: Offset? = null
     var leftPaper = false
+    /** Where a stroke that was begun beside the paper is now, until it comes onto it; null once it has, or when it began on it. */
+    var outsideStart: Offset? = null
     var erasing = false
     var eraseArea = false
     var eraseMode = "stroke"
@@ -308,12 +310,24 @@ internal actual fun InkLayer(
             val point = when {
                 projection == null -> raw
                 gesture.leftPaper -> return
-                isOnInkPaper(raw.x, raw.y) -> raw
+                isOnInkPaper(raw.x, raw.y) -> {
+                    // A stroke begun in the margin starts where it comes onto the paper.
+                    if (gesture.outsideStart != null) {
+                        gesture.outsideStart = null
+                        gesture.shapeStart = raw
+                    }
+                    raw
+                }
                 shape != null -> Offset(
                     raw.x.coerceIn(0f, READER_INK_WIDTH.toFloat()), raw.y.coerceIn(0f, READER_INK_HEIGHT.toFloat()),
                 )
                 gesture.erasing -> return
                 else -> {
+                    // Still on its way in from the margin: nothing is drawn yet, and nothing is given up.
+                    if (gesture.outsideStart != null) {
+                        gesture.outsideStart = raw
+                        return
+                    }
                     gesture.leftPaper = true
                     val previous = gesture.lastPaperPoint ?: return
                     val (x, y) = inkPaperExit(previous.x, previous.y, raw.x, raw.y)
@@ -382,7 +396,9 @@ internal actual fun InkLayer(
                 val startPt = paperPoint(event.x, event.y)
                 gesture.pointerStartPoint = startPt
                 gesture.lastPaperPoint = null
-                gesture.leftPaper = projection != null && !isOnInkPaper(startPt.x, startPt.y)
+                // A finger that comes down in the margin may still write: its stroke begins where it reaches the paper.
+                gesture.leftPaper = false
+                gesture.outsideStart = startPt.takeIf { projection != null && !isOnInkPaper(startPt.x, startPt.y) }
                 val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch && tool != "fill" && tool != "textbox"
                 gesture.penTool = !deferToTapCheck && !(penOnly && !stylusOrEraser)
                 gesture.fingerDrawPending = deferToTapCheck
