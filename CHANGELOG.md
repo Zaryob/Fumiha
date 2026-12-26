@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.0 — 2026-12-26
+
+- On a phone a book's contents open on a whole page, with tabs for chapters, bookmarks and notes. The chapter you are in is marked, and a bookmark is deleted with one touch and can be put back.
+- The search finds as you type and shows two lines around each place it finds.
+- Notes show the marked words in their colour, with what you wrote to them. They can be narrowed by kind, colour and chapter, and chosen together to delete or export.
+- A PDF's look on a phone has tiles for how the page is laid out, sliders for contrast and sharpness, and a page for direction and reset.
+- A PDF whose type is small on a phone offers to crop its margins or to be read as text.
+- Bookmarks and notes are marked on the line that shows your place in the book.
+
 ## v1.1.12 — 2026-12-26
 
 - On a phone the look of a book has a first page with the type size, the ground and two quick choices, and the type settings on a page behind it. The book's page changes behind them as you touch.
