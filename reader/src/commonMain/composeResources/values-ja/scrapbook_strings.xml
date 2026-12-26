@@ -123,4 +123,5 @@
     <string name="scrap_beside_no_notebooks">ほかのノートはまだありません。</string>
     <string name="scrap_beside_no_notebook_match">一致するノートがありません。</string>
     <string name="scrap_close_notebook">ノートを閉じる</string>
+    <string name="scrap_window_none">ノートはまだありません。メインウィンドウの「ノート」で作成すると、ここに表示されます。</string>
 </resources>

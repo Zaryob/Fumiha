@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -319,13 +320,7 @@ fun ScrapbookPane(
                     // A quote waiting to be placed says so over the sheet's head: nothing else is done until it has a place.
                     if (pending != null) {
                         // Where the sheet leaves ground above itself the line stands on that ground.
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = MenuTopBarHeight).bottomRule(1.dp, Ink)
-                                .padding(horizontal = 14.dp).testTag("scrapbook-placing"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(stringResource(Res.string.scrap_place_hint), Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
+                        val answers: @Composable () -> Unit = {
                             // The quote stays waiting while another notebook is chosen; it goes where it is placed.
                             if (notebooks.size > 1 && !besideBook && placement != "window") {
                                 BarButton(null, stringResource(Res.string.scrap_other_notebook), text = true,
@@ -334,6 +329,20 @@ fun ScrapbookPane(
                             BarButton(null, stringResource(Res.string.scrap_place_here), text = true, emphasized = true, enabled = book.loaded,
                                 modifier = Modifier.testTag("scrapbook-place-here")) { book.placeAuto() }
                             BarButton(null, stringResource(Res.string.scrap_cancel), text = true) { book.pending = null }
+                        }
+                        val strip = Modifier.fillMaxWidth().heightIn(min = MenuTopBarHeight).bottomRule(1.dp, Ink)
+                            .padding(horizontal = 14.dp).testTag("scrapbook-placing")
+                        // Beside its buttons a phone left the line a few letters' width, and it ran down half the page.
+                        if (with(LocalDensity.current) { paneWidth.toDp() } < 560.dp) {
+                            Column(strip) {
+                                Text(stringResource(Res.string.scrap_place_hint), Modifier.padding(top = 10.dp), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
+                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) { answers() }
+                            }
+                        } else {
+                            Row(strip, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(stringResource(Res.string.scrap_place_hint), Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
+                                answers()
+                            }
                         }
                     }
                     // A pen bar lying along the foot of this page stands on ground the sheet leaves free
@@ -1485,7 +1494,7 @@ fun NotebookWindowChooser(state: UiState, modifier: Modifier, onPick: (String) -
             modifier = Modifier.testTag("notebook-window-choose-title"),
         )
         if (notebooks.isEmpty()) {
-            Text(stringResource(Res.string.scrap_notebook), color = InkSecondary, fontSize = 15.sp)
+            Text(stringResource(Res.string.scrap_window_none), color = Ink, fontSize = 15.sp)
             return@Column
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {

@@ -81,7 +81,9 @@ internal fun ReaderTabs(open: List<DemoBook>, reading: Int, detail: String, modi
     val titleRoom = with(LocalDensity.current) { (room - peek(room)).toDp() - 54.dp }.coerceIn(72.dp, 200.dp)
     val readingPlace = places[reading]
     // The book being read is whole in sight, with the edge of the one before it.
-    LaunchedEffect(reading, open.size, readingPlace?.second, room > 0) {
+    // The row cannot be scrolled until its whole length is known: asked before that it stayed at its
+    // head, and on a phone the bar named the other book.
+    LaunchedEffect(reading, open.size, readingPlace, room > 0, scroll.maxValue in 1..<Int.MAX_VALUE) {
         val (left, width) = readingPlace ?: return@LaunchedEffect
         if (room <= 0) return@LaunchedEffect
         val shown = scroll.value

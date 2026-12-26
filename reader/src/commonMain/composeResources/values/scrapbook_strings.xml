@@ -126,4 +126,5 @@
     <string name="scrap_beside_no_notebooks">There is no other notebook yet.</string>
     <string name="scrap_beside_no_notebook_match">No notebook matches.</string>
     <string name="scrap_close_notebook">Close notebook</string>
+    <string name="scrap_window_none">There are no notebooks yet. Make one under Notebooks in the main window; it will show here.</string>
 </resources>

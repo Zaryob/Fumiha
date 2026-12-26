@@ -323,7 +323,7 @@ internal fun SelectionCard(state: UiState, modifier: Modifier) {
  * Unobtrusive bottom Live Note Card (`02-canli-not-karti.png`) linking highlighted/lassoed passages
  * straight into the active Çalışma Defteri with keyboard OR BOOX dotted stylus scratchpad input.
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
     val dispatch = LocalDispatch.current
@@ -347,23 +347,39 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             .testTag("reader-live-note"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    stringResource(Res.string.reader_live_note_title),
-                    color = Ink,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+        val phone = LocalWindowLayout.current.isPhoneWidth
+        val target: @Composable () -> Unit = {
+            if (notebooks.isNotEmpty()) {
+                io.github.zaryob.fumiha.core.ui.NotebookPicker(
+                    notebooks.map { it.id to it.title }, activeId, { dispatch("liveTarget:$it") }, fontSize = 14,
                 )
-                if (notebooks.isNotEmpty()) {
-                    io.github.zaryob.fumiha.core.ui.NotebookPicker(
-                        notebooks.map { it.id to it.title }, activeId, { dispatch("liveTarget:$it") }, fontSize = 14,
-                    )
-                }
             }
+        }
+        val heading: @Composable (Modifier) -> Unit = { place ->
+            Text(stringResource(Res.string.reader_live_note_title), place, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        val save: @Composable () -> Unit = {
             T(stringResource(Res.string.reader_live_note_save), "liveSave", Modifier.heightIn(min = 48.dp),
                 selected = true, horizontalPadding = 12.dp, fontSize = 15)
-            B("close", "Vazgeç", "liveClose", Modifier.size(48.dp), io = true)
+        }
+        val leave: @Composable () -> Unit = { B("close", "Vazgeç", "liveClose", Modifier.size(48.dp), io = true) }
+        if (phone) {
+            // Beside the two buttons a phone broke the heading into three lines and left the
+            // notebook's name three dots: the heading has the first row, the notebook the second.
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                heading(Modifier.weight(1f))
+                leave()
+            }
+            target()
+        } else {
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    heading(Modifier)
+                    target()
+                }
+                save()
+                leave()
+            }
         }
 
         if (quote.isNotEmpty()) {
@@ -409,10 +425,13 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             // While a note card is open over it, that card's pad takes the pen.
             NoteInkPad(state, "live", strokes, active = state.s("r.tool.mode").isEmpty())
 
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // On a phone saving stands here, at the end of what is written; side by side where both fit.
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 T(stringResource(Res.string.reader_live_note_to_desk), "liveToSplit", icon = "split", horizontalPadding = 10.dp, fontSize = 14)
-                Spacer(Modifier.weight(1f))
-
+                if (phone) save()
             }
         }
     }

@@ -39,7 +39,7 @@
     <string name="scrap_other_notebook">Başka defter</string>
     <string name="scrap_delete_named">“%1$s” ve bütün sayfaları silinsin mi?</string>
     <string name="scrap_delete_confirm">Defter silinsin mi?</string>
-    <string name="scrap_added_toast">%1$s · Sayfa %2$d\'e eklendi</string>
+    <string name="scrap_added_toast">%1$s · Sayfa %2$d'e eklendi</string>
     <string name="scrap_open_short">Aç</string>
     <string name="scrap_pane_book">Kitap</string>
     <string name="scrap_pane_notebook">Defter</string>
@@ -126,4 +126,5 @@
     <string name="scrap_beside_no_notebooks">Henüz başka defter yok.</string>
     <string name="scrap_beside_no_notebook_match">Bu adla defter bulunamadı.</string>
     <string name="scrap_close_notebook">Defteri kapat</string>
+    <string name="scrap_window_none">Henüz defter yok. Ana penceredeki Defterler bölümünde bir tane oluştur; burada görünür.</string>
 </resources>

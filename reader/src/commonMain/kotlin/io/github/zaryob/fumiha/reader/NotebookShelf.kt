@@ -474,7 +474,7 @@ private fun NotebookBin(state: UiState, modifier: Modifier, dispatch: (String) -
                             Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val left = (NOTEBOOK_BIN_DAYS - ((currentEpochMillis() - notebook.deletedAt) / 86_400_000L).toInt()).coerceAtLeast(1)
                             Text(if (purging == notebook.id) stringResource(Res.string.scrap_bin_purge_confirm) else pluralStringResource(Res.plurals.scrap_bin_left, left, left),
-                                color = if (purging == notebook.id) Ink else InkSecondary, fontSize = 13.sp, maxLines = 1)
+                                color = if (purging == notebook.id) Ink else InkSecondary, fontSize = 13.sp, maxLines = if (purging == notebook.id) 3 else 1)
                         }
                         if (purging == notebook.id) {
                             WordAction(stringResource(Res.string.scrap_cancel)) { purging = "" }

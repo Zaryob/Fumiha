@@ -454,7 +454,7 @@ fun Sheet(
             ) {
                 // Every sheet is headed as the notebooks' are; grey capitals were the faintest thing on it.
                 Text(tr(title), Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 2)
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (showClose) T("Kapat", closeAction)
             }
         }
