@@ -59,8 +59,36 @@ val ClothLook = Look(
 var currentLook: Look by mutableStateOf(EInkLook)
     private set
 
+/** What a phone shows around a book that is read on its night ground: the menus and sheets are as dark as the page. */
+val NightLook = Look(
+    ink = Color(0xFFE6E4DE),
+    paper = Color(0xFF121212),
+    lift = Color(0xFF1A1A1A),
+    tint = Color(0xFF1E1E1E),
+    deep = Color(0xFF2C2C2C),
+    secondary = Color(0xFFA9A7A0),
+    tertiary = Color(0xFF7C7A75),
+    hairline = Color(0xFF2C2C2C),
+    hairlineStrong = Color(0xFF4A4A4A),
+    shadows = true,
+)
+
+private var eInkNow = true
+private var nightNow = false
+
+private fun settle() {
+    val wanted = if (eInkNow) EInkLook else if (nightNow) NightLook else ClothLook
+    if (currentLook != wanted) currentLook = wanted
+}
+
 /** Takes the look for an e-ink screen, or the other one. */
 fun useLook(eInk: Boolean) {
-    val wanted = if (eInk) EInkLook else ClothLook
-    if (currentLook != wanted) currentLook = wanted
+    eInkNow = eInk
+    settle()
+}
+
+/** Turns the night look on or off; an e-ink screen keeps its own whatever is asked. */
+fun useNight(on: Boolean) {
+    nightNow = on
+    settle()
 }

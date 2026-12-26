@@ -358,7 +358,8 @@ private fun PhoneGroundTiles(state: UiState) {
     val active = state.readingBackground()
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
-            Triple("doc", Res.string.reader_bg_book, Paper to Ink),
+            // The book's own ground is shown as the book has it, whatever the menu around it wears.
+            Triple("doc", Res.string.reader_bg_book, Color.White to Color(0xFF15171C)),
             Triple("light", Res.string.reader_bg_paper, Color.White to Color(0xFF15171C)),
             Triple("sepia", Res.string.reader_bg_sepia, Color(0xFFF6EFE2) to Color(0xFF2B2418)),
             Triple("night", Res.string.reader_bg_night, Color(0xFF121212) to Color(0xFFE6E4DE)),

@@ -153,7 +153,12 @@ val LocalCloth = compositionLocalOf<Cloth?> { null }
  * how far a book is read. It is the book's own colour, and plain ink on e-ink and where no book is.
  */
 val Accent: Color
-    @Composable get() = if (LocalEInk.current) Ink else LocalCloth.current?.color ?: Ink
+    @Composable get() {
+        if (LocalEInk.current) return Ink
+        val cloth = LocalCloth.current?.color ?: return Ink
+        // On the night look a dark cloth would be lost on the dark ground: it is shown lighter there.
+        return if (currentLook === NightLook) androidx.compose.ui.graphics.lerp(cloth, Color.White, 0.45f) else cloth
+    }
 
 /**
  * How thick the line of what is chosen is: 4 dp on a phone, and [otherwise], what it always was,

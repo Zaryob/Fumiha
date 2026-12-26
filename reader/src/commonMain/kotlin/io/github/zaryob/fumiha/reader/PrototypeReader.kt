@@ -277,6 +277,12 @@ internal fun ReaderBookPane(
     val notebookPanelOpen = sharedPen && notebookPen?.panelOpen == true
     // One rule for every page a pen is out on: there a finger writes, and turns nothing.
     val barOpen = if (sharedPen) notebookPen?.barOpen != false else state.penExpanded()
+    // On a phone a book read on its night ground has its menus and sheets as dark as its page.
+    val nightAround = !LocalEInk.current && LocalWindowLayout.current.isSmallScreen && state.isNightMode()
+    androidx.compose.runtime.DisposableEffect(nightAround) {
+        io.github.zaryob.fumiha.core.ui.useNight(nightAround)
+        onDispose { io.github.zaryob.fumiha.core.ui.useNight(false) }
+    }
     val fingerWrites = fingerWritesWithPen(
         penOut = bookPen || sharedPen, nativeStylus = LocalNativeStylusInput.current,
         penOnly = LocalPenOnlyDrawing.current, touchLock = state.penPalmLock(),
