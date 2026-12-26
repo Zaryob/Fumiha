@@ -344,10 +344,16 @@ fun SharedReaderToolCard(
                 // A sheet's name is in the menu's heavy type, with the cross that shuts it beside it.
                 val shut = stringResource(Res.string.tools_close)
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (tool == "translate") stringResource(Res.string.reader_translation_title) else title, Modifier.weight(1f), color = Ink,
+                    Text(
+                        when {
+                            tool == "translate" -> stringResource(Res.string.reader_translation_title)
+                            // The dictionary's sheet is named by the word that is looked up.
+                            tool == "dictionary" && text.isNotBlank() -> text.replace(Regex("\\s+"), " ").trim().take(48)
+                            else -> title
+                        }, Modifier.weight(1f), color = Ink,
                         fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
                         lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (text.isNotBlank() && tool != "licenses") {
+                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary") {
                         T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
                             primary = true, horizontalPadding = 12.dp, fontSize = 14)
                     }
@@ -387,7 +393,7 @@ fun SharedReaderToolCard(
             } else if (tool == "inkMark" && text.isBlank()) {
                 val message = if (state.b("r.tool.inkLoading")) Res.string.tools_ink_reading else Res.string.tools_ink_empty
                 Text(stringResource(message), color = InkSecondary)
-            } else if (tool != "licenses") {
+            } else if (tool != "licenses" && !(sheet && tool == "dictionary")) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -607,7 +613,20 @@ fun SharedReaderToolCard(
 
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // On a phone's sheet the dictionary's other ways are rows of a list, as in the menus.
+            if (tool == "dictionary" && selectionMenuIsSheet()) Column(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.padding(bottom = 8.dp).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag("dictionary-translate")
+                        .clickable(role = Role.Button) { dispatch("translateSelection") }.padding(horizontal = 28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(Res.string.tools_translate), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
+                }
+                if (state.b("r.tool.sysDictAvailable")) SharedSelectionListRow(stringResource(Res.string.tools_system_dictionary), "systemDictionary:$text", dispatch,
+                    lastRow = state.b("r.tool.importing"))
+                if (!state.b("r.tool.importing")) SharedSelectionListRow(stringResource(Res.string.tools_dictionary_file), "importDictionary", dispatch, lastRow = true)
+            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (tool == "dictionary") {
                     if (!state.b("r.tool.importing")) {
                         T(stringResource(Res.string.tools_dictionary_file), "importDictionary")
@@ -942,14 +961,17 @@ private fun Modifier.sharedMarkSample(style: String, swatch: Color): Modifier = 
 
 @Composable
 private fun SharedSelectionListRow(label: String, action: String, dispatch: (String) -> Unit, lastRow: Boolean = false) {
+    // On a phone's sheet a row is a little taller and heavier, under a thin grey rule, with a mark that it leads on.
+    val sheet = selectionMenuIsSheet()
+    val rule = if (sheet) io.github.zaryob.fumiha.core.ui.Hairline else Ink
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (sheet) 54.dp else 48.dp)
             .let {
                 if (lastRow) it else it.drawBehind {
                     val s = 1.dp.toPx()
-                    drawLine(Ink, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
+                    drawLine(rule, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
                 }
             }
             .testTag("selection-action-$action")
@@ -957,7 +979,11 @@ private fun SharedSelectionListRow(label: String, action: String, dispatch: (Str
             .clickable(role = Role.Button) { dispatch(action) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Normal, maxLines = 1)
+        if (sheet) {
+            Text(label, Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text("›", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        } else Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Normal, maxLines = 1)
     }
 }
 
