@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -77,12 +78,22 @@ class ReaderNavigationTest {
     @Test fun searchesOnlyBookmarksAndAnnotationsInMarksScope() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
         compose.onNode(hasText("İçindekiler") or hasText("Contents")).performClick()
-        compose.onNode(hasContentDescription("Yer imleri") or hasContentDescription("Bookmarks")).performClick()
-        compose.onNode(hasContentDescription("Bu sayfaya yer imi ekle") or hasContentDescription("Bookmark this page")).performClick()
-        compose.onNode(hasContentDescription("Kitapta ara") or hasContentDescription("Find in book")).performClick()
-        compose.onNode(hasText("Yer imleri ve açıklamalar") or hasText("Bookmarks and annotations")).performClick()
-        compose.onNode(hasText("Yer imi · sayfa 1") or hasText("Bookmark · page 1"))
-            .assertIsDisplayed().performClick()
+        if (compose.onAllNodesWithTag("index-head").fetchSemanticsNodes().isNotEmpty()) {
+            // A phone's contents fill the screen, and its search is reached from the menu.
+            compose.onNodeWithTag("index-tab-bm").performClick()
+            compose.onNodeWithTag("index-bookmark").performClick()
+            compose.onNodeWithTag("index-close").performClick()
+            compose.onNodeWithTag("reader-menu-find").performClick()
+            compose.onNodeWithTag("search-tab-marks").performClick()
+        } else {
+            compose.onNode(hasContentDescription("Yer imleri") or hasContentDescription("Bookmarks")).performClick()
+            compose.onNode(hasContentDescription("Bu sayfaya yer imi ekle") or hasContentDescription("Bookmark this page")).performClick()
+            compose.onNode(hasContentDescription("Kitapta ara") or hasContentDescription("Find in book")).performClick()
+            compose.onNode(hasText("Yer imleri ve açıklamalar") or hasText("Bookmarks and annotations")).performClick()
+        }
+        val found = hasText("Yer imi · sayfa 1") or hasText("Bookmark · page 1")
+        compose.waitUntil(5_000) { compose.onAllNodes(found).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(found).assertIsDisplayed().performClick()
         compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
     }
 

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.core.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -190,7 +191,11 @@ fun BlackSlider(
     onValueCommit: (Double?) -> Unit,
     covered: List<ClosedFloatingPointRange<Double>> = emptyList(),
     markers: List<SliderMarker> = emptyList(),
+    /** A phone's own form: a thick grey rail filled in the book's colour up to a ringed thumb, with no marks on it. */
+    plain: Boolean = false,
 ) {
+    val fillColour = Accent
+    val railColour = Hairline
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
     val description = tr(label)
@@ -273,6 +278,16 @@ fun BlackSlider(
         fun xFor(value: Double): Float =
             halfThumb + if (span > 0) ((value - min) / span).coerceIn(0.0, 1.0).toFloat() * travel else 0f
         val thumbRadius = 8.5.dp.toPx().coerceAtMost(height / 2f)
+        if (plain) {
+            val thick = 6.dp.toPx()
+            drawRect(railColour, Offset(halfThumb, trackY - thick / 2), Size(travel, thick))
+            drawRect(fillColour, Offset(halfThumb, trackY - thick / 2), Size(centerX - halfThumb, thick))
+            val radius = 12.dp.toPx()
+            drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centerX, trackY + 2.dp.toPx()))
+            drawCircle(Color.White, radius, Offset(centerX, trackY))
+            drawCircle(fillColour, radius - 3.25.dp.toPx(), Offset(centerX, trackY), style = Stroke(width = 6.5.dp.toPx()))
+            return@Canvas
+        }
         drawRect(Ink, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
         for (range in covered) {
             val left = halfThumb + range.start.toFloat() * travel

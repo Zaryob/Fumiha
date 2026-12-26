@@ -18,6 +18,24 @@
     <plurals name="reader_strokes">
         <item quantity="other">%1$d画 · p. %2$d</item>
     </plurals>
+    <string name="reader_notes_select_short">選択</string>
+    <string name="reader_export_short">書き出す</string>
+    <string name="reader_bookmark_put">このページにしおりを付ける</string>
+    <string name="reader_notes_search_short">メモを検索</string>
+    <string name="reader_notes_every_chapter">すべての章</string>
+    <string name="reader_search_in_notes">メモ内</string>
+    <string name="reader_pdf_crop_edges">余白を切る</string>
+    <string name="reader_tone_dark">濃い部分を強める</string>
+    <string name="reader_tone_light">薄い色を白くする</string>
+    <string name="reader_tone_watermark">透かしを消す</string>
+    <string name="reader_tone_reset">すべて元に戻す</string>
+    <string name="reader_turn_screen">画面</string>
+    <string name="reader_turn_order">ページ順</string>
+    <string name="reader_turn_thumbs">ページ一覧</string>
+    <string name="reader_pdf_apply_folder">この表示をフォルダー内のPDFに使う</string>
+    <string name="reader_pdf_reset_this">このPDFの表示を元に戻す</string>
+    <string name="reader_pdf_reset_note">描いた切り抜きと領域も消えます</string>
+    <string name="reader_here_now">現在の位置</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>
     <string name="reader_sample_mark">街はいま、長い眠りから覚めようともがく疲れた老人のように…</string>
@@ -371,4 +389,36 @@
     <string name="reader_lang_zh">中国語</string>
     <string name="reader_look_scope_book">この設定はこの本だけに適用されます</string>
     <string name="reader_look_scope_all">この設定はすべての本に適用されます</string>
+    <string name="reader_index_notes">メモ</string>
+    <string name="reader_bookmarks_none">しおりはまだありません。</string>
+    <string name="reader_bookmarks_none_hint">戻りたいページに付けると、ここに残ります。</string>
+    <string name="reader_notes_none">メモやハイライトはまだありません。</string>
+    <string name="reader_notes_none_hint">ページの文字を選ぶと、印を付けたりメモを書いたりできます。</string>
+    <string name="reader_notes_none_match">条件に合うメモがありません。</string>
+    <string name="reader_notes_selected">%1$d件を選択</string>
+    <string name="reader_notes_filter">絞り込み</string>
+    <string name="reader_notes_filter_title">メモを絞り込む</string>
+    <string name="reader_notes_filter_clear">クリア</string>
+    <string name="reader_notes_filter_kind">種類</string>
+    <string name="reader_notes_filter_colour">色</string>
+    <string name="reader_notes_filter_chapter">章</string>
+    <string name="reader_notes_filter_note">メモ付き</string>
+    <plurals name="reader_notes_in_chapter">
+        <item quantity="other">%1$d件</item>
+    </plurals>
+    <plurals name="reader_notes_show">
+        <item quantity="other">%1$d件を表示</item>
+    </plurals>
+    <string name="reader_search_in_text">本文</string>
+    <string name="reader_search_in_marks">しおりとメモ</string>
+    <string name="reader_search_none">「%1$s」はこの本にありません。</string>
+    <string name="reader_search_none_hint">もっと短い言葉で試してください。</string>
+    <string name="reader_pdf_look_page">ページ</string>
+    <string name="reader_pdf_look_cropped">余白なし</string>
+    <string name="reader_pdf_look_text">テキスト</string>
+    <string name="reader_pdf_look_tone">コントラストと鮮明さ</string>
+    <string name="reader_pdf_look_crop">切り抜きと分割</string>
+    <string name="reader_pdf_look_turn">向きとリセット</string>
+    <string name="reader_pdf_small_type">文字が小さいですか？</string>
+    <string name="reader_pdf_read_as_text">テキストで読む</string>
 </resources>

@@ -372,6 +372,8 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
 
 @Composable
 private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, phone: Boolean, fontSize: Int) {
+    // A phone's choices lie side by side on one grey plane; a tablet and an e-ink screen keep their framed cells.
+    if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) return PlaneSegmentRow(options, modifier, equalWidths, fontSize)
     Row(
         modifier
             .background(Paper)
@@ -564,3 +566,33 @@ fun stripTextSize(size: Int): androidx.compose.ui.unit.TextUnit {
 }
 
 private const val STRIP_TEXT_SCALE = 1.2f
+
+/**
+ * A row of choices as a phone shows it: words on a grey plane with nothing between them, the
+ * chosen one heavier, on a deeper grey, over a line in the book's colour.
+ */
+@Composable
+private fun PlaneSegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, fontSize: Int) {
+    val line = Accent
+    val deeper = androidx.compose.ui.graphics.lerp(PaperTint, PaperDeep, 0.5f)
+    Row(modifier.background(PaperTint).height(IntrinsicSize.Min)) {
+        options.forEach { choice ->
+            Box(
+                (if (equalWidths) Modifier.weight(1f) else Modifier)
+                    .fillMaxHeight().heightIn(min = 46.dp)
+                    .then(if (choice.selected) Modifier.background(deeper).drawBehind {
+                        val thick = 4.dp.toPx()
+                        drawRect(line, androidx.compose.ui.geometry.Offset(0f, size.height - thick), androidx.compose.ui.geometry.Size(size.width, thick))
+                    } else Modifier)
+                    .semantics { selected = choice.selected }
+                    .action(choice.action, enabled = !choice.disabled, role = androidx.compose.ui.semantics.Role.RadioButton)
+                    .padding(horizontal = if (equalWidths) 4.dp else 16.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(tr(choice.label), color = if (choice.disabled) DisabledInk else Ink, fontSize = fontSize.sp, lineHeight = (fontSize + 3).sp,
+                    fontFamily = UiFont, fontWeight = if (choice.selected) FontWeight.ExtraBold else FontWeight.Medium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+            }
+        }
+    }
+}

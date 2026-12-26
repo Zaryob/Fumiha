@@ -192,6 +192,8 @@ internal class Reducer(private var state: UiState) {
                 save("r.find", "uyku")
                 find()
             }
+            // The offer to read a PDF as text is answered either way; taking it up is the platform's to do.
+            "pdfTextOffer" -> save("r.pdf.textOffer", false)
             "navPanel" -> menu(true, "nav")
             "panel" -> {
                 toggle("r.panel", first)
@@ -696,6 +698,7 @@ internal class Reducer(private var state: UiState) {
             BackLayer.Panel -> save("r.panel", null)
             BackLayer.SpeechOptions -> save("r.ttsOptions", false)
             BackLayer.Speech -> save("r.tts", false)
+            BackLayer.TextOffer -> save("r.pdf.textOffer", false)
             // A platform closes the page beside the book itself, with what it has to finish there,
             // before the reducer is asked; this is for a state with no platform behind it.
             BackLayer.SidePage -> save("r.split", null)

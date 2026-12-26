@@ -443,25 +443,13 @@ data class UiState internal constructor(
     fun visibleSelectedNoteIds(): Set<String> {
         val rawSelected = strings("r.notes.selected").toSet()
         if (rawSelected.isEmpty()) return emptySet()
-        val annotations = list("r.annotations").filterIsInstance<ReaderResult>()
-        val query = s("r.notes.q").trim()
-        val type = s("r.notes.type").ifEmpty { "all" }
-        val color = i("r.notes.color", -2)
-        val chapterFilter = s("r.notes.chapter").ifEmpty { "all" }
-        val chapters = document.chapters
-        val currentChapterIdx = if (chapters.isNotEmpty()) document.chapterAt(i("r.page", 1)) else -1
-        return annotations.asSequence()
+        val filter = noteFilter()
+        return list("r.annotations").filterIsInstance<ReaderResult>().asSequence()
             .filter { item ->
-                val style = item.style.ifEmpty { "highlight" }
-                val matchesQuery = query.isEmpty() ||
-                    item.text.contains(query, ignoreCase = true) ||
-                    item.chapter.contains(query, ignoreCase = true) ||
-                    item.page.toString().contains(query)
-                val matchesType = type == "all" || style == type
-                val matchesColor = color < -1 || item.colorIndex == color
-                val matchesChapter = chapterFilter == "all" ||
-                    (chapterFilter == "current" && chapters.isNotEmpty() && document.chapterAt(item.page) == currentChapterIdx)
-                matchesQuery && matchesType && matchesColor && matchesChapter
+                filter.passes(
+                    text = item.text, about = "${item.chapter} ${item.page}", style = item.style.ifEmpty { "highlight" },
+                    colorIndex = item.colorIndex, chapter = noteChapter(item.page), hasNote = item.note.isNotBlank(),
+                )
             }
             .map(ReaderResult::id)
             .filter { it in rawSelected }

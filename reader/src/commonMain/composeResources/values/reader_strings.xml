@@ -19,6 +19,24 @@
         <item quantity="one">%1$d stroke · p. %2$d</item>
         <item quantity="other">%1$d strokes · p. %2$d</item>
     </plurals>
+    <string name="reader_notes_select_short">Select</string>
+    <string name="reader_export_short">Export</string>
+    <string name="reader_bookmark_put">Bookmark this page</string>
+    <string name="reader_notes_search_short">Search notes</string>
+    <string name="reader_notes_every_chapter">Every chapter</string>
+    <string name="reader_search_in_notes">In notes</string>
+    <string name="reader_pdf_crop_edges">Crop the margins</string>
+    <string name="reader_tone_dark">Strengthen dark</string>
+    <string name="reader_tone_light">Whiten light tones</string>
+    <string name="reader_tone_watermark">Remove watermark</string>
+    <string name="reader_tone_reset">Reset all</string>
+    <string name="reader_turn_screen">Screen</string>
+    <string name="reader_turn_order">Page order</string>
+    <string name="reader_turn_thumbs">Small pages</string>
+    <string name="reader_pdf_apply_folder">Use this look for the folder’s PDFs</string>
+    <string name="reader_pdf_reset_this">Reset this PDF’s look</string>
+    <string name="reader_pdf_reset_note">The crops and regions you drew are removed too</string>
+    <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>
     <string name="reader_sample_mark">Now the city was silent, like a weary old man…</string>
@@ -375,4 +393,38 @@
     <string name="reader_lang_zh">Chinese</string>
     <string name="reader_look_scope_book">These settings are for this book only</string>
     <string name="reader_look_scope_all">These settings are for all books</string>
+    <string name="reader_index_notes">Notes</string>
+    <string name="reader_bookmarks_none">No bookmarks yet.</string>
+    <string name="reader_bookmarks_none_hint">Put one on a page you want to come back to; it stays here.</string>
+    <string name="reader_notes_none">No notes or highlights yet.</string>
+    <string name="reader_notes_none_hint">Select some words on a page to mark them or write to them.</string>
+    <string name="reader_notes_none_match">No note fits the filter.</string>
+    <string name="reader_notes_selected">%1$d selected</string>
+    <string name="reader_notes_filter">Filter</string>
+    <string name="reader_notes_filter_title">Filter notes</string>
+    <string name="reader_notes_filter_clear">Clear</string>
+    <string name="reader_notes_filter_kind">Kind</string>
+    <string name="reader_notes_filter_colour">Colour</string>
+    <string name="reader_notes_filter_chapter">Chapter</string>
+    <string name="reader_notes_filter_note">With a note</string>
+    <plurals name="reader_notes_in_chapter">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
+    <plurals name="reader_notes_show">
+        <item quantity="one">Show %1$d note</item>
+        <item quantity="other">Show %1$d notes</item>
+    </plurals>
+    <string name="reader_search_in_text">In the text</string>
+    <string name="reader_search_in_marks">In your marks</string>
+    <string name="reader_search_none">“%1$s” is not in this book.</string>
+    <string name="reader_search_none_hint">Try a shorter word.</string>
+    <string name="reader_pdf_look_page">Page</string>
+    <string name="reader_pdf_look_cropped">No margins</string>
+    <string name="reader_pdf_look_text">Text</string>
+    <string name="reader_pdf_look_tone">Contrast and sharpness</string>
+    <string name="reader_pdf_look_crop">Crop and split</string>
+    <string name="reader_pdf_look_turn">Direction and reset</string>
+    <string name="reader_pdf_small_type">Is the type too small?</string>
+    <string name="reader_pdf_read_as_text">Read as text</string>
 </resources>

@@ -73,6 +73,7 @@ import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.chapterHeading
@@ -131,6 +132,22 @@ internal fun PhoneReaderMenu(
     val tocHeight = menuListHeight(viewportHeight, bodyMax, low).let { height ->
         if (typing) minOf(height, (viewportHeight - keyboard).coerceAtLeast(110.dp)) else height
     }
+    // The contents, the notes and the search are a page of their own that takes the whole screen.
+    if (panel == "toc" && !state.menuOnSide()) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                // What is typed, and the rows under it, stay in sight above the keyboard.
+                .imePadding()
+                .fillMaxHeight()
+                .registerOverlayBounds("readingPanel")
+                .background(Paper)
+                .consumeBackgroundTaps()
+                .padding(bottom = roundCornerRoom())
+                .testTag("reader-menu"),
+        ) { PhoneIndexPage(state, book) }
+        return
+    }
     // On a night page the menu at rest is as dark as the page. The menu's own pages keep their paper.
     val night = state.isNightMode() && panel.isEmpty()
     val ground = if (night) state.pagePaper() else Paper
@@ -160,7 +177,7 @@ internal fun PhoneReaderMenu(
         } else {
             // The typefaces and the spacing are lists too: their rows stand one on the other.
             val list = panel == "more" || panel == "notebook" ||
-                (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing"))
+                (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone"))
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
                 panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
@@ -247,6 +264,20 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
         chapter.title.isEmpty() -> stringResource(Res.string.reader_chapter_number, chapter.number)
         else -> chapter.title
     }
+    // The reader's own marks stand on the line where they are in the book; a touch on one goes to it.
+    val marked = state.list("r.annotations")
+    val kept = state.ints("r.bms")
+    val places = state.value("r.pos.marks")
+    val railMarks = remember(marked, kept, places, state.shownPages, epub) {
+        val pages = state.shownPages
+        mergeRailMarks(
+            marked.filterIsInstance<ReaderResult>().map { item ->
+                RailMark(railMarkValue(state.shownPageOf(item, "marks"), pages, epub),
+                    if (item.note.isBlank()) RailMarkKind.Highlight else RailMarkKind.Note, "annotationGo:${item.id}")
+            } + kept.map { number -> RailMark(railMarkValue(number, pages, epub), RailMarkKind.Bookmark, "bookmarkGo:$number") },
+            span = if (epub) 100.0 else (count - 1).toDouble(),
+        )
+    }
     MirroredRow(
         Modifier.fillMaxWidth().height(36.dp).padding(start = 18.dp, end = 18.dp, top = 4.dp).testTag("reader-menu-title"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -296,6 +327,8 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
                         if (next != null) dispatch(if (epub) "epubSeek:${next.roundToInt()}" else "set:r.page:${next.roundToInt()}")
                     },
                     ink = ink,
+                    marks = railMarks,
+                    onMark = { dispatch(it.action) },
                 )
             }
             // The way back from a jump, and forward again, stands beside the rail only once there is one.
@@ -354,7 +387,7 @@ private fun PhoneActionRow(state: UiState, penShown: Boolean, bookmark: Boolean,
         MirroredRow(Modifier.fillMaxWidth().fillMaxHeight()) {
             PhoneAction(library, "lib", ink, size, icon = "back", word = step < 1, gap = 8.dp)
             Spacer(Modifier.weight(1f))
-            PhoneAction(search, "find", ink, size, icon = "search".takeIf { step == 3 }, word = step < 3)
+            PhoneAction(search, "find", ink, size, icon = "search".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-find")
             if (penShown) PhoneAction(pen, "penStart", ink, size, icon = "pen".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-pen")
             if (bookmark) PhoneAction(mark, "bm", ink, size, icon = "bookmark", word = step < 2, gap = 5.dp, chosen = marked, tag = "reader-menu-bookmark")
             PhoneAction(more, "panel:more", ink, size, icon = "more".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-more")
@@ -443,6 +476,8 @@ private fun PhoneMoreList(state: UiState, book: DemoBook) {
         label = stringResource(Res.string.reader_menu_split), action = "panel:split",
         trailing = if (beside) "${tr("Açık")} ›" else "›", modifier = Modifier.testTag("reader-menu-split"),
     )
+    // The contents are a plain page on a phone; the map of the book's chapters and marks is reached from here.
+    MenuListRow(label = stringResource(Res.string.tools_book_map), action = "bookMap", modifier = Modifier.testTag("reader-menu-map"))
     if (open.size > 1) {
         MenuListRow(label = stringResource(Res.string.reader_frame_open_books), action = "set:r.more:books", trailing = "${open.size} ›")
     }

@@ -114,6 +114,9 @@ import io.github.zaryob.fumiha.state.inkSheetPage
 import io.github.zaryob.fumiha.state.InkSnippet
 import io.github.zaryob.fumiha.state.inkSnippet
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.NoteFilter
+import io.github.zaryob.fumiha.state.noteChapter
+import io.github.zaryob.fumiha.state.noteFilter
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.pageAtShown
@@ -131,6 +134,7 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
@@ -473,7 +477,8 @@ internal fun MenuListRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .let { if (lastRow) it else it.bottomRule(1.dp, Ink) }
+            // A phone's rows are parted by a thin grey rule; a tablet and an e-ink screen keep the ink one.
+            .let { if (lastRow) it else it.bottomRule(1.dp, if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) Hairline else Ink) }
             .action(action)
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -659,7 +664,8 @@ private fun LookPage(state: UiState, book: DemoBook, flow: Boolean) {
             RefreshControls(state)
             return
         }
-        "pdfTone" -> if (fixed) {
+        // A phone's menu has its own page for these, drawn with the rest of a fixed book's look.
+        "pdfTone" -> if (fixed && !phoneMenuForm()) {
             SubListBackRow(stringResource(Res.string.reader_image_adjustments))
             ReaderControl(state, "r.pdf.enh", "Koyu güçlendirme", 0.0, 100.0, 5.0, "%")
             ReaderControl(state, "r.pdf.bleach", "Açık renk ağartma", 0.0, 100.0, 5.0, "%")
@@ -1118,9 +1124,13 @@ internal fun ChapterProgressRail(
     onValueCommit: (Double?) -> Unit,
     /** What the line and its marks are drawn in: the menu's ink, which a phone's menu takes from a night page. */
     ink: Color = Ink,
+    /** The reader's own marks, drawn over the line where they stand in the book. A touch on one is [onMark]'s; a drag is the line's as ever. */
+    marks: List<RailMark> = emptyList(),
+    onMark: (RailMark) -> Unit = {},
 ) {
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
+    val markTouched by rememberUpdatedState(onMark)
     val description = tr("İlerleme")
     val span = (max - min).coerceAtLeast(1.0)
     val clamped = value.coerceIn(min, max)
@@ -1145,34 +1155,42 @@ internal fun ChapterProgressRail(
                     } else false
                 }
             }
-            .pointerInput(min, max, reversed) {
+            .pointerInput(min, max, reversed, marks) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val inset = 8.5.dp.toPx()
                     val travel = (size.width - 2 * inset).coerceAtLeast(1f)
-                    fun valueAt(x: Float): Double {
+                    fun placeAt(x: Float): Double {
                         val across = ((x - inset) / travel).coerceIn(0f, 1f)
                         val p = if (reversed) 1f - across else across
-                        return (min + p * span).roundToInt().toDouble().coerceIn(min, max)
+                        return min + p * span
                     }
+                    fun valueAt(x: Float): Double = placeAt(x).roundToInt().toDouble().coerceIn(min, max)
+                    // A finger that comes down on a mark and leaves without moving means the mark, not the line.
+                    val mark = nearestRailMark(marks, placeAt(down.position.x), span * RAIL_MARK_REACH.toPx() / travel)
+                    var dragged = mark == null
                     var next = valueAt(down.position.x)
                     var finished = false
                     down.consume()
-                    update(next)
+                    if (dragged) update(next)
                     try {
                         while (true) {
                             val pointer = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (pointer.isConsumed) break
+                            if (!dragged && kotlin.math.abs(pointer.position.x - down.position.x) > viewConfiguration.touchSlop) dragged = true
                             next = valueAt(pointer.position.x)
                             pointer.consume()
                             if (!pointer.pressed) {
                                 finished = true
                                 break
                             }
-                            update(next)
+                            if (dragged) update(next)
                         }
                     } finally {
-                        commit(next.takeIf { finished })
+                        if (mark != null && !dragged) {
+                            commit(null)
+                            if (finished) markTouched(mark)
+                        } else commit(next.takeIf { finished })
                     }
                 }
             },
@@ -1193,9 +1211,35 @@ internal fun ChapterProgressRail(
             val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
             drawRect(ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
         }
+        if (marks.isNotEmpty()) {
+            // Over the line, clear of the chapters' ticks: a bar for a highlight, a dot for a note, a ribbon for a bookmark.
+            val top = y - 16.dp.toPx()
+            marks.forEach { mark ->
+                val x = across(((mark.at - min) / span).coerceIn(0.0, 1.0).toFloat())
+                when (mark.kind) {
+                    RailMarkKind.Highlight -> drawRect(readColor ?: ink, Offset(x - 3.dp.toPx(), top + 2.dp.toPx()), Size(6.dp.toPx(), 4.dp.toPx()))
+                    RailMarkKind.Note -> drawCircle(ink, 3.dp.toPx(), Offset(x, top + 4.dp.toPx()))
+                    RailMarkKind.Bookmark -> {
+                        val half = 3.dp.toPx()
+                        val ribbon = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(x - half, top)
+                            lineTo(x + half, top)
+                            lineTo(x + half, top + 9.dp.toPx())
+                            lineTo(x, top + 6.dp.toPx())
+                            lineTo(x - half, top + 9.dp.toPx())
+                            close()
+                        }
+                        drawPath(ribbon, ink)
+                    }
+                }
+            }
+        }
         drawSliderThumb(Offset(across(fraction), y), radius)
     }
 }
+
+/** How far to either side of a mark on the book's line a touch still means the mark. */
+private val RAIL_MARK_REACH = 12.dp
 
 /** The box a page number is typed in. It takes the keyboard as it appears and gives way again once it is left. */
 @Composable
@@ -1255,21 +1299,35 @@ internal fun RowScope.InlinePageBox(
     }
 }
 
-private data class Entry(
+internal data class Entry(
     val page: Int, val label: String, val detail: String, val icon: String? = null, val selected: Boolean = false,
     val action: String? = null, val deleteAction: String? = null, val indent: Int = 0,
     val snippet: InkSnippet? = null,
     val annotationId: String? = null, val noteType: String = "", val colorIndex: Int = -1, val chapter: String = "",
+    /** Where the note stands in the book's list of chapters, and whether words were written to it: what its list is narrowed by. */
+    val chapterIndex: Int = -1, val hasNote: Boolean = false,
+    /** For the phone's own rows: the place's bare name, the words written to a mark, and the page as it is shown. */
+    val title: String = "", val note: String = "", val pageText: String = "",
 )
 
+/** What the lists of a book's places hold now: the one that is open, and what the notes are narrowed to. */
+internal class IndexLists(
+    val bookmarks: List<Int>,
+    /** The pages written on by hand, and the demo book's notes: only their numbers are shown. */
+    val inkPages: Int, val demoNotes: Int,
+    val marks: Int,
+    val allNotes: List<Entry>, val shownNotes: List<Entry>, val filter: NoteFilter,
+    val selectMode: Boolean, val selectableIds: List<String>, val selectedIds: Set<String>,
+    /** The rows of the list that is open. */
+    val entries: List<Entry>,
+)
+
+/**
+ * Makes the rows of the list [toc] names, and of the notes whichever list is open, since their
+ * number stands on the notes' tab. Every form of the contents is drawn from this one list.
+ */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, sheet: Boolean = false) {
-    // Handwriting is listed with the notes; a state that still names its old list opens them.
-    val toc = state.s("r.toc").let { if (state.catalog != null && it == "ink") "notes" else it }
-    if (state.catalog != null && toc == "find") {
-        LiveSearch(state)
-        return
-    }
+internal fun indexLists(state: UiState, book: DemoBook, toc: String): IndexLists {
     val p = state.i("r.page")
     val chapters = state.document.chapters
     val bookmarks = state.ints("r.bms")
@@ -1283,16 +1341,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             if (strokes.isEmpty()) null else page to strokes.size
         }.sortedBy { it.first }
     }
-    val inkEntries = inkForBook.size
     val notes = if (live) emptyList() else bookNotes(book.id, state.s("r.hl"), p)
     val annotations = state.list("r.annotations").filterIsInstance<ReaderResult>()
-    val notesQuery = state.s("r.notes.q").trim()
-    val notesType = state.s("r.notes.type").ifEmpty { "all" }
-    val notesColor = state.i("r.notes.color", -2)
-    val notesChapter = state.s("r.notes.chapter").ifEmpty { "all" }
+    val filter = state.noteFilter()
     val notesSelectMode = live && toc == "notes" && state.b("r.notes.select")
     val rawNotesSelectedIds = if (notesSelectMode) state.strings("r.notes.selected").toSet() else emptySet()
-    val currentChapterTitle = chapterLabel(state, p)
     if (live && toc == "notes") {
         val dispatch = LocalDispatch.current
         LaunchedEffect(allInk) { dispatch("inkMarkTexts") }
@@ -1314,6 +1367,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 noteType = style,
                 colorIndex = item.colorIndex,
                 chapter = chapterLabel(state, item.page).ifEmpty { item.chapter },
+                chapterIndex = state.noteChapter(item.page),
+                hasNote = item.note.isNotBlank(),
+                note = item.note.trim(),
+                title = chapterHeading(chapters, item.page)?.title.orEmpty(),
             ))
         }
         // A passage marked line by line is one entry, titled with the words it starts with.
@@ -1339,6 +1396,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     action = "inkMarkAt:$page:$index",
                     noteType = "ink",
                     chapter = chapterLabel(state, displayPage),
+                    chapterIndex = state.noteChapter(displayPage),
                 ))
             }
         }
@@ -1357,6 +1415,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 snippet = inkSnippet(pageInk),
                 noteType = "ink",
                 chapter = chapterLabel(state, displayPage),
+                chapterIndex = state.noteChapter(displayPage),
             ))
         }
         state.list("r.bookScrapQuotes").forEach { raw ->
@@ -1376,34 +1435,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     action = "scrapToastOpen:$noteId:$scrapPage:$itemId",
                     noteType = "highlight",
                     chapter = chapterLabel(state, bookPage),
+                    chapterIndex = state.noteChapter(bookPage),
                 ))
             }
         }
     }.sortedBy(Entry::page) else emptyList()
-    if (sheet) Unit else if (live) MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp).bottomRule(1.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Three lists in one place, each a way to somewhere in the book.
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            // The two short names stand whole on a line each; the long one takes what is left of
-            // the row, on as many lines as it needs, so its count is never cut off.
-            IndexTab(stringResource(Res.string.reader_frame_chapters), "toc", toc, whole = true)
-            IndexTab(stringResource(Res.string.reader_bookmarks, bookmarks.size), "bm", toc, whole = true)
-            IndexTab(stringResource(Res.string.reader_frame_notes, allNoteEntries.size), "notes", toc)
-        }
-        if (state.b("r.searchSupported")) B("search", "Kitapta ara", "set:r.toc:find", io = true)
-    } else StateSegment(
-        state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(Res.string.reader_bookmarks, bookmarks.size),
-        "notes" to stringResource(Res.string.reader_notes, notes.size),
-        "ink" to stringResource(Res.string.reader_handwriting, inkForBook.size), "find" to "Arama",
-        modifier = Modifier.fillMaxWidth(),
-    )
     val filteredNoteEntries = if (toc == "notes" && live) allNoteEntries.filter { entry ->
-        (notesQuery.isEmpty() || entry.label.contains(notesQuery, ignoreCase = true) || entry.detail.contains(notesQuery, ignoreCase = true)) &&
-            (notesType == "all" || entry.noteType == notesType) &&
-            (notesColor < -1 || entry.colorIndex == notesColor) &&
-            (notesChapter == "all" || (notesChapter == "current" && currentChapterTitle.isNotEmpty() && entry.chapter == currentChapterTitle))
+        filter.passes(entry.label, entry.detail, entry.noteType, entry.colorIndex, entry.chapterIndex, entry.hasNote)
     } else emptyList()
-    val notesFiltersActive = notesQuery.isNotEmpty() || notesType != "all" || notesColor >= -1 || notesChapter != "all"
     val selectableIds = remember(filteredNoteEntries) { filteredNoteEntries.mapNotNull(Entry::annotationId) }
     val notesSelectedIds = remember(rawNotesSelectedIds, selectableIds) {
         val visibleSet = selectableIds.toSet()
@@ -1420,7 +1459,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         "bm" -> bookmarks.map { number ->
             val label = stringResource(Res.string.reader_page_short, state.screenPageOf(number))
             Entry(number, chapterLabel(state, state.pageAtShown(number)).ifEmpty { label },
-                label, "bookmark", deleteAction = "bmdel:$number".takeIf { live })
+                label, "bookmark", deleteAction = "bmdel:$number".takeIf { live },
+                title = chapterHeading(chapters, state.pageAtShown(number))?.title.orEmpty(), pageText = label)
         }
         "notes" -> if (!live) notes else filteredNoteEntries
         "find" -> stringArrayResource(Res.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
@@ -1442,10 +1482,58 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 val label = if (sections.isEmpty() || (heading.level == 0 && chapters.any { it.page == heading.page && it.title == heading.title })) {
                     chapterLabel(state, heading.page)
                 } else heading.title
-                Entry(heading.page, label, detail, selected = selected, indent = heading.level)
+                Entry(heading.page, label, detail, selected = selected, indent = heading.level,
+                    title = heading.title, pageText = stringResource(Res.string.reader_page_short, page))
             }
         }
     }
+    return IndexLists(
+        bookmarks = bookmarks, inkPages = inkForBook.size, demoNotes = notes.size, marks = annotations.size,
+        allNotes = allNoteEntries, shownNotes = filteredNoteEntries, filter = filter,
+        selectMode = notesSelectMode, selectableIds = selectableIds, selectedIds = notesSelectedIds, entries = entries,
+    )
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, sheet: Boolean = false) {
+    // Handwriting is listed with the notes; a state that still names its old list opens them.
+    val toc = state.s("r.toc").let { if (state.catalog != null && it == "ink") "notes" else it }
+    if (state.catalog != null && toc == "find") {
+        LiveSearch(state)
+        return
+    }
+    val lists = indexLists(state, book, toc)
+    val chapters = state.document.chapters
+    val bookmarks = lists.bookmarks
+    val live = state.catalog != null
+    val inkEntries = lists.inkPages
+    val notesType = lists.filter.type
+    val notesColor = lists.filter.color
+    val notesChapter = state.s("r.notes.chapter").ifEmpty { "all" }
+    val notesSelectMode = lists.selectMode
+    val allNoteEntries = lists.allNotes
+    val filteredNoteEntries = lists.shownNotes
+    val notesFiltersActive = lists.filter.active
+    val selectableIds = lists.selectableIds
+    val notesSelectedIds = lists.selectedIds
+    val entries = lists.entries
+    if (sheet) Unit else if (live) MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp).bottomRule(1.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Three lists in one place, each a way to somewhere in the book.
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The two short names stand whole on a line each; the long one takes what is left of
+            // the row, on as many lines as it needs, so its count is never cut off.
+            IndexTab(stringResource(Res.string.reader_frame_chapters), "toc", toc, whole = true)
+            IndexTab(stringResource(Res.string.reader_bookmarks, bookmarks.size), "bm", toc, whole = true)
+            IndexTab(stringResource(Res.string.reader_frame_notes, allNoteEntries.size), "notes", toc)
+        }
+        if (state.b("r.searchSupported")) B("search", "Kitapta ara", "set:r.toc:find", io = true)
+    } else StateSegment(
+        state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(Res.string.reader_bookmarks, bookmarks.size),
+        "notes" to stringResource(Res.string.reader_notes, lists.demoNotes),
+        "ink" to stringResource(Res.string.reader_handwriting, lists.inkPages), "find" to "Arama",
+        modifier = Modifier.fillMaxWidth(),
+    )
     // The row that offers to put back what was just deleted stands where the deleted entry was.
     val removedText = if (live && toc in listOf("notes", "bm")) removedSummary(state) else null
     // Every row is in one list that scrolls to its end: a long contents was once cut at the panel's
@@ -1466,7 +1554,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 label = stringResource(Res.string.reader_notes_search_hint),
                 modifier = Modifier.weight(1f),
             )
-            if (annotations.isNotEmpty()) {
+            if (lists.marks > 0) {
                 T(
                     stringResource(if (notesSelectMode) Res.string.reader_notes_bulk_done else Res.string.reader_notes_bulk_select),
                     "notesSelectToggle",
@@ -2159,7 +2247,7 @@ internal fun LabeledChoices(label: String, content: @Composable (Modifier) -> Un
 }
 
 @Composable
-private fun PdfLayoutChoices(mode: String, includeReflow: Boolean) {
+internal fun PdfLayoutChoices(mode: String, includeReflow: Boolean) {
     val splitLabel = stringResource(Res.string.reader_pdf_layout_split)
     val choices = buildList {
         add(Choice("Orijinal", "set:r.pdf.layout:page", mode == "page"))
@@ -2186,6 +2274,7 @@ private fun PdfLayoutChoices(mode: String, includeReflow: Boolean) {
 @Composable
 private fun LookFixed(state: UiState, isPdf: Boolean = true): Boolean {
     if (state.catalog != null) {
+        if (phoneMenuForm()) return PhoneLookFixed(state, isPdf)
         val mode = state.s("r.pdf.layout", "page")
         if (mode == "reflow" && isPdf && state.s("r.more") == "fonts") {
             SubListBackRow(tr("Yazı tipi"))
@@ -2238,7 +2327,7 @@ private fun FixedPageTone(state: UiState) {
 /** The settings that belong to the chosen page layout; nothing for layouts that have none. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LayoutModeOptions(state: UiState, mode: String) {
+internal fun LayoutModeOptions(state: UiState, mode: String) {
     when (mode) {
         "crop" -> {
             MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2277,6 +2366,16 @@ private fun LayoutModeOptions(state: UiState, mode: String) {
 private fun LayoutPanel(state: UiState) {
     if (state.catalog != null) {
         SubListBackRow(stringResource(Res.string.reader_layout_options), action = "panel:look")
+        LayoutOptions(state)
+        return
+    }
+    DemoLayoutPanel(state)
+}
+
+/** Which way a book of fixed pages is held and turned, the way back to how it first looked, and its pages laid out small. */
+@Composable
+internal fun LayoutOptions(state: UiState) {
+    run {
         LabeledSegment(state, stringResource(Res.string.tools_pdf_direction), "r.pdf.direction",
             "system" to stringResource(Res.string.tools_device_default), "portrait" to stringResource(Res.string.tools_pdf_portrait),
             "landscape" to stringResource(Res.string.tools_pdf_landscape))
@@ -2308,8 +2407,11 @@ private fun LayoutPanel(state: UiState) {
             T("4 sayfa", "pdfPreview:4", selected = state.i("r.pdf.grid", 1) == 4)
             T("9 sayfa", "pdfPreview:9", selected = state.i("r.pdf.grid", 1) == 9)
         }
-        return
     }
+}
+
+@Composable
+private fun DemoLayoutPanel(state: UiState) {
     val mode = state.s("r.pdf.layout")
     val layouts = listOf(Tool("orig", "page", "Orijinal"), Tool("crop", "crop", "Kenar kırpma"),
         Tool("cols", "columns", "Sütun"), Tool("comic", "comic", "Çizgi roman"),

@@ -24,6 +24,8 @@ enum class BackLayer {
     Panel,
     SpeechOptions,
     Speech,
+    /** The offer to read a PDF of small type as text. The platform remembers that it was answered. */
+    TextOffer,
     /** The notebook, translation or second book beside the book. The platform closes it. */
     SidePage,
     Book,
@@ -77,6 +79,7 @@ fun UiState.backLayer(notebookPen: Boolean = false, syncOffer: Boolean = false):
             s("r.panel").isNotEmpty() -> BackLayer.Panel
             b("r.ttsOptions") -> BackLayer.SpeechOptions
             b("r.tts") -> BackLayer.Speech
+            b("r.pdf.textOffer") -> BackLayer.TextOffer
             s("r.split").isNotEmpty() -> BackLayer.SidePage
             else -> BackLayer.Book
         }

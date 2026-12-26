@@ -899,6 +899,11 @@ private fun ReadingScreen(
                 if (live && state.b("r.goto") && !state.liveNoteOpen()) {
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
                 }
+                // A PDF whose type is small on a phone offers to be read as text, over the foot of its page.
+                if (live && state.b("r.pdf.textOffer") && phoneReader() && !pen && !tts && !toolOpen && !state.liveNoteOpen() &&
+                    selection.isEmpty() && !state.b("r.goto") && state.i("r.pdf.grid") <= 1) {
+                    PdfTextOffer(Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight), cropToo = state.s("r.pdf.layout") == "page")
+                }
                 val penAllowed = penSupported || (!live && pen)
                 // The round pen button is the pen's one way in, the same on every screen: it stands
                 // on the page whenever the page can be written on, and one touch opens the pen bar.

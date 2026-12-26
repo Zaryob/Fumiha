@@ -158,6 +158,7 @@ import io.github.zaryob.fumiha.state.readerPenPresetKeys
 import io.github.zaryob.fumiha.state.scribbleEraseTools
 import io.github.zaryob.fumiha.state.initialCatalogState
 import io.github.zaryob.fumiha.state.JumpTrail
+import io.github.zaryob.fumiha.state.pdfTypeIsSmall
 import io.github.zaryob.fumiha.state.returnOfferAfter
 import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.bookNotebooks
@@ -1658,6 +1659,7 @@ internal class ReadingModel(
                 navigate("backpos")
             }
             "pdfText" -> showPdfText()
+            "pdfTextOffer" -> settleTextOffer(read = payload == "read")
             "pdfReflowOcr" -> loadPdfReflow(forceOcr = true)
             "pdfReflowRetry" -> loadPdfReflow(forceOcr = false, forceReload = true)
             "pdfReflowBack" -> dispatch("set:r.pdf.layout:${if (isPhoneScreen()) "crop" else "page"}")
@@ -1777,6 +1779,7 @@ internal class ReadingModel(
                     layer == BackLayer.SidePage -> dispatch(sideCloseActionOf(state))
                     layer == BackLayer.NearbySend -> stopNearbySend()
                     layer == BackLayer.SyncOffer -> settleSyncOffer()
+                    layer == BackLayer.TextOffer -> settleTextOffer(read = false)
                     state.s("screen") == "notes" && !state.b("notes.browse") && state.b("notes.fromShelf") -> dispatch("notesIndex")
                     else -> reduce(action)
                 }
@@ -2289,9 +2292,34 @@ internal class ReadingModel(
                         )
                     }
                     state = state.update("r.pdf.columnRegions" to regions)
+                    considerTextOffer(layout)
                 }
             }
         }
+    }
+
+    /**
+     * Offers to read a PDF as text when the type of the page in view stays small on a phone. The
+     * offer is made until it is answered, and never again in that book after.
+     */
+    private fun considerTextOffer(layout: PdfTextLayout) {
+        val book = readingBook ?: return
+        if (book.format != BookFormat.PDF || !isPhoneScreen() || state.b("r.epd") || state.b("opt.eink")) return
+        if (state.b("r.pdf.textOffer") || state.s("r.pdf.layout") == "reflow") return
+        if (preferences.getBoolean(PDF_TEXT_OFFER_KEY + book.id, false)) return
+        val lines = layout.lines.filterNot { it.isFigure }.mapNotNull { it.bounds }
+        // How large the page is drawn now: by the picture on the screen, whatever its layout and zoom are.
+        val frame = shownPdf?.frame?.takeIf { it.page == state.i("r.page") } ?: return
+        val density = getApplication<Application>().resources.displayMetrics.density
+        val dpPerUnit = frame.scale / density * frame.pageWidth / layout.width.coerceAtLeast(1)
+        if (pdfTypeIsSmall(lines.map { it.height }, dpPerUnit)) state = state.update("r.pdf.textOffer" to true)
+    }
+
+    /** The offer is answered: it is not made in this book again, and taken up it turns the page into text. */
+    private fun settleTextOffer(read: Boolean) {
+        readingBook?.let { book -> preferences.edit { putBoolean(PDF_TEXT_OFFER_KEY + book.id, true) } }
+        state = state.update("r.pdf.textOffer" to false)
+        if (read) dispatch("set:r.pdf.layout:reflow")
     }
 
     fun selectPagedText(target: TextTarget) {
@@ -3331,7 +3359,7 @@ internal class ReadingModel(
             "r.prev" to 1, "r.canReturn" to false, "r.returnOffer" to 0, "r.progress" to (book.progress ?: 0),
             // The chapter count is the engine's to say; until it does, the row shows none.
             "r.part" to 0, "r.parts" to 0, "r.scr.counts" to null, "r.scr.starts" to null, "r.scr.file" to 0,
-            "r.exitConfirm" to false, "r.rtl" to false, "r.flow" to "auto", "r.flowChoice" to false,
+            "r.exitConfirm" to false, "r.rtl" to false, "r.flow" to "auto", "r.flowChoice" to false, "r.pdf.textOffer" to false,
             "r.translate.srcAuto" to true, "r.translate.unsupportedLang" to "", "r.translate.status" to "", "r.translate.text" to "",
             "r.epub" to (book.format == BookFormat.EPUB || book.format == BookFormat.MOBI || book.format == BookFormat.FB2), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
@@ -9075,6 +9103,8 @@ internal const val READING_IDLE_MILLIS = 5 * 60_000L
 /** How far from a pen mark on an EPUB page, in view pixels, a finger may tap and still open it. */
 private const val EPUB_MARK_SLOP_PX = 18f
 private const val EPUB_FLOW_KEY = "r.flow"
+/** Before a book's id: whether the offer to read that PDF as text has been answered. */
+private const val PDF_TEXT_OFFER_KEY = "pdf-text-offer:"
 private const val EPUB_FLOW_SETTLE_MS = 600L
 
 /**

@@ -19,6 +19,24 @@
         <item quantity="one">%1$d çizgi · s. %2$d</item>
         <item quantity="other">%1$d çizgi · s. %2$d</item>
     </plurals>
+    <string name="reader_notes_select_short">Seç</string>
+    <string name="reader_export_short">Dışa aktar</string>
+    <string name="reader_bookmark_put">Bu sayfaya yer imi koy</string>
+    <string name="reader_notes_search_short">Notlarda ara</string>
+    <string name="reader_notes_every_chapter">Bütün bölümler</string>
+    <string name="reader_search_in_notes">Notlarda</string>
+    <string name="reader_pdf_crop_edges">Kenarları kırp</string>
+    <string name="reader_tone_dark">Koyu güçlendir</string>
+    <string name="reader_tone_light">Açık rengi ağart</string>
+    <string name="reader_tone_watermark">Filigranı sil</string>
+    <string name="reader_tone_reset">Hepsini sıfırla</string>
+    <string name="reader_turn_screen">Ekran</string>
+    <string name="reader_turn_order">Sayfa sırası</string>
+    <string name="reader_turn_thumbs">Sayfa küçükleri</string>
+    <string name="reader_pdf_apply_folder">Bu görünümü klasördeki PDF’lere uygula</string>
+    <string name="reader_pdf_reset_this">Bu PDF’in görünümünü sıfırla</string>
+    <string name="reader_pdf_reset_note">Çizdiğin kırpma ve bölgeler de silinir</string>
+    <string name="reader_here_now">Şu an buradasın</string>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
     <string name="reader_you_are_here_position">buradasın · Sayfa %1$d</string>
     <string name="reader_sample_mark">Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan…</string>
@@ -374,4 +392,38 @@
     <string name="reader_lang_zh">Çince</string>
     <string name="reader_look_scope_book">Bu ayarlar yalnız bu kitap için</string>
     <string name="reader_look_scope_all">Bu ayarlar bütün kitaplar için</string>
+    <string name="reader_index_notes">Notlar</string>
+    <string name="reader_bookmarks_none">Henüz yer imi yok.</string>
+    <string name="reader_bookmarks_none_hint">Dönmek istediğin sayfaya koy, burada durur.</string>
+    <string name="reader_notes_none">Henüz not ya da vurgu yok.</string>
+    <string name="reader_notes_none_hint">Sayfada bir yeri seçip vurgula ya da not yaz.</string>
+    <string name="reader_notes_none_match">Süzgece uyan not yok.</string>
+    <string name="reader_notes_selected">%1$d seçildi</string>
+    <string name="reader_notes_filter">Süz</string>
+    <string name="reader_notes_filter_title">Notları süz</string>
+    <string name="reader_notes_filter_clear">Temizle</string>
+    <string name="reader_notes_filter_kind">Tür</string>
+    <string name="reader_notes_filter_colour">Renk</string>
+    <string name="reader_notes_filter_chapter">Bölüm</string>
+    <string name="reader_notes_filter_note">Not</string>
+    <plurals name="reader_notes_in_chapter">
+        <item quantity="one">%1$d not</item>
+        <item quantity="other">%1$d not</item>
+    </plurals>
+    <plurals name="reader_notes_show">
+        <item quantity="one">%1$d notu göster</item>
+        <item quantity="other">%1$d notu göster</item>
+    </plurals>
+    <string name="reader_search_in_text">Metinde</string>
+    <string name="reader_search_in_marks">İşaretlerde</string>
+    <string name="reader_search_none">“%1$s” bu kitapta geçmiyor.</string>
+    <string name="reader_search_none_hint">Daha kısa bir sözcük dene.</string>
+    <string name="reader_pdf_look_page">Sayfa</string>
+    <string name="reader_pdf_look_cropped">Kenarsız</string>
+    <string name="reader_pdf_look_text">Metin</string>
+    <string name="reader_pdf_look_tone">Kontrast ve netlik</string>
+    <string name="reader_pdf_look_crop">Kırp ve böl</string>
+    <string name="reader_pdf_look_turn">Yön ve sıfırlama</string>
+    <string name="reader_pdf_small_type">Yazı küçük mü geldi?</string>
+    <string name="reader_pdf_read_as_text">Metin olarak oku</string>
 </resources>

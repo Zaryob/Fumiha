@@ -1,5 +1,20 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.foundation.layout.Spacer
+import io.github.zaryob.fumiha.core.ui.topRule
+import io.github.zaryob.fumiha.core.ui.BlackSlider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.width
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import io.github.zaryob.fumiha.core.ui.Hairline
+import io.github.zaryob.fumiha.core.ui.Accent
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -37,10 +53,13 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperDeep
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.Segment
+import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
+import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
@@ -145,6 +164,134 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
 }
 
 /**
+ * How a book of fixed pages looks, on a phone. The first page holds how the page is laid on the
+ * screen and its ground; what is set once for a book is a short page each under it: the contrast,
+ * the cropping and splitting, and which way the book is held. A PDF read as text has the type's
+ * settings in their place. Says whether it drew the first page.
+ */
+@Composable
+internal fun PhoneLookFixed(state: UiState, isPdf: Boolean): Boolean {
+    val mode = state.s("r.pdf.layout", "page")
+    val text = mode == "reflow" && isPdf
+    val up = "set:r.more:null"
+    when (state.s("r.more")) {
+        "pdfTone" -> {
+            PhonePageHead(stringResource(Res.string.reader_pdf_look_tone), up, "")
+            val tones = listOf(
+                Triple("r.pdf.contrast", tr("Kontrast"), "contrast"),
+                Triple("r.pdf.enh", stringResource(Res.string.reader_tone_dark), "enh"),
+                Triple("r.pdf.bleach", stringResource(Res.string.reader_tone_light), "bleach"),
+                Triple("r.pdf.sharpen", stringResource(Res.string.reader_pdf_sharpen), "sharpen"),
+                Triple("r.pdf.watermark", stringResource(Res.string.reader_tone_watermark), "watermark"),
+            )
+            tones.forEach { (path, label, key) -> PhoneSlideRow(state, path, label, key) }
+            val dispatch = LocalDispatch.current
+            val changed = tones.any { state.n(it.first) != 0.0 }
+            Box(Modifier.fillMaxWidth().height(58.dp).topRule(1.dp, Hairline).alpha(if (changed) 1f else .45f).testTag("pdf-tone-reset")
+                .semantics { role = Role.Button }.clickable(enabled = changed) { tones.forEach { dispatch("set:${it.first}:0") } },
+                contentAlignment = Alignment.CenterStart) {
+                Text(stringResource(Res.string.reader_tone_reset), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
+            }
+            return false
+        }
+        "pdfCrop" -> {
+            PhonePageHead(stringResource(Res.string.reader_pdf_look_crop), up, "")
+            PdfLayoutChoices(mode, includeReflow = false)
+            LayoutModeOptions(state, mode)
+            return false
+        }
+        "pdfTurn" -> {
+            PhonePageHead(stringResource(Res.string.reader_pdf_look_turn), up, "")
+            PhoneTurnPage(state)
+            return false
+        }
+        "fonts" -> if (text) {
+            PhonePageHead(tr("Yazı tipi"), up, "")
+            PhoneFontRows(state)
+            return false
+        }
+        "spacing" -> if (text) {
+            PhonePageHead(stringResource(Res.string.reader_look_spacing), up, "")
+            PhoneStepRow(state, "r.f.line", "Satır aralığı", 1.1, 2.2, .05)
+            PhoneStepRow(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0)
+            PhoneStepRow(state, "r.f.marginTop", stringResource(Res.string.reader_margin_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0)
+            PhoneStepRow(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, lastRow = true)
+            LiveTextLayoutControls(state, weight = false)
+            return false
+        }
+    }
+    PhonePageHead(tr("Görünüm"), back = null, note = "")
+    // The three ways most pages are read in; the rarer ones are on the page for cropping and splitting.
+    MirroredRow(Modifier.fillMaxWidth().testTag("pdf-look-layout"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PhoneModeTile("page", stringResource(Res.string.reader_pdf_look_page), "set:r.pdf.layout:page", mode == "page")
+        PhoneModeTile("crop", stringResource(Res.string.reader_pdf_look_cropped), "set:r.pdf.layout:crop", mode == "crop")
+        if (isPdf && pdfReflows) PhoneModeTile("reflow", stringResource(Res.string.reader_pdf_look_text), "set:r.pdf.layout:reflow", mode == "reflow")
+    }
+    if (text) {
+        PhoneTypeSizeRow(state)
+        PhoneGroundTiles(state)
+        MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")
+        MenuListRow(stringResource(Res.string.reader_look_spacing), "set:r.more:spacing")
+    } else {
+        StateSegment(state, "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle",
+            modifier = Modifier.fillMaxWidth())
+        if (state.s("r.pdf.zoom") == "manual") PhoneStepRow(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, lastRow = true)
+        PhoneGroundTiles(state)
+    }
+    MenuListRow(stringResource(Res.string.reader_pdf_look_tone), "set:r.more:pdfTone", modifier = Modifier.testTag("pdf-look-tone"))
+    MenuListRow(stringResource(Res.string.reader_pdf_look_crop), "set:r.more:pdfCrop", modifier = Modifier.testTag("pdf-look-crop"))
+    MenuListRow(stringResource(Res.string.reader_pdf_look_turn), "set:r.more:pdfTurn", modifier = Modifier.testTag("pdf-look-turn"), lastRow = true)
+    return true
+}
+
+/**
+ * The offer over the foot of a PDF's page whose type stays small on a phone: one touch reads the
+ * page as text, the cross sends the offer away, and either way it is not made in that book again.
+ */
+@Composable
+internal fun PdfTextOffer(modifier: Modifier = Modifier, cropToo: Boolean = false) {
+    val dispatch = LocalDispatch.current
+    val shut = tr("Kapat")
+    Column(modifier.fillMaxWidth().risenEdge(1.dp).background(Paper).consumeBackgroundTaps().testTag("pdf-text-offer")) {
+        MirroredRow(Modifier.fillMaxWidth().height(46.dp).padding(start = 20.dp, end = 6.dp)) {
+            Text(stringResource(Res.string.reader_pdf_small_type), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 18.sp,
+                fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.action("pdfTextOffer:close", role = Role.Button),
+                contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
+        }
+        MirroredRow(Modifier.fillMaxWidth().padding(start = 20.dp, top = 2.dp, end = 20.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            @Composable
+            fun way(label: String, tag: String, onTouch: () -> Unit) = Box(
+                Modifier.weight(1f).height(52.dp).background(PaperTint).testTag(tag).semantics { role = Role.Button }
+                    .clickable(onClick = onTouch).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1,
+                overflow = TextOverflow.Ellipsis) }
+            // A page that still has its margins can lose them first; that alone often makes the type large enough.
+            if (cropToo) way(stringResource(Res.string.reader_pdf_crop_edges), "pdf-text-offer-crop") {
+                dispatch("set:r.pdf.layout:crop"); dispatch("pdfTextOffer:close")
+            }
+            way(stringResource(Res.string.reader_pdf_read_as_text), "pdf-text-offer-read") { dispatch("pdfTextOffer:read") }
+        }
+    }
+}
+
+/** One way a PDF's page is laid out, as a tile: a small picture of it over its name, in a heavy frame of the book's colour while it is the one in use. */
+@Composable
+private fun RowScope.PhoneModeTile(icon: String, label: String, action: String, chosen: Boolean) {
+    Column(
+        Modifier.weight(1f).height(68.dp).border(if (chosen) 2.5.dp else 1.dp, if (chosen) Accent else HairlineStrong)
+            .semantics { contentDescription = label; selected = chosen }.action(action, role = Role.RadioButton),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, Modifier.size(22.dp), Ink)
+        Text(label, color = Ink, fontSize = 13.sp, lineHeight = 16.sp, fontFamily = UiFont,
+            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
  * The head of one of the look's pages: the way back to the page above it, its name, which books
  * the settings are for, and the cross that shuts the menu's page.
  */
@@ -161,7 +308,7 @@ private fun PhonePageHead(title: String, back: String?, note: String) {
         Text(title, Modifier.weight(1f), color = Ink, fontSize = if (back == null) 20.sp else 19.sp,
             fontWeight = if (back == null) FontWeight.ExtraBold else FontWeight.Bold,
             fontFamily = if (back == null) TitleFont else UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(note, color = Ink, fontSize = 13.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
+        if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 13.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
         Box(
             Modifier.size(width = 36.dp, height = 48.dp).testTag("reader-look-close").semantics { contentDescription = shut }
                 .action("panel:look", role = Role.Button),
@@ -222,8 +369,8 @@ private fun PhoneGroundTiles(state: UiState) {
             ) {
                 Box(
                     // The chosen one stands in a frame a little off it, which shows around the dark ground too.
-                    Modifier.fillMaxWidth().height(40.dp)
-                        .then(if (chosen) Modifier.border(2.dp, Ink).padding(4.dp) else Modifier.border(1.dp, PaperDeep))
+                    Modifier.fillMaxWidth().height(48.dp)
+                        .then(if (chosen) Modifier.border(3.dp, Accent) else Modifier.border(1.dp, HairlineStrong))
                         .background(colours.first),
                     contentAlignment = Alignment.Center,
                 ) { Text("Aa", color = colours.second, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) }
@@ -242,7 +389,7 @@ private fun PhoneFontRows(state: UiState) {
         val chosen = active == key
         val name = fontLabel(state, key)
         MirroredRow(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).bottomRule(1.dp, Ink)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).bottomRule(1.dp, Hairline)
                 .semantics { contentDescription = name; selected = chosen }
                 .action("set:r.f.family:$key", role = Role.Button),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -270,7 +417,7 @@ private fun PhoneStepRow(
     val value = state.n(path).coerceIn(min, max)
     val shown = words?.invoke(value) ?: stepValueText(value, step, currentDecimalSeparator())
     MirroredRow(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).let { if (lastRow) it else it.bottomRule(1.dp, Ink) },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).let { if (lastRow) it else it.bottomRule(1.dp, Hairline) },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(title, Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 15.sp)
@@ -285,5 +432,90 @@ private fun PhoneStepRow(
             color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont,
             textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
         stepButton("plus", "+", step, value < max - step / 2)
+    }
+}
+
+/**
+ * One of a page's tones as a row: its name, a rail to draw along, and the number it stands at. The
+ * page behind follows the thumb while it moves, and the number is kept when it is let go.
+ */
+@Composable
+private fun PhoneSlideRow(state: UiState, path: String, label: String, tone: String) {
+    val dispatch = LocalDispatch.current
+    var moving by remember(path) { mutableStateOf<Double?>(null) }
+    val value = moving ?: state.n(path).coerceIn(0.0, 100.0)
+    MirroredRow(Modifier.fillMaxWidth().height(58.dp).topRule(1.dp, Hairline), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.width(128.dp), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        BlackSlider(
+            value = value, min = 0.0, max = 100.0, step = 5.0, label = label, modifier = Modifier.weight(1f), plain = true,
+            onValueChange = {
+                moving = it
+                dispatch("pdfTonePreview:$tone:${it.toInt()}")
+            },
+            onValueCommit = {
+                if (it != null) dispatch("set:$path:${it.toInt()}")
+                moving = null
+                dispatch("pdfTonePreview:$tone:")
+            },
+        )
+        Text(value.toInt().toString(), Modifier.widthIn(min = 26.dp), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
+            fontFamily = UiFont, textAlign = TextAlign.End, maxLines = 1)
+    }
+}
+
+/** The name over one part of a page of settings. */
+@Composable
+private fun PhonePartName(label: String) {
+    Text(label, Modifier.padding(top = 12.dp, bottom = 8.dp), color = Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
+}
+
+/** Something done once for the book, as a row to touch: what it does, and under it what else goes with it. */
+@Composable
+private fun PhoneDeedRow(label: String, note: String, action: String, tag: String) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 58.dp).topRule(1.dp, Hairline).testTag(tag).action(action, role = Role.Button).padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+        Text(label, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
+        if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont)
+    }
+}
+
+/**
+ * Which way a PDF is held and turned, the sheet of small pages, and what is done once for the
+ * book or its folder. Resetting throws away what was drawn by hand, so it asks first; the question
+ * takes the rows' place and is forgotten when the page is left.
+ */
+@Composable
+private fun PhoneTurnPage(state: UiState) {
+    val dispatch = LocalDispatch.current
+    PhonePartName(stringResource(Res.string.reader_turn_screen))
+    StateSegment(state, "r.pdf.direction", "system" to stringResource(Res.string.tools_device_default),
+        "portrait" to stringResource(Res.string.tools_pdf_portrait), "landscape" to stringResource(Res.string.tools_pdf_landscape),
+        modifier = Modifier.fillMaxWidth())
+    PhonePartName(stringResource(Res.string.reader_turn_order))
+    StateSegment(state, "r.pdf.turn", "auto" to "Otomatik", "ltr" to "Soldan", "rtl" to "Sağdan", modifier = Modifier.fillMaxWidth())
+    PhonePartName(stringResource(Res.string.reader_turn_thumbs))
+    val grid = state.i("r.pdf.grid", 1)
+    Segment(listOf(Choice("4 sayfa", "pdfPreview:4", grid == 4), Choice("9 sayfa", "pdfPreview:9", grid == 9)), Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    val resetting = state.s("r.pdf.confirmReset")
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { dispatch("set:r.pdf.confirmReset:null") } }
+    if (resetting == "book" || resetting == "folder") {
+        Column(Modifier.fillMaxWidth().topRule(1.dp, Hairline).padding(vertical = 12.dp).testTag("pdf-reset-confirm"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(if (resetting == "book") Res.string.reader_pdf_reset_confirm else Res.string.reader_pdf_reset_folder_confirm),
+                color = Ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                T(stringResource(Res.string.reader_exit_confirm_cancel), "set:r.pdf.confirmReset:null", Modifier.weight(1f))
+                T(stringResource(Res.string.reader_pdf_reset_do), if (resetting == "book") "resetPdfAppearance" else "resetPdfFolderAppearance",
+                    Modifier.weight(1f), primary = true)
+            }
+        }
+    } else {
+        if (state.b("r.pdf.folderAvailable")) {
+            PhoneDeedRow(stringResource(Res.string.reader_pdf_apply_folder), "", "savePdfFolderAppearance", "pdf-apply-folder")
+            if (state.b("r.pdf.folderProfile")) PhoneDeedRow(stringResource(Res.string.tools_pdf_reset_folder), "", "set:r.pdf.confirmReset:folder", "pdf-reset-folder")
+        }
+        PhoneDeedRow(stringResource(Res.string.reader_pdf_reset_this), stringResource(Res.string.reader_pdf_reset_note), "set:r.pdf.confirmReset:book", "pdf-reset-book")
     }
 }
