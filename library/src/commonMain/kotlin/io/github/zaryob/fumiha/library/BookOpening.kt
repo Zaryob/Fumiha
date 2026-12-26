@@ -99,6 +99,9 @@ object BookOpening {
     }
 }
 
+/** Whether this is the iPhone and iPad app, which is built on fewer libraries than the Android one. */
+internal expect val libraryOnIos: Boolean
+
 /**
  * Whether the reading view lays [format] out asynchronously and only then reports its first page,
  * so its cover must wait for that page instead of fading at once.

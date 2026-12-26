@@ -478,7 +478,10 @@ internal fun durationText(millis: Long): String {
 }
 
 /** The main libraries Fumiha is built on, as listed under About; the full list is in the notices. */
-private val usedLibraries = listOf(
+private val usedLibraries = if (libraryOnIos) listOf(
+    "Compose Multiplatform" to "Apache-2.0",
+    "Kotlin ve kotlinx" to "Apache-2.0",
+) else listOf(
     "Readium Kotlin Toolkit" to "BSD-3-Clause",
     "Onyx BOOX SDK" to "BSD-3-Clause",
     "Google ML Kit" to "ML Kit Hizmet Şartları",

@@ -64,6 +64,9 @@ internal expect fun windowHeightPx(): Int
  */
 internal expect val flowUprightTwoColumnsMinDp: Int?
 
+/** Whether the words of a PDF page can be set anew here; where they cannot, the choice is not offered. */
+internal expect val pdfReflows: Boolean
+
 @Composable
 internal expect fun PlatformBackHandler(onBack: () -> Unit)
 

@@ -32,10 +32,10 @@
     <string name="reader_split_text">%1$s · text note</string>
     <string-array name="reader_body">
         <item>Night had already fallen when the ferry reached the pier. Rain had darkened the quay stones, and the pale lantern light drew trembling lines across the water. While passengers went ashore in twos and threes, he stood at the end of the bow with an old suitcase in his hand.</item>
-        <item>He remembered the morning he had left this port years before. Back then, everything had seemed larger and louder to him. |Now the city was silent, like a weary old man struggling to wake from a long sleep.| Even the porters\' cries seemed to come from far away, through a curtain.</item>
+        <item>He remembered the morning he had left this port years before. Back then, everything had seemed larger and louder to him. |Now the city was silent, like a weary old man struggling to wake from a long sleep.| Even the porters' cries seemed to come from far away, through a curtain.</item>
         <item>He checked again for the letter in his pocket. The paper had softened from being opened and folded so often, and its corners had worn away. He knew every word by heart, yet each time he read it he hoped to find something he had missed between the lines.</item>
-        <item>“Would you like a carriage, sir?” a voice called. He turned to find a young man whose cap was pulled down to his eyebrows. The horse\'s breath misted in the cold air, and a puddle beneath the wheels split the lantern light in two.</item>
-        <item>“To the house at the top of the hill,” he said. The driver paused for a moment, then took up the reins without asking anything. As the city\'s narrow streets, shuttered shops and dripping eaves passed one by one, he still carried the smell of the harbor.</item>
+        <item>“Would you like a carriage, sir?” a voice called. He turned to find a young man whose cap was pulled down to his eyebrows. The horse's breath misted in the cold air, and a puddle beneath the wheels split the lantern light in two.</item>
+        <item>“To the house at the top of the hill,” he said. The driver paused for a moment, then took up the reins without asking anything. As the city's narrow streets, shuttered shops and dripping eaves passed one by one, he still carried the smell of the harbor.</item>
         <item>The house was different from how he had left it. The garden wall had crumbled in places, and ivy covered half the windows. But the brass knocker was there on the door, and without thinking he knocked three times, as he had when he was a child.</item>
         <item>Footsteps came from inside, distant at first and then close. He recognized every creak of the floorboards. When the door opened, the lamplight fell on his face and, for a moment, neither of them spoke.</item>
     </string-array>
@@ -239,7 +239,7 @@
     <string name="reader_trail_forward">Forward</string>
     <string name="reader_split_on">Open</string>
     <string name="reader_time_about">about %1$s</string>
-    <string name="reader_pdf_reset_confirm">Reset this PDF\'s appearance? Crop boxes and regions drawn by hand are removed too.</string>
+    <string name="reader_pdf_reset_confirm">Reset this PDF's appearance? Crop boxes and regions drawn by hand are removed too.</string>
     <string name="reader_pdf_reset_folder_confirm">Reset the appearance shared by this folder?</string>
     <string name="reader_pdf_reset_do">Reset</string>
     <string name="reader_quick_title">Quick toolbar</string>

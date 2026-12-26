@@ -123,3 +123,4 @@
 "%lld strokes" = "%lld strokes";
 "Underlined" = "Underlined";
 "Highlight" = "Highlight";
+"%@ cannot be translated on this device." = "%@ cannot be translated on this device.";

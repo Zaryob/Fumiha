@@ -2134,7 +2134,7 @@ private fun LookFixed(state: UiState, isPdf: Boolean = true): Boolean {
             FontPreviewCards(state, includeDyslexic = true)
             return false
         }
-        PdfLayoutChoices(mode, includeReflow = isPdf)
+        PdfLayoutChoices(mode, includeReflow = isPdf && pdfReflows)
         if (mode == "reflow" && isPdf) {
             ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
             BackgroundColorRow(state)
@@ -2247,8 +2247,8 @@ private fun LayoutPanel(state: UiState) {
         }
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong("Önizleme ızgarası", Modifier.weight(1f))
-            T("4 sayfa", "pdfPreview:4")
-            T("9 sayfa", "pdfPreview:9")
+            T("4 sayfa", "pdfPreview:4", selected = state.i("r.pdf.grid", 1) == 4)
+            T("9 sayfa", "pdfPreview:9", selected = state.i("r.pdf.grid", 1) == 9)
         }
         return
     }

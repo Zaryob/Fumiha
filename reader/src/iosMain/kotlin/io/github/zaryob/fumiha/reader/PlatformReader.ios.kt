@@ -155,6 +155,8 @@ actual fun formatRelativeDayTime(epochMillis: Long): String {
 
 internal actual val flowUprightTwoColumnsMinDp: Int? = null
 
+internal actual val pdfReflows: Boolean = false
+
 @Composable
 internal actual fun windowHeightPx(): Int = LocalWindowInfo.current.containerSize.height
 

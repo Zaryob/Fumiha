@@ -124,3 +124,4 @@
 "%lld strokes" = "%lld çizim";
 "Underlined" = "Altı çizili";
 "Highlight" = "Vurgu";
+"%@ cannot be translated on this device." = "%@ bu cihazda çevrilemiyor.";

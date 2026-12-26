@@ -4994,8 +4994,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         var layout = state.s(path: "r.pdf.layout", default: "page")
         let mode = state.s(path: "r.pdf.crop", default: "auto")
         if layout == "custom" || (layout == "crop" && mode == "manual") { layout = "page" }
+        if let own = saved?["r.pdf.layout"] as? String { layout = own }
+        // An earlier build offered to set a PDF's words anew, which this app cannot do.
+        if layout == "reflow" { layout = "page" }
         let values: [String: Any] = [
-            "r.pdf.layout": saved?["r.pdf.layout"] as? String ?? layout,
+            "r.pdf.layout": layout,
             "r.pdf.crop": saved?["r.pdf.crop"] as? String ?? "auto",
             "r.pdf.odd": saved?["r.pdf.odd"] as? Bool ?? false,
             "r.pdf.cropRect": saved?["r.pdf.cropRect"] as? String ?? "",
@@ -7471,7 +7474,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             case let .unsupportedLang(lang):
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
                     "r.translate.status": "error",
-                    "r.translate.unsupportedLang": lang,
+                    "r.translate.unsupportedLang": Locale.current.localizedString(forLanguageCode: lang) ?? lang,
                 ]))
             case let .error(msg):
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
@@ -7522,7 +7525,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             case let .unsupportedLang(lang):
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
                     "r.translate.selStatus": "error",
-                    "r.translate.selError": "Unsupported language: \(lang.uppercased())",
+                    "r.translate.selError": String(localized: "\(Locale.current.localizedString(forLanguageCode: lang) ?? lang) cannot be translated on this device."),
                 ]))
             case let .error(msg):
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [

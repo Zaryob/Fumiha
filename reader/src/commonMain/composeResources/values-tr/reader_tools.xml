@@ -173,7 +173,7 @@
     <string name="tools_licenses_title">Açık kaynak bildirimleri</string>
     <string name="tools_license_fumiha">Fumiha, GNU General Public License v3.0 ile lisanslıdır. Lisansın tam metni aşağıda.</string>
     <string name="tools_license_title">Lisans</string>
-    <string name="tools_license_third_party">Fumiha\'nın içerdiği kitaplıklar ve her birinin lisansı; ardından bildirimleri ve lisans metinleri.</string>
+    <string name="tools_license_third_party">Fumiha'nın içerdiği kitaplıklar ve her birinin lisansı; ardından bildirimleri ve lisans metinleri.</string>
     <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>
     <string name="tools_book_map_title">Kitap Haritası</string>
     <string name="tools_map_percent">%%1$d</string>
