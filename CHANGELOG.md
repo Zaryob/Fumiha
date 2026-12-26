@@ -4,6 +4,14 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.2 — 2026-12-26
+
+- On a phone "More" in the reading menu is a list with a sign on each row: write in the book, place in the book, side by side, open books, share and export, reading settings, close the book.
+- Themes are tiles to touch. Under them you choose whether the look is for every book or this one, keep the look under your own name, delete a kept one, reset the book's look, or make it the look of new books.
+- "Place in the book" is a page of its own: type a page number and see which chapter it is in before you go, drag along the book's line, or go back to where you were after a jump.
+- On the book's line a highlight is a yellow dot, a note an open square and a bookmark a diamond.
+- The first page of the look fits its rows without wrapping, and the menu's pages have the same side margin.
+
 ## v1.2.1 — 2026-12-26
 
 - On a phone the place in the book is a thick line that fills in the book's colour, with a round thumb to drag. The chapter marks are gone from it.
