@@ -62,6 +62,9 @@
     <string name="reader_place_return">Back to where you were</string>
     <string name="reader_place_larger">Larger</string>
     <string name="reader_index_note_one">Note</string>
+    <string name="reader_sel_colour_hint">The mark takes the colour you used last.</string>
+    <string name="reader_sel_to_notebook">To notebook</string>
+    <string name="reader_sel_wavy_short">Wavy</string>
     <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>

@@ -1,5 +1,14 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.safeDrawing
+import io.github.zaryob.fumiha.reader.resources.reader_sel_wavy_short
+import io.github.zaryob.fumiha.reader.resources.tools_listen
+import io.github.zaryob.fumiha.reader.resources.reader_sel_to_notebook
+import io.github.zaryob.fumiha.reader.resources.reader_sel_colour_hint
+import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -219,7 +228,8 @@ fun SharedReaderToolDialog(
                 .fillMaxSize()
                 .then(scrim)
                 .padding(bottom = listeningBarRoom(state))
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                // A phone's menu is a sheet that reaches the edges of the screen.
+                .then(if (selectionMenuIsSheet()) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 20.dp)),
             contentAlignment = Alignment.BottomCenter,
         ) {
             val landscape = maxWidth > maxHeight
@@ -589,6 +599,10 @@ fun SharedSelectionMenu(
         SHARED_HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(SHARED_HIGHLIGHT_SWATCHES.indices)].copy(alpha = .45f)
     } else Ink.copy(alpha = .18f)
     var more by remember(state.s("r.tool.mode"), state.s("r.tool.id")) { mutableStateOf(false) }
+    if (selectionMenuIsSheet()) {
+        PhoneSelectionSheet(state, existing, landscape, swatch, dispatch, modifier, spokenNameLabel)
+        return
+    }
 
     Column(
         modifier
@@ -980,6 +994,133 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
             T(stringResource(Res.string.tools_relink_choose_file), "relinkPickFile", primary = true)
             Spacer(Modifier.weight(1f))
             T(stringResource(Res.string.tools_close), "dismissTool")
+        }
+    }
+}
+
+/** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone that is not an e-ink one. */
+@Composable
+fun selectionMenuIsSheet(): Boolean {
+    val window = io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current
+    return io.github.zaryob.fumiha.core.ui.currentLook.shadows && window.isSmallScreen && window.heightDp > window.widthDp
+}
+
+/**
+ * What is done with chosen words, on a phone: a sheet with the kinds of mark in one row, the
+ * colours under them, and everything else as a grid of signs with their names. Nothing is hidden
+ * behind a "more".
+ */
+@Composable
+private fun PhoneSelectionSheet(
+    state: UiState, existing: Boolean, landscape: Boolean, swatch: Color, dispatch: (String) -> Unit, modifier: Modifier,
+    spokenNameLabel: String?,
+) {
+    val face = io.github.zaryob.fumiha.core.ui.UiFont
+    val rule = io.github.zaryob.fumiha.core.ui.Hairline
+    val line = io.github.zaryob.fumiha.core.ui.Accent
+    val close = stringResource(Res.string.tools_close)
+    // Where the sheet lies against the head or the foot of the screen, it keeps clear of the clock
+    // and the camera above and of the system's bar below.
+    val density = LocalDensity.current
+    val safeTop = androidx.compose.foundation.layout.WindowInsets.safeDrawing.getTop(density)
+    val safeBottom = androidx.compose.foundation.layout.WindowInsets.safeDrawing.getBottom(density)
+    var headRoom by remember { mutableStateOf(0) }
+    var footRoom by remember { mutableStateOf(0) }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { at ->
+                val top = at.positionInWindow().y
+                val whole = at.findRootCoordinates().size.height
+                headRoom = if (top < safeTop) safeTop else 0
+                footRoom = if (top + at.size.height > whole - safeBottom) safeBottom else 0
+            }
+            .risenEdge()
+            .background(Paper)
+            .padding(top = with(density) { headRoom.toDp() }, bottom = with(density) { footRoom.toDp() })
+            .consumeBackgroundTaps()
+            // The words the tools act on, announced with them; the menu itself shows no excerpt.
+            .semantics { stateDescription = state.s("r.tool.text").take(200) }
+            .testTag("selection-menu")
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(
+                "highlight" to Res.string.tools_highlight,
+                "underline" to Res.string.tools_underline,
+                "strike" to Res.string.tools_sel_strike,
+                "wavy" to Res.string.reader_sel_wavy_short,
+            ).forEachIndexed { index, (style, labelRes) ->
+                if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(rule))
+                SharedMarkCell(style, stringResource(labelRes), swatch, Modifier.weight(1f)) { dispatch("markSelection:$style") }
+            }
+        }
+        if (state.color) {
+            val colorLabels = listOf(Res.string.tools_sel_yellow, Res.string.tools_sel_blue, Res.string.tools_sel_green, Res.string.tools_sel_pink)
+            // A mark shows the colour it has; words not marked yet show the one they would get.
+            val chosen = if (state.s("r.tool.mode") == "annotation") state.i("r.tool.color", -1) else state.i("r.hlc")
+            if (!existing) Text(stringResource(Res.string.reader_sel_colour_hint), Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
+                color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = face)
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
+                    val active = chosen == index
+                    val label = stringResource(colorLabels[index])
+                    Box(
+                        // Shown as the mark it leaves on the page: the colour laid thinly on the paper.
+                        Modifier.weight(1f).height(36.dp).background(Paper).background(color.copy(alpha = .45f))
+                            .then(if (active) Modifier.border(3.dp, line) else Modifier)
+                            .testTag("selection-color-$index")
+                            .semantics { contentDescription = label; if (active) selected = true }
+                            .clickable(role = Role.Button) {
+                                dispatch("set:r.hlc:$index")
+                                dispatch("markSelection:highlight")
+                            },
+                    )
+                }
+                Box(Modifier.size(48.dp).testTag("selection-close").semantics { contentDescription = close }
+                    .clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
+                    Icon("close", Modifier.size(20.dp), Ink)
+                }
+            }
+        }
+        val deeds = buildList {
+            add(Triple("dict", stringResource(Res.string.tools_dictionary), "dictionary"))
+            add(Triple("translate", stringResource(Res.string.tools_translate), "translateSelection"))
+            add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
+            add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), if (landscape) "scrapAdd:split" else "scrapAdd:full"))
+            add(Triple("copy", stringResource(Res.string.tools_copy_selection), "copySelection"))
+            if (!existing && state.b("r.ttsHere")) add(Triple("speak", stringResource(Res.string.tools_listen), "ttsHere"))
+            if (state.b("r.searchSupported")) add(Triple("search", stringResource(Res.string.tools_search_selection), "findSelection"))
+            add(Triple("share", stringResource(Res.string.tools_share_selection), "shareSelection"))
+            if (existing) add(Triple("trash", stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}"))
+        }
+        val tags = mapOf("noteTool" to "selection-action-noteTool", "copySelection" to "selection-action-copySelection", "ttsHere" to "selection-listen")
+        Column(Modifier.fillMaxWidth().background(io.github.zaryob.fumiha.core.ui.PaperTint).padding(vertical = 4.dp)) {
+            deeds.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(60.dp)) {
+                    row.forEach { (icon, label, action) ->
+                        val tag = when {
+                            action.startsWith("scrapAdd") -> "selection-add-notebook"
+                            action.startsWith("annotationDelete") -> "selection-remove"
+                            else -> tags[action] ?: "selection-$action"
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().testTag(tag).semantics(mergeDescendants = true) { contentDescription = label }
+                                .clickable(role = Role.Button) { dispatch(action) },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+                        ) {
+                            Icon(icon, Modifier.size(22.dp), Ink)
+                            Text(label, color = Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = face, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (spokenNameLabel != null) Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                SharedSelectionListRow(spokenNameLabel, "ttsName", dispatch, lastRow = true)
+            }
         }
     }
 }

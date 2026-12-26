@@ -62,6 +62,9 @@
     <string name="reader_place_return">Kaldığın yere dön</string>
     <string name="reader_place_larger">Büyüt</string>
     <string name="reader_index_note_one">Not</string>
+    <string name="reader_sel_colour_hint">İşaret, son kullandığın renkle konur.</string>
+    <string name="reader_sel_to_notebook">Deftere</string>
+    <string name="reader_sel_wavy_short">Dalgalı</string>
     <string name="reader_here_now">Şu an buradasın</string>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
     <string name="reader_you_are_here_position">buradasın · Sayfa %1$d</string>

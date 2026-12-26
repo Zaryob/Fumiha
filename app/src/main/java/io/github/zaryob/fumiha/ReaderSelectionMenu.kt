@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ internal fun SelectionLayer(
     state: UiState, geometry: SelectionGeometry?, existing: Boolean, dragHandle: @Composable (() -> Unit)?, dispatch: (String) -> Unit,
 ) {
     var origin by remember { mutableStateOf(Offset.Zero) }
+    val sheet = io.github.zaryob.fumiha.reader.selectionMenuIsSheet()
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         if (geometry != null && !existing && geometry.grips) {
             SelectionGrip("start", geometry.start - origin, geometry.startLine, geometry.surface, dispatch)
@@ -68,6 +70,14 @@ internal fun SelectionLayer(
             val menu = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = room))
             val maxX = (constraints.maxWidth - menu.width - margin).coerceAtLeast(margin)
             val maxY = (constraints.maxHeight - menu.height - margin).coerceAtLeast(margin)
+            // A phone's menu is a sheet across the foot of the screen, or across its head where the
+            // chosen words would lie under it.
+            if (sheet) {
+                val words = geometry?.bounds?.translate(-origin)
+                val atFoot = constraints.maxHeight - menu.height
+                val covered = words != null && words.bottom + 28.dp.toPx() > atFoot && words.top - 28.dp.toPx() > menu.height
+                return@layout layout(constraints.maxWidth, constraints.maxHeight) { menu.place(0, if (covered) 0 else atFoot) }
+            }
             val (x, y) = if (geometry == null) {
                 (constraints.maxWidth - menu.width) / 2 to maxY
             } else {
@@ -101,7 +111,7 @@ internal fun SelectionLayer(
                 existing = existing,
                 landscape = widthDp > heightDp,
                 dispatch = dispatch,
-                modifier = Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
+                modifier = if (sheet) Modifier.fillMaxWidth() else Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
                 dragHandle = dragHandle,
                 spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(state.s("r.tool.text")).isNotEmpty()) {
                     stringResource(ReaderR.string.tools_name_fix)

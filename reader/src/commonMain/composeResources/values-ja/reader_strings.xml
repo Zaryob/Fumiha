@@ -61,6 +61,9 @@
     <string name="reader_place_return">元の場所に戻る</string>
     <string name="reader_place_larger">大きく</string>
     <string name="reader_index_note_one">メモ</string>
+    <string name="reader_sel_colour_hint">印は最後に使った色で付きます。</string>
+    <string name="reader_sel_to_notebook">ノートへ</string>
+    <string name="reader_sel_wavy_short">波線</string>
     <string name="reader_here_now">現在の位置</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>
