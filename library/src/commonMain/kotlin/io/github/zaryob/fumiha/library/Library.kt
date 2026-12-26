@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
+import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.library.resources.*
 
 import androidx.compose.foundation.Canvas
@@ -222,7 +224,7 @@ private fun HomeTopBar(state: UiState, screen: String) {
 private fun homeWordsFit(state: UiState, screen: String): Boolean {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+    val style = TextStyle(fontFamily = UiFont, fontWeight = FontWeight.Bold)
     val tabs = listOf(stringResource(Res.string.lib_rail_library), stringResource(Res.string.lib_home_notebooks))
     val words = listOfNotNull(
         tr("Ara").takeIf { state.catalog == null || state.books.isNotEmpty() },
@@ -1340,6 +1342,8 @@ internal fun LibraryText(
     size: Int = 14,
     bold: Boolean = false,
     serif: Boolean = false,
+    /** A book's own words, set in a serif on every screen. */
+    quote: Boolean = false,
     maxLines: Int = Int.MAX_VALUE,
     softWrap: Boolean = true,
     align: TextAlign = TextAlign.Start,
@@ -1354,8 +1358,8 @@ internal fun LibraryText(
             color = color,
             fontSize = size.sp,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-            fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
-            lineHeight = (size * if (serif) 1.2 else 1.3).sp,
+            fontFamily = if (quote) FontFamily.Serif else if (serif) TitleFont else UiFont,
+            lineHeight = (size * if (serif || quote) 1.2 else 1.3).sp,
             textAlign = align,
             platformStyle = prototypeBodyTextStyle().platformStyle,
         ),

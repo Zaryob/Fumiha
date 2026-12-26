@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.reader.resources.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -173,7 +174,7 @@ internal fun NewNotebookCreatorPane(
         }
         Text(stringResource(Res.string.scrap_paper_heading, templateName(host, paper)),
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
-            color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1,
+            color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
         TemplateCatalog(
             host = host,

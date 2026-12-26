@@ -59,7 +59,7 @@ fun DeviceVoicesPage(
                 Icon("back", Modifier.size(20.dp), Ink)
             }
             Text(stringResource(Res.string.tools_offline_voices), Modifier.weight(1f), color = Ink,
-                fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp)) {

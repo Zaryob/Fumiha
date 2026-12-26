@@ -57,7 +57,12 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 
 // Match the browser system font's control-label widths with the device's sans serif.
-val ControlTextMetrics = TextGeometricTransform(scaleX = 1.08f)
+/**
+ * The words on a control. The system's sans is set a little wide, as it always was; the app's own
+ * face is wide enough as drawn.
+ */
+val ControlTextMetrics: TextGeometricTransform
+    get() = TextGeometricTransform(scaleX = if (currentLook.shadows) 1f else 1.08f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -466,7 +471,7 @@ fun Sheet(
             ) {
                 // Every sheet is headed as the notebooks' are; grey capitals were the faintest thing on it.
                 Text(tr(title), Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    fontFamily = TitleFont, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (showClose) T("Kapat", closeAction)
             }
         }

@@ -1,4 +1,5 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.pdf.TextTarget
 import io.github.zaryob.fumiha.pdf.R as PdfR
 
@@ -101,7 +102,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.tools_book_map_title), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
+                        fontFamily = io.github.zaryob.fumiha.core.ui.TitleFont)
                     Text(snapshot.title, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 T(stringResource(ReaderR.string.tools_close), "closeBookMap")

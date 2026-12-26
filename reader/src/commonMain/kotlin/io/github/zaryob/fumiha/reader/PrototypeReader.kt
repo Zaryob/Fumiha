@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
@@ -1270,7 +1271,7 @@ private fun ReaderTitleRow(state: UiState, title: String, detail: String, open: 
             title,
             Modifier.weight(1f).padding(horizontal = 4.dp),
             color = Ink,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+            fontFamily = io.github.zaryob.fumiha.core.ui.TitleFont,
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
             lineHeight = 21.sp,

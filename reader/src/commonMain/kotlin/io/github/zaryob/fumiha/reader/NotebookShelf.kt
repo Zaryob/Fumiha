@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.reader.resources.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -123,7 +124,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(stringResource(Res.string.scrap_notebooks), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif, maxLines = 1)
+                    fontFamily = TitleFont, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 if (notebooks.size > 1) {
                     WordAction(sortLabels.getValue(sort) + " ⌄", Modifier.testTag("notebook-index-sort")
@@ -295,7 +296,7 @@ private fun ShelfSheet(title: String, tag: String, close: () -> Unit, content: @
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(title, Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                Text(title, Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 WordAction(stringResource(Res.string.scrap_close), strong = true, onClick = close)
             }
@@ -365,7 +366,7 @@ fun ShelfScreenBar(title: String, close: () -> Unit, content: @Composable () -> 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BarButton("back", stringResource(Res.string.scrap_back), onClick = close)
-        Text(title, Modifier.weight(1f), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+        Text(title, Modifier.weight(1f), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         content()
         Spacer(Modifier.width(8.dp))

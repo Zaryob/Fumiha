@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -169,14 +170,14 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
                 Text(
                     book.t,
                     Modifier.widthIn(max = 320.dp).background(Paper).border(1.5.dp, Ink).padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = Ink, fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 21.sp,
+                    color = Ink, fontFamily = TitleFont, fontSize = 16.sp, lineHeight = 21.sp,
                 )
             }
             Text(
                 book.t,
                 Modifier.widthIn(max = width).then(if (selected) Modifier.bottomRule(2.dp).padding(bottom = 2.dp) else Modifier),
                 color = Ink,
-                fontFamily = FontFamily.Serif,
+                fontFamily = TitleFont,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 fontSize = if (selected) 16.sp else 14.sp,
                 lineHeight = if (selected) 20.sp else 17.sp,

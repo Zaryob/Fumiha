@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.zaryob.fumiha.core.ui.motionSpec
 import io.github.zaryob.fumiha.core.ui.Motion
@@ -1239,7 +1240,7 @@ private fun PenStylePanel(state: UiState, twoColumns: Boolean) {
     PenSampleStroke(tool, shown, state.displayInk(state.s("r.pen.color", "#1E1D1B")))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("${penTipLabel(tool)}, $shown", Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (state.penSlotCount() > PEN_SLOT_MIN) {
             T(tr("Sil"), "penPresetRemove:$slot", horizontalPadding = 10.dp, outlined = false)
         }

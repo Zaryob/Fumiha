@@ -173,7 +173,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                             verticalArrangement = Arrangement.Center,
                         ) {
                             LibraryText(stringResource(Res.string.lib_note_meta, bookTitle, note.page, tr(note.style)))
-                            LibraryText(stringResource(Res.string.lib_quote, note.quote), size = 16, bold = true, serif = true)
+                            LibraryText(stringResource(Res.string.lib_quote, note.quote), size = 16, bold = true, quote = true)
                             if (note.note.isNotEmpty()) LibraryText(stringResource(Res.string.lib_note, note.note))
                         }
                     }
@@ -211,7 +211,7 @@ private fun CatalogNotebookResults(state: UiState) {
             ) {
                 LibraryText(subtitle, maxLines = 2)
                 if (snippet.isNotBlank()) {
-                    LibraryText(snippet, size = 16, bold = true, serif = true, maxLines = 2)
+                    LibraryText(snippet, size = 16, bold = true, quote = true, maxLines = 2)
                 }
             }
         }
@@ -246,7 +246,7 @@ private fun CatalogNoteResults(state: UiState) {
             ) {
                 LibraryText(location, maxLines = 2)
                 if (result.quote.isNotBlank()) LibraryText(stringResource(Res.string.lib_quote, result.quote),
-                    size = 16, bold = true, serif = true, maxLines = 2)
+                    size = 16, bold = true, quote = true, maxLines = 2)
                 if (result.note.isNotBlank()) LibraryText(result.note, maxLines = 3)
             }
         }
@@ -485,6 +485,7 @@ internal fun durationText(millis: Long): String {
 private val usedLibraries = if (libraryOnIos) listOf(
     "Compose Multiplatform" to "Apache-2.0",
     "Kotlin ve kotlinx" to "Apache-2.0",
+    "Schibsted Grotesk" to "OFL-1.1",
 ) else listOf(
     "Readium Kotlin Toolkit" to "BSD-3-Clause",
     "Onyx BOOX SDK" to "BSD-3-Clause",
@@ -499,6 +500,7 @@ private val usedLibraries = if (libraryOnIos) listOf(
     "jsoup" to "MIT",
     "XZ for Java" to "0BSD",
     "HiddenApiBypass" to "Apache-2.0",
+    "Schibsted Grotesk" to "OFL-1.1",
 )
 
 private data class SettingsCategory(val label: String, val entries: List<SettingEntry>)

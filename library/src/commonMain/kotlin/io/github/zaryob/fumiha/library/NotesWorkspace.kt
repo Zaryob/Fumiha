@@ -720,7 +720,7 @@ private fun StudyEntryCard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.width(2.5.dp).heightIn(min = 32.dp).background(Ink))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LibraryText("“${entry.quote}”", size = 16, serif = true, bold = true, color = Ink)
+                        LibraryText("“${entry.quote}”", size = 16, quote = true, bold = true, color = Ink)
                         if (entry.bookTitle.isNotBlank() || entry.page > 0) {
                             val targetBook = entry.bookKey ?: entry.bookId?.toString() ?: "0"
                             val targetPage = entry.page.coerceAtLeast(1)

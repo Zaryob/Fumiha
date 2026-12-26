@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.reader.SheetRow
 import io.github.zaryob.fumiha.reader.DeviceVoice
@@ -253,7 +254,7 @@ internal fun FasterVoiceDialog(state: UiState, dispatch: (String) -> Unit) {
         ) {
             Text(
                 stringResource(R.string.tools_voice_faster_title),
-                color = Ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+                color = Ink, fontFamily = TitleFont, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             )
             Text(stringResource(R.string.tools_voice_faster_offer, megabytes), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
@@ -276,7 +277,7 @@ internal fun SleepPermissionDialog(state: UiState, dispatch: (String) -> Unit) {
         ) {
             Text(
                 stringResource(R.string.sleep_permission_title),
-                color = Ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+                color = Ink, fontFamily = TitleFont, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             )
             Text(stringResource(R.string.sleep_permission_text), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {

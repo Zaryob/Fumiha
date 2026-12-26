@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -79,7 +80,7 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
         ) {
             Text(
                 stringResource(R.string.legacy_folder_title),
-                color = Ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+                color = Ink, fontFamily = TitleFont, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             )
             Text(stringResource(R.string.legacy_folder_body), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
             folders.forEach { folder ->

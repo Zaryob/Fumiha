@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
@@ -903,12 +904,12 @@ fun SharedSpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
         Text(
             stringResource(Res.string.tools_name_fix),
             color = Ink,
-            fontFamily = FontFamily.Serif,
+            fontFamily = TitleFont,
             fontSize = 18.sp,
             lineHeight = 24.sp,
             fontWeight = FontWeight.Bold,
         )
-        Text(name, color = Ink, fontSize = 22.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+        Text(name, color = Ink, fontSize = 22.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
         Text(stringResource(Res.string.tools_name_hint), color = InkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
         Box(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.5.dp, Ink).padding(horizontal = 12.dp),
@@ -954,7 +955,7 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
         Text(
             stringResource(Res.string.tools_relink_title),
             color = Ink,
-            fontFamily = FontFamily.Serif,
+            fontFamily = TitleFont,
             fontSize = 18.sp,
             lineHeight = 24.sp,
             fontWeight = FontWeight.Bold,

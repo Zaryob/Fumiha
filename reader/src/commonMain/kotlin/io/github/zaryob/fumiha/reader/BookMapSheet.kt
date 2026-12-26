@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -135,7 +136,7 @@ fun SharedBookMap(snapshot: SharedBookMapSnapshot, dispatch: (String) -> Unit) {
                         color = Ink,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = TitleFont,
                     )
                     Text(snapshot.title, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

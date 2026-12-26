@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -375,7 +376,7 @@ private fun TourNotebook(state: UiState, texts: DemoTourTexts, modifier: Modifie
                     quote,
                     modifier = Modifier.weight(1f),
                     color = Ink,
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = TitleFont,
                     fontSize = 15.sp,
                     lineHeight = 23.sp,
                 )
@@ -466,7 +467,7 @@ private fun TourCard(
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 4.dp),
             color = Ink,
-            fontFamily = FontFamily.Serif,
+            fontFamily = TitleFont,
             fontSize = 16.sp,
             lineHeight = 23.sp,
             textAlign = TextAlign.Start,
@@ -518,7 +519,7 @@ private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Mo
             texts.steps.getOrElse(step) { "" },
             modifier = Modifier.verticalScroll(rememberScrollState()),
             color = Ink,
-            fontFamily = FontFamily.Serif,
+            fontFamily = TitleFont,
             fontSize = 17.sp,
             lineHeight = 25.sp,
         )

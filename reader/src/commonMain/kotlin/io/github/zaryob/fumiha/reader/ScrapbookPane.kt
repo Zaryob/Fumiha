@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawWithContent
 import io.github.zaryob.fumiha.core.ui.pageTurn
@@ -1490,7 +1491,7 @@ fun NotebookWindowChooser(state: UiState, modifier: Modifier, onPick: (String) -
     ) {
         Text(
             stringResource(Res.string.scrap_window_choose),
-            color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+            color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
             modifier = Modifier.testTag("notebook-window-choose-title"),
         )
         if (notebooks.isEmpty()) {
@@ -1544,7 +1545,7 @@ private fun NotebookElsewherePane(state: UiState, placement: String, modifier: M
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                Text(title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(Res.string.scrap_open_elsewhere), color = InkSecondary, fontSize = 15.sp,
                     textAlign = TextAlign.Center)

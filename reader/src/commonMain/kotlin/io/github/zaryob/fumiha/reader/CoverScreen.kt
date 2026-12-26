@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -177,7 +178,7 @@ private fun CoverWhereLeftOff(
                 fontSize = 20.sp,
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Serif,
+                fontFamily = TitleFont,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -239,7 +240,7 @@ private fun CoverArt(title: String, cover: ImageBitmap?, ink: Color, card: Color
                     color = ink,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = TitleFont,
                     textAlign = TextAlign.Center,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,

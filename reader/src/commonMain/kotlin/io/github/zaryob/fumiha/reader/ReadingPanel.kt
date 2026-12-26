@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.zaryob.fumiha.reader.resources.*
 
@@ -899,8 +900,8 @@ private fun SideReadingControls(state: UiState) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${state.s("r.compare.title")} · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$shown / $count", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$shown / $count", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                     maxLines = 1, softWrap = false)
             }
         }
@@ -989,8 +990,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (chapterText.isNotEmpty()) Text("$chapterText · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(place, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1,
+                        fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(place, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1,
                         softWrap = false)
                 }
             }

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.reader.resources.*
 
 import androidx.compose.foundation.background
@@ -141,7 +142,7 @@ internal fun ReaderHeading(
             Text(
                 title,
                 color = Ink,
-                fontFamily = FontFamily.Serif,
+                fontFamily = TitleFont,
                 fontWeight = FontWeight.Bold,
                 fontSize = if (detail.isEmpty()) 26.sp else 19.sp,
                 lineHeight = if (detail.isEmpty()) 32.sp else 24.sp,

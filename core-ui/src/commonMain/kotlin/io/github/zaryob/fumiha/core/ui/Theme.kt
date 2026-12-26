@@ -151,10 +151,17 @@ fun PrototypeTheme(
             LocalRippleConfiguration provides null,
             LocalIndication provides NoIndication,
         ) {
-            ProvideTextStyle(
-                prototypeBodyTextStyle(),
-                content,
-            )
+            // E-ink keeps the system's sans and its serif headings; the white look has its own face.
+            val own = if (look.shadows) ownFontFamily() else null
+            CompositionLocalProvider(
+                LocalUiFont provides (own ?: FontFamily.SansSerif),
+                LocalTitleFont provides (own ?: FontFamily.Serif),
+            ) {
+                ProvideTextStyle(
+                    if (own != null) prototypeBodyTextStyle().copy(fontFamily = own) else prototypeBodyTextStyle(),
+                    content,
+                )
+            }
         }
     }
 }

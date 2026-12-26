@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -140,7 +141,7 @@ internal fun NotebookMenu(
             Text(
                 title,
                 Modifier.weight(1f).padding(horizontal = if (placement == "window") 12.dp else 4.dp).testTag("notebook-menu-title"),
-                color = Ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp,
+                color = Ink, fontFamily = TitleFont, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -304,8 +305,8 @@ private fun NotebookPlace(book: ScrapbookController, title: String) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("$title · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$shown / $count", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                    fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$shown / $count", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                     maxLines = 1, softWrap = false)
             }
         }

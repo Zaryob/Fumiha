@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -448,7 +449,7 @@ private fun SideBookChooser(state: UiState, book: DemoBook, modifier: Modifier) 
         Text(
             stringResource(Res.string.reader_side_choose_book),
             Modifier.padding(bottom = 10.dp),
-            color = state.pageInkColor(), fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 19.sp,
+            color = state.pageInkColor(), fontFamily = TitleFont, fontWeight = FontWeight.Bold, fontSize = 19.sp,
         )
         if (all.isEmpty()) {
             Text(stringResource(Res.string.reader_side_no_books), color = state.pageInkColor(), fontSize = 15.sp, lineHeight = 21.sp)
@@ -516,7 +517,7 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
             modifier.then(menu).padding(horizontal = 26.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         ) {
-            if (title.isNotEmpty()) Text(title, color = ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
+            if (title.isNotEmpty()) Text(title, color = ink, fontFamily = TitleFont, fontWeight = FontWeight.Bold,
                 fontSize = 19.sp, lineHeight = 25.sp, modifier = Modifier.testTag("side-translate-title"))
             if (body.isNotEmpty()) Text(body, color = ink, fontSize = 15.sp, lineHeight = 21.sp)
             buttons()

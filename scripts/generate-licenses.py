@@ -229,6 +229,9 @@ def main():
             "Mozilla Public License 2.0, as follows. Source: https://github.com/tdd-ai/hunspell-tr, commit 7302eca5f3652fe7ae3d3ec06c44697c97342b4e",
             "",
             (ROOT / "scripts/licenses/mpl-2.0.txt").read_text().strip(), ""]
+    # Not a library either: the typeface the interface is set in on phones and colour tablets.
+    out += ["--- Schibsted Grotesk (the typeface of the interface)",
+            (ROOT / "scripts/licenses/ofl-schibsted-grotesk.txt").read_text().strip(), ""]
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "third_party.txt").write_text("\n".join(out).rstrip() + "\n")
     (OUT / "fumiha.txt").write_text((ROOT / "LICENSE").read_text())
