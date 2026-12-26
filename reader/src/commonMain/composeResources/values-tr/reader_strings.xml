@@ -67,6 +67,8 @@
     <string name="reader_sel_wavy_short">Dalgalı</string>
     <string name="reader_translate_swap">Dilleri değiştir</string>
     <string name="reader_translation_title">Çeviri</string>
+    <string name="reader_name_how">“%1$s” nasıl okunsun?</string>
+    <string name="reader_name_hint_short">Duyulduğu gibi yaz. Her kitapta böyle okunur, sayfadaki yazı değişmez.</string>
     <string name="reader_here_now">Şu an buradasın</string>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
     <string name="reader_you_are_here_position">buradasın · Sayfa %1$d</string>

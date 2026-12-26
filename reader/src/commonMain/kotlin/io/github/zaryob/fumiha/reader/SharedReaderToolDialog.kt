@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.focus.focusRequester
+import io.github.zaryob.fumiha.reader.resources.reader_name_hint_short
+import io.github.zaryob.fumiha.reader.resources.reader_name_how
 import io.github.zaryob.fumiha.reader.resources.reader_translation_title
 import io.github.zaryob.fumiha.reader.resources.reader_translate_swap
 import androidx.compose.foundation.layout.only
@@ -195,9 +198,7 @@ fun SharedReaderToolDialog(
     }
     val text = state.s("r.tool.text")
     if (tool == "name") {
-        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
-            SharedSpokenNameCard(state, dispatch)
-        }
+        SharedSpokenNameHost(state, dispatch)
         return
     }
     if (tool == "relink") {
@@ -1228,5 +1229,100 @@ private fun PhoneSelectionSheet(
                 SharedSelectionListRow(spokenNameLabel, "ttsName", dispatch, lastRow = true)
             }
         }
+    }
+}
+
+/**
+ * Where the way a name is read aloud is set: a framed card in the middle of the screen, and on an
+ * upright phone a sheet across its foot, over the keyboard.
+ */
+@Composable
+fun SharedSpokenNameHost(
+    state: UiState, dispatch: (String) -> Unit,
+    /** Run inside the sheet's own window: where the platform dims the page behind a window, this is where it is told not to. */
+    inWindow: @Composable () -> Unit = {},
+) {
+    if (!selectionMenuIsSheet()) {
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) { SharedSpokenNameCard(state, dispatch) }
+        return
+    }
+    Dialog(onDismissRequest = { dispatch("dismissTool") }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        inWindow()
+        Box(
+            Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dispatch("dismissTool") }
+                .imePadding(),
+            contentAlignment = Alignment.BottomCenter,
+        ) { PhoneSpokenNameSheet(state, dispatch) }
+    }
+}
+
+/** The sheet that asks how a name is to be read: the name in its question, a box to write it as it sounds, and to hear it or keep it. */
+@Composable
+private fun PhoneSpokenNameSheet(state: UiState, dispatch: (String) -> Unit) {
+    val name = state.s("r.tool.name")
+    var reading by remember(name) { mutableStateOf(state.s("r.tool.reading")) }
+    val label = stringResource(Res.string.tools_name_reading)
+    val shut = stringResource(Res.string.tools_close)
+    val face = io.github.zaryob.fumiha.core.ui.UiFont
+    val plane = io.github.zaryob.fumiha.core.ui.PaperTint
+    val line = io.github.zaryob.fumiha.core.ui.Accent
+    // The box is ready to be typed in as the sheet opens.
+    val nameBox = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { nameBox.requestFocus() } }
+    Column(
+        Modifier.fillMaxWidth().risenEdge().background(Paper)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp).testTag("spoken-name"),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.reader_name_how, name), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
+                fontWeight = FontWeight.ExtraBold, fontFamily = face, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.clickable(role = Role.Button) { dispatch("dismissTool") },
+                contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
+        }
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).background(plane).drawBehind {
+                val thick = 4.dp.toPx()
+                drawRect(line, Offset(0f, size.height - thick), androidx.compose.ui.geometry.Size(size.width, thick))
+            }.padding(start = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                reading,
+                { reading = it.take(120) },
+                Modifier.weight(1f).focusRequester(nameBox).testTag("spoken-name-field").semantics { contentDescription = label },
+                singleLine = true,
+                textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = face),
+                cursorBrush = SolidColor(Ink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (reading.isNotBlank()) dispatch("ttsNameSave:$reading") }),
+            )
+            if (reading.isNotEmpty()) Box(Modifier.size(48.dp).clickable(role = Role.Button) { reading = "" }, contentAlignment = Alignment.Center) {
+                Icon("close", Modifier.size(18.dp), Ink)
+            }
+        }
+        Text(stringResource(Res.string.reader_name_hint_short), Modifier.padding(top = 8.dp, bottom = 12.dp), color = Ink, fontSize = 13.sp,
+            lineHeight = 18.sp, fontFamily = face)
+        val ready = reading.isNotBlank()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.weight(1f).height(52.dp).background(plane).testTag("spoken-name-try")
+                    .clickable(enabled = ready, role = Role.Button) { dispatch("ttsNameTry:$reading") },
+                horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon("speak", Modifier.size(20.dp), if (ready) Ink else InkSecondary)
+                Text(stringResource(if (state.b("r.voice.sampling")) Res.string.tools_voice_sampling else Res.string.tools_name_try),
+                    color = if (ready) Ink else InkSecondary, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = face, maxLines = 1)
+            }
+            Box(
+                Modifier.weight(1f).height(52.dp).background(if (ready) Ink else plane).testTag("spoken-name-save")
+                    .clickable(enabled = ready, role = Role.Button) { dispatch("ttsNameSave:$reading") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(Res.string.tools_name_save), color = if (ready) Paper else InkSecondary, fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold, fontFamily = face, maxLines = 1)
+            }
+        }
+        if (state.b("r.tool.nameOwn")) SharedSelectionListRow(stringResource(Res.string.tools_name_forget), "ttsNameSave:", dispatch, lastRow = true)
     }
 }

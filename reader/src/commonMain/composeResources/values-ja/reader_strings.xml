@@ -66,6 +66,8 @@
     <string name="reader_sel_wavy_short">波線</string>
     <string name="reader_translate_swap">言語を入れ替える</string>
     <string name="reader_translation_title">翻訳</string>
+    <string name="reader_name_how">「%1$s」の読み方</string>
+    <string name="reader_name_hint_short">聞こえるとおりに書いてください。どの本でもこう読まれ、ページの文字は変わりません。</string>
     <string name="reader_here_now">現在の位置</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>

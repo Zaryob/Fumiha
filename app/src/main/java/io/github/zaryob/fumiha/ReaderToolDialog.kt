@@ -74,7 +74,11 @@ internal fun ReaderToolDialog(
         androidx.activity.compose.BackHandler { dispatch("dismissTool") }
         VoicesPage(state, dispatch)
     } else if (tool == "name") {
-        Dialog(onDismissRequest = { dispatch("dismissTool") }) { SharedSpokenNameCard(state, dispatch) }
+        io.github.zaryob.fumiha.reader.SharedSpokenNameHost(state, dispatch) {
+            // A sheet lies over the page as the other sheets do: the page behind it is not darkened.
+            val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            androidx.compose.runtime.SideEffect { window?.setDimAmount(0f) }
+        }
     } else if (tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
