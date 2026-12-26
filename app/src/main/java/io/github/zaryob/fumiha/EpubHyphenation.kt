@@ -112,8 +112,8 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
     style.textContent = '.fh-h{display:inline;margin:0;padding:0;border:0}' +
       ':root[style*="readium-advanced-on"][style*="bodyHyphens: auto"] .fh-h::after,' +
       ':root[style*="readium-advanced-on"][style*="bodyHyphens:auto"] .fh-h::after{content:"\\00AD"}' +
-      '.fh-hang{position:absolute;left:0;top:0;margin:0;padding:0;border:0;text-indent:0;font:inherit;pointer-events:none}' +
-      '.fh-hang::before{content:"\\2010"}';
+      '.fh-hang{position:absolute;left:0;top:0;margin:0;padding:0;border:0;text-indent:0;line-height:normal;white-space:pre;pointer-events:none}' +
+      '.fh-hang::before{content:"-"}';
     document.head.appendChild(style);
     nodes.forEach(function (n) {
       var at = cuts(n.data);
@@ -240,7 +240,16 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
         if (box) found.push([marks[at], box, document.createElement('i')]);
       }
       if (at < marks.length) { setTimeout(step, 16); return; }
-      found.forEach(function (f) { f[2].className = 'fh-hang'; f[0].appendChild(f[2]); });
+      // They stand at the end of the page, outside every paragraph: put into its word, a hyphen had
+      // the paragraph broken anew, and the line after it took a hyphen of its own. Each is set in
+      // its word's own type, with the sign every typeface has; the other came from another face and sat low.
+      found.forEach(function (f) {
+        var type = getComputedStyle(f[0].parentElement);
+        f[2].className = 'fh-hang';
+        f[2].style.font = type.font;
+        f[2].style.color = type.color;
+        document.body.appendChild(f[2]);
+      });
       found.map(function (f) { return f[2].getClientRects()[0]; }).forEach(function (r, i) {
         var box = found[i][1];
         if (r) found[i][2].style.transform = 'translate(' + (box.right - r.left) + 'px,' + (box.top - r.top) + 'px)';
