@@ -4,6 +4,13 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.11 — 2026-12-26
+
+- On a phone the reading menu is one panel at the foot of the page, and the page under it no longer moves. The way back, search, the pen and the bookmark stand in one row.
+- A bookmark is set and removed from the menu with one touch, and a ribbon marks its page.
+- The foot of the page says Menu and how long the chapter still takes. The clock and battery are a setting there, off on a phone.
+- The menu's first row names the book and the chapter. Side by side and the open books are under More.
+
 ## v1.1.10 — 2026-12-26
 
 - A book has a colour, taken from its cover: it stands behind the book you read last, under its cover on the shelf, under its tab and on the pen button. On e-ink there is no such colour.
