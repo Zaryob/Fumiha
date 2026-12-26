@@ -130,6 +130,9 @@ import io.github.zaryob.fumiha.core.ui.tr
 import androidx.compose.ui.geometry.CornerRadius
 import io.github.zaryob.fumiha.core.ui.PaperDeep
 import kotlin.math.roundToInt
+import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 
 private val BarShape = RoundedCornerShape(18.dp)
 // Every button sits the same small gap in from the bar's edge, and its selection is rounded by the
@@ -143,6 +146,51 @@ private val BarEdge = 8.dp
 private val SphereSize = 76.dp
 /** The empty edge of a bar's cell beyond its sign, on each side. */
 private val BarCellMargin = 12.dp
+
+/**
+ * How long a cell is along its bar. Lying across a phone a bar has narrower ones: at their full
+ * length only one pen fitted beside the buttons that stay put, and the eraser and undo were hidden.
+ */
+private val LocalBarCell = compositionLocalOf { BarItem }
+
+/** The narrowest a cell is made; below this it is no longer safe to press. */
+private val BarCellLeast = 44.dp
+
+/**
+ * How many of the tools used most a bar [length] long has room for at the least cell, beside its
+ * [pinned] buttons, their divider and the button that brings the rest: five at most.
+ */
+internal fun frequentCellsThatFit(length: Dp, pinned: Int): Int {
+    val cells = ((length - BarItemGap * 2 - 7.dp - 2.dp) / (BarCellLeast + 2.dp)).toInt()
+    return (cells - pinned - 1).coerceIn(3, 5)
+}
+
+/** The empty edge beside the sign of a cell this long. */
+private fun cellMargin(cell: Dp): Dp = minOf(BarCellMargin, (cell - 26.dp) / 2)
+
+/** Scrolls a bar just far enough for the cell of what is in hand, the one [at], to be seen whole. */
+@Composable
+private fun KeepInSight(scroll: ScrollState, ends: State<List<Int>>, at: Int) {
+    val gap = with(LocalDensity.current) { 2.dp.roundToPx() }
+    LaunchedEffect(at, ends.value, scroll.viewportSize) {
+        barScrollFor(ends.value, at, scroll.value, scroll.viewportSize, gap)?.let { scroll.scrollTo(it) }
+    }
+}
+
+/**
+ * Where a bar scrolled to [now] has to stand for the cell [at] to be whole in its [room], or null
+ * where it already is. The bar then begins on a whole cell too. [ends] says where each cell ends.
+ */
+internal fun barScrollFor(ends: List<Int>, at: Int, now: Int, room: Int, gap: Int): Int? {
+    val end = ends.getOrNull(at) ?: return null
+    if (room <= 0) return null
+    val starts = listOf(0) + ends.dropLast(1).map { it + gap }
+    return when {
+        starts[at] < now -> starts[at]
+        end > now + room -> starts.first { it >= end - room || it == starts[at] }
+        else -> null
+    }
+}
 
 /**
  * A bar's cells one after the other along its length, as a column or a row lays them, telling
@@ -179,11 +227,11 @@ private fun BarCells(vertical: Boolean, ends: androidx.compose.runtime.MutableSt
  * cell is a sign with a margin round it: one that loses only some of that margin still shows its
  * sign whole and is kept.
  */
-private fun Modifier.endsOnWholeCell(vertical: Boolean, ends: androidx.compose.runtime.State<List<Int>>): Modifier =
+private fun Modifier.endsOnWholeCell(vertical: Boolean, ends: State<List<Int>>, margin: Dp = BarCellMargin): Modifier =
     layout { measurable, constraints ->
         val room = if (vertical) constraints.maxHeight else constraints.maxWidth
         val all = ends.value.lastOrNull() ?: 0
-        val margin = BarCellMargin.roundToPx()
+        val margin = margin.roundToPx()
         val whole = if (room == androidx.compose.ui.unit.Constraints.Infinity || all <= room) room
         else ends.value.lastOrNull { it - margin <= room }?.coerceAtMost(room) ?: room
         val placeable = measurable.measure(
@@ -518,15 +566,23 @@ private fun PenStrip(
     // Along the foot of a phone on its side there is room for all of them.
     val compact = LocalWindowLayout.current.isSmallScreen && (vertical || maxLength < WHOLE_BAR)
     var showAll by remember { mutableStateOf(false) }
-    val frequent = slotButtons.take(2) + listOf<@Composable () -> Unit>(
+    val slot = state.i("r.pen.slot")
+    val penInHand = slot in 0 until slotCount && state.penPreset(slot).tool == tool
+    // The pen in hand is always one of the two, whichever of the slots it is in.
+    val firstPens = (0 until slotCount).take(2).let { if (penInHand && slot !in it) it.dropLast(1) + slot else it }
+    // Across a narrow phone not even those five fit beside the buttons that stay put: redo goes
+    // first, then the second pen, so that the eraser and undo are never the ones out of sight.
+    val room = if (vertical) 5 else frequentCellsThatFit(maxLength, pinned.size - 1)
+    val pensShown = if (room >= 4) firstPens else firstPens.filter { it == (if (penInHand) slot else firstPens.first()) }
+    val frequent = pensShown.map { slotButtons[it] } + listOfNotNull<@Composable () -> Unit>(
         { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser") },
         { PenBarButton("undo", tr("Geri al"), undoAction, disabled = !hasUndo) },
-        { PenBarButton("redo", stringResource(Res.string.reader_pen_redo), redoAction, disabled = !hasRedo) },
+        if (room >= 5) ({ PenBarButton("redo", stringResource(Res.string.reader_pen_redo), redoAction, disabled = !hasRedo) }) else null,
     )
     val restLabel = stringResource(Res.string.reader_pen_more_tools)
     val toggle: @Composable () -> Unit = {
         Box(
-            Modifier.size(BarItem).semantics { contentDescription = restLabel; if (showAll) this.selected = true }
+            Modifier.size(LocalBarCell.current, BarItem).semantics { contentDescription = restLabel; if (showAll) this.selected = true }
                 .clickable(role = Role.Button, interactionSource = null, indication = null) { showAll = !showAll },
             contentAlignment = Alignment.Center,
         // Its own mark, so it is not taken for the "more" button that stands beside it.
@@ -537,6 +593,14 @@ private fun PenStrip(
         showAll -> entries
         else -> frequent
     }
+    val inSight = when {
+        tool == "eraser" -> if (shown === frequent) pensShown.size else slotButtons.size + 1
+        penInHand -> if (shown === frequent) pensShown.indexOf(slot) else slot
+        shown === frequent -> -1
+        shapesSelected -> slotButtons.size + 5
+        tool == "textbox" -> slotButtons.size + 6
+        else -> -1
+    }
     // The pens keep their order whichever way the bar opens; only the pinned buttons follow the pen button.
     val items: @Composable () -> Unit = { shown.forEach { it() } }
     val ends: @Composable () -> Unit = { (if (reversed) pinned.asReversed() else pinned).forEach { it() } }
@@ -544,6 +608,8 @@ private fun PenStrip(
     // no longer scrolls with them: scrolled away, there was no way left to fold them again.
     val rest: @Composable () -> Unit = { if (compact) toggle() }
     val cellEnds = remember { mutableStateOf(emptyList<Int>()) }
+    val scroll = rememberScrollState()
+    KeepInSight(scroll, cellEnds, inSight)
     if (vertical) {
         Column(
             container.width(BarThickness).heightIn(max = maxLength)
@@ -554,24 +620,30 @@ private fun PenStrip(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (!reversed) ends()
-            Box(Modifier.weight(1f, fill = false).endsOnWholeCell(true, cellEnds).verticalScroll(rememberScrollState())) {
+            Box(Modifier.weight(1f, fill = false).endsOnWholeCell(true, cellEnds).verticalScroll(scroll)) {
                 BarCells(true, cellEnds, items)
             }
             rest()
             if (reversed) ends()
         }
     } else {
-        Row(
-            container.height(BarThickness).widthIn(max = maxLength).padding(horizontal = BarItemGap),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!reversed) ends()
-            Box(Modifier.weight(1f, fill = false).endsOnWholeCell(false, cellEnds).horizontalScroll(rememberScrollState())) {
-                BarCells(false, cellEnds, items)
+        // Across a phone: the buttons that stay put, two pens, the eraser, undo, redo and the one
+        // that brings the rest, all in sight.
+        val cells = (pinned.size - 1) + frequent.size + 1
+        val cell = if (!compact) BarItem else ((maxLength - BarItemGap * 2 - 7.dp - 2.dp * (cells + 1)) / cells).coerceIn(BarCellLeast, BarItem)
+        CompositionLocalProvider(LocalBarCell provides cell) {
+            Row(
+                container.height(BarThickness).widthIn(max = maxLength).padding(horizontal = BarItemGap),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!reversed) ends()
+                Box(Modifier.weight(1f, fill = false).endsOnWholeCell(false, cellEnds, cellMargin(cell)).horizontalScroll(scroll)) {
+                    BarCells(false, cellEnds, items)
+                }
+                rest()
+                if (reversed) ends()
             }
-            rest()
-            if (reversed) ends()
         }
     }
 }
@@ -631,6 +703,8 @@ fun NotePenBar(
     }
     // A pen touch on the page folds the open panel, as it folds the pen bars on a book page.
     LaunchedEffect(foldOn) { panel = null }
+    // Select or Text taken from the bar's head leaves no pen for an open panel to set.
+    LaunchedEffect(penInHand) { if (!penInHand) panel = null }
     LaunchedEffect(panel) { onPanelChanged?.invoke(panel) }
     val tool = state.s("r.pen.tool")
     // The fill picked among the shapes, or the shapes from the fill: the panel goes along and stays open.
@@ -675,7 +749,7 @@ fun NotePenBar(
             val erasing = penInHand && tool == "eraser"
             Box(
                 Modifier
-                    .size(BarItem)
+                    .size(LocalBarCell.current, BarItem)
                     .barSelection(erasing)
                     .semantics { contentDescription = eraserLabel; if (erasing) selected = true }
                     .clickable(role = Role.Button) {
@@ -694,7 +768,7 @@ fun NotePenBar(
                 val label = stringResource(if (filling) Res.string.reader_pen_fill else Res.string.reader_pen_shapes)
                 Box(
                     Modifier
-                        .size(BarItem)
+                        .size(LocalBarCell.current, BarItem)
                         .barSelection(drawing)
                         .testTag("note-pen-shapes")
                         .semantics { contentDescription = label; if (drawing) selected = true }
@@ -718,13 +792,22 @@ fun NotePenBar(
                 PenBarDivider(vertical)
                 val closeLabel = stringResource(Res.string.reader_pen_done)
                 Box(
-                    Modifier.size(BarItem).testTag("note-pen-close").semantics { contentDescription = closeLabel }
+                    Modifier.size(LocalBarCell.current, BarItem).testTag("note-pen-close").semantics { contentDescription = closeLabel }
                         .clickable(role = Role.Button) { panel = null; onClose() },
                     contentAlignment = Alignment.Center,
                 ) { Icon("close", Modifier.size(BarItem * 26 / 48), Ink) }
             }
         }
         val cellEnds = remember { mutableStateOf(emptyList<Int>()) }
+        val scroll = rememberScrollState()
+        val slots = state.penSlotCount()
+        val eraserAt = slots + (if (slots < PEN_SLOT_MAX) 1 else 0) + 1
+        KeepInSight(scroll, cellEnds, when {
+            !penInHand -> -1
+            tool == "eraser" -> eraserAt
+            shapes && (tool == "shapes" || tool == "fill") -> eraserAt + 1
+            else -> state.i("r.pen.slot")
+        })
         val container = barModifier
             .registerOverlayBounds("notePenBar")
             .clip(BarShape)
@@ -738,20 +821,23 @@ fun NotePenBar(
             Column(container.width(BarThickness).padding(vertical = BarItemGap),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 pinnedHead()
-                Box(Modifier.weight(1f, fill = false).endsOnWholeCell(true, cellEnds).verticalScroll(rememberScrollState())) {
+                Box(Modifier.weight(1f, fill = false).endsOnWholeCell(true, cellEnds).verticalScroll(scroll)) {
                     BarCells(true, cellEnds, items)
                 }
                 steps()
                 close()
             }
         } else {
-            Row(container.height(BarThickness).padding(horizontal = BarItemGap),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                pinnedHead()
-                Box(Modifier.weight(1f, fill = false).endsOnWholeCell(false, cellEnds).horizontalScroll(rememberScrollState())) {
-                    BarCells(false, cellEnds, items)
+            val cell = if (LocalWindowLayout.current.isPhoneWidth) BarCellLeast else BarItem
+            CompositionLocalProvider(LocalBarCell provides cell) {
+                Row(container.height(BarThickness).padding(horizontal = BarItemGap),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    pinnedHead()
+                    Box(Modifier.weight(1f, fill = false).endsOnWholeCell(false, cellEnds, cellMargin(cell)).horizontalScroll(scroll)) {
+                        BarCells(false, cellEnds, items)
+                    }
+                    close()
                 }
-                close()
             }
         }
     }
@@ -807,7 +893,7 @@ fun PenBarWordButton(icon: String, label: String, selected: Boolean, tag: String
     val fg = if (selected) Paper else Ink
     Column(
         Modifier
-            .width(BarItem)
+            .widthIn(min = LocalBarCell.current, max = BarItem)
             .heightIn(min = BarItem)
             .barSelection(selected)
             .testTag(tag)
@@ -981,13 +1067,14 @@ private fun PenBarButton(
     disabled: Boolean = false,
     badge: String? = null,
     size: Dp = BarItem,
+    length: Dp = if (size == BarItem) LocalBarCell.current else size,
     modeLabel: String? = null,
     glyph: (@Composable () -> Unit)? = null,
 ) {
     val fg = if (disabled) DisabledInk else if (selected) Paper else Ink
     Box(
         Modifier
-            .size(size)
+            .size(length, size)
             .barSelection(selected && !disabled)
             .semantics {
                 contentDescription = label
@@ -1044,7 +1131,7 @@ private fun PenSlotButton(state: UiState, index: Int, inHand: Boolean = true, on
     val lineColor = state.displayInk(preset.color)
     Column(
         Modifier
-            .width(BarItem)
+            .width(LocalBarCell.current)
             .heightIn(min = BarItem)
             .barSelection(selected)
             .semantics {
