@@ -32,6 +32,24 @@ class NotesAndExitConfirmTest {
     }
 
     @Test
+    fun backLeavesABookThatIsStillOpeningWithoutAsking() {
+        val opening = initialCatalogState().update(
+            "screen" to "reader", "r.book" to 1, "opt.exitConfirm" to true, "r.loading" to true,
+        )
+
+        // The question has no page to stand over yet, so neither way out asks it.
+        val back = opening.reduce("back")
+        assertEquals("library", back.s("screen"))
+        assertFalse(back.b("r.exitConfirm"))
+        val lib = opening.reduce("lib")
+        assertEquals("library", lib.s("screen"))
+        assertFalse(lib.b("r.exitConfirm"))
+
+        // Once the book is open the question is asked as before.
+        assertTrue(opening.update("r.loading" to false).reduce("back").b("r.exitConfirm"))
+    }
+
+    @Test
     fun filterChangeClearsSelectionAndVisibleSelectedIdsExcludesHiddenNotes() {
         val annotations = listOf(
             ReaderResult(id = "n1", text = "Birinci vurgu", page = 2, style = "highlight", colorIndex = 0),

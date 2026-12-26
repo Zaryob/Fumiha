@@ -692,7 +692,9 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                     }
                     source == "favorites" && filters.isEmpty() -> LibraryEmpty("Henüz favori kitap yok.", bold = true)
                     shelf != null && filters.isEmpty() -> LibraryEmpty(stringResource(Res.string.lib_shelf_empty), bold = true)
-                    else -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = filters.isNotEmpty())
+                    // With no filter set nothing was filtered away: there are simply no books here.
+                    filters.isEmpty() -> LibraryEmpty(stringResource(Res.string.lib_empty), bold = true)
+                    else -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = true)
                 }
             }
 

@@ -3471,7 +3471,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                         for id in targetUiIds(in: state) {
                             if let book = bookById[id] { try store.assignShelf(bookId: book.id, shelfId: shelf.id) }
                         }
-                        if state.b(path: "lib.select", default: false) { controller.reduceAction(action: "selend") }
+                        if state.b(path: "lib.select", default: false) { controller.reduceAction(action: "select") }
                     }
                     controller.reduceAction(action: "sheet:")
                     refreshCatalog()
@@ -3517,7 +3517,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
                 controller.reduceAction(action: "sheet:")
                 if state.b(path: "lib.select", default: false) {
-                    controller.reduceAction(action: "selend")
+                    controller.reduceAction(action: "select")
                 }
                 refreshCatalog()
             }
@@ -3533,7 +3533,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             controller.reduceAction(action: "sheet:")
             if state.b(path: "lib.select", default: false) {
-                controller.reduceAction(action: "selend")
+                controller.reduceAction(action: "select")
             }
             refreshCatalog()
             return true
@@ -3958,7 +3958,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let inkPayload = FumihaIosRootKt.encodeLiveInkForStudy(state: state, prefix: "live")
             if !body.isEmpty || !quote.isEmpty || !inkPayload.isEmpty {
                 let book = bookById[activeBookUiId]
-                let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
+                // The card names the notebook it saves into and lets another be picked, so the
+                // note goes to that one; the book's own is only the answer when none is named.
+                let chosen = state.s(path: "notes.active", default: "")
+                let named = !chosen.isEmpty
+                    && (try? db.studyNotebooks(binned: false).contains(where: { $0.id == chosen })) == true
+                let activeId = named ? chosen : ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
                 let existingCount = (try? db.studyEntries(notebookId: activeId).count) ?? 0
                 let entry = CatalogStudyEntry(
                     id: "entry-\(UUID().uuidString.lowercased())",

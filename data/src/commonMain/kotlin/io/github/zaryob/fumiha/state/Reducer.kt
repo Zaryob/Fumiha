@@ -29,7 +29,8 @@ internal class Reducer(private var state: UiState) {
         when (command) {
             "go" -> go(first)
             "libDirect" -> library()
-            "lib" -> if (reader && !flag("r.err") && flag("opt.exitConfirm") && !flag("r.exitConfirm")) {
+            // A book still opening has no page to draw the question over, so it is simply left.
+            "lib" -> if (reader && !flag("r.err") && !flag("r.loading") && flag("opt.exitConfirm") && !flag("r.exitConfirm")) {
                 save("r.exitConfirm", true)
             } else library()
             "exitDocumentConfirm" -> {
@@ -680,7 +681,9 @@ internal class Reducer(private var state: UiState) {
                 text("r.panel").isNotEmpty() -> save("r.panel", null)
                 flag("r.ttsOptions") -> save("r.ttsOptions", false)
                 flag("r.tts") -> save("r.tts", false)
-                flag("opt.exitConfirm") -> save("r.exitConfirm", true)
+                // While the book is still opening the question would be asked unseen and Back would
+                // seem dead, so Back leaves at once.
+                flag("opt.exitConfirm") && !flag("r.loading") -> save("r.exitConfirm", true)
                 state.catalog != null && list("stack").lastOrNull() == "search" -> {
                     save("screen", "search")
                     save("stack", list("stack").dropLast(1))

@@ -106,4 +106,7 @@
     <string name="nearby_refuse">Vazgeç</string>
     <string name="nearby_help_hotspot">Burada Wi-Fi yok; bu cihaz kendi ağını açtı. Öbür cihazın kamerasını bu koda tutun: o ağa katılıp kitabı alır. Kitap hiçbir sunucudan geçmez.</string>
     <string name="lib_shelf_empty">Bu rafta henüz kitap yok.</string>
+    <string name="lib_empty">Burada henüz kitap yok.</string>
+    <string name="lib_eink_screen">E-ink ekran</string>
+    <string name="lib_eink_screen_note">Cihazın ekranı e-ink ise aç. Hareket durur, pencerelerin arkası karartılmaz.</string>
 </resources>

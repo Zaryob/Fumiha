@@ -7042,8 +7042,8 @@ internal class ReadingModel(
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
-        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
-            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "r.a.enc",
+        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
+            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "r.a.enc", "r.hlc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
@@ -7493,6 +7493,7 @@ internal class ReadingModel(
             // The screen stays on while reading; untouched for this many minutes it may sleep (0: never).
             "opt.awake" to preferences.getBoolean("opt.awake", true),
             "opt.reduceMotion" to preferences.getBoolean("opt.reduceMotion", false),
+            "opt.eink" to preferences.getBoolean("opt.eink", false),
             "r.turnAnim" to (preferences.getString("r.turnAnim", "none") ?: "none"),
             "opt.sleep" to preferences.getInt("opt.sleep", DEFAULT_SLEEP_MINUTES),
             "opt.goal" to preferences.getInt("opt.goal", io.github.zaryob.fumiha.state.DAILY_GOAL_DEFAULT)
@@ -7509,6 +7510,8 @@ internal class ReadingModel(
             "r.night" to (preferences.getBoolean("r.night", false) || preferences.getString("r.bg", "doc") == "night"),
             "r.bg" to if (preferences.getBoolean("r.night", false)) "night" else (preferences.getString("r.bg", "doc") ?: "doc"),
             "r.bgBeforeNight" to (preferences.getString("r.bgBeforeNight", "doc") ?: "doc"),
+            // The highlight colour last picked stays the one the next highlight is made in.
+            "r.hlc" to preferences.getInt("r.hlc", 0),
             "r.translate.src" to (preferences.getString("r.translate.src", "en") ?: "en"),
             "r.translate.dst" to (preferences.getString("r.translate.dst", "tr") ?: "tr"),
             *restoreCustomThemes(),

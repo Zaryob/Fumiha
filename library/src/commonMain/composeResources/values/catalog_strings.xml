@@ -106,4 +106,7 @@
     <string name="nearby_refuse">Not now</string>
     <string name="nearby_help_hotspot">There is no Wi-Fi here, so this device opened a network of its own. Point the other device's camera at this code: it joins that network and takes the book. It never passes through a server.</string>
     <string name="lib_shelf_empty">No books on this shelf yet.</string>
+    <string name="lib_empty">No books here yet.</string>
+    <string name="lib_eink_screen">E-ink screen</string>
+    <string name="lib_eink_screen_note">Turn this on if this device has an e-ink screen. Motion stops and nothing is dimmed behind a window.</string>
 </resources>

@@ -107,4 +107,7 @@
     <string name="nearby_refuse">キャンセル</string>
     <string name="nearby_help_hotspot">Wi-Fi がないため、この端末が専用のネットワークを開きました。もう一方の端末のカメラをこのコードに向けると、そのネットワークに参加して本を受け取ります。サーバーは通りません。</string>
     <string name="lib_shelf_empty">この本棚にはまだ本がありません。</string>
+    <string name="lib_empty">ここにはまだ本がありません。</string>
+    <string name="lib_eink_screen">電子ペーパー画面</string>
+    <string name="lib_eink_screen_note">この端末が電子ペーパーの場合はオンにします。動きが止まり、ウィンドウの背後は暗くなりません。</string>
 </resources>
