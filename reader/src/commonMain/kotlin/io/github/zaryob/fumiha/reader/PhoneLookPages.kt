@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.focus.focusRequester
+import io.github.zaryob.fumiha.core.ui.InkSecondary
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
@@ -115,9 +117,8 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
     val scope = if (state.s("r.scope") == "book") stringResource(Res.string.reader_scope_only_book) else tr("Tüm kitaplar")
     when (sub.substringAfterLast('/')) {
         "themes" -> {
-            PhonePageHead(tr("Tema"), up, scope)
-            ThemePresetSection(state, showHeading = false)
-            AppearanceScope(state)
+            PhonePageHead(tr("Tema"), up, "")
+            PhoneThemePage(state)
         }
         "fonts" -> {
             PhonePageHead(tr("Yazı tipi"), up, scope)
@@ -325,7 +326,7 @@ private fun PhonePageHead(title: String, back: String?, note: String) {
 private fun PhoneChoiceRow(label: String, choices: List<Choice>) {
     if (LocalDensity.current.fontScale > 1.3f) LabeledChoices(label) { modifier -> Segment(choices, modifier) }
     else MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        Text(label, Modifier.weight(1.1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Segment(choices, Modifier.weight(2f))
     }
@@ -577,5 +578,88 @@ private fun PhoneTypeRows(state: UiState) {
     if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT" && !state.b("r.epub")) {
         LabeledSegment(state, "Karakter kodlaması", "r.a.enc",
             "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
+    }
+}
+
+/**
+ * The themes as tiles to touch, where the look counts, and what is done with it: kept under a name
+ * of the reader's own, thrown away again, set back for the book, or made the look of new books.
+ */
+@Composable
+private fun PhoneThemePage(state: UiState) {
+    val dispatch = LocalDispatch.current
+    val active = state.s("r.theme")
+    val slots = (0..1).map { it to state.customTheme(it) }
+    // A place of the reader's own is a tile only once a look was kept in it.
+    val tiles = themePresets(state).filter { (key, _) -> !key.startsWith("custom:") || slots.any { (slot, theme) -> key == "custom:$slot" && theme.saved } }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(3).forEach { row ->
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (key, label) ->
+                    val chosen = active == key
+                    Box(
+                        Modifier.weight(1f).height(48.dp).border(if (chosen) 3.dp else 1.dp, if (chosen) Accent else HairlineStrong)
+                            .semantics { selected = chosen }.action("theme:$key", role = Role.RadioButton).padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = Ink, fontSize = 14.sp, lineHeight = 17.sp, fontFamily = UiFont,
+                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+    PhonePartName(stringResource(Res.string.reader_theme_where))
+    StateSegment(state, "r.scope", "all" to "Tüm kitaplar", "book" to stringResource(Res.string.reader_scope_only_book), modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    val free = slots.firstOrNull { !it.second.saved }?.first
+    var naming by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    if (free != null) {
+        if (naming) MirroredRow(Modifier.fillMaxWidth().topRule(1.dp, Hairline).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val keep = {
+                dispatch("themeSave:$free:${name.trim()}")
+                naming = false
+                name = ""
+            }
+            // The box is ready to be typed in as it appears.
+            val box = remember { androidx.compose.ui.focus.FocusRequester() }
+            androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { box.requestFocus() } }
+            ReaderField(name, { name = it.take(24) }, stringResource(Res.string.reader_theme_name_hint),
+                Modifier.weight(1f).focusRequester(box).testTag("theme-name"), onDone = keep)
+            Box(Modifier.height(48.dp).alpha(if (name.isBlank()) .4f else 1f).background(Ink).testTag("theme-keep-do").semantics { role = Role.Button }
+                .clickable(enabled = name.isNotBlank(), onClick = keep).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.reader_theme_save), color = Paper, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, maxLines = 1)
+            }
+        } else Box(Modifier.fillMaxWidth().topRule(1.dp, Hairline)) {
+            Box(Modifier.fillMaxWidth().testTag("theme-keep").semantics { role = Role.Button }.clickable { naming = true }) {
+                PhonePlainDeed("plus", stringResource(Res.string.reader_theme_keep_named), "›")
+            }
+        }
+    }
+    slots.firstOrNull { (slot, theme) -> theme.saved && active == "custom:$slot" }?.let { (slot, theme) ->
+        Box(Modifier.fillMaxWidth().topRule(1.dp, Hairline).testTag("theme-delete").action("themeReset:$slot", role = Role.Button)) {
+            PhonePlainDeed("trash", stringResource(Res.string.reader_theme_delete_named, theme.name), "")
+        }
+    }
+    if (state.s("r.scope") == "book") Box(Modifier.fillMaxWidth().topRule(1.dp, Hairline).action("resetBookAppearance", role = Role.Button)) {
+        PhonePlainDeed(null, stringResource(Res.string.reader_theme_reset_book), "")
+    }
+    Box(Modifier.fillMaxWidth().topRule(1.dp, Hairline).action("saveDefaultAppearance", role = Role.Button)) {
+        PhonePlainDeed(null, stringResource(Res.string.reader_theme_for_new_books), "")
+    }
+}
+
+/** What a row of deeds shows: a small picture where it has one, its words in heavy type, and a mark at the end where it leads on. */
+@Composable
+private fun PhonePlainDeed(icon: String?, label: String, trailing: String) {
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 50.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (icon != null) Icon(icon, Modifier.size(22.dp), Ink)
+        Text(label, Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+            fontFamily = UiFont)
+        if (trailing.isNotEmpty()) Text(trailing, color = InkSecondary, fontSize = 14.sp, fontFamily = UiFont)
     }
 }

@@ -48,6 +48,16 @@
     <string name="reader_gap_top">上の余白</string>
     <string name="reader_gap_bottom">下の余白</string>
     <string name="reader_font_add_file">書体ファイルを追加</string>
+    <string name="reader_more_write">本に書く</string>
+    <string name="reader_more_place">本の中の位置</string>
+    <string name="reader_more_side">並べて開く</string>
+    <string name="reader_more_share">共有と書き出し</string>
+    <string name="reader_more_settings">読書設定</string>
+    <string name="reader_theme_where">使う範囲</string>
+    <string name="reader_theme_keep_named">この表示に名前を付けて保存</string>
+    <string name="reader_theme_delete_named">「%1$s」を削除</string>
+    <string name="reader_theme_reset_book">本の表示を元に戻す</string>
+    <string name="reader_theme_for_new_books">新しい本もこの表示で開く</string>
     <string name="reader_here_now">現在の位置</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>

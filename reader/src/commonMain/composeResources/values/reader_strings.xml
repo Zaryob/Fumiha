@@ -49,6 +49,16 @@
     <string name="reader_gap_top">Top margin</string>
     <string name="reader_gap_bottom">Bottom margin</string>
     <string name="reader_font_add_file">Add a typeface file</string>
+    <string name="reader_more_write">Write in the book</string>
+    <string name="reader_more_place">Place in the book</string>
+    <string name="reader_more_side">Open side by side</string>
+    <string name="reader_more_share">Share and export</string>
+    <string name="reader_more_settings">Reading settings</string>
+    <string name="reader_theme_where">Where it counts</string>
+    <string name="reader_theme_keep_named">Keep this look under a name</string>
+    <string name="reader_theme_delete_named">Delete “%1$s”</string>
+    <string name="reader_theme_reset_book">Reset the book’s look</string>
+    <string name="reader_theme_for_new_books">Open new books this way too</string>
     <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>
