@@ -58,6 +58,9 @@
     <string name="reader_theme_delete_named">「%1$s」を削除</string>
     <string name="reader_theme_reset_book">本の表示を元に戻す</string>
     <string name="reader_theme_for_new_books">新しい本もこの表示で開く</string>
+    <string name="reader_place_return">元の場所に戻る</string>
+    <string name="reader_place_larger">大きく</string>
+    <string name="reader_index_note_one">メモ</string>
     <string name="reader_here_now">現在の位置</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>

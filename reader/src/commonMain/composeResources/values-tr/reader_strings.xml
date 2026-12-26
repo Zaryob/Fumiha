@@ -59,6 +59,9 @@
     <string name="reader_theme_delete_named">“%1$s” temasını sil</string>
     <string name="reader_theme_reset_book">Kitabın görünümünü sıfırla</string>
     <string name="reader_theme_for_new_books">Yeni kitaplar da böyle açılsın</string>
+    <string name="reader_place_return">Kaldığın yere dön</string>
+    <string name="reader_place_larger">Büyüt</string>
+    <string name="reader_index_note_one">Not</string>
     <string name="reader_here_now">Şu an buradasın</string>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
     <string name="reader_you_are_here_position">buradasın · Sayfa %1$d</string>

@@ -419,7 +419,8 @@ private fun PhoneStepRow(
 ) {
     val title = tr(label)
     val value = state.n(path).coerceIn(min, max)
-    val shown = words?.invoke(value) ?: stepValueText(value, step, currentDecimalSeparator())
+    // Nothing is written as a plain nought, however fine the steps are.
+    val shown = words?.invoke(value) ?: if (value == 0.0) "0" else stepValueText(value, step, currentDecimalSeparator())
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).let { if (lastRow) it else it.bottomRule(1.dp, Hairline) },
         horizontalArrangement = Arrangement.spacedBy(4.dp),

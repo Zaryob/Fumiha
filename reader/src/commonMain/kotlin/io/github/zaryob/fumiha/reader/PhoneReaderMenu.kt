@@ -1,5 +1,19 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.focus.focusRequester
+import io.github.zaryob.fumiha.core.ui.Hairline
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.border
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -176,13 +190,13 @@ internal fun PhoneReaderMenu(
             }
         } else {
             // The typefaces and the spacing are lists too: their rows stand one on the other.
-            val list = panel == "more" || panel == "notebook" ||
+            val list = (panel == "more" && moreSub != PLACE_PAGE) || panel == "notebook" ||
                 (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone", "typography", "themes", "pdfTurn"))
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
                 panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
                 // A page of the look has the strip's room too, since the strip is not under it.
-                else -> Modifier.fillMaxWidth().heightIn(max = if ((panel in lookPanels || panel == "more" && moreSub.isEmpty()) && !onSide) bodyMax + 64.dp else bodyMax)
+                else -> Modifier.fillMaxWidth().heightIn(max = if ((panel in lookPanels || panel == "more" && moreSub in setOf("", PLACE_PAGE)) && !onSide) bodyMax + 64.dp else bodyMax)
                     .verticalScroll(key(panel, moreSub) { rememberScrollState() })
             }
             Column(
@@ -194,6 +208,7 @@ internal fun PhoneReaderMenu(
             ) {
                 when {
                     panel == "more" && moreSub.isEmpty() -> PhoneMoreList(state, book, penShown)
+                    panel == "more" && moreSub == PLACE_PAGE -> PhonePlacePage(state)
                     panel == "split" -> {
                         // What stands beside the book is reached from the list of the rest, and goes back to it.
                         SubListBackRow(stringResource(Res.string.reader_menu_split), action = "panel:more")
@@ -205,7 +220,7 @@ internal fun PhoneReaderMenu(
         }
         val corner = roundCornerRoom()
         // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
-        if (!typing && ((panel !in lookPanels && !(panel == "more" && moreSub.isEmpty())) || onSide)) MirroredRow(
+        if (!typing && ((panel !in lookPanels && !(panel == "more" && moreSub in setOf("", PLACE_PAGE))) || onSide)) MirroredRow(
             Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
                 .padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),
@@ -482,7 +497,7 @@ private fun PhoneMoreList(state: UiState, book: DemoBook, penShown: Boolean) {
     if (penShown) MenuListRow(label = stringResource(Res.string.reader_more_write), action = "penStart", trailing = "", icon = "edit",
         modifier = Modifier.testTag("reader-menu-write"))
     // The contents are a plain page on a phone; the map of the book's chapters and marks is reached from here.
-    MenuListRow(label = stringResource(Res.string.reader_more_place), action = "bookMap", icon = "goto",
+    MenuListRow(label = stringResource(Res.string.reader_more_place), action = "set:r.more:$PLACE_PAGE", icon = "goto",
         trailing = "${state.screenPage} / ${state.screenPages.coerceAtLeast(1)} ›", modifier = Modifier.testTag("reader-menu-map"))
     MenuListRow(
         label = stringResource(Res.string.reader_more_side), action = "panel:split", icon = "split",
@@ -510,4 +525,130 @@ private fun PhoneMoreList(state: UiState, book: DemoBook, penShown: Boolean) {
     }
     MenuListRow(label = stringResource(Res.string.reader_more_settings), action = "set:r.more:settings", icon = "settings")
     MenuListRow(label = stringResource(Res.string.reader_frame_close_book), action = "tabclose:${book.id}", trailing = "", lastRow = true, icon = "close")
+}
+
+/** The page of the menu's rest on which the place in the book is seen and changed. */
+internal const val PLACE_PAGE = "place"
+
+/**
+ * The place in the book, on a page of its own: the way back after a jump, a box to type a page
+ * number in with the chapter that page lies in, the book's line with its chapters and the reader's
+ * own marks, and the way to the larger map of them.
+ */
+@Composable
+private fun PhonePlacePage(state: UiState) {
+    val dispatch = LocalDispatch.current
+    val focus = LocalFocusManager.current
+    val epub = state.b("r.epub")
+    val page = state.screenPage
+    val count = state.screenPages.coerceAtLeast(1)
+    val chapters = state.document.chapters
+    val shut = tr("Kapat")
+    var typed by remember(page) { mutableStateOf(TextFieldValue(page.toString(), TextRange(0, page.toString().length))) }
+    val target = typed.text.toIntOrNull()?.coerceIn(1, count)
+    val go = {
+        focus.clearFocus()
+        if (target != null && target != page) dispatch(typedPageAction(target, flowing = epub))
+        dispatch("panel:more")
+    }
+    // The number is ready to be typed over as the page opens.
+    val numberBox = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { numberBox.requestFocus() } }
+    MirroredRow(Modifier.fillMaxWidth().height(52.dp).testTag("place-head")) {
+        Text(stringResource(Res.string.reader_more_place), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
+            fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(48.dp).semantics { contentDescription = shut }.action("panel:more", role = Role.Button), contentAlignment = Alignment.Center) {
+            Icon("close", Modifier.size(20.dp), Ink)
+        }
+    }
+    // After a jump the place that was left is one touch away, with its number where it is known.
+    if (state.b("r.canReturn")) MirroredRow(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).bottomRule(1.dp, Hairline).testTag("place-return").action("backpos", role = Role.Button),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon("back", Modifier.size(20.dp), Ink)
+        Text(stringResource(Res.string.reader_place_return), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
+            fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+        val left = state.i("r.returnPage")
+        if (left > 0 && left != page) Text(stringResource(Res.string.reader_page_short, left), color = Ink, fontSize = 15.sp, fontFamily = UiFont)
+    }
+    MirroredRow(Modifier.fillMaxWidth().height(66.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val label = if (epub) stringResource(Res.string.reader_epub_position) else tr("Sayfa")
+        BasicTextField(
+            typed,
+            { next -> typed = next.copy(text = next.text.filter(Char::isDigit).take(count.toString().length)) },
+            Modifier.size(width = 96.dp, height = 50.dp).border(2.dp, Accent).focusRequester(numberBox).testTag("place-number").semantics { contentDescription = label },
+            textStyle = TextStyle(color = Ink, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(Ink), singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { go() }),
+            decorationBox = { inner -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { inner() } },
+        )
+        Text("/ $count", color = Ink, fontSize = 17.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont, maxLines = 1, softWrap = false)
+        // The chapter the typed page lies in, so the number says where it leads before it is gone to.
+        val heading = chapterHeading(chapters, if (epub) state.pageAtShown((target ?: page).coerceIn(1, state.shownPages.coerceAtLeast(1))) else target ?: page)
+        Text(heading?.title.orEmpty(), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+            fontFamily = UiFont, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    val position = if (epub) state.i("r.progress").toDouble() else page.toDouble()
+    var preview by remember(position) { mutableStateOf<Double?>(null) }
+    val ticks = buildList {
+        add(if (epub) 0.0 else 1.0)
+        if (chapters.size <= PHONE_RAIL_MAX_TICKS) chapters.forEach { ch ->
+            add(if (epub) (state.shownPageOf(ch.page) - 1) * 100.0 / state.shownPages.coerceAtLeast(1) else ch.page.toDouble())
+        }
+        add(if (epub) 100.0 else count.toDouble())
+    }.distinct()
+    val marked = state.list("r.annotations")
+    val kept = state.ints("r.bms")
+    val places = state.value("r.pos.marks")
+    val railMarks = remember(marked, kept, places, state.shownPages, epub) {
+        val pages = state.shownPages
+        mergeRailMarks(
+            marked.filterIsInstance<ReaderResult>().map { item ->
+                RailMark(railMarkValue(state.shownPageOf(item, "marks"), pages, epub),
+                    if (item.note.isBlank()) RailMarkKind.Highlight else RailMarkKind.Note, "annotationGo:${item.id}")
+            } + kept.map { number -> RailMark(railMarkValue(number, pages, epub), RailMarkKind.Bookmark, "bookmarkGo:$number") },
+            span = if (epub) 100.0 else (count - 1).toDouble(),
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
+        ChapterProgressRail(
+            value = preview ?: position, min = if (epub) 0.0 else 1.0, max = if (epub) 100.0 else count.toDouble(), ticks = ticks,
+            reversed = state.rightToLeft,
+            onValueChange = { preview = it },
+            onValueCommit = { next ->
+                preview = null
+                if (next != null) dispatch(if (epub) "epubSeek:${next.roundToInt()}" else "set:r.page:${next.roundToInt()}")
+            },
+            marks = railMarks, onMark = { dispatch(it.action) },
+        )
+    }
+    MirroredRow(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        @Composable
+        fun key(name: String, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) =
+            MirroredRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.Canvas(Modifier.size(10.dp)) { draw() }
+                Text(name, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1)
+            }
+        key(stringResource(Res.string.reader_notes_filter_highlight)) {
+            drawCircle(RailHighlight, 4.dp.toPx())
+            drawCircle(Ink, 4.dp.toPx(), style = Stroke(1.dp.toPx()))
+        }
+        key(stringResource(Res.string.reader_index_note_one)) { drawRect(Ink, Offset(1.dp.toPx(), 1.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()), style = Stroke(1.5.dp.toPx())) }
+        key(tr("Yer imi")) {
+            val c = 5.dp.toPx()
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(c, 0f); lineTo(c * 2, c); lineTo(c, c * 2); lineTo(0f, c); close() }, Ink)
+        }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.height(40.dp).testTag("place-map").action("bookMap", role = Role.Button), contentAlignment = Alignment.Center) {
+            Text(stringResource(Res.string.reader_place_larger) + " ›", color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
+                fontFamily = UiFont, maxLines = 1)
+        }
+    }
+    Box(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).height(52.dp).background(Ink).testTag("place-go").semantics { role = Role.Button }
+            .clickable(onClick = go),
+        contentAlignment = Alignment.Center,
+    ) { Text(stringResource(Res.string.reader_goto_go), color = Paper, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont) }
 }

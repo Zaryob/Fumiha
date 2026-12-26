@@ -1222,6 +1222,25 @@ internal fun ChapterProgressRail(
             val top = y - 16.dp.toPx()
             marks.forEach { mark ->
                 val x = across(((mark.at - min) / span).coerceIn(0.0, 1.0).toFloat())
+                // On a phone and a colour tablet the marks are the drawn ones: a yellow dot for a highlight, an open square for a note, a diamond for a bookmark.
+                if (readColor != null) {
+                    val middle = Offset(x, top + 4.5.dp.toPx())
+                    val half = 4.dp.toPx()
+                    when (mark.kind) {
+                        RailMarkKind.Highlight -> {
+                            drawCircle(RailHighlight, half, middle)
+                            drawCircle(ink, half, middle, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                        }
+                        RailMarkKind.Note -> {
+                            drawRect(Paper, Offset(middle.x - half, middle.y - half), Size(half * 2, half * 2))
+                            drawRect(ink, Offset(middle.x - half, middle.y - half), Size(half * 2, half * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        }
+                        RailMarkKind.Bookmark -> drawPath(androidx.compose.ui.graphics.Path().apply {
+                            moveTo(middle.x, middle.y - half * 1.2f); lineTo(middle.x + half * 1.2f, middle.y); lineTo(middle.x, middle.y + half * 1.2f); lineTo(middle.x - half * 1.2f, middle.y); close()
+                        }, ink)
+                    }
+                    return@forEach
+                }
                 when (mark.kind) {
                     RailMarkKind.Highlight -> drawRect(readColor ?: ink, Offset(x - 3.dp.toPx(), top + 2.dp.toPx()), Size(6.dp.toPx(), 4.dp.toPx()))
                     RailMarkKind.Note -> drawCircle(ink, 3.dp.toPx(), Offset(x, top + 4.dp.toPx()))
@@ -1248,6 +1267,9 @@ internal fun ChapterProgressRail(
         } else drawSliderThumb(Offset(across(fraction), y), radius)
     }
 }
+
+/** The colour of a highlight's mark on the book's line. */
+internal val RailHighlight = Color(0xFFE2B11B)
 
 /** How far to either side of a mark on the book's line a touch still means the mark. */
 private val RAIL_MARK_REACH = 12.dp
