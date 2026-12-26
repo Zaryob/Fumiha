@@ -149,6 +149,17 @@ fun PrototypeLibrary(
             else -> LibraryHome(state, contentMod, supportedFormats)
         }
     }
+    // What just happened, or did not, stands over the books in full, and over a book's open card
+    // too: on the heading's line it was small, grey and cut short, and pushed the heading out on a phone.
+    val message = state.s("msg")
+    if (message.isNotEmpty() && state.s("screen") == "library") {
+        LibraryText(
+            tr(message),
+            Modifier.align(Alignment.TopCenter).padding(start = 16.dp, end = 16.dp, top = 64.dp).widthIn(max = 560.dp)
+                .background(Paper).border(1.5.dp, Ink).padding(horizontal = 18.dp, vertical = 12.dp).testTag("library-message"),
+            size = 15, bold = true, color = Ink, align = TextAlign.Center,
+        )
+    }
     NearbyShareDialog(state)
     FolderScanOffer(state)
     }
@@ -496,7 +507,6 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
         }
         val message = state.s("msg")
         val statusText = when {
-            message.isNotEmpty() -> tr(message)
             catalog?.loading == true -> stringResource(Res.string.catalog_loading)
             state.b("scan") -> tr("Taranıyor · 132 / 500 dosya")
             else -> ""
@@ -681,6 +691,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                         }
                     }
                     source == "favorites" && filters.isEmpty() -> LibraryEmpty("Henüz favori kitap yok.", bold = true)
+                    shelf != null && filters.isEmpty() -> LibraryEmpty(stringResource(Res.string.lib_shelf_empty), bold = true)
                     else -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = filters.isNotEmpty())
                 }
             }

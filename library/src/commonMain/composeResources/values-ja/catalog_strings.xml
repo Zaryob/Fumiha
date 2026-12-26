@@ -106,4 +106,5 @@
     <string name="nearby_take">受け取る</string>
     <string name="nearby_refuse">キャンセル</string>
     <string name="nearby_help_hotspot">Wi-Fi がないため、この端末が専用のネットワークを開きました。もう一方の端末のカメラをこのコードに向けると、そのネットワークに参加して本を受け取ります。サーバーは通りません。</string>
+    <string name="lib_shelf_empty">この本棚にはまだ本がありません。</string>
 </resources>

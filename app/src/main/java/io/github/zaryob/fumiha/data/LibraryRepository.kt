@@ -238,7 +238,8 @@ class LibraryRepository private constructor(private val context: Context) {
             val name = header.optString("name").map { if (it == '/' || it == '\\' || it.isISOControl()) ' ' else it }
                 .joinToString("").trim().take(140).ifBlank { "Book.${format.label.lowercase()}" }
             val id = "fumiha:nearby:" + "$name|${header.optLong("size")}|${header.optString("title")}".digest()
-            val current = mutex.withLock { database.snapshot().books.firstOrNull { it.id == id } }
+            val books = mutex.withLock { database.snapshot().books }
+            val current = books.firstOrNull { it.id == id } ?: books.sameFile(name, format, header.optLong("size"))
             if (current != null && bookUri(context, current, null, null) != null) return@withLock current
             val retained = openedBooks.save(id, name, format, transfer)
             val source = Source(OPENED_BOOKS, context.getString(R.string.tools_opened_files))
@@ -525,3 +526,7 @@ class LibraryRepository private constructor(private val context: Context) {
         }
     }
 }
+
+/** The book already here that is the file offered: the same name, kind and length to the byte. */
+internal fun List<Book>.sameFile(name: String, format: BookFormat, size: Long): Book? =
+    if (size <= 0L) null else firstOrNull { it.size == size && it.format == format && it.filename.equals(name, ignoreCase = true) }

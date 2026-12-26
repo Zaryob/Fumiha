@@ -104,5 +104,6 @@
     <string name="nearby_take_help">%1$s adresindeki cihaz bir kitap sunuyor. Bu kodu kendiniz açtıysanız alın.</string>
     <string name="nearby_take">Al</string>
     <string name="nearby_refuse">Vazgeç</string>
-    <string name="nearby_help_hotspot">Burada Wi-Fi yok; bu telefon kendi ağını açtı. Öbür cihazın kamerasını bu koda tutun: o ağa katılıp kitabı alır. Kitap hiçbir sunucudan geçmez.</string>
+    <string name="nearby_help_hotspot">Burada Wi-Fi yok; bu cihaz kendi ağını açtı. Öbür cihazın kamerasını bu koda tutun: o ağa katılıp kitabı alır. Kitap hiçbir sunucudan geçmez.</string>
+    <string name="lib_shelf_empty">Bu rafta henüz kitap yok.</string>
 </resources>
