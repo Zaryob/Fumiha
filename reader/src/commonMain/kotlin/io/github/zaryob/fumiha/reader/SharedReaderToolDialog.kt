@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -262,10 +264,12 @@ fun SharedReaderToolDialog(
                 indication = null,
             ) { dispatch("dismissTool") }
             .imePadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            // On a phone the card is a sheet across the foot of the screen, as the menu for chosen words is.
+            .then(if (selectionMenuIsSheet()) Modifier else Modifier.padding(horizontal = 24.dp, vertical = 20.dp)),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val interactionSource = remember { MutableInteractionSource() }
+        val sheet = selectionMenuIsSheet()
         SharedReaderToolCard(
             state = state,
             tool = tool,
@@ -274,7 +278,14 @@ fun SharedReaderToolDialog(
             note = note,
             onNoteChange = { note = it },
             dispatch = dispatch,
-            modifier = Modifier
+            modifier = if (sheet) Modifier
+                .fillMaxWidth()
+                .risenEdge()
+                .background(Paper)
+                .clickable(interactionSource = interactionSource, indication = null) {}
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom))
+                .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 16.dp)
+            else Modifier
                 .widthIn(max = 580.dp)
                 .fillMaxWidth()
                 .background(Paper)
@@ -326,7 +337,23 @@ fun SharedReaderToolCard(
             // What is long scrolls between the title and the buttons: on a phone on its side the
             // way to save a note, and the way out, lay under the screen's edge.
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val sheet = selectionMenuIsSheet()
+            if (sheet) {
+                // A sheet's name is in the menu's heavy type, with the cross that shuts it beside it.
+                val shut = stringResource(Res.string.tools_close)
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), color = Ink, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
+                        lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (text.isNotBlank() && tool != "licenses") {
+                        T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
+                            primary = true, horizontalPadding = 12.dp, fontSize = 14)
+                    }
+                    Box(Modifier.size(48.dp).testTag("tool-close").semantics { contentDescription = shut }
+                        .clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
+                        Icon("close", Modifier.size(20.dp), Ink)
+                    }
+                }
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
                     Modifier.weight(1f),
@@ -578,7 +605,8 @@ fun SharedReaderToolCard(
                     T(stringResource(Res.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
                 }
                 Spacer(Modifier.weight(1f))
-                T(stringResource(Res.string.tools_close), "dismissTool")
+                // A sheet has its cross at the head; the word is for the card.
+                if (!selectionMenuIsSheet()) T(stringResource(Res.string.tools_close), "dismissTool")
             }
         }
     }

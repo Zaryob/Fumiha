@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.core.ui.risenEdge
+import androidx.compose.foundation.layout.navigationBarsPadding
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.reader.SharedSpokenNameCard
 import androidx.compose.foundation.background
@@ -97,6 +99,7 @@ internal fun ReaderToolDialog(
         val focus = LocalFocusManager.current
         // Where the card sits within the touch layer, so a touch on it is left to the card.
         val layout = remember { arrayOfNulls<LayoutCoordinates>(2) }
+        val sheet = io.github.zaryob.fumiha.reader.selectionMenuIsSheet()
         Box(
             Modifier
                 .fillMaxSize()
@@ -120,7 +123,8 @@ internal fun ReaderToolDialog(
                 // The reader draws under the keyboard, so the card lifts itself above it to keep
                 // the note being typed in sight.
                 .imePadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                // On a phone the card is a sheet across the foot of the screen, as the menu for chosen words is.
+                .then(if (sheet) Modifier else Modifier.padding(horizontal = 24.dp, vertical = 20.dp)),
             contentAlignment = Alignment.BottomCenter,
         ) {
             val interactionSource = remember { MutableInteractionSource() }
@@ -132,7 +136,15 @@ internal fun ReaderToolDialog(
                 note = note,
                 onNoteChange = { note = it },
                 dispatch = dispatch,
-                modifier = Modifier
+                modifier = if (sheet) Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { layout[1] = it }
+                    .risenEdge()
+                    .background(Paper)
+                    .clickable(interactionSource = interactionSource, indication = null) {}
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 16.dp)
+                else Modifier
                     .widthIn(max = 580.dp)
                     .fillMaxWidth()
                     .onGloballyPositioned { layout[1] = it }
