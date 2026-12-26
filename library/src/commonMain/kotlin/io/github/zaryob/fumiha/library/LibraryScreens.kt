@@ -623,6 +623,10 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             button(stringResource(Res.string.catalog_sleep_allow_button), "sleepAllow"),
         ))
         add(SettingEntry("Hareketi azalt", tr("Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır."), toggle("opt.reduceMotion")))
+        // An e-ink reader of another make is not known by itself, so its owner says so here.
+        if (!eInk && !libraryOnIos) {
+            add(SettingEntry(stringResource(Res.string.lib_eink_screen), stringResource(Res.string.lib_eink_screen_note), toggle("opt.eink")))
+        }
         add(SettingEntry(
             "Sayfa çevirme hareketi",
             control = options("r.turnAnim", "none" to tr("Yok"), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),

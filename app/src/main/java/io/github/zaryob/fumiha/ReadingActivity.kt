@@ -595,7 +595,7 @@ class ReadingActivity : FragmentActivity() {
             val inkPreviewRepaint = remember(booxDisplay) { booxDisplay?.let { InkPreviewRepaint(it, window.decorView) } }
             DisposableEffect(inkPreviewRepaint) { onDispose { inkPreviewRepaint?.finish() } }
             // Nothing moves on a BOOX's e-ink panel, nor when the reader or Android asks for less motion.
-            val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd"), reduceMotion = state.b("opt.reduceMotion"))
+            val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd") || state.b("opt.eink"), reduceMotion = state.b("opt.reduceMotion"))
             val windowFold = rememberWindowFold(this@ReadingActivity)
             ProvideWindowLayout(
                 fold = windowFold.fold,
@@ -631,7 +631,7 @@ class ReadingActivity : FragmentActivity() {
                 Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
-                    io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
+                    io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd") || state.b("opt.eink")),
                     io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
                     LocalCustomTemplateBitmap provides { id ->
                         primary.templateBitmapRevision

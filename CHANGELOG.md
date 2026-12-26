@@ -4,6 +4,14 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## Unreleased
+
+- Android remembers the highlight colour picked last after the app is closed.
+- iPhone: a quick note goes to the notebook chosen on its card, and the selection ends once books are moved to a shelf.
+- A library with no books left says so, instead of naming filters that are not set.
+- Back leaves a book that is still opening, also where leaving is asked about first.
+- Android: Settings have an E-ink screen switch for readers other than BOOX. It stops motion and the dimming behind windows.
+
 ## v1.1.7 — 2026-12-26
 
 - The page's translation offers Try again after a failure, and a language pack that cannot come says so instead of waiting for ever.

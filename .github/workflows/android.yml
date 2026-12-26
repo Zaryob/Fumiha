@@ -32,7 +32,7 @@ jobs:
         run: python3 scripts/check-translations.py
       - name: Build the debug app, run unit tests and lint
         # engine and data are multiplatform modules; their Android tests have a task of their own.
-        run: ./gradlew --console=plain :app:assembleDebug testDebugUnitTest :data:testAndroidHostTest :app:lintDebug
+        run: ./gradlew --console=plain :app:assembleDebug testDebugUnitTest :data:testAndroidHostTest :core-ui:testAndroidHostTest :reader:testAndroidHostTest :library:testAndroidHostTest :app:lintDebug
       # Shrinking breaks in ways the debug app does not show. Without the key the APK stays unsigned.
       - name: Build the release app
         # A release is not built without a Google client. This one names no real client: the APK
