@@ -473,6 +473,11 @@
     <string name="p_ekran_acik_tutulamiyor">BOOX ekranı kendi süresinde uyutuyor. Fumiha'ya sistem ayarlarını değiştirme izni verirsen, okurken alttaki uyku zamanlayıcısı geçerli olur.</string>
     <string name="p_uyku_zamanlayicisi">Uyku zamanlayıcısı</string>
     <string name="p_uyku_zamanlayicisi_yardim">Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır</string>
+    <string name="p_ekran_ne_zaman_kapansin">Okurken ekran ne zaman kapansın</string>
+    <string name="p_telefonun_suresi">Telefonun süresi</string>
+    <string name="p_hep_acik">Hep açık</string>
+    <string name="p_ekran_suresi">Süre</string>
+    <string name="p_uyku_suresi_islemez">“Okurken ekranı açık tut” kapalıyken bu süre işlemez; ekran cihazın kendi süresinde kapanır</string>
     <string name="p_10_dk">10 dk</string>
     <string name="p_20_dk">20 dk</string>
     <string name="p_30_dk">30 dk</string>

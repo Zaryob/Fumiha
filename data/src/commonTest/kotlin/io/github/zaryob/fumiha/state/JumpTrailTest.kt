@@ -42,4 +42,21 @@ class JumpTrailTest {
         while (trail.back(0) != null) steps++
         assertEquals(50, steps)
     }
+
+    @Test fun theOfferOfTheWayBackLastsThreeTurnsAfterAJump() {
+        var left = returnOfferAfter(0, jumped = true, turned = false, canReturn = true)
+        assertEquals(RETURN_OFFER_TURNS, left)
+        // Something that is neither a jump nor a turn leaves it as it is.
+        assertEquals(left, returnOfferAfter(left, jumped = false, turned = false, canReturn = true))
+        repeat(2) {
+            left = returnOfferAfter(left, jumped = false, turned = true, canReturn = true)
+            assertTrue(left > 0)
+        }
+        left = returnOfferAfter(left, jumped = false, turned = true, canReturn = true)
+        assertEquals(0, left)
+        assertEquals(0, returnOfferAfter(left, jumped = false, turned = true, canReturn = true))
+        // A second jump offers it anew, and with no way back there is nothing to offer.
+        assertEquals(RETURN_OFFER_TURNS, returnOfferAfter(1, jumped = true, turned = false, canReturn = true))
+        assertEquals(0, returnOfferAfter(2, jumped = true, turned = false, canReturn = false))
+    }
 }

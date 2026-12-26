@@ -89,6 +89,7 @@ import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.BackLayer
 import io.github.zaryob.fumiha.state.backLayer
 import io.github.zaryob.fumiha.state.epubInkLayout
@@ -2255,6 +2256,9 @@ fun applyReadingStats(
 /** The pace of a book for the iPhone's own store; [units] of 0 and [usual] of 0 say there are none. */
 fun paceOfBook(readMillis: Long, visited: List<Int>, slots: Int, units: Int, usual: Long): io.github.zaryob.fumiha.state.BookPace? =
     io.github.zaryob.fumiha.state.bookPace(readMillis, visited.sorted().toIntArray(), slots, units.takeIf { it > 0 }, usual.takeIf { it > 0 })
+
+/** The number the foot line shows for the page [state] is at. */
+fun shownPageNumber(state: UiState): Int = state.screenPage
 
 fun updateFieldsInState(state: UiState, updates: Map<String, Any?>): UiState =
     state.update(*updates.entries.map { it.key to it.value }.toTypedArray())

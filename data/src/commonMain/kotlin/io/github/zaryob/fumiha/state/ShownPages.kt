@@ -73,6 +73,16 @@ fun UiState.screenPageOf(number: Int): Int {
     return (counts.take(file).sum() + into + 1).coerceIn(1, screenPages)
 }
 
+/**
+ * The page the foot line offers to go back to after a jump, by the number it had on that line when
+ * it was left; 0 where that number is not known or is the one shown now, and null while nothing is
+ * offered.
+ */
+val UiState.returnOfferPage: Int? get() {
+    if (!b("r.canReturn") || i("r.returnOffer") <= 0) return null
+    return i("r.returnPage").takeIf { it != screenPage } ?: 0
+}
+
 /** Where the page shown as [page] is: the file, the screen of it from 0, and how many screens that has. */
 fun UiState.placeOfScreen(page: Int): Triple<Int, Int, Int>? {
     val counts = screens ?: return null

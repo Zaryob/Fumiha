@@ -473,6 +473,11 @@
     <string name="p_ekran_acik_tutulamiyor">BOOXは独自の時間で画面をスリープさせます。Fumihaにシステム設定の変更を許可すると、読書中は下のスリープタイマーが使われます。</string>
     <string name="p_uyku_zamanlayicisi">スリープタイマー</string>
     <string name="p_uyku_zamanlayicisi_yardim">この時間操作がないと、ライトを消して端末をスリープに任せます</string>
+    <string name="p_ekran_ne_zaman_kapansin">読書中に画面を消すまで</string>
+    <string name="p_telefonun_suresi">端末の設定</string>
+    <string name="p_hep_acik">常にオン</string>
+    <string name="p_ekran_suresi">時間</string>
+    <string name="p_uyku_suresi_islemez">「読書中は画面をオンのままにする」がオフのあいだ、この時間は使われません。画面は端末の設定どおりに消えます</string>
     <string name="p_10_dk">10分</string>
     <string name="p_20_dk">20分</string>
     <string name="p_30_dk">30分</string>

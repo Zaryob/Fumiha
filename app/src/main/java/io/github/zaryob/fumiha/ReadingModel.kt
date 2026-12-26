@@ -158,6 +158,8 @@ import io.github.zaryob.fumiha.state.readerPenPresetKeys
 import io.github.zaryob.fumiha.state.scribbleEraseTools
 import io.github.zaryob.fumiha.state.initialCatalogState
 import io.github.zaryob.fumiha.state.JumpTrail
+import io.github.zaryob.fumiha.state.returnOfferAfter
+import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.bookNotebooks
 import io.github.zaryob.fumiha.state.notebookBooks
 import io.github.zaryob.fumiha.state.liveReaderQuickTools
@@ -3326,7 +3328,7 @@ internal class ReadingModel(
         readingBook = book
         state = state.reduce("open:$id").update(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
-            "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
+            "r.prev" to 1, "r.canReturn" to false, "r.returnOffer" to 0, "r.progress" to (book.progress ?: 0),
             // The chapter count is the engine's to say; until it does, the row shows none.
             "r.part" to 0, "r.parts" to 0, "r.scr.counts" to null, "r.scr.starts" to null, "r.scr.file" to 0,
             "r.exitConfirm" to false, "r.rtl" to false, "r.flow" to "auto", "r.flowChoice" to false,
@@ -3546,10 +3548,17 @@ internal class ReadingModel(
         val now = SystemClock.elapsedRealtime()
         val sameDrag = seeking && now - lastSeekAt < SEEK_SETTLE_MS
         lastSeekAt = if (seeking) now else 0L
-        if (from != null && !sameDrag) trail.leave(from)
+        val left = from != null && !sameDrag
+        if (left) trail.leave(from)
         state = state.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
-            "r.prev" to (trail.peekBack()?.page ?: state.i("r.prev")))
+            "r.prev" to (trail.peekBack()?.page ?: state.i("r.prev")), "r.returnOffer" to returnOffer(jumped = true),
+            // The page being left still has its number on the foot line: the offer names it by that.
+            "r.returnPage" to if (left) state.screenPage else state.i("r.returnPage"))
     }
+
+    /** What is left of the foot line's offer of the way back, after a jump or a page the reader turned. */
+    private fun returnOffer(jumped: Boolean = false, turned: Boolean = false): Int =
+        returnOfferAfter(state.i("r.returnOffer"), jumped, turned, trail.canGoBack)
 
     /** A link inside the book is about to be followed. */
     fun onEpubLink() {
@@ -3571,8 +3580,9 @@ internal class ReadingModel(
             if (place.offset != null) pendingPagedCharOffset = place.offset
             displayedCoverage = null
         }
+        // The way back was taken, or undone: either way the foot line has nothing more to offer.
         state = state.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
-            "r.prev" to (trail.peekBack()?.page ?: now.page))
+            "r.prev" to (trail.peekBack()?.page ?: now.page), "r.returnOffer" to 0)
     }
 
     /** [following] is the voice turning the page, which is reading on and not a jump. */
@@ -3611,7 +3621,8 @@ internal class ReadingModel(
                         delta > 0 -> navigator.goForward()
                         else -> navigator.goBackward()
                     }
-                    if (moved) state = state.update("r.turned" to state.i("r.turned") + if (delta > 0) 1 else -1)
+                    if (moved) state = state.update("r.turned" to state.i("r.turned") + if (delta > 0) 1 else -1,
+                        "r.returnOffer" to returnOffer(turned = !following))
                     if (moved && !epub.vertical) showEpubTurnAhead(epub, forward = delta > 0)
                     if (!moved) {
                         personMove = false
@@ -3663,6 +3674,7 @@ internal class ReadingModel(
             val lastColumnIndex = (pdfRegionCount(shownPdf?.frame) - 1).coerceAtLeast(0)
             state = next.update(
                 "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"),
+                "r.returnOffer" to returnOffer(turned = command == "turn" && !following),
                 "r.pdf.panX" to 0,
                 "r.pdf.panY" to if ((steppedLayout || zoomedScroll || verticalStepped) && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
                 "r.pdf.column" to if (steppedLayout && command == "turn" && delta < 0) lastColumnIndex else 0,
@@ -3684,7 +3696,8 @@ internal class ReadingModel(
             val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
             if (jumping) leavePlace(seeking = seeking)
-            state = next.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"))
+            state = next.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"),
+                "r.returnOffer" to returnOffer(turned = command == "turn" && !following))
             displayedCoverage = null
             if (state.i("r.page") != page) speechTurn(personMoved = !following, voiceMoved = following)
         }

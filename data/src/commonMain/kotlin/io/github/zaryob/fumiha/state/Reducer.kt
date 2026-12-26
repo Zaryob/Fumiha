@@ -101,6 +101,18 @@ internal class Reducer(private var state: UiState) {
                 }
             }
             "tog" -> put(first, !flag(first))
+            // One choice sets both of the settings the screen's time is kept in.
+            "screenStay" -> when (first) {
+                "device" -> put("opt.awake", false)
+                "always" -> {
+                    put("opt.awake", true)
+                    put("opt.sleep", 0)
+                }
+                else -> first.toIntOrNull()?.takeIf { it > 0 }?.let {
+                    put("opt.awake", true)
+                    put("opt.sleep", it)
+                }
+            }
             "step" -> step(first, second.toDouble(), args[2].toDouble(), args[3].toDouble())
             "stub" -> {
                 save("msg", payload)
@@ -669,7 +681,7 @@ internal class Reducer(private var state: UiState) {
             BackLayer.ExitQuestion -> save("r.exitConfirm", false)
             BackLayer.NoteCard -> save("r.live.open", false)
             BackLayer.ToolCard -> save("r.tool.mode", null)
-            BackLayer.MenuPage -> save("r.more", null)
+            BackLayer.MenuPage -> save("r.more", menuPageAbove(text("r.more")))
             BackLayer.Menu -> menu(false)
             BackLayer.Selection -> {
                 save("r.sel", null)
@@ -737,7 +749,7 @@ internal class Reducer(private var state: UiState) {
                 flag("r.live.open") -> save("r.live.open", false)
                 text("r.tool.mode").isNotEmpty() -> save("r.tool.mode", null)
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
-                text("r.more").isNotEmpty() -> save("r.more", null)
+                text("r.more").isNotEmpty() -> save("r.more", menuPageAbove(text("r.more")))
                 text("r.panel").isNotEmpty() -> save("r.panel", null)
                 flag("r.menu") -> save("r.menu", false)
                 flag("r.ttsOptions") -> save("r.ttsOptions", false)

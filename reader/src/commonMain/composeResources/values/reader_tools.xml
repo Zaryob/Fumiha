@@ -102,7 +102,7 @@
     <string name="tools_pdf_original">Back to PDF</string>
     <string name="tools_pdf_text_smaller">Smaller text</string>
     <string name="tools_pdf_text_larger">Larger text</string>
-    <string name="tools_pdf_text_ocr">Recognized text</string>
+    <string name="tools_pdf_text_ocr">This text was read from a picture of the page and may hold mistakes.</string>
     <string name="tools_pdf_text_embedded">PDF text layer</string>
     <string name="tools_pdf_text_working">Extracting page text…</string>
     <string name="tools_pdf_text_empty">No readable text was found.</string>

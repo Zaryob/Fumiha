@@ -17,6 +17,16 @@ class ShownPagesTest {
         assertEquals(2, state.pageAtShown(2))
     }
 
+    @Test fun theWayBackIsOfferedByThePageLeftWhileTurnsRemain() {
+        val jumped = pages.update("r.page" to 3, "r.prev" to 1, "r.returnPage" to 1, "r.canReturn" to true, "r.returnOffer" to 2)
+        assertEquals(1, jumped.returnOfferPage)
+        assertEquals(null, jumped.update("r.returnOffer" to 0).returnOfferPage)
+        assertEquals(null, jumped.update("r.canReturn" to false).returnOfferPage)
+        // The page left has the number of the one shown, or none was kept: the offer is made without a number.
+        assertEquals(0, jumped.update("r.returnPage" to 3).returnOfferPage)
+        assertEquals(0, jumped.update("r.returnPage" to null).returnOfferPage)
+    }
+
     @Test fun aBookOfChaptersShowsItsPositions() {
         assertEquals(11, positions.shownPages)
         assertEquals(7, positions.update("r.page" to 3).shownPage)

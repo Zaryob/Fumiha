@@ -179,6 +179,36 @@ class ReducerTest {
         assertEquals("library", reduce(alone, "back").s("screen"))
     }
 
+    @Test fun theScreensTimeIsOneChoiceOfThree() {
+        val fresh = reader(emptyMap())
+        assertEquals("30", fresh.screenStay())
+        val device = fresh.reduce("screenStay:device")
+        assertEquals("device", device.screenStay())
+        assertFalse(device.b("opt.awake", true))
+        // The minutes last picked are kept for when a time is asked for again.
+        assertEquals(30, device.screenStayMinutes())
+        val always = device.reduce("screenStay:always")
+        assertEquals("always", always.screenStay())
+        assertTrue(always.b("opt.awake"))
+        assertEquals(0, always.i("opt.sleep", 30))
+        assertEquals(30, always.screenStayMinutes())
+        val timed = always.reduce("screenStay:45")
+        assertEquals("45", timed.screenStay())
+        assertEquals(45, timed.reduce("screenStay:device").screenStayMinutes())
+        assertEquals("45", timed.reduce("screenStay:0").screenStay())
+    }
+
+    @Test fun backFromAPageUnderAMenuPageShowsThatPage() {
+        val fonts = reader(mapOf("menu" to true, "panel" to "look", "more" to "typography/fonts"))
+        val type = fonts.reduce("back")
+        assertEquals("typography", type.s("r.more"))
+        val look = type.reduce("back")
+        assertNull(look.value("r.more"))
+        assertEquals("look", look.s("r.panel"))
+        assertEquals("typography", menuPageAbove("typography/spacing"))
+        assertNull(menuPageAbove("fonts"))
+    }
+
     @Test fun backNamesTheReaderLayersFromTheTopDown() {
         val all = mapOf(
             "exitConfirm" to true, "live" to mapOf("open" to true), "tool" to mapOf("mode" to "dictionary"), "menu" to true,

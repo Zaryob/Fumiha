@@ -84,6 +84,23 @@ data class CatalogView(
 /** Minutes the screen may be left untouched before it sleeps; 0 is off. Settings and the reader offer the same ones. */
 val screenSleepMinutes = listOf(0, 15, 30, 45, 60, 90)
 
+/** The minutes a new install waits, and the ones offered when a time is first asked for. */
+const val SCREEN_SLEEP_DEFAULT_MINUTES = 30
+
+/**
+ * When the screen goes dark while a book is read, as the one choice a phone offers: "device" leaves
+ * it to the device's own time, "always" keeps it on, and a number is the minutes the reader picked.
+ * The time counts only while the screen is kept on, so with that off there is no time to name.
+ */
+fun UiState.screenStay(): String = when {
+    !b("opt.awake", true) -> "device"
+    i("opt.sleep", SCREEN_SLEEP_DEFAULT_MINUTES) <= 0 -> "always"
+    else -> "${i("opt.sleep", SCREEN_SLEEP_DEFAULT_MINUTES)}"
+}
+
+/** The minutes the third choice stands for: the ones last picked, or the usual ones where none were. */
+fun UiState.screenStayMinutes(): Int = i("opt.sleep", SCREEN_SLEEP_DEFAULT_MINUTES).takeIf { it > 0 } ?: SCREEN_SLEEP_DEFAULT_MINUTES
+
 
 /**
  * An EPUB page has no fixed number: the same position starts other text at another font size,

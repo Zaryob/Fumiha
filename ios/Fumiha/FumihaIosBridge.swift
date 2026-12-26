@@ -2932,7 +2932,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "turn":
-            return turningPage(by: Int32(payload) ?? 0, state: state) { performTurn(action: action, payload: payload, state: state) }
+            let handled = turningPage(by: Int32(payload) ?? 0, state: state) { performTurn(action: action, payload: payload, state: state) }
+            // Each page the reader turns brings the foot line's offer of the way back one nearer its end.
+            let turned = controller.currentState()
+            let offer = turned.i(path: "r.returnOffer", default: 0)
+            if offer > 0, turned.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
+                || turned.i(path: "r.turns", default: 0) != state.i(path: "r.turns", default: 0) {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: turned, updates: ["r.returnOffer": offer - 1]))
+            }
+            return handled
 
         case "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
             if (command == "zone" || command == "zact") && state.pdfSpread() && activePdfDocument != nil {
@@ -4180,6 +4188,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.prev": page,
             "r.canReturn": true,
             "r.canForward": false,
+            // The foot line offers the way back until three pages are turned, by the number the page left had.
+            "r.returnOffer": Int32(3),
+            "r.returnPage": FumihaIosRootKt.shownPageNumber(state: before),
         ]))
     }
 

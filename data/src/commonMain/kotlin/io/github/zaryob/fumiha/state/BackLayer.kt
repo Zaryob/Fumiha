@@ -95,3 +95,9 @@ fun UiState.backLayer(notebookPen: Boolean = false, syncOffer: Boolean = false):
         else -> BackLayer.Screen
     }
 }
+
+/**
+ * The page Back shows from one of the menu's pages: the page it was opened from, which stands
+ * before the last stroke of its name, or none when it was opened from the menu's first page.
+ */
+fun menuPageAbove(page: String): String? = page.substringBeforeLast('/', "").ifEmpty { null }

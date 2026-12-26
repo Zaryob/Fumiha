@@ -185,6 +185,8 @@
     <string name="reader_make_default">Varsayılan yap</string>
     <string name="reader_look_spacing">Aralık ve kenar</string>
     <string name="reader_look_text_layout">Metin düzeni</string>
+    <string name="reader_look_type_settings">Yazı ayarları</string>
+    <string name="reader_look_type_more">Yazı tipi ve öbür ayarlar</string>
     <string name="reader_margin">Kenar</string>
     <string name="reader_margin_narrow">Dar</string>
     <string name="reader_margin_balanced">Dengeli</string>
@@ -237,6 +239,7 @@
     <string name="reader_menu_light">Işık</string>
     <string name="reader_menu_refresh">Ekran yenileme</string>
     <string name="reader_trail_back">Geri dön</string>
+    <string name="reader_trail_back_page">%1$d. sayfaya dön</string>
     <string name="reader_trail_forward">İleri git</string>
     <string name="reader_split_on">Açık</string>
     <string name="reader_time_about">yaklaşık %1$s</string>

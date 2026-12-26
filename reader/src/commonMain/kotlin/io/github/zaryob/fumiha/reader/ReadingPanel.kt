@@ -107,6 +107,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import io.github.zaryob.fumiha.state.minutesLeftInBook
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.state.screenSleepMinutes
+import io.github.zaryob.fumiha.state.screenStay
+import io.github.zaryob.fumiha.state.screenStayMinutes
 import io.github.zaryob.fumiha.state.inkMarkGroups
 import io.github.zaryob.fumiha.state.inkSheetPage
 import io.github.zaryob.fumiha.state.InkSnippet
@@ -707,11 +709,33 @@ internal fun DisplayControls(state: UiState) {
 /** At bedtime, from the book itself: how long the reader may be left untouched before the screen sleeps. */
 @Composable
 private fun SleepControls(state: UiState) {
+    // A phone has one choice of three, as its settings have; the times stand under it once it is a time.
+    if (phoneReader()) {
+        val stay = state.screenStay()
+        val minutes = state.screenStayMinutes()
+        LabeledChoices(tr("Okurken ekran ne zaman kapansın")) { modifier ->
+            Segment(
+                listOf(
+                    Choice(tr("Telefonun süresi"), "screenStay:device", stay == "device"),
+                    Choice(tr("Hep açık"), "screenStay:always", stay == "always"),
+                    Choice(tr("$minutes dk"), "screenStay:$minutes", stay == "$minutes"),
+                ),
+                modifier.testTag("reader-screen-stay"),
+            )
+        }
+        if (stay != "device" && stay != "always") Segment(
+            screenSleepMinutes.filter { it > 0 }.map { Choice(tr("$it dk"), "screenStay:$it", it == minutes) },
+            Modifier.fillMaxWidth().testTag("reader-screen-minutes"),
+        )
+        return
+    }
     LabeledSegment(
         state, tr("Uyku zamanlayıcısı"), "opt.sleep",
         *screenSleepMinutes.map { "$it" to tr(if (it == 0) "Kapalı" else "$it dk") }.toTypedArray(),
     )
-    Caption(tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"))
+    // The time is the limit of keeping the screen on: with that off it does nothing, and the row says so.
+    Caption(tr(if (state.b("opt.awake", true)) "Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"
+        else "“Okurken ekranı açık tut” kapalıyken bu süre işlemez; ekran cihazın kendi süresinde kapanır"))
 }
 
 /** How the panel redraws: the update mode, and how many page turns pass between full refreshes. */
@@ -1747,7 +1771,7 @@ internal fun Strong(label: String, modifier: Modifier = Modifier) =
     Text(tr(label), modifier, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 
 @Composable
-private fun themePresets(state: UiState): List<Pair<String, String>> {
+internal fun themePresets(state: UiState): List<Pair<String, String>> {
     val custom0 = state.customTheme(0)
     val custom1 = state.customTheme(1)
     val custom0Label = if (custom0.name == "Özel 1") stringResource(Res.string.reader_theme_custom_1) else custom0.name
@@ -1766,7 +1790,7 @@ private fun themePresets(state: UiState): List<Pair<String, String>> {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThemePresetSection(state: UiState, presets: List<Pair<String, String>> = themePresets(state), showHeading: Boolean = true) {
+internal fun ThemePresetSection(state: UiState, presets: List<Pair<String, String>> = themePresets(state), showHeading: Boolean = true) {
     val dispatch = LocalDispatch.current
     val active = state.s("r.theme")
     val editingSlot = when (active) {
@@ -1850,6 +1874,8 @@ private fun BackgroundColorRow(state: UiState) {
 @Composable
 private fun LookFlow(state: UiState): Boolean {
     if (state.catalog != null) {
+        // A phone's menu has these pages in a form of its own; what each control does is the same.
+        if (phoneMenuForm()) return PhoneLookFlow(state)
         when (state.s("r.more")) {
             "themes" -> {
                 SubListBackRow(tr("Tema"))
@@ -1947,8 +1973,8 @@ private fun LiveSpacingControls(state: UiState) {
 }
 
 @Composable
-private fun LiveTextLayoutControls(state: UiState) {
-    ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
+internal fun LiveTextLayoutControls(state: UiState, weight: Boolean = true) {
+    if (weight) ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
     LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
     LabeledSegment(state, "Sütun", "r.a.cols", "auto" to epubAutoColumnsLabel(), "1" to "Tek", "2" to "Çift")
     // Two columns need a page that is wide enough and wider than it is tall. The choice is kept
@@ -1982,7 +2008,7 @@ private const val TWO_COLUMN_SCREEN_DP = 600
 
 /** Which books the look applies to, kept with the themes: a theme is what gets made the default or reset. */
 @Composable
-private fun AppearanceScope(state: UiState) {
+internal fun AppearanceScope(state: UiState) {
     Scope(state)
     MenuListRow(stringResource(Res.string.reader_make_default), "saveDefaultAppearance", trailing = "", lastRow = state.s("r.scope") != "book")
     if (state.s("r.scope") == "book") {
@@ -1990,7 +2016,7 @@ private fun AppearanceScope(state: UiState) {
     }
 }
 
-private fun fontLabel(state: UiState, key: String): String = when (key) {
+internal fun fontLabel(state: UiState, key: String): String = when (key) {
     "sans" -> "Sans"
     "mono" -> "Mono"
     "accessible_dfa" -> "AccessibleDfA"
@@ -2000,10 +2026,10 @@ private fun fontLabel(state: UiState, key: String): String = when (key) {
     else -> "Serif"
 }
 
+/** The faces a book can be set in, each with the font its name is shown in. */
 @Composable
-private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
+internal fun readerFontFaces(state: UiState, includeDyslexic: Boolean): List<Pair<String, FontFamily>> {
     val live = state.catalog != null
-    val active = state.s("r.f.family")
     val customPath = state.s("r.f.customPath")
     val accessibleDfa = rememberReaderPreviewFont(assetPath = "readium/readium-css/fonts/AccessibleDfA.otf")
     val iaDuospace = rememberReaderPreviewFont(assetPath = "readium/readium-css/fonts/iAWriterDuospace-Regular.ttf")
@@ -2022,6 +2048,14 @@ private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
             add("custom" to (customFont ?: FontFamily.Serif))
         }
     }
+    return cards
+}
+
+@Composable
+private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
+    val live = state.catalog != null
+    val active = state.s("r.f.family")
+    val cards = readerFontFaces(state, includeDyslexic)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!live) {

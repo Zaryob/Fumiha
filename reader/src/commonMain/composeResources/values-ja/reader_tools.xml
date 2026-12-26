@@ -102,7 +102,7 @@
     <string name="tools_pdf_original">PDF に戻る</string>
     <string name="tools_pdf_text_smaller">文字を小さく</string>
     <string name="tools_pdf_text_larger">文字を大きく</string>
-    <string name="tools_pdf_text_ocr">認識されたテキスト</string>
+    <string name="tools_pdf_text_ocr">このテキストはページの画像から読み取ったもので、誤りがあるかもしれません。</string>
     <string name="tools_pdf_text_embedded">PDF テキストレイヤー</string>
     <string name="tools_pdf_text_working">ページのテキストを抽出しています…</string>
     <string name="tools_pdf_text_empty">読み取れるテキストが見つかりませんでした。</string>

@@ -34,3 +34,17 @@ class JumpTrail<T : Any> {
 
     private companion object { const val LIMIT = 50 }
 }
+
+/** How many page turns the foot line goes on offering the way back from a jump. */
+const val RETURN_OFFER_TURNS = 3
+
+/**
+ * What is left of the offer of the way back, of which [left] turns remained: a jump makes it anew,
+ * each page the reader turns brings it one nearer its end, and without a way back there is none.
+ */
+fun returnOfferAfter(left: Int, jumped: Boolean, turned: Boolean, canReturn: Boolean): Int = when {
+    !canReturn -> 0
+    jumped -> RETURN_OFFER_TURNS
+    turned -> (left - 1).coerceAtLeast(0)
+    else -> left
+}

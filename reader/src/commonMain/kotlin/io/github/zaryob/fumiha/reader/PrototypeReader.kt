@@ -111,6 +111,7 @@ import io.github.zaryob.fumiha.state.minutesLeftInBook
 import io.github.zaryob.fumiha.state.minutesLeftInChapter
 import io.github.zaryob.fumiha.state.readerTabs
 import io.github.zaryob.fumiha.state.touchZoneIndex
+import io.github.zaryob.fumiha.state.returnOfferPage
 import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.screenPages
 import io.github.zaryob.fumiha.state.shownPages
@@ -180,9 +181,7 @@ fun PrototypeReader(
             "qbset" -> QuickSettings(state, modifier)
             else -> when {
                 state.b("r.err") -> ReaderError(state, modifier)
-                state.b("r.loading") -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(Res.string.reader_opening))
-                }
+                state.b("r.loading") -> OpeningScreen(state, modifier)
                 else -> ReadingScreen(state, modifier, pageContent, comparisonContent, companion)
             }
         }
@@ -1550,9 +1549,24 @@ private fun ReadingStatus(
             }
             if (state.b("r.statusClock")) Text(deviceStatusText(), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
-        Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else chapterProgress, Modifier.weight(1f).testTag("reader-status-middle"),
-            color = statusInk, fontSize = 13.sp, lineHeight = 16.sp, maxLines = if (phone) 2 else 1,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        // After a jump the middle is the way back to the page left, until three pages are turned.
+        val back = state.returnOfferPage.takeIf { phoneLine && !hint }
+        if (back != null) {
+            val label = if (back > 0) stringResource(Res.string.reader_trail_back_page, back) else stringResource(Res.string.reader_trail_back)
+            Row(
+                Modifier.weight(1f).fillMaxHeight().testTag("reader-status-return").semantics { contentDescription = label }
+                    .action("backpos", role = Role.Button),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon("back", Modifier.size(16.dp), statusInk)
+                Text(label, color = statusInk, fontSize = stripTextSize(13), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        } else Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else chapterProgress, Modifier.weight(1f).testTag("reader-status-middle"),
+            // A phone's two lines stand in the row's height in large type too.
+            color = statusInk, fontSize = if (phoneLine) stripTextSize(13) else 13.sp, lineHeight = if (phoneLine) stripTextSize(16) else 16.sp,
+            maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(
             "$displayed / $total",
             end.testTag("reader-page-indicator"),

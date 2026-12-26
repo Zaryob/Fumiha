@@ -184,6 +184,8 @@
     <string name="reader_make_default">デフォルトにする</string>
     <string name="reader_look_spacing">行間と余白</string>
     <string name="reader_look_text_layout">テキストの配置</string>
+    <string name="reader_look_type_settings">文字の設定</string>
+    <string name="reader_look_type_more">書体とその他の設定</string>
     <string name="reader_margin">余白</string>
     <string name="reader_margin_narrow">狭い</string>
     <string name="reader_margin_balanced">標準</string>
@@ -234,6 +236,7 @@
     <string name="reader_menu_light">ライト</string>
     <string name="reader_menu_refresh">画面の更新</string>
     <string name="reader_trail_back">戻る</string>
+    <string name="reader_trail_back_page">%1$dページに戻る</string>
     <string name="reader_trail_forward">進む</string>
     <string name="reader_split_on">表示中</string>
     <string name="reader_time_about">約%1$s</string>

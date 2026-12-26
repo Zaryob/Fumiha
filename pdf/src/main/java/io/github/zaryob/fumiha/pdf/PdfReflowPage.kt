@@ -4,19 +4,23 @@ import android.graphics.Bitmap
 import android.graphics.Typeface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -29,16 +33,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_BOTTOM_DEFAULT
@@ -228,6 +237,9 @@ fun PdfReflowPage(
                                 .padding(start = marginDp, top = topPadDp, end = marginDp, bottom = bottomPadDp),
                             verticalArrangement = Arrangement.spacedBy((fontSize * 0.72f).dp),
                         ) {
+                            // Text read from a picture of the page says so before it begins, with the
+                            // way to the page itself beside it.
+                            if (pageContent.recognized) DisableSelection { ReflowReadNote(pageTextColor, dispatch) }
                             pageContent.items.forEach { item ->
                                 when (item) {
                                     is ReflowItem.Heading -> {
@@ -270,6 +282,29 @@ fun PdfReflowPage(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReflowReadNote(textColor: Color, dispatch: (String) -> Unit) {
+    val back = stringResource(R.string.tools_reflow_back_original)
+    Row(
+        Modifier.fillMaxWidth().testTag("reflow-read-note").drawBehind {
+            drawLine(textColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+        },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.tools_reflow_read_note), Modifier.weight(1f).padding(vertical = 6.dp),
+            color = textColor, fontSize = 13.sp, lineHeight = 18.sp)
+        Box(
+            Modifier.heightIn(min = 48.dp).testTag("reflow-read-back")
+                .clickable(role = Role.Button) { dispatch("pdfReflowBack") },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(back, color = textColor, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
+                textDecoration = TextDecoration.Underline)
         }
     }
 }

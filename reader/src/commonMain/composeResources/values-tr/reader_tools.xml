@@ -102,7 +102,7 @@
     <string name="tools_pdf_original">PDF’ye dön</string>
     <string name="tools_pdf_text_smaller">Yazıyı küçült</string>
     <string name="tools_pdf_text_larger">Yazıyı büyüt</string>
-    <string name="tools_pdf_text_ocr">OCR ile çıkarılan metin</string>
+    <string name="tools_pdf_text_ocr">Bu metin sayfanın görüntüsünden okundu, hata olabilir.</string>
     <string name="tools_pdf_text_embedded">PDF metin katmanı</string>
     <string name="tools_pdf_text_working">Sayfanın metni çıkarılıyor…</string>
     <string name="tools_pdf_text_empty">Okunabilir metin bulunamadı.</string>

@@ -65,6 +65,8 @@ import io.github.zaryob.fumiha.state.DAILY_GOAL_MIN
 import io.github.zaryob.fumiha.state.DAILY_GOAL_STEP
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.screenSleepMinutes
+import io.github.zaryob.fumiha.state.screenStay
+import io.github.zaryob.fumiha.state.screenStayMinutes
 import io.github.zaryob.fumiha.state.CatalogNoteKind
 import io.github.zaryob.fumiha.state.CatalogNoteResult
 import io.github.zaryob.fumiha.state.CatalogView
@@ -519,6 +521,8 @@ private sealed interface SettingControl {
     data class Buttons(val buttons: List<Pair<String, String>>) : SettingControl
     data class Switch(val path: String) : SettingControl
     data class Options(val path: String, val values: List<Pair<String, String>>) : SettingControl
+    /** Choices that each do something of their own, where one path's values are not enough. */
+    data class Choices(val choices: List<Choice>) : SettingControl
     data class Number(val path: String, val min: Double, val max: Double, val step: Double) : SettingControl
 }
 
@@ -621,7 +625,23 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             options("r.rf.every", "0" to stringResource(Res.string.catalog_device_refresh_default), "1" to "1", "3" to "3", "5" to "5",
                 "10" to "10", "20" to "20", "30" to "30", "50" to "50"),
         ))
-        add(SettingEntry(
+        // A phone has one choice of three in the place of the switch and the timer: the two said
+        // one thing between them, and the timer did nothing while the switch was off.
+        val phone = !LocalEInk.current && LocalWindowLayout.current.let { it.isSpecified && it.isSmallScreen }
+        val oneChoice = phone && showsSleepTimer(state.catalog)
+        if (oneChoice) {
+            val stay = state.screenStay()
+            val minutes = state.screenStayMinutes()
+            add(SettingEntry("Okurken ekran ne zaman kapansın", control = SettingControl.Choices(listOf(
+                Choice(tr("Telefonun süresi"), "screenStay:device", stay == "device"),
+                Choice(tr("Hep açık"), "screenStay:always", stay == "always"),
+                Choice(tr("$minutes dk"), "screenStay:$minutes", stay == "$minutes"),
+            ))))
+            // The times to pick from stand under the choice once it is a time.
+            if (stay != "device" && stay != "always") add(SettingEntry("Süre", control = SettingControl.Choices(
+                screenSleepMinutes.filter { it > 0 }.map { Choice(tr("$it dk"), "screenStay:$it", it == minutes) },
+            )))
+        } else add(SettingEntry(
             "Okurken ekranı açık tut",
             tr(if (state.b("opt.awakeRefused")) "Cihaz ekranı açık tutmaya izin vermiyor" else "Kitap açıkken ekran kendiliğinden kararmaz"),
             toggle("opt.awake"),
@@ -640,10 +660,12 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             control = options("r.turnAnim", "none" to tr("Yok"), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),
         ))
         // A row is only shown where the timer is honoured.
-        if (showsSleepTimer(state.catalog)) {
+        if (showsSleepTimer(state.catalog) && !oneChoice) {
             add(SettingEntry(
                 "Uyku zamanlayıcısı",
-                tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"),
+                // The time is the limit of keeping the screen on: with that off it does nothing, and the row says so.
+                tr(if (state.b("opt.awake", true)) "Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"
+                    else "“Okurken ekranı açık tut” kapalıyken bu süre işlemez; ekran cihazın kendi süresinde kapanır"),
                 options("opt.sleep", *screenSleepMinutes.map { "$it" to if (it == 0) "Kapalı" else "$it dk" }.toTypedArray()),
             ))
         }
@@ -977,6 +999,7 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                     control.values,
                     Modifier.fillMaxWidth(),
                 )
+                is SettingControl.Choices -> Segment(control.choices, Modifier.fillMaxWidth())
                 is SettingControl.Number -> Control(
                     control.path, "", state.n(control.path), control.min, control.max, control.step,
                     modifier = Modifier.fillMaxWidth(),
@@ -990,7 +1013,7 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
     // A button or a switch fits beside its name on any screen; only what is as wide as the row goes under it.
     val small = control is SettingControl.Button || control is SettingControl.Switch
     // Many choices in a row need the row's whole width to be read, on a wide screen too.
-    val crowded = control is SettingControl.Options && control.values.size > 4
+    val crowded = (control is SettingControl.Options && control.values.size > 4) || control is SettingControl.Choices
     if (small && LocalDensity.current.fontScale <= 1.3f) MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         label(Modifier.weight(1f))
         input(Modifier)

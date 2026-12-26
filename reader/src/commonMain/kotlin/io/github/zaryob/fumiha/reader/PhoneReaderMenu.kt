@@ -158,7 +158,9 @@ internal fun PhoneReaderMenu(
                 }
             }
         } else {
-            val list = panel == "more" || panel == "notebook"
+            // The typefaces and the spacing are lists too: their rows stand one on the other.
+            val list = panel == "more" || panel == "notebook" ||
+                (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing"))
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
                 panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)

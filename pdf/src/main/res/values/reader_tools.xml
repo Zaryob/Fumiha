@@ -17,6 +17,7 @@
     <string name="tools_reflow_ocr_button">Recognize this page (OCR)</string>
     <string name="tools_reflow_ocr_running">Recognizing page text…</string>
     <string name="tools_reflow_back_original">Back to original page</string>
+    <string name="tools_reflow_read_note">This text was read from a picture of the page and may hold mistakes.</string>
     <string name="tools_reflow_empty_after_ocr">No readable text was found on this page.</string>
     <string name="tools_pdf_text_working">Extracting page text…</string>
     <string name="tools_pdf_text_error">Could not extract text from this page.</string>
