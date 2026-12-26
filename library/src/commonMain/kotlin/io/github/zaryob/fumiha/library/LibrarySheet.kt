@@ -62,10 +62,48 @@ import androidx.compose.ui.semantics.Role
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.tr
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.rememberUpdatedState
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.outsideTap
+import io.github.zaryob.fumiha.core.ui.veil
+
+/** The sheets [LibrarySheet] draws, by the names `sheet` keeps them under. */
+private val librarySheets = setOf(
+    "add", "source", "home", "sort", "filter", "authors", "book", "elsewhere",
+    "newShelf", "newShelfWith", "renameShelf", "deleteShelf", "shelfpick", "del",
+)
+
+/** Whether one of the library's sheets is open. */
+internal fun UiState.librarySheetOpen(): Boolean = s("sheet") in librarySheets
+
+/**
+ * The library's sheet along the foot, with the ground beside it. A touch on that ground puts the
+ * sheet away and goes no further: it used to open the book that lay under the finger. For a
+ * question that is its "Vazgeç", and the list of authors goes back to the filters it came from.
+ * [above] stands on the sheet's upper edge, for the library's message.
+ */
+@Composable
+internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier, above: @Composable () -> Unit = {}) {
+    if (!state.librarySheetOpen()) return
+    val sheet = state.s("sheet")
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    val outside = if (sheet == "authors") "sheet:filter" else "sheet:$sheet"
+    // Only a phone dims what is behind; a tablet keeps the books as they are, and e-ink never dims.
+    val ground = if (LocalWindowLayout.current.isSmallScreen) Modifier.veil() else Modifier
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(ground).outsideTap { dispatch(outside) })
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            above()
+            SheetBody(state, itemCount, Modifier.weight(1f, fill = false).consumeBackgroundTaps())
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
+private fun SheetBody(state: UiState, itemCount: Int, modifier: Modifier) {
     val sheet = state.s("sheet")
     val close = "sheet:$sheet"
     val book = state.books.firstOrNull { it.id == state.i("lib.book") }
@@ -149,10 +187,13 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 cursorBrush = SolidColor(Ink),
                 singleLine = true,
             )
+            val used = clean.lowercase() in existing
+            // A dimmed button with nothing said left the reader guessing what was wrong with the name.
+            if (used) LibraryText(stringResource(Res.string.catalog_shelf_name_used))
             T(
                 stringResource(Res.string.catalog_save),
                 "catalog:$sheet:$clean",
-                disabled = clean.isBlank() || clean.lowercase() in existing,
+                disabled = clean.isBlank() || used,
             )
         }
         "renameShelf" -> {
@@ -162,6 +203,14 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 Sheet(stringResource(Res.string.catalog_rename_shelf), close, modifier.imePadding()) {
                     var name by remember(catalogId, shelf.n) { mutableStateOf(shelf.n) }
                     val clean = name.trim()
+                    val others = remember(state.shelves, catalogId) {
+                        state.shelves.filter { it.catalogId != catalogId }.mapTo(mutableSetOf()) { it.n.trim().lowercase() }
+                    }
+                    val reason = when {
+                        clean == shelf.n -> Res.string.catalog_shelf_name_same
+                        clean.lowercase() in others -> Res.string.catalog_shelf_name_used
+                        else -> null
+                    }
                     LibraryText(stringResource(Res.string.catalog_shelf_name))
                     BasicTextField(
                         name,
@@ -171,10 +220,11 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                         cursorBrush = SolidColor(Ink),
                         singleLine = true,
                     )
+                    if (reason != null) LibraryText(stringResource(reason))
                     T(
                         stringResource(Res.string.catalog_save),
                         "catalog:renameShelf:$catalogId:$clean",
-                        disabled = clean.isBlank() || clean == shelf.n,
+                        disabled = clean.isBlank() || reason != null,
                     )
                 }
             }
@@ -297,7 +347,22 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
         "favorites" -> stringResource(Res.string.lib_source_favorites)
         else -> stringResource(Res.string.lib_all_documents)
     }
-    Sheet(tr("Filtrele"), close, modifier) {
+    // The last row stays under the filters while they scroll: "Temizle" and the count are what a
+    // long list of tags pushed off the screen.
+    Sheet(tr("Filtrele"), close, modifier, foot = {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            T(stringResource(Res.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"), wrapLabel = true)
+            if (state.elsewhere.isNotEmpty()) {
+                T(stringResource(Res.string.lib_elsewhere_show), "tog:lib.elsewhereHidden", selected = !state.b("lib.elsewhereHidden"))
+            }
+            T("Temizle", "clearf")
+            LibraryText(bookCount(itemCount), Modifier.padding(top = 12.dp), bold = true)
+        }
+    }) {
         if (activeSummary.isNotEmpty()) {
             LibraryText("$activeSummary · ${bookCount(itemCount)}", bold = true)
         }
@@ -322,18 +387,6 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
                     if (group == "author") T("Tüm yazarlar…", if (state.catalog != null) "sheet:authors" else "stub:Yazar listesi sayfalı seçicide açılır")
                 }
             }
-        }
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            T(stringResource(Res.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"), wrapLabel = true)
-            if (state.elsewhere.isNotEmpty()) {
-                T(stringResource(Res.string.lib_elsewhere_show), "tog:lib.elsewhereHidden", selected = !state.b("lib.elsewhereHidden"))
-            }
-            T("Temizle", "clearf")
-            LibraryText(bookCount(itemCount), Modifier.padding(top = 12.dp), bold = true)
         }
     }
 }

@@ -542,8 +542,8 @@ class ReadingActivity : FragmentActivity() {
                     if (landscape != (direction == "landscape")) model.report(getString(R.string.orientation_held_by_device))
                 }
             }
-            BackHandler(enabled = state.s("screen") != "library" || state.s("lib.source") != "all" ||
-                state.s("sheet").isNotEmpty() || state.b("lib.select")) { dispatch("back") }
+            // Back is the app's for as long as something is open; with nothing left it leaves the app.
+            BackHandler(enabled = model.backLayer() != io.github.zaryob.fumiha.state.BackLayer.Leave) { dispatch("back") }
             val overlayBounds = remember { mutableStateMapOf<String, BooxRect>() }
             val refreshDocument = model.document.takeIf { state.s("screen") == "reader" }
             val refreshProfile = state.s("r.rf.mode")

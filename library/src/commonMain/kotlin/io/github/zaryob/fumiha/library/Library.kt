@@ -150,17 +150,6 @@ fun PrototypeLibrary(
             else -> LibraryHome(state, contentMod, supportedFormats)
         }
     }
-    // What just happened, or did not, stands over the books in full, and over a book's open card
-    // too: on the heading's line it was small, grey and cut short, and pushed the heading out on a phone.
-    val message = state.s("msg")
-    if (message.isNotEmpty() && state.s("screen") == "library") {
-        LibraryText(
-            tr(message),
-            Modifier.align(Alignment.TopCenter).padding(start = 16.dp, end = 16.dp, top = 64.dp).widthIn(max = 560.dp)
-                .background(Paper).border(1.5.dp, Ink).padding(horizontal = 18.dp, vertical = 12.dp).testTag("library-message"),
-            size = 15, bold = true, color = Ink, align = TextAlign.Center,
-        )
-    }
     NearbyShareDialog(state)
     FolderScanOffer(state)
     }
@@ -723,8 +712,24 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
             }
         }
         }
-        LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter))
+        // What just happened, or did not, stands in a row of its own at the foot, above the page
+        // line, and on the upper edge of a sheet that is open: at the top it lay over the heading.
+        val said: @Composable () -> Unit = { LibraryMessage(state.s("msg")) }
+        if (state.librarySheetOpen()) LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter), above = said)
+        else Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (firstRun || selection) 0.dp else footerHeight)) { said() }
     }
+}
+
+/** The library's message, framed, in full; nothing is drawn while there is none. */
+@Composable
+private fun LibraryMessage(message: String) {
+    if (message.isEmpty()) return
+    LibraryText(
+        tr(message),
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 560.dp)
+            .background(Paper).border(1.5.dp, Ink).padding(horizontal = 18.dp, vertical = 12.dp).testTag("library-message"),
+        size = 15, bold = true, color = Ink, align = TextAlign.Center,
+    )
 }
 
 private val HERO_COVER = 116.dp

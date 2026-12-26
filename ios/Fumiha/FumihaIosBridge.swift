@@ -2991,10 +2991,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 ]))
                 return true
             }
-            if command == "back" && !state.b(path: "r.menu", default: false) && ["doc", "other"].contains(state.s(path: "r.split", default: "")) {
-                closeComparison(state: state)
-                return true
-            }
             rememberPageRegions()
             persistCurrentBookPosition(from: state)
             controller.reduceAction(action: action)

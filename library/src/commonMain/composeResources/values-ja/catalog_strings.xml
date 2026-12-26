@@ -18,6 +18,8 @@
     <string name="catalog_favorite">お気に入りに追加</string>
     <string name="catalog_remove_favorite">お気に入りから削除</string>
     <string name="catalog_shelf_name">本棚の名前</string>
+    <string name="catalog_shelf_name_used">この名前の本棚はすでにあります。</string>
+    <string name="catalog_shelf_name_same">本棚はすでにこの名前です。</string>
     <string name="catalog_rename_shelf">本棚の名前を変更</string>
     <string name="catalog_delete_shelf">本棚を削除</string>
     <string name="catalog_delete_shelf_confirm">本棚「%1$s」を削除しますか？中の本はライブラリに残ります。</string>

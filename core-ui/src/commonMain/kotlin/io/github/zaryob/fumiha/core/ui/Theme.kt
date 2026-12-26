@@ -225,6 +225,15 @@ fun Modifier.consumeBackgroundTaps(): Modifier = pointerInput(Unit) {
 }
 
 /**
+ * The ground behind a sheet or a window: it takes every touch, so none reaches what lies behind,
+ * and tells of a tap, which puts the sheet away or gives the window its quiet answer.
+ */
+fun Modifier.outsideTap(onTap: () -> Unit): Modifier = composed {
+    val tap by rememberUpdatedState(onTap)
+    pointerInput(Unit) { detectTapGestures { tap() } }
+}
+
+/**
  * Registers this composable's root bounds with the nearest Onyx `TouchHelper` host so floating
  * toolbars and live cards become finger-clickable `excludeRect` regions when stylus scribble is active.
  * One [key] names one thing on screen: two registered under the same name take each other's place.

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -445,6 +447,8 @@ fun Sheet(
     modifier: Modifier = Modifier,
     /** A question that offers its own ways out may stand without the header's close. */
     showClose: Boolean = true,
+    /** What stays in sight under a long sheet while the rest scrolls, as its header does above. */
+    foot: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -466,7 +470,14 @@ fun Sheet(
                 if (showClose) T("Kapat", closeAction)
             }
         }
-        content()
+        // A sheet taller than the room it is given scrolls between its header and its foot; the
+        // last rows used to stand out of reach below the screen. One that fits is laid out as before.
+        Column(
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+        foot?.invoke(this)
     }
 }
 

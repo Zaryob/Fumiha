@@ -60,6 +60,10 @@ import io.github.zaryob.fumiha.engine.speechSegments
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.library.BookOpening
 import io.github.zaryob.fumiha.reader.PdfOcrMode
+import io.github.zaryob.fumiha.reader.putPenAway
+import io.github.zaryob.fumiha.reader.sideCloseActionOf
+import io.github.zaryob.fumiha.state.BackLayer
+import io.github.zaryob.fumiha.state.backLayer
 import io.github.zaryob.fumiha.reader.PdfOcrRun
 import io.github.zaryob.fumiha.reader.PdfOcrSnapshot
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1740,27 +1744,40 @@ internal class ReadingModel(
             "pdfManualCropReset" -> if (document is FixedPageDocument) {
                 state = state.update("r.pdf.cropRect" to "", "r.pdf.cropRectOdd" to "", "r.pdf.panX" to 0, "r.pdf.panY" to 0)
             }
-            "back" -> when {
-                pdfOcr != null -> closePdfOcr()
-                pdfText != null -> closePdfText()
-                bookMap != null -> bookMap = null
-                // A selection, a note or any other open tool is on top of the page: Back puts it away
-                // before the reader is left.
-                state.s("r.tool.mode").isNotEmpty() -> dismissTool()
-                state.b("r.scrap.full") -> closeScrapbookOverlay()
-                state.value("r.returnNote.scrapPage") != null && !state.b("r.menu") -> returnToNotebook()
-                state.b("r.scrap.highlights") -> state = state.update("r.scrap.highlights" to false)
-                state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") -> {
-                    state = state.update("r.pdf.cropSelect" to false, "r.pdf.regionSelect" to false, "msg" to "")
+            "back" -> {
+                val layer = backLayer()
+                when {
+                    // The question from a nearby device stands over everything else on screen.
+                    layer == BackLayer.NearbyReceive -> refuseNearby()
+                    pdfOcr != null -> closePdfOcr()
+                    pdfText != null -> closePdfText()
+                    bookMap != null -> bookMap = null
+                    // A note, a dictionary card or any other open tool is on top of the page: Back
+                    // puts it away before anything under it.
+                    layer == BackLayer.ToolCard -> dismissTool()
+                    state.b("r.scrap.full") -> closeScrapbookOverlay()
+                    state.value("r.returnNote.scrapPage") != null && !state.b("r.menu") -> returnToNotebook()
+                    state.b("r.scrap.highlights") -> state = state.update("r.scrap.highlights" to false)
+                    state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") -> {
+                        state = state.update("r.pdf.cropSelect" to false, "r.pdf.regionSelect" to false, "msg" to "")
+                    }
+                    state.b("r.pdf.select") -> {
+                        pdfSelectionJob?.cancel()
+                        state = state.update("r.pdf.select" to false, "msg" to "")
+                    }
+                    layer == BackLayer.Selection && state.s("r.tool.mode").isNotEmpty() -> dismissTool()
+                    layer == BackLayer.NotebookPen -> {
+                        scrapbook.penPanel = null
+                        scrapbook.putPenAway()
+                    }
+                    // The page beside the book closes as its own button closes it: the notebook is
+                    // remembered and saved, a translation stopped, a second book put away.
+                    layer == BackLayer.SidePage -> dispatch(sideCloseActionOf(state))
+                    layer == BackLayer.NearbySend -> stopNearbySend()
+                    layer == BackLayer.SyncOffer -> settleSyncOffer()
+                    state.s("screen") == "notes" && !state.b("notes.browse") && state.b("notes.fromShelf") -> dispatch("notesIndex")
+                    else -> reduce(action)
                 }
-                state.b("r.pdf.select") -> {
-                    pdfSelectionJob?.cancel()
-                    state = state.update("r.pdf.select" to false, "msg" to "")
-                }
-                !state.b("r.menu") && state.s("r.split") in COMPARISON_SPLITS -> closeComparison()
-                state.s("sheet") == "authors" -> reduce("sheet:filter")
-                state.s("screen") == "notes" && !state.b("notes.browse") && state.b("notes.fromShelf") -> dispatch("notesIndex")
-                else -> reduce(action)
             }
             // An old shortcut may still name the removed drawing split; it opens the notebook.
             "set" -> {
@@ -7288,6 +7305,15 @@ internal class ReadingModel(
             showDriveState()
         }
     }
+
+    /**
+     * What Back closes now, with what only this model knows: whether the notebook beside the book
+     * has its pen out, and whether the sync question is showing over the library.
+     */
+    fun backLayer(): BackLayer = state.backLayer(
+        notebookPen = state.s("r.split") == "text" && (scrapbook.mode == "pen" || scrapbook.penBarOpen),
+        syncOffer = syncOfferGate.showing != null,
+    )
 
     /** The question about syncing is asked once; answering it either way settles it. */
     fun settleSyncOffer() {

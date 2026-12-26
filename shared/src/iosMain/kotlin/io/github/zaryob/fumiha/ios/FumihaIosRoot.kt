@@ -89,6 +89,8 @@ import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.BackLayer
+import io.github.zaryob.fumiha.state.backLayer
 import io.github.zaryob.fumiha.state.epubInkLayout
 import io.github.zaryob.fumiha.state.epubInkSheet
 import io.github.zaryob.fumiha.state.INK_ANCHOR
@@ -133,6 +135,7 @@ import io.github.zaryob.fumiha.reader.NotebookPreview
 import io.github.zaryob.fumiha.reader.PDF_NOTEBOOK_MAX_PAGES
 import io.github.zaryob.fumiha.reader.PdfFigureBox
 import io.github.zaryob.fumiha.reader.PdfOcrRun
+import io.github.zaryob.fumiha.reader.putPenAway
 import io.github.zaryob.fumiha.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.reader.PdfOcrView
 import io.github.zaryob.fumiha.reader.PdfTextDialog
@@ -1081,6 +1084,33 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         if (voices != null && (action == "dismissTool" || action == "back")) {
             voices = null
             return
+        }
+        // Back asks the one list what lies on top. What only the platform can close goes through
+        // the action its own button sends; the rest is the reducer's, by the same list.
+        if (action == "back") {
+            val notebook = notebookHost.scrapbook
+            val layer = state.backLayer(
+                notebookPen = state.s("r.split") == "text" && (notebook.mode == "pen" || notebook.penBarOpen),
+                syncOffer = syncOfferGate.showing != null,
+            )
+            val closes = when (layer) {
+                BackLayer.NearbyReceive -> "share:refuse"
+                BackLayer.NearbySend -> "share:stop"
+                BackLayer.SyncOffer -> "sync:later"
+                BackLayer.ToolCard -> "dismissTool"
+                BackLayer.Selection -> if (state.s("r.tool.mode").isNotEmpty()) "dismissTool" else null
+                BackLayer.SidePage -> io.github.zaryob.fumiha.reader.sideCloseActionOf(state)
+                else -> null
+            }
+            if (layer == BackLayer.NotebookPen) {
+                notebook.penPanel = null
+                notebook.putPenAway()
+                return
+            }
+            if (closes != null) {
+                performAction(closes)
+                return
+            }
         }
         if (action == "closeBookMap" || action.startsWith("pdfPreview:")) {
             bookMap = null

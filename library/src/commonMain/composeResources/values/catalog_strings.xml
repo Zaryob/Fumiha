@@ -17,6 +17,8 @@
     <string name="catalog_favorite">Add to favorites</string>
     <string name="catalog_remove_favorite">Remove from favorites</string>
     <string name="catalog_shelf_name">Shelf name</string>
+    <string name="catalog_shelf_name_used">A shelf with this name already exists.</string>
+    <string name="catalog_shelf_name_same">The shelf has this name already.</string>
     <string name="catalog_rename_shelf">Rename shelf</string>
     <string name="catalog_delete_shelf">Delete shelf</string>
     <string name="catalog_delete_shelf_confirm">Delete “%1$s” shelf? Books inside stay in your library.</string>

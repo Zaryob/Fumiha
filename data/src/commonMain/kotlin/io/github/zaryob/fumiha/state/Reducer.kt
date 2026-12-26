@@ -663,24 +663,31 @@ internal class Reducer(private var state: UiState) {
             .forEach { (key, value) -> save("r.$key", value) }
     }
 
-    private fun back() {        when {
-            reader && !flag("r.err") -> when {
-                flag("r.exitConfirm") -> save("r.exitConfirm", false)
-                flag("r.live.open") -> save("r.live.open", false)
-                text("r.sel").isNotEmpty() -> save("r.sel", null)
-                // The open menu is on top of all that follows. The pen in hand used to be put down
-                // first, out of sight under the menu, and Back seemed to do nothing. A page inside one
-                // of the menu's pages goes back to that page; any other is shut with the menu.
-                flag("r.menu") -> if (text("r.more").isNotEmpty()) save("r.more", null) else menu(false)
-                int("r.pdf.grid") > 1 -> save("r.pdf.grid", 1)
-                flag("r.pen.on") -> {
-                    save("r.pen.on", false)
-                    save("r.pen.sub", null)
-                }
-                text("r.more").isNotEmpty() -> save("r.more", null)
-                text("r.panel").isNotEmpty() -> save("r.panel", null)
-                flag("r.ttsOptions") -> save("r.ttsOptions", false)
-                flag("r.tts") -> save("r.tts", false)
+    /** Back closes the one thing [backLayer] names; the order is written there and nowhere else. */
+    private fun back() {
+        when (state.copy(fields = fields).backLayer()) {
+            BackLayer.ExitQuestion -> save("r.exitConfirm", false)
+            BackLayer.NoteCard -> save("r.live.open", false)
+            BackLayer.ToolCard -> save("r.tool.mode", null)
+            BackLayer.MenuPage -> save("r.more", null)
+            BackLayer.Menu -> menu(false)
+            BackLayer.Selection -> {
+                save("r.sel", null)
+                save("r.tool.mode", null)
+            }
+            BackLayer.PageGrid -> save("r.pdf.grid", 1)
+            BackLayer.TextDraft -> save("r.pen.textDraft", null)
+            BackLayer.Pen -> {
+                save("r.pen.on", false)
+                save("r.pen.sub", null)
+            }
+            BackLayer.Panel -> save("r.panel", null)
+            BackLayer.SpeechOptions -> save("r.ttsOptions", false)
+            BackLayer.Speech -> save("r.tts", false)
+            // A platform closes the page beside the book itself, with what it has to finish there,
+            // before the reducer is asked; this is for a state with no platform behind it.
+            BackLayer.SidePage -> save("r.split", null)
+            BackLayer.Book -> when {
                 // While the book is still opening the question would be asked unseen and Back would
                 // seem dead, so Back leaves at once.
                 flag("opt.exitConfirm") && !flag("r.loading") -> save("r.exitConfirm", true)
@@ -690,26 +697,34 @@ internal class Reducer(private var state: UiState) {
                 }
                 else -> library()
             }
-            lib -> when {
-                text("sheet").isNotEmpty() -> save("sheet", null)
-                flag("lib.select") -> selectBooks()
-                state.catalog != null && text("lib.dir").isEmpty() && value("lib.shelf") == null -> put("lib.source", "all")
-                else -> up()
+            BackLayer.FolderQuestion -> save("folders.askScan", false)
+            // The list of every author was opened from the filters and goes back to them.
+            BackLayer.Sheet -> save("sheet", if (text("sheet") == "authors") "filter" else null)
+            BackLayer.BookSelection -> selectBooks()
+            BackLayer.Folder -> up()
+            BackLayer.Source -> put("lib.source", "all")
+            BackLayer.Filters -> {
+                filterGroups.forEach { save("lib.f.$it", emptyList<String>()) }
+                save("lib.page", 0)
             }
-            text("screen") == "notes" && text("sheet").isNotEmpty() -> save("sheet", null)
-            text("screen") == "notes" && text("notes.view").isNotEmpty() -> save("notes.view", null)
-            text("screen") == "notes" && text("notes.menu").isNotEmpty() -> save("notes.menu", null)
-            text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
-            // Back leaves the edit mode first, so leaving the screen never keeps an unsaved draft.
-            text("screen") == "profile" && flag("profile.edit") -> {
-                save("profile.edit", false)
-                clearProfileDrafts()
-            }
-            else -> {
-                val stack = list("stack")
-                save("screen", stack.lastOrNull() ?: "library")
-                save("stack", stack.dropLast(1))
-                save("r.err", false)
+            // These are the platform's to close: it holds what they show.
+            BackLayer.NearbyReceive, BackLayer.NearbySend, BackLayer.SyncOffer, BackLayer.NotebookPen, BackLayer.Leave -> Unit
+            BackLayer.Screen -> when {
+                text("screen") == "notes" && text("sheet").isNotEmpty() -> save("sheet", null)
+                text("screen") == "notes" && text("notes.view").isNotEmpty() -> save("notes.view", null)
+                text("screen") == "notes" && text("notes.menu").isNotEmpty() -> save("notes.menu", null)
+                text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
+                // Back leaves the edit mode first, so leaving the screen never keeps an unsaved draft.
+                text("screen") == "profile" && flag("profile.edit") -> {
+                    save("profile.edit", false)
+                    clearProfileDrafts()
+                }
+                else -> {
+                    val stack = list("stack")
+                    save("screen", stack.lastOrNull() ?: "library")
+                    save("stack", stack.dropLast(1))
+                    save("r.err", false)
+                }
             }
         }
     }
@@ -1511,7 +1526,7 @@ internal class Reducer(private var state: UiState) {
             "profile.draft.photo", "profile.genre.input",
         )
         val ascendingSorts = setOf("title", "author", "series")
-        val filterGroups = listOf("status", "fmt", "tag", "series", "author")
+        val filterGroups = libraryFilterGroups
     }
 }
 

@@ -29,6 +29,11 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.veil
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.outsideTap
 import org.jetbrains.compose.resources.stringResource
 
 /** The places the sync question offers, fixed when it is put so its buttons never move. */
@@ -44,7 +49,8 @@ data class SyncChoices(val drive: Boolean, val icloud: Boolean)
 class SyncOfferGate {
     private var choices: SyncChoices? = null
     private var decided = false
-    private var asking: SyncChoices? = null
+    // Read by the Back key as well as by the card, so both hear of it when it is put.
+    private var asking by mutableStateOf<SyncChoices?>(null)
     private var settled by mutableStateOf(false)
 
     /**
@@ -90,12 +96,16 @@ fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
     // Only over the library: a book or a notebook that is open is not interrupted by it.
     if (state.s("screen") != "library") return
     val (drive, icloud) = gate.libraryShown() ?: return
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    // On a phone on its side the choices are taller than the screen: they scroll there.
+    val scrolls = if (LocalWindowLayout.current.isShortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(
-        Modifier.fillMaxSize().veil().testTag("sync-offer"),
+        // A touch beside the question passes it over, as "later" does, and never reaches the books.
+        Modifier.fillMaxSize().veil().outsideTap { dispatch("sync:later") }.testTag("sync-offer"),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(24.dp).background(Paper).border(2.dp, Ink).padding(20.dp),
+            Modifier.widthIn(max = 420.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp).then(scrolls),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             LibraryText(stringResource(Res.string.catalog_sync_offer_title), size = 19, bold = true, serif = true)
@@ -123,9 +133,13 @@ fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
 internal fun FolderScanOffer(state: UiState) {
     if (!state.b("folders.askScan")) return
     val dispatch by rememberUpdatedState(LocalDispatch.current)
-    Box(Modifier.fillMaxSize().veil().testTag("folder-scan-offer"), contentAlignment = Alignment.Center) {
+    // A touch beside the question is its "no": the folder is not watched unless that is asked for.
+    Box(
+        Modifier.fillMaxSize().veil().outsideTap { dispatch("set:folders.askScan:false") }.testTag("folder-scan-offer"),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(24.dp).background(Paper).border(2.dp, Ink).padding(20.dp),
+            Modifier.widthIn(max = 420.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             LibraryText(stringResource(Res.string.catalog_folder_scan_title), size = 19, bold = true, serif = true)

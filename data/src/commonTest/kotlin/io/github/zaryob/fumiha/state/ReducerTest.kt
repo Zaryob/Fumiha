@@ -148,19 +148,106 @@ class ReducerTest {
 
     @Test fun backClosesOneReaderLayerAtATime() {
         var state = reader(mapOf("sel" to "note", "pen" to mapOf("on" to true), "panel" to "toc", "menu" to true))
-        state = reduce(state, "back")
-        assertNull(state.value("r.sel"))
-        assertTrue(state.b("r.pen.on"))
-        // The menu lies over the page, so it goes before the pen that is in hand under it, whichever
-        // of its pages is open.
+        // The menu lies over the page and all that is on it, so it goes first, whichever of its
+        // pages is open.
         state = reduce(state, "back")
         assertFalse(state.b("r.menu"))
         assertNull(state.value("r.panel"))
+        assertEquals("note", state.s("r.sel"))
+        assertTrue(state.b("r.pen.on"))
+        state = reduce(state, "back")
+        assertNull(state.value("r.sel"))
         assertTrue(state.b("r.pen.on"))
         state = reduce(state, "back")
         assertFalse(state.b("r.pen.on"))
         assertEquals("reader", state.s("screen"))
         assertEquals("library", reduce(state, "back").s("screen"))
+    }
+
+    @Test fun backClosesTheMenuThePenThePageBesideAndThenTheBook() {
+        val open = reader(mapOf("menu" to true, "split" to "text"))
+        assertEquals(BackLayer.Menu, open.backLayer(notebookPen = true))
+        val menuShut = reduce(open, "back")
+        assertFalse(menuShut.b("r.menu"))
+        // The notebook's pen is the platform's to put away; the list only names it.
+        assertEquals(BackLayer.NotebookPen, menuShut.backLayer(notebookPen = true))
+        assertEquals(BackLayer.SidePage, menuShut.backLayer())
+        val alone = reduce(menuShut, "back")
+        assertNull(alone.value("r.split"))
+        assertEquals("reader", alone.s("screen"))
+        assertEquals(BackLayer.Book, alone.backLayer())
+        assertEquals("library", reduce(alone, "back").s("screen"))
+    }
+
+    @Test fun backNamesTheReaderLayersFromTheTopDown() {
+        val all = mapOf(
+            "exitConfirm" to true, "live" to mapOf("open" to true), "tool" to mapOf("mode" to "dictionary"), "menu" to true,
+            "more" to "fonts", "sel" to "note", "pen" to mapOf("on" to true, "textDraft" to mapOf("open" to true)),
+            "tts" to true, "split" to "translate",
+        )
+        fun without(vararg keys: String) = reader(all - keys.toSet())
+        assertEquals(BackLayer.ExitQuestion, without().backLayer())
+        assertEquals(BackLayer.NoteCard, without("exitConfirm").backLayer())
+        assertEquals(BackLayer.ToolCard, without("exitConfirm", "live").backLayer())
+        assertEquals(BackLayer.MenuPage, without("exitConfirm", "live", "tool").backLayer())
+        assertEquals(BackLayer.Menu, without("exitConfirm", "live", "tool", "more").backLayer())
+        assertEquals(BackLayer.Selection, without("exitConfirm", "live", "tool", "more", "menu").backLayer())
+        assertEquals(BackLayer.TextDraft, without("exitConfirm", "live", "tool", "more", "menu", "sel").backLayer())
+        val penOnly = reader(mapOf("pen" to mapOf("on" to true), "tts" to true, "split" to "translate"))
+        assertEquals(BackLayer.Pen, penOnly.backLayer(notebookPen = true))
+        assertEquals(BackLayer.Speech, reader(mapOf("tts" to true, "split" to "translate")).backLayer())
+        assertEquals(BackLayer.SidePage, reader(mapOf("split" to "translate")).backLayer())
+        // A selection of words with its tools lies under the menu, as the page does.
+        assertEquals(BackLayer.Menu, reader(mapOf("tool" to mapOf("mode" to "selection"), "menu" to true)).backLayer())
+        assertEquals(BackLayer.Selection, reader(mapOf("tool" to mapOf("mode" to "selection"))).backLayer())
+    }
+
+    @Test fun backClosesTheTextBoxBeforeThePenIsPutDown() {
+        val writing = reader(mapOf("pen" to mapOf("on" to true, "textDraft" to mapOf("open" to true))))
+        val closed = reduce(writing, "back")
+        assertFalse(closed.b("r.pen.textDraft.open"))
+        assertTrue(closed.b("r.pen.on"))
+    }
+
+    @Test fun backAsksBeforeLeavingABookOnlyAfterEverythingElseIsShut() {
+        val beside = initialCatalogState().update("screen" to "reader", "r.book" to 2, "r.split" to "translate", "opt.exitConfirm" to true)
+        val alone = beside.reduce("back")
+        assertFalse(alone.b("r.exitConfirm"))
+        assertNull(alone.value("r.split"))
+        assertTrue(alone.reduce("back").b("r.exitConfirm"))
+    }
+
+    @Test fun backClosesWhatIsOpenOnTheLibraryBeforeItLeaves() {
+        val library = initialCatalogState()
+        assertEquals(BackLayer.Leave, library.backLayer())
+        assertEquals(BackLayer.SyncOffer, library.backLayer(syncOffer = true))
+        assertEquals(BackLayer.NearbyReceive, library.update("receive.host" to "192.168.1.4", "sheet" to "filter").backLayer())
+        assertEquals(BackLayer.NearbySend, library.update("share.link" to "http://192.168.1.4/x", "sheet" to "book").backLayer())
+
+        val asked = library.update("folders.askScan" to true)
+        assertEquals(BackLayer.FolderQuestion, asked.backLayer())
+        assertFalse(asked.reduce("back").b("folders.askScan"))
+
+        var state = library.reduce("set:lib.source:favorites").reduce("filt:fmt:EPUB").reduce("sheet:filter").reduce("sheet:authors")
+        // The list of authors goes back to the filters it was opened from.
+        state = state.reduce("back")
+        assertEquals("filter", state.s("sheet"))
+        state = state.reduce("back")
+        assertEquals("", state.s("sheet"))
+        assertEquals("favorites", state.s("lib.source"))
+        state = state.reduce("back")
+        assertEquals("all", state.s("lib.source"))
+        assertEquals(listOf("EPUB"), state.strings("lib.f.fmt"))
+        assertEquals(BackLayer.Filters, state.backLayer())
+        state = state.reduce("back")
+        assertEquals(emptyList(), state.strings("lib.f.fmt"))
+        assertEquals(BackLayer.Leave, state.backLayer())
+    }
+
+    @Test fun backNeverClearsFiltersThatAreKept() {
+        val kept = initialCatalogState().reduce("filt:fmt:EPUB").update("lib.pinned" to true)
+        assertEquals(BackLayer.Leave, kept.backLayer())
+        assertEquals(listOf("EPUB"), kept.reduce("back").strings("lib.f.fmt"))
     }
 
     @Test fun readerMenuReturnsFromSubpanelAndReopensAtThePanelRoot() {

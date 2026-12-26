@@ -29,6 +29,14 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.veil
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.outsideTap
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -40,12 +48,17 @@ fun NearbyShareDialog(state: UiState) {
     val link = state.s("share.link")
     if (link.isEmpty()) return
     val qr = remember(link) { QrCode.encode(link) } ?: return
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    // On a phone on its side the code and its words are taller than the screen: they scroll there,
+    // so "Bitti" can be reached.
+    val scrolls = if (LocalWindowLayout.current.isShortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(
-        Modifier.fillMaxSize().veil().testTag("nearby-share"),
+        // A touch beside the window ends the offer, as "Bitti" does, and never reaches the books.
+        Modifier.fillMaxSize().veil().outsideTap { dispatch("share:stop") }.testTag("nearby-share"),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 380.dp).padding(24.dp).background(Paper).border(2.dp, Ink).padding(20.dp),
+            Modifier.widthIn(max = 380.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp).then(scrolls),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -81,12 +94,14 @@ fun NearbyShareDialog(state: UiState) {
 fun NearbyReceiveDialog(state: UiState) {
     val host = state.s("receive.host")
     if (host.isEmpty()) return
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
     Box(
-        Modifier.fillMaxSize().veil().testTag("nearby-receive"),
+        // A touch beside the question refuses the book: nothing is taken without being told to.
+        Modifier.fillMaxSize().veil().outsideTap { dispatch("share:refuse") }.testTag("nearby-receive"),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 380.dp).padding(24.dp).background(Paper).border(2.dp, Ink).padding(20.dp),
+            Modifier.widthIn(max = 380.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

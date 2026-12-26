@@ -9,6 +9,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -1013,6 +1016,7 @@ private fun QueryField(path: String, value: String, placeholder: String) {
     val description = tr(placeholder)
     var focused by remember { mutableStateOf(false) }
     var input by remember(path) { mutableStateOf(TextFieldValue(value)) }
+    val clear = tr("Temizle")
     BasicTextField(
         value = input,
         onValueChange = {
@@ -1031,9 +1035,25 @@ private fun QueryField(path: String, value: String, placeholder: String) {
         textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
         cursorBrush = SolidColor(Ink),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (input.text.isEmpty()) LibraryText(description, size = 17, bold = true, color = InkTertiary)
-                inner()
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+                    if (input.text.isEmpty()) LibraryText(description, size = 17, bold = true, color = InkTertiary)
+                    inner()
+                }
+                // One touch empties the field; the words used to be rubbed out a letter at a time.
+                if (input.text.isNotEmpty()) Box(
+                    Modifier
+                        .size(48.dp)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                            input = TextFieldValue("")
+                            dispatch("set:$path:")
+                        }
+                        .semantics { contentDescription = clear }
+                        .testTag("query-clear"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LibraryText("×", size = 18, bold = true)
+                }
             }
         },
     )
