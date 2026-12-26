@@ -1391,7 +1391,8 @@ class ReadingActivity : FragmentActivity() {
             action == "importDictionary" -> openDictionaryPicker()
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             action == "copySelection" -> {
-                model.selectedText()?.let { text ->
+                // A card that is not about chosen words, such as a footnote's, copies the words it shows.
+                (model.selectedText() ?: model.state.s("r.tool.text").takeIf { it.isNotBlank() })?.let { text ->
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(
                         ClipData.newPlainText(getString(R.string.tools_mark_selection), text),
                     )

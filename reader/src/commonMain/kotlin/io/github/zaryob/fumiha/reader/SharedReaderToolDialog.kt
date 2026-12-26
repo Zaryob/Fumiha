@@ -353,7 +353,7 @@ fun SharedReaderToolCard(
                         }, Modifier.weight(1f), color = Ink,
                         fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
                         lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary") {
+                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote") {
                         T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
                             primary = true, horizontalPadding = 12.dp, fontSize = 14)
                     }
@@ -393,6 +393,10 @@ fun SharedReaderToolCard(
             } else if (tool == "inkMark" && text.isBlank()) {
                 val message = if (state.b("r.tool.inkLoading")) Res.string.tools_ink_reading else Res.string.tools_ink_empty
                 Text(stringResource(message), color = InkSecondary)
+            } else if (sheet && tool == "footnote") {
+                // A footnote is read as the book is: in its face, at its size, with nothing beside it.
+                Text(text, Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()), color = Ink,
+                    fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 25.sp)
             } else if (tool != "licenses" && !(sheet && tool == "dictionary")) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -613,6 +617,20 @@ fun SharedReaderToolCard(
 
             }
 
+            // Under a footnote on a phone's sheet: copy it, or take it into a note.
+            if (tool == "footnote" && text.isNotBlank() && selectionMenuIsSheet()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                @Composable
+                fun way(icon: String?, label: String, tag: String, action: String) = Row(
+                    Modifier.weight(1f).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag(tag)
+                        .clickable(role = Role.Button) { dispatch(action) }.padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (icon != null) Icon(icon, Modifier.size(20.dp), Ink)
+                    Text(label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
+                }
+                way("copy", stringResource(Res.string.tools_copy_selection), "footnote-copy", "copySelection")
+                way(null, stringResource(Res.string.tools_add_quote), "footnote-note", "liveOpen:$text")
+            }
             // On a phone's sheet the dictionary's other ways are rows of a list, as in the menus.
             if (tool == "dictionary" && selectionMenuIsSheet()) Column(Modifier.fillMaxWidth()) {
                 Box(
