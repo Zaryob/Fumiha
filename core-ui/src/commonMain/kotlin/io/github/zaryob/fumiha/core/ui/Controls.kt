@@ -574,13 +574,14 @@ private const val STRIP_TEXT_SCALE = 1.2f
 @Composable
 private fun PlaneSegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, fontSize: Int) {
     val line = Accent
-    val deeper = androidx.compose.ui.graphics.lerp(PaperTint, PaperDeep, 0.5f)
+    // The chosen one lies on a wash of the book's colour, as a chosen row of a list does.
+    val wash = line.copy(alpha = 0.15f)
     Row(modifier.background(PaperTint).height(IntrinsicSize.Min)) {
         options.forEach { choice ->
             Box(
                 (if (equalWidths) Modifier.weight(1f) else Modifier)
                     .fillMaxHeight().heightIn(min = 46.dp)
-                    .then(if (choice.selected) Modifier.background(deeper).drawBehind {
+                    .then(if (choice.selected) Modifier.background(Paper).background(wash).drawBehind {
                         val thick = 4.dp.toPx()
                         drawRect(line, androidx.compose.ui.geometry.Offset(0f, size.height - thick), androidx.compose.ui.geometry.Size(size.width, thick))
                     } else Modifier)

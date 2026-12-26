@@ -22,7 +22,7 @@ fun chapterHeading(chapters: List<DocumentChapter>, page: Int): ChapterHeading? 
     return ChapterHeading(number, title)
 }
 
-private val fileLabelStart = Regex("""^(untitled|microsoft word|document\d*)\b""", RegexOption.IGNORE_CASE)
+private val fileLabelStart = Regex("""^(untitled|unknown|bilinmiyor|bilinmeyen|microsoft word|document\d*)\b""", RegexOption.IGNORE_CASE)
 private val fileExtension = Regex("""\.(pdf|docx?|odt|rtf|indd|qxd|qxp|tex|ps|eps|fr\d+)\b""", RegexOption.IGNORE_CASE)
 private val layoutCode = Regex("""^[\w.\- ]*\d+_\w*$""")
 // A scanning tool names its output "<author> - <title> - 0001": a separator and a page index at the end.

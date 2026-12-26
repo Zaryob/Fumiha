@@ -203,7 +203,8 @@ internal fun PhoneReaderMenu(
             }
         }
         val corner = roundCornerRoom()
-        if (!typing) MirroredRow(
+        // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
+        if (!typing && (panel !in lookPanels || onSide)) MirroredRow(
             Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
                 .padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),
@@ -285,7 +286,7 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
         // The book's name and the chapter's share the line; neither pushes the other out of it.
         Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Text(book.t, Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
-                fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (chapterText.isNotEmpty()) Text(" · $chapterText", Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp,
                 lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -329,6 +330,7 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
                     ink = ink,
                     marks = railMarks,
                     onMark = { dispatch(it.action) },
+                    plain = true,
                 )
             }
             // The way back from a jump, and forward again, stands beside the rail only once there is one.
@@ -443,7 +445,11 @@ private fun PhoneStripButton(icon: String, label: String, action: String, active
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, Modifier.size(23.dp), ink)
+        // The look's own sign is two letters in the menu's heavy type, not a drawn picture of them.
+        if (icon == "aa") Box(Modifier.size(23.dp), contentAlignment = Alignment.Center) {
+            Text("Aa", color = ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, letterSpacing = (-0.2).sp,
+                maxLines = 1, softWrap = false)
+        } else Icon(icon, Modifier.size(23.dp), ink)
         Text(
             label, color = ink, fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13), lineHeight = stripTextSize(16),
             fontFamily = UiFont, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false,

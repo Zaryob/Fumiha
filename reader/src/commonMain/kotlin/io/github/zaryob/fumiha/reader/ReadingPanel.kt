@@ -1127,7 +1127,10 @@ internal fun ChapterProgressRail(
     /** The reader's own marks, drawn over the line where they stand in the book. A touch on one is [onMark]'s; a drag is the line's as ever. */
     marks: List<RailMark> = emptyList(),
     onMark: (RailMark) -> Unit = {},
+    /** A phone's own form: a thick grey rail filled in the book's colour up to a ringed thumb, with no chapter ticks on it. */
+    plain: Boolean = false,
 ) {
+    val thumb = if (plain) 12.dp else 8.5.dp
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
     val markTouched by rememberUpdatedState(onMark)
@@ -1155,10 +1158,10 @@ internal fun ChapterProgressRail(
                     } else false
                 }
             }
-            .pointerInput(min, max, reversed, marks) {
+            .pointerInput(min, max, reversed, marks, plain) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    val inset = 8.5.dp.toPx()
+                    val inset = thumb.toPx()
                     val travel = (size.width - 2 * inset).coerceAtLeast(1f)
                     fun placeAt(x: Float): Double {
                         val across = ((x - inset) / travel).coerceIn(0f, 1f)
@@ -1195,19 +1198,20 @@ internal fun ChapterProgressRail(
                 }
             },
     ) {
-        val radius = 8.5.dp.toPx()
+        val radius = thumb.toPx()
         val travel = (size.width - 2 * radius).coerceAtLeast(0f)
         val y = size.height / 2f
-        val lineStroke = 1.5.dp.toPx()
+        val lineStroke = if (plain) 6.dp.toPx() else 1.5.dp.toPx()
         val tickHeight = 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
-        drawRect(ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
+        // The plain rail is grey under a white page's menu, and a faint ink under a night page's.
+        drawRect(if (plain) ink.copy(alpha = 0.16f) else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         if (readColor != null) {
-            val thick = 4.dp.toPx()
+            val thick = if (plain) 6.dp.toPx() else 4.dp.toPx()
             val read = travel * fraction
             drawRect(readColor, Offset(if (reversed) radius + travel - read else radius, y - thick / 2f), Size(read, thick))
         }
-        ticks.forEach { tick ->
+        if (!plain) ticks.forEach { tick ->
             val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
             drawRect(ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
         }
@@ -1234,7 +1238,12 @@ internal fun ChapterProgressRail(
                 }
             }
         }
-        drawSliderThumb(Offset(across(fraction), y), radius)
+        if (plain) {
+            val centre = Offset(across(fraction), y)
+            drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centre.x, centre.y + 2.dp.toPx()))
+            drawCircle(Color.White, radius, centre)
+            drawCircle(readColor ?: ink, radius - 3.25.dp.toPx(), centre, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.5.dp.toPx()))
+        } else drawSliderThumb(Offset(across(fraction), y), radius)
     }
 }
 

@@ -36,6 +36,9 @@
     <string name="reader_pdf_apply_folder">Use this look for the folder’s PDFs</string>
     <string name="reader_pdf_reset_this">Reset this PDF’s look</string>
     <string name="reader_pdf_reset_note">The crops and regions you drew are removed too</string>
+    <string name="reader_bg_book">Book’s</string>
+    <string name="reader_bg_paper">Paper</string>
+    <string name="reader_preset_normal">Normal</string>
     <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>

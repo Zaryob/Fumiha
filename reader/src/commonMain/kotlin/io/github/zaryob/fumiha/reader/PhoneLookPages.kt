@@ -141,17 +141,18 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
             MenuListRow(tr("Tema"), "set:r.more:typography/themes", trailing = "$theme ›", lastRow = true)
         }
         else -> {
-            PhonePageHead(tr("Görünüm"), back = null, note = scope)
+            // Whose settings these are is said on the pages under this one, where they are set one by one.
+            PhonePageHead(tr("Görünüm"), back = null, note = "")
             PhoneTypeSizeRow(state)
             PhoneGroundTiles(state)
             val line = lineSpacingPreset(state.n("r.f.line"))
-            val steps = listOf(Res.string.reader_margin_narrow, Res.string.reader_margin_balanced, Res.string.reader_margin_wide)
+            val steps = listOf(Res.string.reader_margin_narrow, Res.string.reader_preset_normal, Res.string.reader_margin_wide)
             PhoneChoiceRow(tr("Satır aralığı"), steps.mapIndexed { index, label ->
                 val value = LINE_SPACING_PRESETS[index]
                 Choice(stringResource(label), "set:r.f.line:$value", line == value)
             })
             val margin = state.n("r.f.margin")
-            PhoneChoiceRow(stringResource(Res.string.reader_margin), steps.mapIndexed { index, label ->
+            PhoneChoiceRow(tr("Kenar boşluğu"), steps.mapIndexed { index, label ->
                 val value = MARGIN_PRESETS[index]
                 Choice(stringResource(label), "set:r.f.margin:$value", abs(margin - value) <= 10)
             })
@@ -333,10 +334,10 @@ private fun PhoneChoiceRow(label: String, choices: List<Choice>) {
 private fun PhoneTypeSizeRow(state: UiState) {
     val label = tr("Yazı boyutu")
     val size = state.n("r.f.size")
-    MirroredRow(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable
         fun letter(sign: String, delta: Int, type: Int, enabled: Boolean) = Box(
-            Modifier.weight(1f).height(48.dp).alpha(if (enabled) 1f else .4f).background(PaperTint)
+            Modifier.weight(1f).height(52.dp).alpha(if (enabled) 1f else .4f).background(Paper).border(1.dp, HairlineStrong)
                 .semantics { contentDescription = "$label $sign" }
                 .action("step:r.f.size:$delta:12:36", enabled = enabled, role = Role.Button),
             contentAlignment = Alignment.Center,
@@ -354,8 +355,8 @@ private fun PhoneGroundTiles(state: UiState) {
     val active = state.readingBackground()
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
-            Triple("doc", Res.string.reader_bg_document, Paper to Ink),
-            Triple("light", Res.string.reader_bg_light, Color.White to Color(0xFF15171C)),
+            Triple("doc", Res.string.reader_bg_book, Paper to Ink),
+            Triple("light", Res.string.reader_bg_paper, Color.White to Color(0xFF15171C)),
             Triple("sepia", Res.string.reader_bg_sepia, Color(0xFFF6EFE2) to Color(0xFF2B2418)),
             Triple("night", Res.string.reader_bg_night, Color(0xFF121212) to Color(0xFFE6E4DE)),
         ).forEach { (key, name, colours) ->

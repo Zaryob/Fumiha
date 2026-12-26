@@ -259,7 +259,8 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRisenShadow() {
     val hair = 1.dp.toPx()
     drawRect(
         brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(Color.Transparent, Color(0x2415171C)), startY = -reach, endY = 0f,
+            // Faint and slow to gather, so a line of the page under it is dimmed and not cut.
+            0f to Color.Transparent, 0.45f to Color(0x0515171C), 0.8f to Color(0x0D15171C), 1f to Color(0x1715171C), startY = -reach, endY = 0f,
         ),
         topLeft = androidx.compose.ui.geometry.Offset(0f, -reach), size = Size(size.width, reach),
     )
