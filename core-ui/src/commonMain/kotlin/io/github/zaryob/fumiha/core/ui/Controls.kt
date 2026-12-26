@@ -303,6 +303,8 @@ private fun TextControl(
 fun WholeWords(
     text: String, modifier: Modifier = Modifier, fontSize: Int = 14, color: Color = Ink, fontWeight: FontWeight = FontWeight.Medium,
     textAlign: TextAlign = TextAlign.Start, maxLines: Int = 2, inner: Modifier = Modifier,
+    /** How far the lines stand apart beyond the size of the type. */
+    leading: Int = 3,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = if (textAlign == TextAlign.Center) Alignment.Center else Alignment.CenterStart) {
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -314,7 +316,7 @@ fun WholeWords(
                 text.split(' ').all { measurer.measure(it, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width <= room }
             } ?: 8
         }
-        Text(text, inner, color = color, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = fontWeight, textAlign = textAlign,
+        Text(text, inner, color = color, fontSize = size.sp, lineHeight = (size + leading).sp, fontWeight = fontWeight, textAlign = textAlign,
             maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }

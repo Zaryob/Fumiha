@@ -1749,9 +1749,12 @@ internal fun SpeechButton(
                 else Text(sign, color = ink, fontSize = if (large) 19.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-        Text(shown, color = ink, fontSize = if (large) 14.sp else 13.sp, lineHeight = if (large) 17.sp else 15.sp,
-            maxLines = 2, textAlign = TextAlign.Center,
-            fontWeight = if (main || active) FontWeight.Bold else FontWeight.Medium, overflow = TextOverflow.Ellipsis)
+        // A name longer than its sixth of a narrow phone is set smaller; broken in two it read "Sentenc / e".
+        io.github.zaryob.fumiha.core.ui.WholeWords(
+            shown, Modifier.fillMaxWidth(), fontSize = if (large) 14 else 13, color = ink,
+            fontWeight = if (main || active) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 2, leading = if (large) 3 else 2,
+        )
     }
 }
 
