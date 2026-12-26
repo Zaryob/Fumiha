@@ -594,8 +594,11 @@ class ReadingActivity : FragmentActivity() {
             // A shape the app draws under the pen reaches the panel area by area, in the fast waveform.
             val inkPreviewRepaint = remember(booxDisplay) { booxDisplay?.let { InkPreviewRepaint(it, window.decorView) } }
             DisposableEffect(inkPreviewRepaint) { onDispose { inkPreviewRepaint?.finish() } }
-            // Nothing moves on a BOOX's e-ink panel, nor when the reader or Android asks for less motion.
-            val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd") || state.b("opt.eink"), reduceMotion = state.b("opt.reduceMotion"))
+            // A BOOX is e-ink, and so is a reader of another make whose owner says so: they keep their
+            // own colours, and nothing moves on them, nor when the reader or Android asks for less motion.
+            val eInkScreen = booxDisplay != null || state.b("r.epd") || state.b("opt.eink")
+            io.github.zaryob.fumiha.core.ui.useLook(eInk = eInkScreen)
+            val motion = motionAllowed(eInk = eInkScreen, reduceMotion = state.b("opt.reduceMotion"))
             val windowFold = rememberWindowFold(this@ReadingActivity)
             ProvideWindowLayout(
                 fold = windowFold.fold,
@@ -631,7 +634,7 @@ class ReadingActivity : FragmentActivity() {
                 Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
-                    io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd") || state.b("opt.eink")),
+                    io.github.zaryob.fumiha.core.ui.LocalEInk provides eInkScreen,
                     io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
                     LocalCustomTemplateBitmap provides { id ->
                         primary.templateBitmapRevision
@@ -833,8 +836,8 @@ class ReadingActivity : FragmentActivity() {
                                     .padding(start = 16.dp, end = 16.dp, bottom = 108.dp)
                                     .widthIn(max = 520.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFFFAF8F4))
-                                    .border(1.5.dp, Color(0xFF1E1D1B), RoundedCornerShape(10.dp))
+                                    .background(io.github.zaryob.fumiha.core.ui.PaperLift)
+                                    .border(1.5.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(10.dp))
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -842,7 +845,7 @@ class ReadingActivity : FragmentActivity() {
                                 Text(
                                     stringResource(R.string.tools_export_saved_named, exportedName),
                                     Modifier.weight(1f),
-                                    color = Color(0xFF1E1D1B),
+                                    color = io.github.zaryob.fumiha.core.ui.Ink,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     // On one line a phone cut the name before the word that says what happened to it.
@@ -850,17 +853,17 @@ class ReadingActivity : FragmentActivity() {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Box(
-                                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
-                                        .border(1.dp, Color(0xFF1E1D1B), RoundedCornerShape(6.dp))
+                                    Modifier.heightIn(min = io.github.zaryob.fumiha.core.ui.touchSize(40.dp)).clip(RoundedCornerShape(6.dp))
+                                        .border(1.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(6.dp))
                                         .clickable(role = Role.Button) { dispatch("openExportedFile") }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(stringResource(R.string.tools_export_open_file), color = Color(0xFF1E1D1B),
+                                    Text(stringResource(R.string.tools_export_open_file), color = io.github.zaryob.fumiha.core.ui.Ink,
                                         fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Box(
-                                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
+                                    Modifier.heightIn(min = io.github.zaryob.fumiha.core.ui.touchSize(40.dp)).clip(RoundedCornerShape(6.dp))
                                         .clickable(role = Role.Button) { dispatch("set:exportedFileUri:") }
                                         .padding(horizontal = 8.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center,

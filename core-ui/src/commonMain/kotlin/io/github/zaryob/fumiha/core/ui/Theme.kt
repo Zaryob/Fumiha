@@ -19,6 +19,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -48,20 +49,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Ink = Color(0xFF1E1D1B)
-val Paper = Color(0xFFF6F4EF)
-val PaperLift = Color(0xFFFAF8F4)
-val PaperTint = Color(0xFFEEEAE1)
-val PaperDeep = Color(0xFFE4DFD3)
-val InkSecondary = Color(0xFF5B574F)
-val InkTertiary = Color(0xFF8C867C)
-val Hairline = Color(0x1F1E1D1B)
-val HairlineStrong = Color(0x381E1D1B)
+val Ink: Color get() = currentLook.ink
+val Paper: Color get() = currentLook.paper
+val PaperLift: Color get() = currentLook.lift
+val PaperTint: Color get() = currentLook.tint
+val PaperDeep: Color get() = currentLook.deep
+val InkSecondary: Color get() = currentLook.secondary
+val InkTertiary: Color get() = currentLook.tertiary
+val Hairline: Color get() = currentLook.hairline
+val HairlineStrong: Color get() = currentLook.hairlineStrong
 val HighlightAmber = Color(0xFFE4C680)
 val HighlightSage = Color(0xFFA9C2A6)
 val HighlightSlate = Color(0xFF9EB5C7)
 val HighlightRose = Color(0xFFD6A8A0)
-val DisabledInk = InkTertiary
+val DisabledInk: Color get() = InkTertiary
 val LocalLabels = staticCompositionLocalOf { false }
 val LocalLeftHand = staticCompositionLocalOf { false }
 val LocalDispatch = staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -74,7 +75,7 @@ val LocalOverlayBounds = staticCompositionLocalOf<(String, Rect?) -> Unit> { { _
 val LocalNotebookPane = staticCompositionLocalOf<(@Composable (Modifier, String) -> Unit)?> { null }
 val LocalCustomTemplateImageBitmap = staticCompositionLocalOf<(String) -> ImageBitmap?> { { null } }
 
-private val PrototypeColorScheme = lightColorScheme(
+private fun prototypeColorScheme() = lightColorScheme(
     primary = Ink, onPrimary = Paper,
     primaryContainer = PaperTint, onPrimaryContainer = Ink,
     secondary = Ink, onSecondary = Paper,
@@ -137,7 +138,8 @@ fun PrototypeTheme(
     val density = if (largeScreen) {
         Density(baseDensity.density * LARGE_SCREEN_UI_SCALE, baseDensity.fontScale.coerceAtLeast(1f))
     } else baseDensity
-    MaterialTheme(colorScheme = PrototypeColorScheme, shapes = PrototypeShapes) {
+    val look = currentLook
+    MaterialTheme(colorScheme = remember(look) { prototypeColorScheme() }, shapes = PrototypeShapes) {
         CompositionLocalProvider(
             LocalDensity provides density,
             LocalLabels provides labels,
@@ -189,6 +191,27 @@ fun Modifier.action(action: String, enabled: Boolean = true, role: Role = Role.B
 
 fun Modifier.topRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {
     drawRect(color = color, size = Size(size.width, width.toPx()))
+}
+
+/**
+ * The upper edge of what rises from the foot of the screen over the page: a sheet, a menu, a bar.
+ * On e-ink it is ruled off with the line it always had; elsewhere it casts a soft shadow upwards.
+ */
+fun Modifier.risenEdge(width: Dp = 1.dp): Modifier = drawBehind {
+    if (currentLook.shadows) drawRisenShadow() else drawRect(color = Ink, size = Size(size.width, width.toPx()))
+}
+
+/** The shadow over the upper edge of what lies on top; drawn above the bounds of what casts it. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRisenShadow() {
+    val reach = 30.dp.toPx()
+    val hair = 1.dp.toPx()
+    drawRect(
+        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color.Transparent, Color(0x2415171C)), startY = -reach, endY = 0f,
+        ),
+        topLeft = androidx.compose.ui.geometry.Offset(0f, -reach), size = Size(size.width, reach),
+    )
+    drawRect(Color(0x1415171C), topLeft = androidx.compose.ui.geometry.Offset(0f, -hair), size = Size(size.width, hair))
 }
 
 fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {

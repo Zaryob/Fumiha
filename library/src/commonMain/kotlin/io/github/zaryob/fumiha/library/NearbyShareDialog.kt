@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.data.QrCode
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.action
@@ -63,7 +64,7 @@ fun NearbyShareDialog(state: UiState) {
             val sent = state.i("share.sent")
             if (sent > 0) LibraryText(stringResource(Res.string.nearby_sent, sent), size = 14, bold = true)
             Box(
-                Modifier.heightIn(min = 44.dp).border(2.dp, Ink).action("share:stop").padding(horizontal = 22.dp, vertical = 10.dp),
+                Modifier.heightIn(min = touchSize(44.dp)).border(2.dp, Ink).action("share:stop").padding(horizontal = 22.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 LibraryText(stringResource(Res.string.nearby_done), size = 15, bold = true)
@@ -94,7 +95,7 @@ fun NearbyReceiveDialog(state: UiState) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for ((label, action) in listOf(Res.string.nearby_refuse to "share:refuse", Res.string.nearby_take to "share:take")) {
                     Box(
-                        Modifier.heightIn(min = 44.dp).border(2.dp, Ink).action(action).padding(horizontal = 22.dp, vertical = 10.dp),
+                        Modifier.heightIn(min = touchSize(44.dp)).border(2.dp, Ink).action(action).padding(horizontal = 22.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         LibraryText(stringResource(label), size = 15, bold = true)

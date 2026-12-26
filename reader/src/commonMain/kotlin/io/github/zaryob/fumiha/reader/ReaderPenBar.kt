@@ -1200,7 +1200,7 @@ private fun PenPanel(
             "lasso" -> {
                 PanelTitle(stringResource(Res.string.reader_pen_lasso))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T(stringResource(Res.string.reader_pen_lasso_capture), "lassoNote", selected = true, horizontalPadding = 10.dp)
+                    T(stringResource(Res.string.reader_pen_lasso_capture), "lassoNote", primary = true, horizontalPadding = 10.dp)
                     T(tr("Vazgeç"), "lassoCancel", horizontalPadding = 10.dp)
                 }
             }

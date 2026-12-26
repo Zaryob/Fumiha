@@ -73,6 +73,7 @@ import io.github.zaryob.fumiha.core.ui.Control
 import io.github.zaryob.fumiha.core.ui.ControlShape
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
@@ -421,8 +422,8 @@ private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
             ) {
                 Box(
                     Modifier
-                        .width(36.dp)
-                        .height(36.dp)
+                        .width(touchSize(36.dp))
+                        .height(touchSize(36.dp))
                         .border(1.5.dp, if (canDec) Ink else InkTertiary)
                         .action("set:opt.goal:$decValue", enabled = canDec)
                         .semantics { contentDescription = decLabel },
@@ -437,8 +438,8 @@ private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
                 )
                 Box(
                     Modifier
-                        .width(36.dp)
-                        .height(36.dp)
+                        .width(touchSize(36.dp))
+                        .height(touchSize(36.dp))
                         .border(1.5.dp, if (canInc) Ink else InkTertiary)
                         .action("set:opt.goal:$incValue", enabled = canInc)
                         .semantics { contentDescription = incLabel },

@@ -195,6 +195,11 @@ fun T(
     fontSize: Int = 15,
     wrapLabel: Boolean = false,
     outlined: Boolean = true,
+    /**
+     * The one thing a screen is there to do. On a phone and a colour tablet it is the only filled
+     * button; on e-ink it has the heavy frame it always had. It is not read out as "selected".
+     */
+    primary: Boolean = false,
 ) {
     TextControl(
         label = label,
@@ -207,6 +212,7 @@ fun T(
         fontSize = fontSize,
         outerBorder = outlined,
         wrapLabel = wrapLabel,
+        primary = primary,
     )
 }
 
@@ -222,18 +228,20 @@ private fun TextControl(
     fontSize: Int,
     outerBorder: Boolean,
     wrapLabel: Boolean = false,
+    primary: Boolean = false,
 ) {
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val active = (selected || pressed) && !disabled
-    val foreground = if (disabled) DisabledInk else Ink
+    val active = (selected || primary || pressed) && !disabled
+    val filled = primary && !disabled && !LocalEInk.current
+    val foreground = if (disabled) DisabledInk else if (filled) Paper else Ink
     val borderColor = if (disabled) DisabledInk else Ink
     Row(
         modifier
             .widthIn(min = if (icon == null) 48.dp else 56.dp)
             .heightIn(min = 48.dp)
-            .background(if (outerBorder) Paper else Color.Transparent)
+            .background(if (filled) Ink else if (outerBorder) Paper else Color.Transparent)
             .then(
                 when {
                     outerBorder -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
@@ -443,7 +451,7 @@ fun Sheet(
         modifier = modifier
             .fillMaxWidth()
             .background(Paper)
-            .topRule(1.5.dp, Ink)
+            .risenEdge(1.5.dp)
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

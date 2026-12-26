@@ -129,7 +129,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 if (away.a.isNotBlank()) LibraryText(away.a)
                 LibraryText("${stringResource(Res.string.lib_file_row, away.filename)} · ${away.fileSize()}", maxLines = 2)
                 LibraryText(stringResource(Res.string.lib_elsewhere_body))
-                T(stringResource(Res.string.lib_elsewhere_add), "catalog:openFile", icon = "plus", selected = true)
+                T(stringResource(Res.string.lib_elsewhere_add), "catalog:openFile", icon = "plus", primary = true)
             }
         }
         // Made from a book's own sheet or a selection, the new shelf takes those books in at once.

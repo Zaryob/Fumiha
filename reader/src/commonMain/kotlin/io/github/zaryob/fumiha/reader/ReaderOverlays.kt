@@ -360,7 +360,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
         }
         val save: @Composable () -> Unit = {
             T(stringResource(Res.string.reader_live_note_save), "liveSave", Modifier.heightIn(min = 48.dp),
-                selected = true, horizontalPadding = 12.dp, fontSize = 15)
+                primary = true, horizontalPadding = 12.dp, fontSize = 15)
         }
         val leave: @Composable () -> Unit = { B("close", "Vazgeç", "liveClose", Modifier.size(48.dp), io = true) }
         if (phone) {

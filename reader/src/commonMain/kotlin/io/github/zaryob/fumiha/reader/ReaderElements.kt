@@ -54,6 +54,8 @@ import io.github.zaryob.fumiha.core.ui.ControlShape
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.drawRisenShadow
+import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
@@ -99,6 +101,16 @@ internal val zoneActions = linkedMapOf(
     "fplus" to "Yazı büyüt", "fminus" to "Yazı küçült", "tts" to "Sesli okuma",
     "refresh" to "Tam yenileme", "notebook" to "Çalışma defteri", "none" to "Hiçbiri",
 )
+
+/** The upper edge of a menu, a panel or a card that rises over the page; see [drawRisenShadow]. */
+internal fun Modifier.risenEdge(thickness: Dp = 1.dp): Modifier = drawBehind {
+    if (currentLook.shadows) {
+        drawRisenShadow()
+    } else {
+        val line = thickness.toPx()
+        drawLine(Ink, Offset(0f, line / 2), Offset(size.width, line / 2), line)
+    }
+}
 
 internal fun Modifier.topRule(thickness: Dp = 1.dp): Modifier = drawBehind {
     val line = thickness.toPx()
@@ -159,7 +171,7 @@ internal fun ReaderCard(modifier: Modifier = Modifier, content: @Composable Colu
         modifier
             .fillMaxWidth()
             .background(Paper)
-            .topRule(1.5.dp)
+            .risenEdge(1.5.dp)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,

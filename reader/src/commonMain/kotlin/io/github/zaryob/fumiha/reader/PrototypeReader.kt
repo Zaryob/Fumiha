@@ -119,6 +119,7 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.pageTurn
@@ -1018,7 +1019,7 @@ private fun ReadingScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                             ) {
                                 T(stringResource(Res.string.reader_exit_confirm_cancel), "exitDocumentCancel")
-                                T(stringResource(Res.string.reader_exit_confirm_leave), "exitDocumentConfirm", selected = true)
+                                T(stringResource(Res.string.reader_exit_confirm_leave), "exitDocumentConfirm", primary = true)
                             }
                         }
                     }
@@ -1204,7 +1205,9 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
                             .border(if (draftSize == sz) 1.5.dp else 1.dp, if (draftSize == sz) Ink else HairlineStrong, ControlShape)
                             .background(if (draftSize == sz) PaperTint else Paper, ControlShape)
                             .clickable(role = Role.Button) { draftSize = sz }
+                            .heightIn(min = touchSize(0.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text("${sz}pt", color = Ink, fontSize = 13.sp, fontWeight = if (draftSize == sz) FontWeight.Bold else FontWeight.Medium)
                     }
@@ -1216,7 +1219,7 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
                 T(
                     tr("Kaydet"),
                     "inkTextCommit:$surface:$x:$y:$draftSize:$color:$editIndex:$encoded",
-                    selected = true,
+                    primary = true,
                     disabled = draftText.isBlank(),
                 )
             }
@@ -1535,7 +1538,7 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
             .widthIn(max = 520.dp)
             .fillMaxWidth()
             .background(Paper)
-            .topRule(1.5.dp)
+            .risenEdge(1.5.dp)
             .consumeBackgroundTaps()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("reader-goto-bar"),
@@ -1569,7 +1572,7 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
                 },
             )
             androidx.compose.runtime.CompositionLocalProvider(LocalDispatch provides { submit() }) {
-                T(stringResource(Res.string.reader_goto_go), "submit", selected = true, horizontalPadding = 14.dp, fontSize = 15)
+                T(stringResource(Res.string.reader_goto_go), "submit", primary = true, horizontalPadding = 14.dp, fontSize = 15)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

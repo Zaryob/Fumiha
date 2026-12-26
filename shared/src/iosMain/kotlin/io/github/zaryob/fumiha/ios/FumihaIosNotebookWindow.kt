@@ -29,6 +29,7 @@ internal fun FumihaIosNotebookWindowRoot(controller: FumihaIosController) {
     val state = controller.state
     // A hover belongs to this window, as in the main one: two windows share the process, not the page.
     val pencilHover = remember { PencilHoverState() }
+    io.github.zaryob.fumiha.core.ui.useLook(eInk = false)
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,

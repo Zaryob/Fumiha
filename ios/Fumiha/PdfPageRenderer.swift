@@ -708,7 +708,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         let bgColor: UIColor = switch options.background {
         case "night": UIColor(red: 0.09, green: 0.09, blue: 0.09, alpha: 1)
         case "sepia": UIColor(red: 0.96, green: 0.93, blue: 0.86, alpha: 1)
-        default: UIColor(red: 0.97, green: 0.96, blue: 0.93, alpha: 1)
+        default: UIColor.white
         }
         backgroundColor = bgColor
         pdfView.backgroundColor = bgColor

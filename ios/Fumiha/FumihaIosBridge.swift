@@ -1921,7 +1921,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         pdfView.backgroundColor = switch background {
         case "night": UIColor(red: 0.09, green: 0.09, blue: 0.09, alpha: 1)
         case "sepia": UIColor(red: 0.96, green: 0.93, blue: 0.86, alpha: 1)
-        default: UIColor(red: 0.97, green: 0.96, blue: 0.93, alpha: 1)
+        default: UIColor.white
         }
 
         guard bookId > 0, bookId == comparisonBookUiId, let doc = comparisonPdfDocument else { return }

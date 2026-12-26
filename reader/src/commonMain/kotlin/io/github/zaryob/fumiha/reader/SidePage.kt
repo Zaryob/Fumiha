@@ -533,7 +533,7 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
             said(stringResource(Res.string.reader_side_pack_title, names), stringResource(Res.string.reader_side_pack_body)) {
                 Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     T(stringResource(Res.string.reader_translate_download_wifi), "translateDownload:wifi", Modifier.fillMaxWidth(),
-                        selected = true, wrapLabel = true)
+                        primary = true, wrapLabel = true)
                     T(stringResource(Res.string.reader_side_pack_mobile), "translateDownload:any", Modifier.fillMaxWidth(), wrapLabel = true)
                 }
             }

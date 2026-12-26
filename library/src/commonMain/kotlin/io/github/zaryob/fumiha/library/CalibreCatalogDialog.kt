@@ -160,7 +160,7 @@ fun SharedCalibreCatalogDialog(
                     }
                     CalibreButton(
                         stringResource(Res.string.calibre_connect),
-                        selected = true,
+                        primary = true,
                         disabled = state.busy,
                         onClick = onConnect,
                     )
@@ -249,11 +249,11 @@ fun SharedCalibreCatalogDialog(
 private fun CalibreButton(
     label: String,
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
+    primary: Boolean = false,
     disabled: Boolean = false,
     onClick: () -> Unit,
 ) {
     CompositionLocalProvider(LocalDispatch provides { onClick() }) {
-        T(label, action = "calibre", modifier = modifier, selected = selected, disabled = disabled)
+        T(label, action = "calibre", modifier = modifier, primary = primary, disabled = disabled)
     }
 }

@@ -151,7 +151,7 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                                 Words(stringResource(R.string.tools_voice_upgrade_metered, state.i("r.voice.upgradeMb")), strong = true)
                             }
                             if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed))
-                            T(stringResource(R.string.tools_voice_upgrade, state.i("r.voice.upgradeMb")), "ttsUpgrade", selected = true)
+                            T(stringResource(R.string.tools_voice_upgrade, state.i("r.voice.upgradeMb")), "ttsUpgrade", primary = true)
                         }
                     }
                     val made = state.i("r.prep.megabytes")
@@ -176,13 +176,13 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                     Words(stringResource(R.string.tools_voice_download_paused, arrived, whole), strong = true)
                     Arrived(arrived, whole)
                     if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed))
-                    T(stringResource(R.string.tools_voice_resume), "ttsDownload", selected = true)
+                    T(stringResource(R.string.tools_voice_resume), "ttsDownload", primary = true)
                 }
                 else -> {
                     Words(stringResource(R.string.tools_voice_natural_about, whole))
                     NaturalLanguages(state)
                     if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed), strong = true)
-                    T(stringResource(R.string.tools_voice_download, whole), "ttsDownload", selected = true)
+                    T(stringResource(R.string.tools_voice_download, whole), "ttsDownload", primary = true)
                 }
             }
         }

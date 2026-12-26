@@ -432,7 +432,8 @@ struct FlowTypographyStyle: Equatable {
         case "ink", "slate":
             return ("#1F242B", "#D9DFE7", "#8EC5FC")
         default:
-            return ("#FAF8F4", "#1C1B19", "#2457A7")
+            // White, as the app around the page is: a cream page left a seam at its edge.
+            return ("#FFFFFF", "#15171C", "#2457A7")
         }
     }
 

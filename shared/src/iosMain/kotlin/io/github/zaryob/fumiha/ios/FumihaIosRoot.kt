@@ -1742,6 +1742,8 @@ private fun FumihaIosAppRoot(
         controller.notebookHost.scrapbook, front.notebookHost.scrapbook, controller.notebookBeside?.notebookHost?.scrapbook,
         onLeave = { io.github.zaryob.fumiha.reader.penAfterNotebook(front.currentState())?.let(front::dispatch) },
     )
+    // No iPhone or iPad has an e-ink screen.
+    io.github.zaryob.fumiha.core.ui.useLook(eInk = false)
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,

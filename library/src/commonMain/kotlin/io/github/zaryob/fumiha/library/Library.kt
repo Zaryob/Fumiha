@@ -89,6 +89,7 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
@@ -640,7 +641,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    T(stringResource(Res.string.catalog_add_folder), "catalog:import", selected = true)
+                                    T(stringResource(Res.string.catalog_add_folder), "catalog:import", primary = true)
                                     T(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
                                     // A quiet way in for a new reader; it starts nothing by itself.
                                     T(stringResource(Res.string.catalog_tour_button), "tour", outlined = false)
@@ -654,7 +655,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         LibraryText(stringResource(Res.string.lib_shelves_empty), size = 16, bold = true, align = TextAlign.Center)
-                        T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", selected = true)
+                        T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", primary = true)
                     }
                     tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
                     folderSubfolders.isNotEmpty() || items.isNotEmpty() -> Column(Modifier.fillMaxSize()) {
@@ -670,6 +671,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                                             .background(Paper)
                                             .border(1.dp, Ink)
                                             .action("dir:${child.id}")
+                                            .heightIn(min = touchSize(0.dp))
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,

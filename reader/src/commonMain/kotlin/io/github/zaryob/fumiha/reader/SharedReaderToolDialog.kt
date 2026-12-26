@@ -142,6 +142,7 @@ import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.HighlightAmber
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -328,7 +329,7 @@ fun SharedReaderToolCard(
                     T(
                         stringResource(Res.string.tools_add_quote),
                         if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
-                        selected = true,
+                        primary = true,
                         horizontalPadding = 10.dp,
                         fontSize = 13,
                     )
@@ -380,7 +381,9 @@ fun SharedReaderToolCard(
                             .border(if (pickingSide == "src") 1.5.dp else 1.dp, Ink, CardShape)
                             .background(if (pickingSide == "src") Ink else Paper, CardShape)
                             .clickable(role = Role.Button) { pickingSide = if (pickingSide == "src") null else "src" }
+                            .heightIn(min = touchSize(0.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text("${src.uppercase()} ▾", color = if (pickingSide == "src") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -390,7 +393,9 @@ fun SharedReaderToolCard(
                             .border(if (pickingSide == "dst") 1.5.dp else 1.dp, Ink, CardShape)
                             .background(if (pickingSide == "dst") Ink else Paper, CardShape)
                             .clickable(role = Role.Button) { pickingSide = if (pickingSide == "dst") null else "dst" }
+                            .heightIn(min = touchSize(0.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text("${dst.uppercase()} ▾", color = if (pickingSide == "dst") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -408,7 +413,9 @@ fun SharedReaderToolCard(
                                         pickingSide = null
                                         dispatch("translateLang:$side:${lang.code}")
                                     }
+                                    .heightIn(min = touchSize(0.dp))
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(lang.label, color = if (activeCode == lang.code) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -429,7 +436,7 @@ fun SharedReaderToolCard(
                 }
                 if (selStatus == "need_model") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        T(stringResource(Res.string.tools_translate_download_wifi), "translateSelDownload:wifi", selected = true)
+                        T(stringResource(Res.string.tools_translate_download_wifi), "translateSelDownload:wifi", primary = true)
                         T(stringResource(Res.string.tools_translate_download_any), "translateSelDownload:any")
                     }
                 }
@@ -538,7 +545,7 @@ fun SharedReaderToolCard(
                     }
                 } else if (tool == "translate") {
                     if (state.s("r.translate.selResult").isNotBlank()) {
-                        T(stringResource(Res.string.tools_translate_copy), "copyTranslation", selected = true)
+                        T(stringResource(Res.string.tools_translate_copy), "copyTranslation", primary = true)
                     }
                     if (state.s("r.translate.selStatus") == "error") {
                         T(stringResource(Res.string.tools_translate_retry), "translateSelection")
@@ -553,9 +560,9 @@ fun SharedReaderToolCard(
                     }
                     T(stringResource(Res.string.tools_ink_marks), "inkMarks")
                 } else if (tool == "selection") {
-                    T(stringResource(Res.string.tools_sel_save_note), "saveMark:$note", selected = true)
+                    T(stringResource(Res.string.tools_sel_save_note), "saveMark:$note", primary = true)
                 } else if (tool == "annotation") {
-                    T(stringResource(Res.string.tools_save_note), "annotationEdit:$note", selected = true)
+                    T(stringResource(Res.string.tools_save_note), "annotationEdit:$note", primary = true)
                     T(stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
                     T(stringResource(Res.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
                 }
@@ -919,7 +926,7 @@ fun SharedSpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            T(stringResource(Res.string.tools_name_save), "ttsNameSave:$reading", selected = true, disabled = reading.isBlank())
+            T(stringResource(Res.string.tools_name_save), "ttsNameSave:$reading", primary = true, disabled = reading.isBlank())
             T(
                 stringResource(if (state.b("r.voice.sampling")) Res.string.tools_voice_sampling else Res.string.tools_name_try),
                 "ttsNameTry:$reading",
@@ -969,7 +976,7 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(stringResource(Res.string.tools_relink_choose_file), "relinkPickFile", selected = true)
+            T(stringResource(Res.string.tools_relink_choose_file), "relinkPickFile", primary = true)
             Spacer(Modifier.weight(1f))
             T(stringResource(Res.string.tools_close), "dismissTool")
         }

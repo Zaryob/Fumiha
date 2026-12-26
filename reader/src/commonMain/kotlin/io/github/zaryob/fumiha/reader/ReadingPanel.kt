@@ -174,7 +174,7 @@ internal fun ReadingPanel(
             .height(height)
             .registerOverlayBounds("readingPanel")
             .background(Paper)
-            .topRule(1.5.dp)
+            .risenEdge(1.5.dp)
             .consumeBackgroundTaps()
             .clipToBounds(),
     ) {
@@ -284,7 +284,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             .imePadding()
             .registerOverlayBounds("readingPanel")
             .background(Paper)
-            .topRule(1.dp)
+            .risenEdge(1.dp)
             .consumeBackgroundTaps()
             .testTag("reader-menu"),
     ) {
@@ -1208,7 +1208,7 @@ internal fun RowScope.InlinePageBox(
     Text("/ $maxPage", Modifier.weight(1f), color = Ink, fontSize = 15.sp, maxLines = 1)
     // A number pad has no key that says "go", so the line has its own.
     CompositionLocalProvider(LocalDispatch provides { submit() }) {
-        T(stringResource(Res.string.reader_goto_go), "submit", selected = true, horizontalPadding = 14.dp, fontSize = 15)
+        T(stringResource(Res.string.reader_goto_go), "submit", primary = true, horizontalPadding = 14.dp, fontSize = 15)
     }
 }
 
@@ -1495,7 +1495,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     fontWeight = FontWeight.SemiBold,
                 )
                 T(stringResource(Res.string.reader_exit_confirm_cancel), "set:r.notes.confirmDelete:false", horizontalPadding = 10.dp, fontSize = 12)
-                T(stringResource(Res.string.reader_notes_delete_selected, notesSelectedIds.size), "annotationDeleteBatch", selected = true, horizontalPadding = 10.dp, fontSize = 12)
+                T(stringResource(Res.string.reader_notes_delete_selected, notesSelectedIds.size), "annotationDeleteBatch", primary = true, horizontalPadding = 10.dp, fontSize = 12)
             }
         }
     }
@@ -1509,7 +1509,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             ) {
                 if (live && book.fixed && toc !in listOf("bm", "notes", "ink", "find")) {
                     Caption(stringResource(Res.string.reader_empty_toc_explanation))
-                    T(stringResource(Res.string.reader_browse_pages), "pdfPreview:4", icon = "grid", selected = true)
+                    T(stringResource(Res.string.reader_browse_pages), "pdfPreview:4", icon = "grid", primary = true)
                 } else {
                     Text(tr("Henüz kayıt yok."), fontSize = 17.sp)
                 }
@@ -1554,7 +1554,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                         T(stringResource(Res.string.reader_notes_select_all), "notesSelectAll:${selectableIds.joinToString(",")}", horizontalPadding = 10.dp, fontSize = 13)
                     }
                     if (notesSelectedIds.isNotEmpty()) {
-                        T(stringResource(Res.string.reader_notes_export_selected, notesSelectedIds.size), "exportSelectedNotes", selected = true, horizontalPadding = 10.dp, fontSize = 13)
+                        T(stringResource(Res.string.reader_notes_export_selected, notesSelectedIds.size), "exportSelectedNotes", primary = true, horizontalPadding = 10.dp, fontSize = 13)
                         T(stringResource(Res.string.reader_notes_delete_selected, notesSelectedIds.size), "set:r.notes.confirmDelete:true", horizontalPadding = 10.dp, fontSize = 13)
                     }
                 } else {
@@ -1783,7 +1783,7 @@ private fun ThemePresetSection(state: UiState, presets: List<Pair<String, String
                 T(
                     stringResource(Res.string.reader_theme_save),
                     "themeSave:$editingSlot:${nameDraft.trim()}",
-                    selected = true,
+                    primary = true,
                     horizontalPadding = 10.dp,
                     fontSize = 13,
                 )
@@ -2236,7 +2236,7 @@ private fun LayoutPanel(state: UiState) {
                 )
                 T(stringResource(Res.string.reader_exit_confirm_cancel), "set:r.pdf.confirmReset:null")
                 T(stringResource(Res.string.reader_pdf_reset_do),
-                    if (resetting == "book") "resetPdfAppearance" else "resetPdfFolderAppearance", selected = true)
+                    if (resetting == "book") "resetPdfAppearance" else "resetPdfFolderAppearance", primary = true)
             }
         } else {
             T(stringResource(Res.string.tools_pdf_reset_appearance), "set:r.pdf.confirmReset:book")
@@ -2512,7 +2512,7 @@ internal fun RemovedRow(text: String, modifier: Modifier = Modifier) {
     MirroredRow(modifier.testTag("removed-row"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text, Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
-        T("Geri al", "removedRestore", selected = true, horizontalPadding = 10.dp, fontSize = 13)
+        T("Geri al", "removedRestore", primary = true, horizontalPadding = 10.dp, fontSize = 13)
         B("close", "Kapat", "removedDismiss", Modifier.size(48.dp), io = true)
     }
 }

@@ -58,6 +58,7 @@ import io.github.zaryob.fumiha.reader.resources.tools_map_visited
 import io.github.zaryob.fumiha.reader.resources.tools_pdf_browser
 import io.github.zaryob.fumiha.core.ui.BlackSlider
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.SliderMarker
 import io.github.zaryob.fumiha.core.ui.SliderMarkerShape
@@ -250,7 +251,7 @@ fun SharedExportedFileBanner(
         )
         Box(
             Modifier
-                .heightIn(min = 40.dp)
+                .heightIn(min = touchSize(40.dp))
                 .clip(RoundedCornerShape(6.dp))
                 .border(1.dp, Ink, RoundedCornerShape(6.dp))
                 .clickable(role = Role.Button, onClick = onOpen)
@@ -261,7 +262,7 @@ fun SharedExportedFileBanner(
         }
         Box(
             Modifier
-                .heightIn(min = 40.dp)
+                .heightIn(min = touchSize(40.dp))
                 .clip(RoundedCornerShape(6.dp))
                 .clickable(role = Role.Button, onClick = onDismiss)
                 .padding(horizontal = 8.dp, vertical = 8.dp),

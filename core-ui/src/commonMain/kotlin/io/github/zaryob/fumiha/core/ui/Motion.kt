@@ -219,3 +219,11 @@ private const val PAGE_REST_MS = 350L
 
 /** How long a turned page takes to be drawn before its edge moves, on a mid-range phone. */
 private const val PAGE_DRAW_MS = 140L
+
+/**
+ * How tall or wide a small thing that is pressed is made: at least 48 dp on a phone, where such
+ * things stand side by side under a thumb, and [drawn], as it always was, on a tablet and on e-ink.
+ */
+@Composable
+fun touchSize(drawn: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    if (!LocalEInk.current && LocalWindowLayout.current.isSmallScreen) maxOf(drawn, 48.dp) else drawn

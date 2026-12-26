@@ -99,7 +99,7 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                         T(
                             stringResource(Res.string.tools_ocr_scan_page),
                             "pdfOcrStart:${snapshot.currentPage}:${snapshot.currentPage}:${mode.name}:${division.toInt()}:$force",
-                            selected = true,
+                            primary = true,
                             disabled = running,
                         )
                     }
