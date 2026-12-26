@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.7 — 2026-12-26
+
+- The page's translation offers Try again after a failure, and a language pack that cannot come says so instead of waiting for ever.
+- A language the translation does not know is called by its name. The pen button keeps off the translated words.
+- The grey mark of translated words goes when the card is closed.
+- What the library has to say, such as a book that did not come from a nearby device, stands in a box over the books. A file written out is announced once, with its name whole.
+- A book taken from a nearby device a second time is not added twice.
+- iPhone: setting a PDF's words anew is no longer offered, as it did nothing there, and About lists the libraries the iPhone app is built on.
+
 ## v1.1.6 — 2026-12-26
 
 - On a phone the pen bar shows a pen, the eraser and undo at once, and the tool in hand is always in sight.
