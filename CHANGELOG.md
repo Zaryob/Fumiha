@@ -4,6 +4,14 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.1 — 2026-12-26
+
+- On a phone the place in the book is a thick line that fills in the book's colour, with a round thumb to drag. The chapter marks are gone from it.
+- The shadow over the reading menu is lighter and no longer cuts the last line of the page.
+- A chapter whose name is only "Unknown" is not named in the menu.
+- A page of the look reaches the foot of the screen. Alignment and columns are one row each, and hyphenation, paragraph indent and the publisher's style are switches.
+- A phone's rows of choices lie on a grey band, with the chosen one on a wash of the book's colour.
+
 ## v1.2.0 — 2026-12-26
 
 - On a phone a book's contents open on a whole page, with tabs for chapters, bookmarks and notes. The chapter you are in is marked, and a bookmark is deleted with one touch and can be put back.
