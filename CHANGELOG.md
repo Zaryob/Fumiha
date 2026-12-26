@@ -4,13 +4,21 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
-## Unreleased
+## v1.1.9 — 2026-12-26
 
-- Android remembers the highlight colour picked last after the app is closed.
+- Back closes what was opened last: the menu, the pen, the page beside the book, then the book. In the library it closes an open window, a sheet, a shelf or a filter before it leaves the app.
+- A touch outside closes the library's sheets and no longer opens the book behind them. Long sheets scroll, on a phone held sideways too.
+- A button that cannot be used says why under its field, and the library's messages have a row of their own at the foot.
+- The search fields of the library and of the settings can be cleared with one touch.
+
+## v1.1.8 — 2026-12-26
+
+- Phones and colour tablets have a new look: a white ground, a typeface of the app's own and a shadow under what rises over the page. E-ink screens look as before.
+- The main button of a screen is filled, and on a phone small buttons, such as the daily goal's and the translation languages', are easier to hit.
+- Android: Settings have an E-ink screen switch for readers other than BOOX. It keeps the e-ink look and stops motion.
+- Android remembers the highlight colour picked last after the app is closed, and a library with no books left says so.
 - iPhone: a quick note goes to the notebook chosen on its card, and the selection ends once books are moved to a shelf.
-- A library with no books left says so, instead of naming filters that are not set.
 - Back leaves a book that is still opening, also where leaving is asked about first.
-- Android: Settings have an E-ink screen switch for readers other than BOOX. It stops motion and the dimming behind windows.
 
 ## v1.1.7 — 2026-12-26
 
