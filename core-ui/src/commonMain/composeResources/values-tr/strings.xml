@@ -135,6 +135,8 @@
     <string name="p_kac_sayfada_bir">Kaç sayfada bir</string>
     <string name="p_durum_cubugu">Durum çubuğu</string>
     <string name="p_saat_pil_bolum_ilerleme_kalan_sure">Saat, pil, bölüm, ilerleme, kalan süre</string>
+    <string name="p_saat_ve_pil">Saat ve pil</string>
+    <string name="p_durum_cubugunda_ve_okuma_menusunde_gorunur">Durum çubuğunda ve okuma menüsünde görünür</string>
     <string name="p_hizli_cubuk">Hızlı çubuk</string>
     <string name="p_kalem_silgi_hareketler_ve_en_cok_10_kisayol">Kalem, silgi, hareketler ve en çok 10 kısayol</string>
     <string name="p_hizli_cubuk_dugmeleri">Hızlı çubuk düğmeleri</string>

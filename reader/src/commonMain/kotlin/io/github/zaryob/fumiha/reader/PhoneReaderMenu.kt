@@ -1,0 +1,466 @@
+package io.github.zaryob.fumiha.reader
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.TitleFont
+import io.github.zaryob.fumiha.core.ui.UiFont
+import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.percent
+import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.core.ui.stripTextSize
+import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.reader.resources.*
+import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.bookmarksHere
+import io.github.zaryob.fumiha.state.chapterHeading
+import io.github.zaryob.fumiha.state.pageAtShown
+import io.github.zaryob.fumiha.state.readerTabs
+import io.github.zaryob.fumiha.state.screenPage
+import io.github.zaryob.fumiha.state.screenPages
+import io.github.zaryob.fumiha.state.shownPageOf
+import io.github.zaryob.fumiha.state.shownPages
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * A phone that is not e-ink. The reader gives it a menu and a foot line of its own; a tablet, an
+ * e-ink screen of any size and a window whose size is not known yet keep the ones they have.
+ */
+@Composable
+internal fun phoneReader(): Boolean {
+    val window = LocalWindowLayout.current
+    return !LocalEInk.current && window.isSpecified && window.isSmallScreen
+}
+
+/**
+ * How far the menu's row of words is cut down to fit the width it has: 0 leaves every word, 1 shows
+ * the way back to the shelf as its icon alone, 2 the bookmark too, and 3 leaves icons only.
+ * [library] and [bookmark] are those two buttons with their words, [words] every other button
+ * together, and [icon] the width of a button that is an icon alone.
+ */
+internal fun phoneActionRowStep(available: Float, library: Float, bookmark: Float, words: Float, icon: Float): Int = when {
+    library + bookmark + words <= available -> 0
+    icon + bookmark + words <= available -> 1
+    icon * 2 + words <= available -> 2
+    else -> 3
+}
+
+/**
+ * The reader's menu on a phone: one panel at the foot of the page. At rest it says which book and
+ * chapter this is, holds what is done with one touch, the place in the book, and the four things
+ * every book has. One of the menu's pages opens in the place of the first three rows. Nothing is
+ * drawn over the head of the page, so the page never moves.
+ */
+@Composable
+internal fun PhoneReaderMenu(
+    state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier,
+    /** Whether this page can be written on now: the pen then has its word in the row. */
+    penShown: Boolean,
+) {
+    val panel = state.s("r.panel")
+    val moreSub = state.s("r.more")
+    val low = LocalWindowLayout.current.isShortWindow
+    // No bar stands over the page, so a list may take all the height the strip under it leaves.
+    val bodyMax = (if (low) viewportHeight - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
+    val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+    val typing = keyboard > 0.dp && panel == "toc"
+    val tocHeight = menuListHeight(viewportHeight, bodyMax, low).let { height ->
+        if (typing) minOf(height, (viewportHeight - keyboard).coerceAtLeast(110.dp)) else height
+    }
+    // On a night page the menu at rest is as dark as the page. The menu's own pages keep their paper.
+    val night = state.isNightMode() && panel.isEmpty()
+    val ground = if (night) state.pagePaper() else Paper
+    val ink = if (night) state.pageInkColor() else Ink
+    Column(
+        modifier
+            .fillMaxWidth()
+            // A page number typed into the position row stays in sight above the keyboard.
+            .imePadding()
+            .registerOverlayBounds("readingPanel")
+            .background(ground)
+            .risenEdge(1.dp)
+            .consumeBackgroundTaps()
+            .testTag("reader-menu"),
+    ) {
+        val onSide = state.menuOnSide()
+        if (panel.isEmpty()) {
+            if (state.sideKind().isNotEmpty() && !state.sideAcross()) MenuPageHalves(state, book)
+            if (!onSide) PhoneMenuPlace(state, book, penShown, ink)
+            else {
+                PhoneActionRow(state, penShown = false, bookmark = false, ink = ink)
+                // The page beside the book says its own name and place, and has its own slider.
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).testTag("reader-menu-panel")) {
+                    PanelBody(state, book, flow, viewportHeight, panel, live = true)
+                }
+            }
+        } else {
+            val list = panel == "more" || panel == "notebook"
+            val panelBox = when {
+                // Whatever the keyboard leaves, the strip under the list keeps its own height.
+                panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
+                else -> Modifier.fillMaxWidth().heightIn(max = bodyMax)
+                    .verticalScroll(key(panel, moreSub) { rememberScrollState() })
+            }
+            Column(
+                panelBox
+                    .padding(horizontal = 22.dp, vertical = if (list) 6.dp else 12.dp)
+                    .clipToBounds()
+                    .testTag("reader-menu-panel"),
+                verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 10.dp),
+            ) {
+                when {
+                    panel == "more" && moreSub.isEmpty() -> PhoneMoreList(state, book)
+                    panel == "split" -> {
+                        // What stands beside the book is reached from the list of the rest, and goes back to it.
+                        SubListBackRow(stringResource(Res.string.reader_menu_split), action = "panel:more")
+                        SplitControls(state, book)
+                    }
+                    else -> PanelBody(state, book, flow, viewportHeight, panel, live = true)
+                }
+            }
+        }
+        val corner = roundCornerRoom()
+        if (!typing) MirroredRow(
+            Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
+                .padding(start = corner / 2, end = corner / 2, bottom = corner)
+                .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            val cell = Modifier.weight(1f)
+            PhoneStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", cell, "reader-menu-toc", ink)
+            PhoneStripButton("aa", tr("Görünüm"), "panel:look", panel in lookPanels, cell, "reader-menu-look", ink)
+            // Reading aloud is the book's; on the page beside it there is nothing it could read.
+            if ((state.b("r.ttsSupported") || state.b("r.tts")) && !onSide) {
+                val reading = state.b("r.tts")
+                PhoneStripButton(
+                    if (reading) "stop" else "speak",
+                    stringResource(if (reading) Res.string.tools_speech_finish else Res.string.tools_listen),
+                    "tts", false, cell, "reader-listen", ink,
+                )
+            }
+            PhoneStripButton("notes", stringResource(Res.string.reader_menu_notebook), "notebookOpen", false, cell, "reader-notebook", ink)
+        }
+    }
+}
+
+/** The strip under a night page's menu: a shade lighter than the page, as the grey strip is under a white one. */
+private val NightStrip = Color(0xFF1E1E1E)
+
+/**
+ * The three rows the menu has at rest: the book and the chapter, what is done with one touch, and
+ * the place in the book. The chapter named follows the thumb while it is dragged, so the first row
+ * says where the reader is heading.
+ */
+@Composable
+private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, ink: Color) {
+    val epub = state.b("r.epub")
+    val page = state.screenPage
+    val count = state.screenPages.coerceAtLeast(1)
+    val progress = if (epub) state.i("r.progress") else (page * 100f / count).roundToInt()
+    val dispatch = LocalDispatch.current
+    val position = if (epub) progress.toDouble() else page.toDouble()
+    var preview by remember(position) { mutableStateOf<Double?>(null) }
+    val chapters = state.document.chapters
+    val shownValue = (preview ?: position).roundToInt()
+    val shownPage = if (epub) page else shownValue.coerceIn(1, count)
+    val shownProgress = if (epub) shownValue.coerceIn(0, 100) else (shownPage * 100f / count).roundToInt()
+    val ticks = buildList {
+        add(if (epub) 0.0 else 1.0)
+        // A book of very many short chapters would rule the rail from end to end; its marks then say nothing.
+        if (chapters.size <= PHONE_RAIL_MAX_TICKS) chapters.forEach { ch ->
+            add(if (epub) (state.shownPageOf(ch.page) - 1) * 100.0 / state.shownPages.coerceAtLeast(1) else ch.page.toDouble())
+        }
+        add(if (epub) 100.0 else count.toDouble())
+    }.distinct()
+    val heading = if (epub && preview != null) (shownProgress * count / 100f).roundToInt().coerceIn(1, count) else shownPage
+    val chapter = chapterHeading(chapters, if (epub && preview == null) state.i("r.page") else if (epub) state.pageAtShown(
+        (shownProgress * state.shownPages / 100f).roundToInt().coerceIn(1, state.shownPages.coerceAtLeast(1))) else heading)
+    // The chapter by its own name; one that has none, by its number.
+    val chapterText = when {
+        chapter == null -> ""
+        chapter.title.isEmpty() -> stringResource(Res.string.reader_chapter_number, chapter.number)
+        else -> chapter.title
+    }
+    MirroredRow(
+        Modifier.fillMaxWidth().height(36.dp).padding(start = 18.dp, end = 18.dp, top = 4.dp).testTag("reader-menu-title"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // The book's name and the chapter's share the line; neither pushes the other out of it.
+        Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            Text(book.t, Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
+                fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (chapterText.isNotEmpty()) Text(" · $chapterText", Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp,
+                lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (state.b("r.statusClock")) Text(deviceStatusText(), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
+            fontFamily = UiFont, maxLines = 1, softWrap = false)
+    }
+    PhoneActionRow(state, penShown, bookmark = true, ink = ink)
+    // The page follows the thumb once it rests for a moment, so the reader sees where they are
+    // heading without the page being redrawn for every step of the drag.
+    LaunchedEffect(preview) {
+        val target = preview ?: return@LaunchedEffect
+        delay(PHONE_RAIL_FOLLOW_MS)
+        dispatch(if (epub) "epubSeek:${target.roundToInt()}" else "set:r.page:${target.roundToInt()}")
+    }
+    var typing by remember(state.i("r.book")) { mutableStateOf(false) }
+    val typeHint = stringResource(Res.string.reader_frame_type_page)
+    MirroredRow(
+        // The box a number is typed in is drawn in ink on paper, whatever the page's colours are.
+        Modifier.fillMaxWidth().background(if (typing) Paper else Color.Transparent).heightIn(min = 48.dp)
+            .padding(start = 10.dp, end = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (typing) {
+            Spacer(Modifier.width(8.dp))
+            InlinePageBox(page = shownPage, maxPage = count, epub = epub,
+                label = if (epub) stringResource(Res.string.reader_epub_position) else tr("Sayfa"), onDone = { typing = false })
+        } else {
+            Box(Modifier.weight(1f)) {
+                ChapterProgressRail(
+                    value = preview ?: position,
+                    min = if (epub) 0.0 else 1.0,
+                    max = if (epub) 100.0 else count.toDouble(),
+                    ticks = ticks,
+                    // A right-to-left book begins at the right end of the rail.
+                    reversed = state.rightToLeft,
+                    onValueChange = { preview = it },
+                    onValueCommit = { next ->
+                        preview = null
+                        if (next != null) dispatch(if (epub) "epubSeek:${next.roundToInt()}" else "set:r.page:${next.roundToInt()}")
+                    },
+                    ink = ink,
+                )
+            }
+            // The way back from a jump, and forward again, stands beside the rail only once there is one.
+            if (state.b("r.canReturn")) T(stringResource(Res.string.reader_trail_back), "backpos", horizontalPadding = 10.dp, fontSize = 13)
+            if (state.b("r.canForward")) T(stringResource(Res.string.reader_trail_forward), "forwardpos", horizontalPadding = 10.dp, fontSize = 13)
+            // The place is also the way to a page by its number: a touch turns the row into a box to type in.
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("reader-position")
+                    .semantics(mergeDescendants = true) { stateDescription = typeHint }
+                    .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("$heading / $count", color = ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+                    fontFamily = UiFont, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+private const val PHONE_RAIL_FOLLOW_MS = 350L
+private const val PHONE_RAIL_MAX_TICKS = 40
+
+/**
+ * What is done with one touch: back to the shelf at one end, and at the other the search, the pen,
+ * the bookmark and the rest. They are words; where the words do not fit the row, the two that have
+ * an icon lose their word first, and in the last resort every one is its icon.
+ */
+@Composable
+private fun PhoneActionRow(state: UiState, penShown: Boolean, bookmark: Boolean, ink: Color) {
+    val marked = state.bookmarksHere.isNotEmpty()
+    val library = tr("Kitaplık")
+    val search = tr("Ara")
+    val pen = tr("Kalem")
+    val mark = tr("Yer imi")
+    val more = stringResource(Res.string.reader_menu_more)
+    val size = stripTextSize(15)
+    val measurer = rememberTextMeasurer()
+    val wordStyle = TextStyle(fontSize = size, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).padding(start = 7.dp, end = 6.dp)) {
+        val step = with(density) {
+            fun wide(word: String, style: TextStyle = wordStyle) = measurer.measure(word, style).size.width.toFloat()
+            val pad = 16.dp.toPx()
+            val words = listOfNotNull(search, pen.takeIf { penShown }, more).sumOf { (wide(it) + pad).toDouble() }.toFloat()
+            phoneActionRowStep(
+                available = maxWidth.toPx(),
+                library = wide(library) + pad + 28.dp.toPx(),
+                // The bookmark's word is heavier on a page that has one: measured so, it fits either way.
+                bookmark = if (bookmark) wide(mark, wordStyle.copy(fontWeight = FontWeight.Bold)) + pad + 23.dp.toPx() else 0f,
+                words = words,
+                icon = 48.dp.toPx(),
+            )
+        }
+        MirroredRow(Modifier.fillMaxWidth().fillMaxHeight()) {
+            PhoneAction(library, "lib", ink, size, icon = "back", word = step < 1, gap = 8.dp)
+            Spacer(Modifier.weight(1f))
+            PhoneAction(search, "find", ink, size, icon = "search".takeIf { step == 3 }, word = step < 3)
+            if (penShown) PhoneAction(pen, "penStart", ink, size, icon = "pen".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-pen")
+            if (bookmark) PhoneAction(mark, "bm", ink, size, icon = "bookmark", word = step < 2, gap = 5.dp, chosen = marked, tag = "reader-menu-bookmark")
+            PhoneAction(more, "panel:more", ink, size, icon = "more".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-more")
+        }
+    }
+}
+
+@Composable
+private fun PhoneAction(
+    label: String, action: String, ink: Color, type: androidx.compose.ui.unit.TextUnit,
+    icon: String?, word: Boolean, gap: Dp = 8.dp,
+    /** The page has what this button sets: it stands on a line in the book's colour, in heavier type. */
+    chosen: Boolean = false,
+    tag: String = "",
+) {
+    val line = Accent
+    Row(
+        Modifier
+            .fillMaxHeight()
+            .then(if (word) Modifier else Modifier.width(48.dp))
+            .then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
+            .semantics { contentDescription = label; if (chosen) selected = true }
+            .action(action, role = Role.Button)
+            .then(if (chosen) Modifier.drawBehind {
+                val thick = 4.dp.toPx()
+                drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
+            } else Modifier)
+            .padding(horizontal = if (word) 8.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, Modifier.size(if (action == "bm") 18.dp else 20.dp), ink)
+        if (word) Text(label, color = ink, fontSize = type, lineHeight = 18.sp, fontFamily = UiFont,
+            fontWeight = if (chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    }
+}
+
+/** One of the four in the strip under the menu: an icon over its word, framed while its page is open. */
+@Composable
+private fun PhoneStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, tag: String, ink: Color) {
+    Column(
+        modifier
+            .fillMaxHeight()
+            .testTag(tag)
+            .semantics { selected = active; contentDescription = label }
+            .action(action)
+            .then(if (active) Modifier.drawBehind {
+                val stroke = 2.dp.toPx()
+                val inset = 3.dp.toPx() + stroke / 2
+                drawRect(ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
+            } else Modifier)
+            .padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, Modifier.size(23.dp), ink)
+        Text(
+            label, color = ink, fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13), lineHeight = stripTextSize(16),
+            fontFamily = UiFont, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * The rest, as a list under its own name: what stands beside the book, the other open books,
+ * exports, the book's own tools, settings and the way out of the book. The top bar's tabs and the
+ * strip's "side by side" are here on a phone, since the menu has neither.
+ */
+@Composable
+private fun PhoneMoreList(state: UiState, book: DemoBook) {
+    val title = stringResource(Res.string.reader_menu_more)
+    val shut = tr("Kapat")
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(title, Modifier.weight(1f), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontFamily = TitleFont,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(
+            Modifier.size(48.dp).testTag("reader-menu-more-close").semantics { contentDescription = shut }
+                .action("panel:more", role = Role.Button),
+            contentAlignment = Alignment.Center,
+        ) { Icon("close", Modifier.size(20.dp), Ink) }
+    }
+    val open = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
+    val beside = state.sideKind().isNotEmpty()
+    MenuListRow(
+        label = stringResource(Res.string.reader_menu_split), action = "panel:split",
+        trailing = if (beside) "${tr("Açık")} ›" else "›", modifier = Modifier.testTag("reader-menu-split"),
+    )
+    if (open.size > 1) {
+        MenuListRow(label = stringResource(Res.string.reader_frame_open_books), action = "set:r.more:books", trailing = "${open.size} ›")
+    }
+    MenuListRow(label = stringResource(Res.string.reader_export), action = "set:r.more:export")
+    if (state.b("r.ttsSupported") && state.b("r.prep.offered")) {
+        val making = state.b("r.prep.running")
+        val minutes = state.i("r.prep.minutes")
+        MenuListRow(
+            label = stringResource(if (making) Res.string.tools_prepare_stop else Res.string.tools_prepare_chapter), action = "ttsPrepare",
+            trailing = when {
+                !making -> "›"
+                minutes > 0 -> "${percent(state.i("r.prep.percent"))} · ${stringResource(Res.string.tools_prepare_left, minutes)}"
+                else -> percent(state.i("r.prep.percent"))
+            },
+        )
+    }
+    if (book.f == "PDF") {
+        MenuListRow(label = stringResource(Res.string.tools_pdf_text_view), action = "pdfText")
+        MenuListRow(label = stringResource(Res.string.tools_pdf_ocr), action = "pdfOcr")
+    }
+    MenuListRow(label = tr("Ayarlar"), action = "set:r.more:settings")
+    MenuListRow(label = stringResource(Res.string.reader_frame_close_book), action = "tabclose:${book.id}", trailing = "✕", lastRow = true)
+}

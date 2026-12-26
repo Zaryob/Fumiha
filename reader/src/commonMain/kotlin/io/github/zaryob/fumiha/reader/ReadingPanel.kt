@@ -502,7 +502,7 @@ internal fun SubListBackRow(title: String, action: String = "set:r.more:null") {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, panel: String, live: Boolean) {
+internal fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, panel: String, live: Boolean) {
     when (panel) {
         "toc" -> if (state.menuOnSide()) SideContents(state) else Contents(state, book)
         "look" -> if (live) LookPage(state, book, flow) else if (flow && !book.fixed) LookFlow(state) else LookFixed(state, isPdf = book.f == "PDF")
@@ -584,6 +584,15 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
                 action = "tog:r.status",
                 trailing = tr(if (state.b("r.status")) "Açık" else "Kapalı"),
             )
+            // A phone's foot line leaves the clock and the battery out until they are asked for.
+            if (phoneReader() && !LocalWindowLayout.current.usesSideBar) {
+                MenuListRow(
+                    label = stringResource(Res.string.reader_status_clock),
+                    action = "tog:r.statusClock",
+                    trailing = tr(if (state.b("r.statusClock")) "Açık" else "Kapalı"),
+                    modifier = Modifier.testTag("reader-status-clock"),
+                )
+            }
             MenuListRow(label = tr("Dokunma bölgeleri"), action = "go:zones")
             MenuListRow(
                 label = stringResource(Res.string.reader_quick_title),
@@ -1083,6 +1092,8 @@ internal fun ChapterProgressRail(
     reversed: Boolean = false,
     onValueChange: (Double) -> Unit,
     onValueCommit: (Double?) -> Unit,
+    /** What the line and its marks are drawn in: the menu's ink, which a phone's menu takes from a night page. */
+    ink: Color = Ink,
 ) {
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
@@ -1148,7 +1159,7 @@ internal fun ChapterProgressRail(
         val lineStroke = 1.5.dp.toPx()
         val tickHeight = 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
-        drawRect(Ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
+        drawRect(ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         if (readColor != null) {
             val thick = 4.dp.toPx()
             val read = travel * fraction
@@ -1156,7 +1167,7 @@ internal fun ChapterProgressRail(
         }
         ticks.forEach { tick ->
             val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
-            drawRect(Ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
+            drawRect(ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
         }
         drawSliderThumb(Offset(across(fraction), y), radius)
     }

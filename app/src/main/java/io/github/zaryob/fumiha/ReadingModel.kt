@@ -7060,7 +7060,7 @@ internal class ReadingModel(
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
         val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
-            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "r.a.enc", "r.hlc",
+            "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "r.a.enc", "r.hlc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
@@ -7533,6 +7533,7 @@ internal class ReadingModel(
             "labels" to (preferences.getString("labels", "auto") ?: "auto"),
             "r.a.enc" to (preferences.getString("r.a.enc", "UTF-8") ?: "UTF-8"),
             "r.status" to preferences.getBoolean("r.status", true),
+            "r.statusClock" to preferences.getBoolean("r.statusClock", false),
             "r.night" to (preferences.getBoolean("r.night", false) || preferences.getString("r.bg", "doc") == "night"),
             "r.bg" to if (preferences.getBoolean("r.night", false)) "night" else (preferences.getString("r.bg", "doc") ?: "doc"),
             "r.bgBeforeNight" to (preferences.getString("r.bgBeforeNight", "doc") ?: "doc"),

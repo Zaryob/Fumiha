@@ -150,6 +150,8 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Kaç sayfada bir" to Res.string.p_kac_sayfada_bir,
     "Durum çubuğu" to Res.string.p_durum_cubugu,
     "Saat, pil, bölüm, ilerleme, kalan süre" to Res.string.p_saat_pil_bolum_ilerleme_kalan_sure,
+    "Saat ve pil" to Res.string.p_saat_ve_pil,
+    "Durum çubuğunda ve okuma menüsünde görünür" to Res.string.p_durum_cubugunda_ve_okuma_menusunde_gorunur,
     "Hızlı çubuk" to Res.string.p_hizli_cubuk,
     "Kalem, silgi, hareketler ve en çok 10 kısayol" to Res.string.p_kalem_silgi_hareketler_ve_en_cok_10_kisayol,
     "Hızlı çubuk düğmeleri" to Res.string.p_hizli_cubuk_dugmeleri,

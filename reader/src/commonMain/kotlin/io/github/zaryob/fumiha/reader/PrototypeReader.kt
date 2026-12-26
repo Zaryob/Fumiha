@@ -58,6 +58,7 @@ import io.github.zaryob.fumiha.core.ui.Choice
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -100,6 +101,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
+import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.pdfSpread
@@ -269,6 +271,9 @@ internal fun ReaderBookPane(
     )
     else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
     else FixedPage(state, book, livePan, pageSurface)
+    // A bookmarked page of a real book wears a ribbon at its corner on a phone, where the bookmark
+    // is set from the menu and nothing else would say it was taken.
+    if (live && state.bookmarksHere.isNotEmpty() && phoneReader()) PageRibbon(documentSurface)
     val notebookPen = LocalNotebookPen.current
     val notebookPanelOpen = sharedPen && notebookPen?.panelOpen == true
     // One rule for every page a pen is out on: there a finger writes, and turns nothing.
@@ -498,6 +503,9 @@ private fun ReadingScreen(
     // Wide and low, the window gives the reader one bar down its right edge; the page keeps the
     // whole height but for a thin status line. E-ink screens keep the bars they have.
     val sideBar = window.usesSideBar && !LocalEInk.current
+    // A phone held upright has its own menu for a real book: one panel at the foot and no bar over
+    // the page. On its side the phone keeps the bar down its edge.
+    val phoneMenu = live && !sideBar && phoneReader()
     // A side bar already takes the status line out of the page's height, so the page reserves
     // nothing for it; everywhere else the status row keeps its full height.
     val statusHeight = if (status && !sideBar) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
@@ -531,7 +539,7 @@ private fun ReadingScreen(
     val notebookMenu = live && notebook != null && !fullNotebook && notebookFrame?.menu == true &&
         notebookBesideBook(split, window.threePanels)
     LaunchedEffect(menu) { if (menu) notebookFrame?.close() }
-    val topBarShown = !sideBar && (menu || notebookMenu) && !fullNotebook && !(contents && indexStandsInPanel)
+    val topBarShown = !sideBar && ((menu && !phoneMenu) || notebookMenu) && !fullNotebook && !(contents && indexStandsInPanel)
     val pageShift = if (topBarShown) topBarHeight else 0
     // A touch on either of two pages shuts the menu, whichever page or notebook it was opened for.
     val menuUp = menu || notebookMenu
@@ -833,11 +841,16 @@ private fun ReadingScreen(
                 // so the menu never draws a second list over the page.
             } else if (menuUp) {
                 val measured = menuPlace.onSizeChanged { menuHeight = it.height }
-                if (notebookMenu) notebook?.invoke(measured, "menu") else ReadingPanel(state, book, flow, viewportHeight, measured, beside = sideBar)
-                // The pen is a touch away here too: its button stands clear of the menu, puts it away
-                // and opens the pen bar. Over the list a second book is chosen from it would hide a row.
-                if (live && split != "other" && !sideBar && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty() &&
-                    state.i("r.pdf.grid") <= 1 && (notebookInView || penSupported)) {
+                // The pen is a touch away here too. Over the list a second book is chosen from it would hide a row.
+                val penNear = live && split != "other" && !sideBar && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty() &&
+                    state.i("r.pdf.grid") <= 1 && (notebookInView || penSupported)
+                // A phone's menu has the pen as one of its words; beside a notebook the pen is the notebook's own button.
+                val penWord = penNear && phoneMenu && !notebookInView
+                if (notebookMenu) notebook?.invoke(measured, "menu")
+                else if (phoneMenu) PhoneReaderMenu(state, book, flow, viewportHeight, measured, penShown = penWord)
+                else ReadingPanel(state, book, flow, viewportHeight, measured, beside = sideBar)
+                // Elsewhere its button stands clear of the menu, puts it away and opens the pen bar.
+                if (penNear && !penWord) {
                     PenButtonOverMenu(state, pageShift, menuHeight, footerHeight) { place ->
                         if (notebookInView) notebook?.invoke(place, "menuPen")
                         else PenRoundButton(stringResource(Res.string.reader_pen_sphere), place, active = pen) { dispatch("penStart") }
@@ -1231,6 +1244,24 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
     }
 }
 
+/** The ribbon of a bookmarked page: in the book's colour, hanging from the head of the page near its outer corner. */
+@Composable
+private fun PageRibbon(page: Modifier) {
+    val cloth = io.github.zaryob.fumiha.core.ui.Accent
+    Box(page.testTag("reader-page-ribbon")) {
+        Canvas(Modifier.align(Alignment.TopEnd).padding(end = 18.dp).size(18.dp, 28.dp)) {
+            drawPath(Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width, size.height)
+                lineTo(size.width / 2, size.height * .72f)
+                lineTo(0f, size.height)
+                close()
+            }, cloth)
+        }
+    }
+}
+
 /**
  * The bar over the page while the menu is open: the way back to the shelf, the book's name, and the
  * two things done with one touch, listening and the book's notebook.
@@ -1441,6 +1472,8 @@ private fun ReadingStatus(
         return
     }
     val chapters = state.document.chapters
+    // The whole line on a phone names the menu at its near end, and keeps the clock for those who ask for it.
+    val phoneLine = !thin && phoneReader()
     // Where the reader is inside the chapter, as the device's own reader shows it.
     val guess = state.b("r.paceGuess")
     val chapterProgress = if (chapters.isEmpty()) {
@@ -1460,6 +1493,8 @@ private fun ReadingStatus(
             // positions move by more than one screen, and a count that does not match is a lie.
             screens == null -> ""
             left == null -> stringResource(Res.string.reader_status_chapter, screens.first, screens.second)
+            // A phone's line is short: it says whose time this is and the time, and no count beside it.
+            phoneLine -> stringResource(Res.string.reader_status_chapter_time, left)
             else -> stringResource(Res.string.reader_status_chapter_left, screens.first, screens.second, left)
         }
     }
@@ -1502,9 +1537,21 @@ private fun ReadingStatus(
         // On a phone the middle takes what the two ends leave, on two lines: cut short, it lost the time left.
         val phone = !LocalWindowLayout.current.isWideWidth
         val end = if (phone) Modifier else Modifier.weight(1f)
-        Text(deviceStatusText(), end, color = statusInk, fontSize = 13.sp, maxLines = 1,
+        // Until the menu has been opened once, the line says where it is, in the place of the chapter.
+        val hint = state.b("r.menuHint")
+        if (!phoneLine) Text(deviceStatusText(), end, color = statusInk, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
-        Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 13.sp, lineHeight = 16.sp, maxLines = if (phone) 2 else 1,
+        else {
+            // Once the hint has gone, a small mark stays where the menu opens.
+            if (!hint) Row(Modifier.testTag("reader-menu-mark"), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon("menu", Modifier.size(18.dp), statusInk)
+                Text(tr("Menü"), color = statusInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            }
+            if (state.b("r.statusClock")) Text(deviceStatusText(), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false)
+        }
+        Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else chapterProgress, Modifier.weight(1f).testTag("reader-status-middle"),
+            color = statusInk, fontSize = 13.sp, lineHeight = 16.sp, maxLines = if (phone) 2 else 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(
             "$displayed / $total",

@@ -839,6 +839,17 @@ class ReducerTest {
         assertTrue(state.b("r.menu"))
     }
 
+    @Test fun openingTheMenuOncePutsItsHintAway() {
+        val hinted = initialCatalogState().reduce("open:1").update("r.menuHint" to true)
+        // Turning a page is not finding the menu: the hint stays.
+        assertTrue(hinted.reduce("turn:1").b("r.menuHint"))
+        val opened = hinted.reduce("zact:menu")
+        assertTrue(opened.b("r.menu"))
+        assertFalse(opened.b("r.menuHint"))
+        // Shut again, the menu has still been found.
+        assertFalse(opened.reduce("zact:menu").b("r.menuHint"))
+    }
+
     @Test fun savedTabsAreRestoredWithoutMissingBooks() {
         val (tabs, used) = restoreReaderTabs(
             saved = listOf(1, 2, 3), savedUsed = listOf(3, 1, 2),

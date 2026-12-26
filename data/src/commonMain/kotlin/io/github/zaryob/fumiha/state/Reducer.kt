@@ -1037,6 +1037,8 @@ internal class Reducer(private var state: UiState) {
         // Going from one of the menu's pages to another keeps the menu with the page it was opened on.
         val stays = open && flag("r.menu") && text("r.focus") == "side"
         save("r.menu", open)
+        // The line that says where the menu is has done its work once the menu has been opened.
+        if (open && flag("r.menuHint")) save("r.menuHint", false)
         save("r.panel", panel)
         save("r.more", null)
         save("r.focus", if (open && (side || stays)) "side" else null)

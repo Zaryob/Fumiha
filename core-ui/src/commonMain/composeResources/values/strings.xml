@@ -135,6 +135,8 @@
     <string name="p_kac_sayfada_bir">Pages between full refreshes</string>
     <string name="p_durum_cubugu">Status bar</string>
     <string name="p_saat_pil_bolum_ilerleme_kalan_sure">Clock, battery, chapter, progress, and time remaining</string>
+    <string name="p_saat_ve_pil">Clock and battery</string>
+    <string name="p_durum_cubugunda_ve_okuma_menusunde_gorunur">Shown in the status bar and in the reading menu</string>
     <string name="p_hizli_cubuk">Quick toolbar</string>
     <string name="p_kalem_silgi_hareketler_ve_en_cok_10_kisayol">Pen, eraser, gestures, and up to 10 shortcuts</string>
     <string name="p_hizli_cubuk_dugmeleri">Quick toolbar buttons</string>

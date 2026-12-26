@@ -227,6 +227,8 @@
     <string name="reader_time_hours">%1$d h %2$d min</string>
     <string name="reader_time_whole_hours">%1$d h</string>
     <string name="reader_status_chapter_left">This chapter (%1$d/%2$d) · %3$s left</string>
+    <string name="reader_status_chapter_time">Chapter: %1$s</string>
+    <string name="reader_status_clock">Clock and battery</string>
     <string name="reader_book_time_left">%1$s left in book</string>
     <plurals name="reader_removed_marks">
         <item quantity="one">%1$d mark deleted</item>

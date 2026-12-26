@@ -4921,6 +4921,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         var updates: [String: Any] = TextLayoutChoice.standard.fields
         updates["opt.awake"] = true
         updates["opt.sleep"] = Self.defaultSleepMinutes
+        // Where the menu is, said on the foot line until the menu has been opened once.
+        updates["r.menuHint"] = true
         for (key, value) in saved {
             if key.hasPrefix("r.customThemes."), let rawJson = value as? String,
                let data = rawJson.data(using: .utf8),
@@ -5062,6 +5064,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.night": state.b(path: "r.night", default: false),
             "r.hlc": Int(state.i(path: "r.hlc", default: 0)),
             "r.status": state.b(path: "r.status", default: true),
+            "r.statusClock": state.b(path: "r.statusClock", default: false),
+            "r.menuHint": state.b(path: "r.menuHint", default: true),
             "r.adv": state.b(path: "r.adv", default: false),
             "r.f.size": state.n(path: "r.f.size", default: 19.0),
             "r.f.family": state.s(path: "r.f.family", default: "serif"),

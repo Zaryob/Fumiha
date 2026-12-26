@@ -135,6 +135,8 @@
     <string name="p_kac_sayfada_bir">全画面リフレッシュの間隔（ページ）</string>
     <string name="p_durum_cubugu">ステータスバー</string>
     <string name="p_saat_pil_bolum_ilerleme_kalan_sure">時計、バッテリー、章、進み具合、残り時間</string>
+    <string name="p_saat_ve_pil">時計とバッテリー</string>
+    <string name="p_durum_cubugunda_ve_okuma_menusunde_gorunur">ステータスバーと読書メニューに表示します</string>
     <string name="p_hizli_cubuk">クイックツールバー</string>
     <string name="p_kalem_silgi_hareketler_ve_en_cok_10_kisayol">ペン、消しゴム、ジェスチャー、最大10個のショートカット</string>
     <string name="p_hizli_cubuk_dugmeleri">クイックツールバーのボタン</string>

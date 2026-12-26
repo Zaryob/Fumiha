@@ -70,6 +70,8 @@ import io.github.zaryob.fumiha.state.CatalogNoteResult
 import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.CardShape
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Control
@@ -646,6 +648,10 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             ))
         }
         add(SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")))
+        // A phone's status bar leaves the clock and the battery out until they are asked for.
+        if (!LocalEInk.current && LocalWindowLayout.current.let { it.isSpecified && it.isSmallScreen }) {
+            add(SettingEntry("Saat ve pil", tr("Durum çubuğunda ve okuma menüsünde görünür"), toggle("r.statusClock")))
+        }
         add(SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")))
         add(SettingEntry(
             "Hızlı çubuk düğmeleri",
