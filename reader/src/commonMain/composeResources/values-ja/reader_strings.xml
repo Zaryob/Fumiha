@@ -38,6 +38,16 @@
     <string name="reader_bg_book">本の色</string>
     <string name="reader_bg_paper">紙</string>
     <string name="reader_preset_normal">標準</string>
+    <string name="reader_choice_auto_short">自動</string>
+    <string name="reader_align_justified">両端</string>
+    <string name="reader_type_hyphen">行末で分ける</string>
+    <string name="reader_type_ignore_publisher">出版社のスタイルを使わない</string>
+    <string name="reader_themes_saved">テーマと保存した表示</string>
+    <string name="reader_scope_only_book">この本だけ</string>
+    <string name="reader_letter_gap">文字の間隔</string>
+    <string name="reader_gap_top">上の余白</string>
+    <string name="reader_gap_bottom">下の余白</string>
+    <string name="reader_font_add_file">書体ファイルを追加</string>
     <string name="reader_here_now">現在の位置</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>

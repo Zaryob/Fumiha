@@ -39,6 +39,16 @@
     <string name="reader_bg_book">Book’s</string>
     <string name="reader_bg_paper">Paper</string>
     <string name="reader_preset_normal">Normal</string>
+    <string name="reader_choice_auto_short">Auto</string>
+    <string name="reader_align_justified">Justified</string>
+    <string name="reader_type_hyphen">Hyphenate at line ends</string>
+    <string name="reader_type_ignore_publisher">Ignore the publisher’s style</string>
+    <string name="reader_themes_saved">Themes and saved looks</string>
+    <string name="reader_scope_only_book">This book only</string>
+    <string name="reader_letter_gap">Letter spacing</string>
+    <string name="reader_gap_top">Top margin</string>
+    <string name="reader_gap_bottom">Bottom margin</string>
+    <string name="reader_font_add_file">Add a typeface file</string>
     <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>

@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Spacer
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.BlackSlider
@@ -109,7 +112,7 @@ private val MARGIN_PRESETS = listOf(24, 56, 96)
 internal fun PhoneLookFlow(state: UiState): Boolean {
     val sub = state.s("r.more")
     val up = "set:r.more:${sub.substringBeforeLast('/', "").ifEmpty { "null" }}"
-    val scope = tr(if (state.s("r.scope") == "book") "Bu kitap" else "Tüm kitaplar")
+    val scope = if (state.s("r.scope") == "book") stringResource(Res.string.reader_scope_only_book) else tr("Tüm kitaplar")
     when (sub.substringAfterLast('/')) {
         "themes" -> {
             PhonePageHead(tr("Tema"), up, scope)
@@ -121,13 +124,13 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
             PhoneFontRows(state)
         }
         "spacing" -> {
-            PhonePageHead(stringResource(Res.string.reader_look_spacing), up, scope)
+            PhonePageHead(stringResource(Res.string.reader_look_spacing), up, "")
             PhoneStepRow(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
             PhoneStepRow(state, "r.a.para", "Paragraf aralığı", 0.0, 1.5, .1)
-            PhoneStepRow(state, "r.a.letter", "Karakter aralığı", 0.0, .15, .01)
+            PhoneStepRow(state, "r.a.letter", stringResource(Res.string.reader_letter_gap), 0.0, .15, .01)
             PhoneStepRow(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0)
-            PhoneStepRow(state, "r.f.marginTop", stringResource(Res.string.reader_margin_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0)
-            PhoneStepRow(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, lastRow = true)
+            PhoneStepRow(state, "r.f.marginTop", stringResource(Res.string.reader_gap_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0)
+            PhoneStepRow(state, "r.f.marginBottom", stringResource(Res.string.reader_gap_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, lastRow = true)
         }
         "typography" -> {
             PhonePageHead(stringResource(Res.string.reader_look_type_settings), up, scope)
@@ -135,10 +138,9 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
             val weights = listOf("İnce", "Normal", "Orta", "Yarı kalın", "Kalın", "Çok kalın").map { tr(it) }
             PhoneStepRow(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0,
                 words = { weights[((it - 300.0) / 100.0).toInt().coerceIn(0, weights.lastIndex)] })
-            MenuListRow(stringResource(Res.string.reader_look_spacing), "set:r.more:typography/spacing", lastRow = true)
-            LiveTextLayoutControls(state, weight = false)
-            val theme = themePresets(state).firstOrNull { it.first == state.s("r.theme") }?.second ?: tr("Özel")
-            MenuListRow(tr("Tema"), "set:r.more:typography/themes", trailing = "$theme ›", lastRow = true)
+            MenuListRow(stringResource(Res.string.reader_look_spacing), "set:r.more:typography/spacing")
+            PhoneTypeRows(state)
+            MenuListRow(stringResource(Res.string.reader_themes_saved), "set:r.more:typography/themes", lastRow = true)
         }
         else -> {
             // Whose settings these are is said on the pages under this one, where they are set one by one.
@@ -400,7 +402,7 @@ private fun PhoneFontRows(state: UiState) {
             if (chosen) Icon("done", Modifier.size(20.dp), Ink)
         }
     }
-    MenuListRow(stringResource(Res.string.reader_import_font_faces), "importFont", lastRow = true)
+    MenuListRow(stringResource(Res.string.reader_font_add_file), "importFont", lastRow = true, icon = "plus")
 }
 
 /**
@@ -421,7 +423,7 @@ private fun PhoneStepRow(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).let { if (lastRow) it else it.bottomRule(1.dp, Hairline) },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(title, Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 15.sp)
+        Text(title, Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
         @Composable
         fun stepButton(icon: String, sign: String, delta: Double, enabled: Boolean) = Box(
             Modifier.size(48.dp).alpha(if (enabled) 1f else .35f).semantics { contentDescription = "$title $sign" }
@@ -518,5 +520,62 @@ private fun PhoneTurnPage(state: UiState) {
             if (state.b("r.pdf.folderProfile")) PhoneDeedRow(stringResource(Res.string.tools_pdf_reset_folder), "", "set:r.pdf.confirmReset:folder", "pdf-reset-folder")
         }
         PhoneDeedRow(stringResource(Res.string.reader_pdf_reset_this), stringResource(Res.string.reader_pdf_reset_note), "set:r.pdf.confirmReset:book", "pdf-reset-book")
+    }
+}
+
+/** A choice of a few as one row of a list: its name, and the choices beside it on their grey plane. */
+@Composable
+private fun PhoneInlineChoice(state: UiState, label: String, path: String, vararg options: Pair<String, String>) {
+    val current = state.s(path)
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 52.dp).bottomRule(1.dp, Hairline).padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Segment(options.map { (key, name) -> Choice(name, "set:$path:$key", current == key) }, Modifier.weight(2f))
+    }
+}
+
+/** Something that is on or off, as one row of a list: its name, and a switch that fills with the book's colour while it is on. */
+@Composable
+private fun PhoneSwitchRow(label: String, path: String, on: Boolean) {
+    val fill = if (on) Accent else HairlineStrong
+    MirroredRow(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).bottomRule(1.dp, Hairline).testTag("switch-$path")
+            .semantics { contentDescription = label; role = Role.Switch; stateDescription = if (on) "on" else "off" }
+            .action("set:$path:${!on}", role = Role.Switch),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(label, Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+            fontFamily = UiFont)
+        Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
+            drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+            val knob = size.height / 2 - 4.dp.toPx()
+            drawCircle(Color.White, knob, Offset(if (on) size.width - size.height / 2 else size.height / 2, size.height / 2))
+        }
+    }
+}
+
+/**
+ * How the lines are set, as rows of the type's page: how they are aligned, how many columns, and
+ * what is switched on or off. A book whose writing can run either way, and a plain text file, have
+ * their own rows.
+ */
+@Composable
+private fun PhoneTypeRows(state: UiState) {
+    PhoneInlineChoice(state, tr("Hizalama"), "r.a.align", "auto" to stringResource(Res.string.reader_choice_auto_short), "left" to tr("Sola"),
+        "justify" to stringResource(Res.string.reader_align_justified))
+    PhoneInlineChoice(state, tr("Sütun"), "r.a.cols", "auto" to stringResource(Res.string.reader_choice_auto_short), "1" to tr("Tek"), "2" to tr("Çift"))
+    if (state.b("r.flowChoice")) {
+        PhoneInlineChoice(state, tr("Metin yönü"), "r.flow", "auto" to stringResource(Res.string.reader_choice_auto_short), "vertical" to tr("Dikey"),
+            "horizontal" to tr("Yatay"))
+        PhoneSwitchRow(tr("Furigana'yı gizle"), "r.a.noruby", state.b("r.a.noruby"))
+    }
+    PhoneSwitchRow(stringResource(Res.string.reader_type_hyphen), "r.a.hyph", state.b("r.a.hyph"))
+    PhoneSwitchRow(tr("Paragraf girintisi"), "r.a.indent", state.b("r.a.indent"))
+    PhoneSwitchRow(stringResource(Res.string.reader_type_ignore_publisher), "r.a.nopub", state.b("r.a.nopub"))
+    // A Japanese text file is read as a book, whose letters were told apart without the reader's help.
+    if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT" && !state.b("r.epub")) {
+        LabeledSegment(state, "Karakter kodlaması", "r.a.enc",
+            "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
     }
 }

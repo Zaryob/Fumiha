@@ -39,6 +39,16 @@
     <string name="reader_bg_book">Kitabın</string>
     <string name="reader_bg_paper">Kâğıt</string>
     <string name="reader_preset_normal">Normal</string>
+    <string name="reader_choice_auto_short">Oto</string>
+    <string name="reader_align_justified">Yaslı</string>
+    <string name="reader_type_hyphen">Satır sonunda hecele</string>
+    <string name="reader_type_ignore_publisher">Yayıncının stilini yok say</string>
+    <string name="reader_themes_saved">Tema ve kayıtlı görünümler</string>
+    <string name="reader_scope_only_book">Yalnız bu kitap</string>
+    <string name="reader_letter_gap">Harf aralığı</string>
+    <string name="reader_gap_top">Üst boşluk</string>
+    <string name="reader_gap_bottom">Alt boşluk</string>
+    <string name="reader_font_add_file">Yazı tipi dosyası ekle</string>
     <string name="reader_here_now">Şu an buradasın</string>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
     <string name="reader_you_are_here_position">buradasın · Sayfa %1$d</string>

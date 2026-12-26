@@ -177,11 +177,12 @@ internal fun PhoneReaderMenu(
         } else {
             // The typefaces and the spacing are lists too: their rows stand one on the other.
             val list = panel == "more" || panel == "notebook" ||
-                (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone"))
+                (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone", "typography", "themes", "pdfTurn"))
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
                 panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
-                else -> Modifier.fillMaxWidth().heightIn(max = bodyMax)
+                // A page of the look has the strip's room too, since the strip is not under it.
+                else -> Modifier.fillMaxWidth().heightIn(max = if (panel in lookPanels && !onSide) bodyMax + 64.dp else bodyMax)
                     .verticalScroll(key(panel, moreSub) { rememberScrollState() })
             }
             Column(

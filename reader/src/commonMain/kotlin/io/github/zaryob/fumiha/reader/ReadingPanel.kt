@@ -484,7 +484,9 @@ internal fun MenuListRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         if (icon != null) Icon(icon, Modifier.padding(end = 14.dp).size(24.dp), Ink)
-        Text(label, Modifier.weight(1f).padding(end = 12.dp, top = 6.dp, bottom = 6.dp), color = Ink, fontSize = 15.sp)
+        // On a phone a row's name is a little heavier, as the rows of its other lists are.
+        Text(label, Modifier.weight(1f).padding(end = 12.dp, top = 6.dp, bottom = 6.dp), color = Ink, fontSize = 15.sp,
+            fontWeight = if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) FontWeight.SemiBold else null)
         Text(trailing, Modifier.widthIn(max = 180.dp), color = InkSecondary, fontSize = 14.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
