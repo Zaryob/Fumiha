@@ -65,6 +65,8 @@
     <string name="reader_sel_colour_hint">The mark takes the colour you used last.</string>
     <string name="reader_sel_to_notebook">To notebook</string>
     <string name="reader_sel_wavy_short">Wavy</string>
+    <string name="reader_translate_swap">Swap the languages</string>
+    <string name="reader_translation_title">Translation</string>
     <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>

@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.reader.resources.reader_translation_title
+import io.github.zaryob.fumiha.reader.resources.reader_translate_swap
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.layout.findRootCoordinates
@@ -342,7 +344,8 @@ fun SharedReaderToolCard(
                 // A sheet's name is in the menu's heavy type, with the cross that shuts it beside it.
                 val shut = stringResource(Res.string.tools_close)
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), color = Ink, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
+                    Text(if (tool == "translate") stringResource(Res.string.reader_translation_title) else title, Modifier.weight(1f), color = Ink,
+                        fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
                         lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (text.isNotBlank() && tool != "licenses") {
                         T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
@@ -409,7 +412,35 @@ fun SharedReaderToolCard(
                 val selResult = state.s("r.translate.selResult")
                 val missingModels = state.s("r.translate.selMissing")
                 var pickingSide by remember { mutableStateOf<String?>(null) }
-                Row(
+                // On a phone's sheet the two languages are named in words, with the turn between them.
+                if (sheet) Row(
+                    Modifier.fillMaxWidth().drawBehind {
+                        val s = 1.dp.toPx()
+                        drawLine(io.github.zaryob.fumiha.core.ui.Hairline, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    @Composable
+                    fun language(side: String, code: String) {
+                        val name = languageName(code).ifBlank { code.uppercase() }
+                        val picking = pickingSide == side
+                        Row(
+                            Modifier.heightIn(min = 48.dp).testTag("translate-$side").semantics { if (picking) selected = true }
+                                .clickable(role = Role.Button) { pickingSide = if (picking) null else side }.padding(end = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(name, color = Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                                fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
+                            Icon(if (picking) "up" else "down", Modifier.size(14.dp), Ink)
+                        }
+                    }
+                    val swap = stringResource(Res.string.reader_translate_swap)
+                    language("src", src)
+                    Box(Modifier.size(48.dp).semantics { contentDescription = swap }.clickable(role = Role.Button) { dispatch("translateSwap") },
+                        contentAlignment = Alignment.Center) { Icon("swap", Modifier.size(20.dp), Ink) }
+                    Spacer(Modifier.width(6.dp))
+                    language("dst", dst)
+                } else Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -455,7 +486,8 @@ fun SharedReaderToolCard(
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(lang.label, color = if (activeCode == lang.code) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (sheet) languageName(lang.code).ifBlank { lang.label } else lang.label, color = if (activeCode == lang.code) Paper else Ink,
+                                    fontSize = if (sheet) 14.sp else 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -483,8 +515,10 @@ fun SharedReaderToolCard(
                         selResult,
                         Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
                         color = Ink,
-                        fontSize = 16.sp,
-                        lineHeight = 24.sp,
+                        // On a phone's sheet the translation is read in the book's own face.
+                        fontFamily = if (sheet) FontFamily.Serif else null,
+                        fontSize = if (sheet) 17.sp else 16.sp,
+                        lineHeight = if (sheet) 26.sp else 24.sp,
                     )
                 }
             }
