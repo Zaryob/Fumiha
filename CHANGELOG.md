@@ -4,6 +4,18 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.7 — 2026-12-27
+
+On a phone:
+
+- Lying on its side, the reader has a bar down its right edge with library, listen, notebook, pen and menu. The menu, the look page and listening open along the foot, and the contents stand in two columns.
+- Held upright, the tour has four steps over a sample page and waits for "Next" at each.
+- The Calibre catalogue's connection, list and book pages and the page for choosing folders again follow the phone's look.
+- With no dictionary, the sheet says so and offers to add a dictionary file or to translate.
+- A translation pack's question, its download and a failed download are drawn on the sheet, with a way to try again.
+- "Open beside" lists what can stand beside the book. Once something is beside it, the sheet shows it with "Close", a way to change it and turning both together.
+- The sheets for chosen words take the open book's colour.
+
 ## v1.2.6 — 2026-12-27
 
 On a phone held upright:
