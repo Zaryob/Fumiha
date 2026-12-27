@@ -4,6 +4,27 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.9 — 2026-12-27
+
+On a phone:
+
+- The pen has a bar of its own along the foot of the page: pen, highlighter, eraser, undo, tools and "Done", with the saved pens in a row above it. "Tools" opens shapes, fill, text, lasso, line kinds and where the bar stands.
+- A notebook's pages lie one under the other beside a cloth spine. The foot of the page has the notebook's name, the page count, "More", the keyboard and "Write". A chosen piece shows what can be done with it along the foot.
+- Beside a book, a notebook opens under it with a grip to change the split and a mark to close it. A second book or the page's translation opens as a tab. Touching the notebook opens its own sheet.
+- With the phone on its side, what is done with chosen words lies along the foot, the pen's tools stand in the bar at the right, and the question on leaving a book covers the whole screen.
+- The shelf shows only the books the chosen filter leaves.
+
+On an iPhone:
+
+- Menus, sheets and the night and sepia pages reach the edges of the screen, also with the phone on its side.
+- The sync page has the iCloud switch, the time of the last sync, "Sync now" and deleting the copy.
+- A book shows its opening screen until the first page is drawn.
+- Going back from a notebook leads to the notebook list.
+
+Fixed:
+
+- Text files in the old Turkish encoding opened with broken letters.
+
 ## v1.2.8 — 2026-12-27
 
 On a phone lying on its side:
