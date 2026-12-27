@@ -6,13 +6,15 @@ import io.github.zaryob.fumiha.reader.resources.reader_note_show
 import io.github.zaryob.fumiha.reader.resources.reader_note_done
 import io.github.zaryob.fumiha.reader.resources.reader_note_page_title
 import androidx.compose.foundation.layout.IntrinsicSize
-import io.github.zaryob.fumiha.reader.resources.reader_translate_to
-import io.github.zaryob.fumiha.reader.resources.reader_translate_from
 import androidx.compose.ui.focus.focusRequester
 import io.github.zaryob.fumiha.reader.resources.reader_name_hint_short
 import io.github.zaryob.fumiha.reader.resources.reader_name_how
 import io.github.zaryob.fumiha.reader.resources.reader_translation_title
-import io.github.zaryob.fumiha.reader.resources.reader_translate_swap
+import io.github.zaryob.fumiha.reader.resources.reader_word_fix_reading
+import io.github.zaryob.fumiha.core.ui.Cloth
+import io.github.zaryob.fumiha.core.ui.LocalCloth
+import io.github.zaryob.fumiha.core.ui.bookCloth
+import io.github.zaryob.fumiha.core.ui.bottomRule
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.layout.findRootCoordinates
@@ -349,12 +351,17 @@ fun SharedReaderToolCard(
     dispatch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CompositionLocalProvider(LocalDispatch provides dispatch) {
+    CompositionLocalProvider(LocalDispatch provides dispatch, LocalCloth provides sheetCloth(state)) {
         // On a phone a note is written on a page of its own, not on a card over the book.
         if (selectionMenuIsSheet() && (tool == "selection" || tool == "annotation")) {
             PhoneNotePage(state, tool, text, note, onNoteChange, dispatch, modifier)
             return@CompositionLocalProvider
         }
+        // A phone's sheet with no dictionary to look in says so, and offers the ways there are instead.
+        val noDictionary = selectionMenuIsSheet() && tool == "dictionary" && (state.value("r.tool.sources") as? List<*>)?.isEmpty() == true &&
+            state.s("dictionaryImportStatus").isEmpty() && !state.b("r.tool.importing")
+        // While the translation waits for a language pack, the sheet speaks of the pack alone.
+        val packShown = selectionMenuIsSheet() && tool == "translate" && packStateShown(state.s("r.translate.selStatus"))
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // What is long scrolls between the title and the buttons: on a phone on its side the
             // way to save a note, and the way out, lay under the screen's edge.
@@ -363,7 +370,7 @@ fun SharedReaderToolCard(
             if (sheet) {
                 // A sheet's name is in the menu's heavy type, with the cross that shuts it beside it.
                 val shut = stringResource(Res.string.tools_close)
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.toSheetEdges().fillMaxWidth().heightIn(min = 52.dp).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when {
                             tool == "translate" -> stringResource(Res.string.reader_translation_title)
@@ -373,7 +380,7 @@ fun SharedReaderToolCard(
                         }, Modifier.weight(1f), color = Ink,
                         fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
                         lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote") {
+                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote" && !packShown) {
                         T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
                             primary = true, horizontalPadding = 12.dp, fontSize = 14)
                     }
@@ -417,7 +424,7 @@ fun SharedReaderToolCard(
                 // A footnote is read as the book is: in its face, at its size, with nothing beside it.
                 Text(text, Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()), color = Ink,
                     fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 25.sp)
-            } else if (tool != "licenses" && !(sheet && tool == "dictionary")) {
+            } else if (tool != "licenses" && !(sheet && tool == "dictionary") && !packShown) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -443,33 +450,8 @@ fun SharedReaderToolCard(
                 val missingModels = state.s("r.translate.selMissing")
                 var pickingSide by remember { mutableStateOf<String?>(null) }
                 // On a phone's sheet the two languages are named in words, with the turn between them.
-                if (sheet) Row(
-                    Modifier.fillMaxWidth().drawBehind {
-                        val s = 1.dp.toPx()
-                        drawLine(io.github.zaryob.fumiha.core.ui.Hairline, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    @Composable
-                    fun language(side: String, code: String) {
-                        val name = languageName(code).ifBlank { code.uppercase() }
-                        val picking = pickingSide == side
-                        Row(
-                            Modifier.heightIn(min = 48.dp).testTag("translate-$side").semantics { if (picking) selected = true }
-                                .clickable(role = Role.Button) { pickingSide = if (picking) null else side }.padding(end = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(name, color = Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
-                                fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
-                            Icon(if (picking) "up" else "down", Modifier.size(14.dp), Ink)
-                        }
-                    }
-                    val swap = stringResource(Res.string.reader_translate_swap)
-                    language("src", src)
-                    Box(Modifier.size(48.dp).semantics { contentDescription = swap }.clickable(role = Role.Button) { dispatch("translateSwap") },
-                        contentAlignment = Alignment.Center) { Icon("swap", Modifier.size(20.dp), Ink) }
-                    Spacer(Modifier.width(6.dp))
-                    language("dst", dst)
+                if (sheet) {
+                    PhoneLanguagePair(src, dst, Ink, Modifier.toSheetEdges().then(if (packShown) Modifier.nearer() else Modifier), onSwap = { dispatch("translateSwap") }) { pickingSide = it }
                 } else Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -502,36 +484,11 @@ fun SharedReaderToolCard(
                 if (pickingSide != null) {
                     val side = pickingSide!!
                     val activeCode = if (side == "src") src else dst
-                    // On a phone's sheet the languages are a list to scroll, the one in use on a wash of the book's colour.
+                    // On a phone the languages are a page of their own.
                     if (sheet) {
-                        val line = io.github.zaryob.fumiha.core.ui.Accent
-                        val rule = io.github.zaryob.fumiha.core.ui.Hairline
-                        Text(stringResource(if (side == "src") Res.string.reader_translate_from else Res.string.reader_translate_to), color = Ink, fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont)
-                        Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                            TRANSLATION_LANGUAGES.forEach { lang ->
-                                val chosen = activeCode == lang.code
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                        .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind {
-                                            drawRect(line, Offset.Zero, androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height))
-                                        } else Modifier)
-                                        .drawBehind {
-                                            val s = 1.dp.toPx()
-                                            drawLine(rule, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
-                                        }
-                                        .testTag("translate-lang-${lang.code}").semantics { if (chosen) selected = true }
-                                        .clickable(role = Role.RadioButton) {
-                                            pickingSide = null
-                                            dispatch("translateLang:$side:${lang.code}")
-                                        }.padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(languageName(lang.code).ifBlank { lang.label }, Modifier.weight(1f), color = Ink, fontSize = 16.sp,
-                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
-                                    if (chosen) Icon("done", Modifier.size(20.dp), Ink)
-                                }
-                            }
+                        PhoneLanguagePage(side, src, dst, onBack = { pickingSide = null }) { code ->
+                            pickingSide = null
+                            if (code != activeCode) dispatch("translateLang:$side:$code")
                         }
                     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TRANSLATION_LANGUAGES.forEach { lang ->
@@ -547,13 +504,18 @@ fun SharedReaderToolCard(
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(if (sheet) languageName(lang.code).ifBlank { lang.label } else lang.label, color = if (activeCode == lang.code) Paper else Ink,
-                                    fontSize = if (sheet) 14.sp else 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(lang.label, color = if (activeCode == lang.code) Paper else Ink,
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
-                val statusText = when (selStatus) {
+                if (sheet) {
+                    val watch = rememberPackWatch(selStatus, missingModels, src, dst)
+                    if (packShown) PhonePackState(selStatus, watch, page = false, Ink, onDownload = { dispatch("translateSelDownload:$it") },
+                        onAgain = { dispatch("translateSelection") }, onBack = { dispatch("dismissTool") })
+                }
+                val statusText = if (packShown) "" else when (selStatus) {
                     "need_model" -> stringResource(Res.string.tools_translate_need_model, missingModels.ifBlank { "${src.uppercase()} / ${dst.uppercase()}" })
                     "same_lang" -> stringResource(Res.string.tools_translate_same_lang, src.uppercase())
                     "downloading" -> stringResource(Res.string.tools_translate_downloading)
@@ -565,7 +527,7 @@ fun SharedReaderToolCard(
                 if (statusText.isNotEmpty()) {
                     Text(statusText, color = InkSecondary, fontSize = 13.sp)
                 }
-                if (selStatus == "need_model") {
+                if (selStatus == "need_model" && !sheet) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         T(stringResource(Res.string.tools_translate_download_wifi), "translateSelDownload:wifi", primary = true)
                         T(stringResource(Res.string.tools_translate_download_any), "translateSelDownload:any")
@@ -584,14 +546,17 @@ fun SharedReaderToolCard(
                 }
             }
 
-            if (tool == "dictionary") {
+            if (noDictionary) {
+                PhoneNoDictionary(state.b("r.tool.sysDictAvailable"), onTranslate = { dispatch("translateSelection") },
+                    onSystem = { dispatch("systemDictionary:$text") }, onFile = { dispatch("importDictionary") })
+            } else if (tool == "dictionary") {
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
                 val importStatus = state.s("dictionaryImportStatus")
                 MessageTimeout(importStatus, "dictionaryMessageOver")
                 if (importStatus.isNotEmpty()) {
                     Text(importStatus, color = InkSecondary, fontSize = 13.sp)
-                } else if (sources.isEmpty()) {
+                } else if (sources.isEmpty() && !sheet) {
                     Text(stringResource(Res.string.tools_dictionary_import_help), color = InkSecondary, fontSize = 13.sp)
                 }
                 if (sources.size == 1) Text(sources.single().name, color = Ink, fontWeight = FontWeight.Bold)
@@ -683,7 +648,8 @@ fun SharedReaderToolCard(
                 way(null, stringResource(Res.string.tools_add_quote), "footnote-note", "liveOpen:$text")
             }
             // On a phone's sheet the dictionary's other ways are rows of a list, as in the menus.
-            if (tool == "dictionary" && selectionMenuIsSheet()) Column(Modifier.fillMaxWidth()) {
+            if (noDictionary || packShown) Unit
+            else if (tool == "dictionary" && selectionMenuIsSheet()) Column(Modifier.fillMaxWidth()) {
                 Box(
                     Modifier.padding(bottom = 8.dp).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag("dictionary-translate")
                         .clickable(role = Role.Button) { dispatch("translateSelection") }.padding(horizontal = 28.dp),
@@ -707,7 +673,7 @@ fun SharedReaderToolCard(
                     if (state.s("r.translate.selResult").isNotBlank()) {
                         T(stringResource(Res.string.tools_translate_copy), "copyTranslation", primary = true)
                     }
-                    if (state.s("r.translate.selStatus") == "error") {
+                    if (state.s("r.translate.selStatus") == "error" && !selectionMenuIsSheet()) {
                         T(stringResource(Res.string.tools_translate_retry), "translateSelection")
                     }
                 } else if (tool == "inkMark") {
@@ -750,7 +716,9 @@ fun SharedSelectionMenu(
     } else Ink.copy(alpha = .18f)
     var more by remember(state.s("r.tool.mode"), state.s("r.tool.id")) { mutableStateOf(false) }
     if (selectionMenuIsSheet()) {
-        PhoneSelectionSheet(state, existing, landscape, swatch, dispatch, modifier, spokenNameLabel)
+        CompositionLocalProvider(LocalCloth provides sheetCloth(state)) {
+            PhoneSelectionSheet(state, existing, landscape, swatch, dispatch, modifier, spokenNameLabel)
+        }
         return
     }
 
@@ -1159,6 +1127,10 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
     }
 }
 
+/** The cloth of the book a phone's sheet stands over: these sheets are drawn beside the reader, not in it. Elsewhere it stays as it is. */
+@Composable
+private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuIsSheet()) bookCloth(state.i("r.book")) else LocalCloth.current
+
 /** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone that is not an e-ink one. */
 @Composable
 fun selectionMenuIsSheet(): Boolean {
@@ -1187,6 +1159,7 @@ private fun PhoneSelectionSheet(
     val safeBottom = androidx.compose.foundation.layout.WindowInsets.safeDrawing.getBottom(density)
     var headRoom by remember { mutableStateOf(0) }
     var footRoom by remember { mutableStateOf(0) }
+    var atHead by remember { mutableStateOf(false) }
     Column(
         modifier
             .fillMaxWidth()
@@ -1194,9 +1167,11 @@ private fun PhoneSelectionSheet(
                 val top = at.positionInWindow().y
                 val whole = at.findRootCoordinates().size.height
                 headRoom = if (top < safeTop) safeTop else 0
+                atHead = top < 1f && at.size.height < whole
                 footRoom = if (top + at.size.height > whole - safeBottom) safeBottom else 0
             }
-            .risenEdge()
+            // Against the head of the screen it is the sheet's foot that lies over the page.
+            .then(if (atHead) Modifier.fallenEdge() else Modifier.risenEdge())
             .background(Paper)
             .padding(top = with(density) { headRoom.toDp() }, bottom = with(density) { footRoom.toDp() })
             .consumeBackgroundTaps()
@@ -1205,6 +1180,18 @@ private fun PhoneSelectionSheet(
             .testTag("selection-menu")
             .verticalScroll(rememberScrollState()),
     ) {
+        // A name whose reading aloud can be mended heads the sheet, with the way to do it beside it.
+        if (spokenNameLabel != null) Row(
+            Modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, rule).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(state.s("r.tool.text").replace(Regex("\\s+"), " ").trim(), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
+                fontWeight = FontWeight.ExtraBold, fontFamily = face, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.height(48.dp).testTag("selection-action-ttsName").semantics { contentDescription = spokenNameLabel }
+                .clickable(role = Role.Button) { dispatch("ttsName") }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.reader_word_fix_reading), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = face, maxLines = 1)
+            }
+        }
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(
                 "highlight" to Res.string.tools_highlight,
@@ -1288,9 +1275,6 @@ private fun PhoneSelectionSheet(
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            if (spokenNameLabel != null) Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                SharedSelectionListRow(spokenNameLabel, "ttsName", dispatch, lastRow = true)
-            }
         }
     }
 }
@@ -1315,7 +1299,7 @@ fun SharedSpokenNameHost(
             Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dispatch("dismissTool") }
                 .imePadding(),
             contentAlignment = Alignment.BottomCenter,
-        ) { PhoneSpokenNameSheet(state, dispatch) }
+        ) { CompositionLocalProvider(LocalCloth provides sheetCloth(state)) { PhoneSpokenNameSheet(state, dispatch) } }
     }
 }
 
