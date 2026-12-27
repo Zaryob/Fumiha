@@ -92,13 +92,15 @@ fun B(
     val mark = if (selected) Accent else Ink
     val markHeight = if (selected) chosenLine(2.dp) else 2.dp
     val borderColor = if (disabled) DisabledInk else mark
+    val tablet = colourTablet()
     Column(
         modifier = modifier
             .widthIn(min = if (iconOnly) 48.dp else 64.dp)
             .heightIn(min = 48.dp)
-            .background(if (boxed) Paper else Color.Transparent)
+            .background(if (boxed && !tablet) Paper else Color.Transparent)
             .then(
                 when {
+                    boxed && tablet -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark)
                     boxed -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
                     active -> Modifier.drawBehind {
                         val h = markHeight.toPx()
@@ -182,8 +184,7 @@ private fun ButtonLabel(label: String, dismiss: () -> Unit) {
             modifier = Modifier
                 .widthIn(min = 48.dp)
                 .heightIn(min = 48.dp)
-                .background(Paper)
-                .border(1.5.dp, Ink)
+                .raisedBox(1.5.dp)
                 .clickable(interactionSource = null, indication = null, onClick = dismiss)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
@@ -239,6 +240,8 @@ private fun TextControl(
     outerBorder: Boolean,
     wrapLabel: Boolean = false,
     primary: Boolean = false,
+    /** One of a colour tablet's choices, which lie side by side on a grey plane drawn under all of them. */
+    onPlane: Boolean = false,
 ) {
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
@@ -250,13 +253,17 @@ private fun TextControl(
     val mark = if (selected && !primary) Accent else Ink
     val markHeight = if (selected && !primary) chosenLine(2.5.dp) else 2.5.dp
     val borderColor = if (disabled) DisabledInk else mark
+    // The main button stays filled with ink; every other one is a grey plane on a colour tablet.
+    val grey = outerBorder && !filled && colourTablet()
     Row(
         modifier
             .widthIn(min = if (icon == null) 48.dp else 56.dp)
             .heightIn(min = 48.dp)
-            .background(if (filled) Ink else if (outerBorder) Paper else Color.Transparent)
+            .background(if (filled) Ink else if (outerBorder && !grey) Paper else Color.Transparent)
             .then(
                 when {
+                    grey -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark)
+                    onPlane -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark, inset = 0.dp)
                     outerBorder -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
                     active -> Modifier.drawBehind {
                         val h = markHeight.toPx()
@@ -372,12 +379,13 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
 
 @Composable
 private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, phone: Boolean, fontSize: Int) {
-    // A phone's choices lie side by side on one grey plane; a tablet and an e-ink screen keep their framed cells.
+    // A phone's choices lie side by side on one grey plane; an e-ink screen keeps its framed cells, and
+    // a colour tablet has the plane with cells of the same size, parted by thin grey rules.
     if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) return PlaneSegmentRow(options, modifier, equalWidths, fontSize)
+    val tablet = colourTablet()
     Row(
         modifier
-            .background(Paper)
-            .border(1.dp, Ink)
+            .plane()
             .then(if (phone) Modifier.height(IntrinsicSize.Min) else Modifier),
     ) {
         options.forEachIndexed { index, choice ->
@@ -392,13 +400,14 @@ private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: B
                 fontSize = fontSize,
                 outerBorder = false,
                 wrapLabel = phone,
+                onPlane = tablet,
             )
             if (index < options.lastIndex) {
                 Box(
                     Modifier
                         .width(1.dp)
                         .then(if (phone) Modifier.fillMaxHeight() else Modifier.height(48.dp))
-                        .background(if (choice.disabled) DisabledInk else Ink),
+                        .background(if (tablet) Hairline else if (choice.disabled) DisabledInk else Ink),
                 )
             }
         }
@@ -509,11 +518,13 @@ fun Chip(
     val pressed by interactions.collectIsPressedAsState()
     val active = selected || pressed
     val display = tr(label)
+    val mark = if (selected) Accent else Ink
+    val tablet = colourTablet()
+    val rule = ruleColour()
     Row(
         modifier
             .height(48.dp)
-            .background(Paper)
-            .border(if (active) 2.dp else 1.dp, if (selected) Accent else Ink),
+            .then(if (tablet) Modifier.greyButton(selected, pressed, mark) else Modifier.background(Paper).border(if (active) 2.dp else 1.dp, mark)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -532,7 +543,7 @@ fun Chip(
             Box(
                 Modifier
                     .size(48.dp)
-                    .drawBehind { drawRect(Ink, Offset.Zero, Size(1.dp.toPx(), size.height)) }
+                    .drawBehind { drawRect(rule, Offset.Zero, Size(1.dp.toPx(), size.height)) }
                     .action(removeAction)
                     .semantics { contentDescription = "$remove $display" },
                 contentAlignment = Alignment.Center,
@@ -597,3 +608,12 @@ private fun PlaneSegmentRow(options: List<Choice>, modifier: Modifier, equalWidt
         }
     }
 }
+
+/**
+ * A button of a colour tablet: a grey plane without a frame, on pale cloth over a line of [mark]
+ * where it is chosen, and a tone darker while it is pressed.
+ */
+private fun Modifier.greyButton(selected: Boolean, pressed: Boolean, mark: Color, inset: Dp = 2.dp): Modifier =
+    background(PaperTint)
+        .then(if (selected) Modifier.chosenCloth(mark, inset = inset) else Modifier)
+        .then(if (pressed) Modifier.background(PressedTone) else Modifier)

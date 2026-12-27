@@ -154,7 +154,7 @@ private class PressToneNode(private val interactions: InteractionSource) : Modif
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (pressed) drawRect(Color(0x1415171C))
+        if (pressed) drawRect(PressedTone)
     }
 }
 
@@ -242,7 +242,8 @@ fun Modifier.action(action: String, enabled: Boolean = true, role: Role = Role.B
     )
 }
 
-fun Modifier.topRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {
+@Composable
+fun Modifier.topRule(width: Dp = 1.dp, color: Color = ruleColour()): Modifier = drawBehind {
     drawRect(color = color, size = Size(size.width, width.toPx()))
 }
 
@@ -279,7 +280,8 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRisenShadow() {
     drawRect(Color(0x1415171C), topLeft = androidx.compose.ui.geometry.Offset(0f, -hair), size = Size(size.width, hair))
 }
 
-fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {
+@Composable
+fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = ruleColour()): Modifier = drawBehind {
     val px = width.toPx()
     drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - px), size = Size(size.width, px))
 }

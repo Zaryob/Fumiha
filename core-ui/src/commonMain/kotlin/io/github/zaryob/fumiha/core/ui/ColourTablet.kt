@@ -1,0 +1,103 @@
+package io.github.zaryob.fumiha.core.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Whether this part of the screen is on a colour tablet: a screen that is not e-ink, in a window
+ * that is not a phone's. Such a tablet has the layout an e-ink tablet has, painted in the colours,
+ * planes and shadows of the phone. An opened folding phone is a phone. What is drawn behind this
+ * gate may change colour and shadow, never its place or size.
+ */
+@Composable
+fun colourTablet(): Boolean = isColourTablet(currentLook, LocalEInk.current, LocalWindowLayout.current)
+
+/** The rule behind [colourTablet]. A window that has not been measured yet is not a tablet. */
+internal fun isColourTablet(look: Look, eInk: Boolean, window: WindowLayout): Boolean =
+    look.shadows && !eInk && window.isSpecified && !window.isSmallScreen
+
+/** How thick the line under what is chosen is, where it lies on the pale cloth. */
+val ChosenClothLine = 4.dp
+
+/** How thick the line beside a chosen row of a list is. */
+val ChosenRowLine = 3.dp
+
+/** The tone a control takes on for as long as it is pressed. */
+internal val PressedTone = Color(0x1415171C)
+
+/** The thin line a slider's ring runs on. */
+internal val SliderLine: Color get() = if (currentLook === NightLook) HairlineStrong else Color(0xFFC9CDD5)
+
+/** The pale tint of a cloth that what is chosen lies on, for the cloth's own colour [line]. */
+fun paleCloth(line: Color): Color = line.copy(alpha = 0.15f)
+
+/** The side of a chosen thing its cloth line runs along: under a button or a tab, beside a row of a list. */
+enum class ClothEdge { Under, Beside }
+
+/**
+ * The ground of what is chosen on a colour tablet: pale cloth with a line of the cloth, usually
+ * [Accent], along its [edge]. The line of a button that stands alone keeps [inset] from its edges.
+ * It takes no room.
+ */
+fun Modifier.chosenCloth(line: Color, edge: ClothEdge = ClothEdge.Under, inset: Dp = 0.dp): Modifier = drawBehind {
+    drawRect(Paper)
+    drawRect(paleCloth(line))
+    val gap = inset.toPx()
+    when (edge) {
+        ClothEdge.Under -> {
+            val thick = ChosenClothLine.toPx()
+            drawRect(line, Offset(gap, size.height - gap - thick), Size((size.width - 2 * gap).coerceAtLeast(0f), thick))
+        }
+        ClothEdge.Beside -> drawRect(line, Offset(gap, gap), Size(ChosenRowLine.toPx(), (size.height - 2 * gap).coerceAtLeast(0f)))
+    }
+}
+
+/**
+ * The ground of a field, a tile or a box that holds something: a grey plane on a colour tablet,
+ * and elsewhere the paper in the black frame of [line] it always had.
+ */
+@Composable
+fun Modifier.plane(line: Dp = 1.dp): Modifier =
+    if (colourTablet()) background(PaperTint) else background(Paper).border(line, Ink)
+
+/**
+ * The ground of what floats over the page, a card or a small window: on a colour tablet it casts a
+ * soft shadow, and elsewhere it stands in the black frame of [line] it always had.
+ */
+@Composable
+fun Modifier.raisedBox(line: Dp = 1.5.dp, shape: Shape = RectangleShape): Modifier =
+    if (colourTablet()) softRaise(shape).background(PaperLift, shape) else background(Paper, shape).border(line, Ink, shape)
+
+/** The soft shadow of what floats over the page, without a ground of its own. */
+fun Modifier.softRaise(shape: Shape = RectangleShape): Modifier =
+    shadow(12.dp, shape, clip = false, ambientColor = ClothLook.ink, spotColor = ClothLook.ink)
+
+/** The colour of a rule between two things: thin grey on a colour tablet, ink elsewhere. */
+@Composable
+fun ruleColour(): Color = if (colourTablet()) Hairline else Ink
+
+/**
+ * A field of [cloth] with the [pattern] of a notebook's cover printed on it, "waves" for a book:
+ * the cards at the head of the library. The print is faint, since words stand on it. The field goes
+ * on [before] and [after] what it is drawn behind, and takes no room there.
+ */
+fun Modifier.printedCloth(cloth: Cloth, pattern: String = "waves", before: Dp = 0.dp, after: Dp = 0.dp): Modifier = drawBehind {
+    inset(-before.toPx(), 0f, -after.toPx(), 0f) {
+        drawRect(cloth.color)
+        val across = if (pattern == "waves") 220.dp else 188.dp
+        clipRect { coverPattern(pattern, cloth.color, cloth.words.copy(alpha = 0.16f), soft = true, across = across.toPx()) }
+    }
+}

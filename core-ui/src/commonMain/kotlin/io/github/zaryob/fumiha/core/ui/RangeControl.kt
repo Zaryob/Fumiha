@@ -2,8 +2,6 @@ package io.github.zaryob.fumiha.core.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -132,7 +131,7 @@ fun Control(
                 )
                 if (valueWords != null) WholeWords(
                     valueWords(quantize(live, min, max, step)),
-                    Modifier.width(76.dp).height(48.dp).background(Paper).border(1.dp, Ink).padding(horizontal = 3.dp)
+                    Modifier.width(76.dp).height(48.dp).plane().padding(horizontal = 3.dp)
                         .semantics { contentDescription = description },
                     fontSize = 15, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, leading = 2,
                 ) else BasicTextField(
@@ -141,8 +140,7 @@ fun Control(
                     modifier = Modifier
                         .width(76.dp)
                         .height(48.dp)
-                        .background(Paper)
-                        .border(1.dp, Ink)
+                        .plane()
                         .onFocusChanged {
                             if (fieldFocused && !it.isFocused) applyField()
                             fieldFocused = it.isFocused
@@ -196,6 +194,7 @@ fun BlackSlider(
 ) {
     val fillColour = Accent
     val railColour = Hairline
+    val tablet = colourTablet()
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
     val description = tr(label)
@@ -288,7 +287,7 @@ fun BlackSlider(
             drawCircle(fillColour, radius - 3.25.dp.toPx(), Offset(centerX, trackY), style = Stroke(width = 6.5.dp.toPx()))
             return@Canvas
         }
-        drawRect(Ink, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
+        drawRect(if (tablet) SliderLine else Ink, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
         for (range in covered) {
             val left = halfThumb + range.start.toFloat() * travel
             val width = ((range.endInclusive - range.start).toFloat() * travel).coerceAtLeast(1.dp.toPx())
@@ -296,7 +295,7 @@ fun BlackSlider(
         }
         if (span > 0) {
             ticks.forEach { tick ->
-                drawRect(Ink, Offset(xFor(tick), trackY - 5.5.dp.toPx()), Size(1.5.dp.toPx(), 11.dp.toPx()))
+                drawRect(if (tablet) InkSecondary else Ink, Offset(xFor(tick), trackY - 5.5.dp.toPx()), Size(1.5.dp.toPx(), 11.dp.toPx()))
             }
         }
         val diamond = Path()
@@ -319,17 +318,26 @@ fun BlackSlider(
                 SliderMarkerShape.DOT -> drawCircle(Ink, radius = 3.dp.toPx(), center = Offset(x, 23.dp.toPx()))
             }
         }
-        drawSliderThumb(Offset(centerX, trackY), thumbRadius)
+        if (tablet) drawSliderThumb(Offset(centerX, trackY), thumbRadius, fillColour, SliderClothRing)
+        else drawSliderThumb(Offset(centerX, trackY), thumbRadius)
     }
 }
 
 /** How far a slider's thumb reaches from its centre, the same on every slider in the app. */
 val SliderThumbRadius = 8.5.dp
 
-/** The one thumb every slider draws: an open ring on the paper, so all of them look alike. */
-fun DrawScope.drawSliderThumb(center: Offset, radius: Float = SliderThumbRadius.toPx()) {
-    drawCircle(color = Paper, radius = radius, center = center)
-    drawCircle(color = Ink, radius = radius, center = center, style = Stroke(width = 2.dp.toPx()))
+/** How thick the ring of a slider's thumb is on a colour tablet, where it is of the book's cloth. */
+val SliderClothRing = 3.75.dp
+
+/**
+ * The one thumb every slider draws: an open ring on the paper, so all of them look alike. On a
+ * colour tablet [ring] is the book's cloth and [thick] is [SliderClothRing]; a thicker ring grows
+ * inwards, and the thumb stays as large as it was.
+ */
+fun DrawScope.drawSliderThumb(center: Offset, radius: Float = SliderThumbRadius.toPx(), ring: Color = Ink, thick: Dp = 2.dp) {
+    val middle = if (thick == 2.dp) radius else radius + 1.dp.toPx() - thick.toPx() / 2f
+    drawCircle(color = Paper, radius = middle, center = center)
+    drawCircle(color = ring, radius = middle, center = center, style = Stroke(width = thick.toPx()))
 }
 
 private fun quantize(value: Double, min: Double, max: Double, step: Double): Double {

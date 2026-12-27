@@ -1,7 +1,5 @@
 package io.github.zaryob.fumiha.core.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,8 +52,7 @@ fun NotebookPicker(
             Modifier
                 .heightIn(min = 48.dp)
                 .widthIn(max = 420.dp)
-                .background(Paper)
-                .border(if (open) 2.dp else 1.dp, Ink)
+                .plane(if (open) 2.dp else 1.dp)
                 .semantics { contentDescription = "$label: ${active?.second.orEmpty()}" }
                 .clickable(role = Role.Button) { open = !open }
                 .padding(horizontal = 12.dp),
@@ -84,8 +81,7 @@ fun NotebookPicker(
                         .padding(top = 52.dp)
                         .widthIn(min = 280.dp, max = 460.dp)
                         .heightIn(max = 520.dp)
-                        .background(Paper)
-                        .border(1.5.dp, Ink)
+                        .raisedBox(1.5.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     notebooks.forEachIndexed { index, (id, title) ->
