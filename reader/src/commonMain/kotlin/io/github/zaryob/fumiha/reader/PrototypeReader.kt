@@ -582,7 +582,12 @@ private fun ReadingScreen(
         },
         statusLine = sideStatus,
         barWidth = if (sidePhone && !fullNotebook) PhoneSideBarWidth else SideBarWidth,
-        over = if (sideContents) ({ PhoneSideContents(state, book) }) else null,
+        over = when {
+            sideContents -> ({ PhoneSideContents(state, book) })
+            // The question whether to leave lies across the bar too: nothing else is answered before it.
+            sidePhone && state.b("r.exitConfirm") && !fullNotebook -> ({ PhoneLeaveSheet() })
+            else -> null
+        },
     ) { frame ->
         ReaderPageLayout(
             state,
@@ -1102,7 +1107,8 @@ private fun ReadingScreen(
                     InkTextBoxDialog(state, Modifier.align(Alignment.Center))
                 }
                 if (state.b("r.exitConfirm")) {
-                    if (live && phoneReader()) PhoneLeaveSheet() else Box(
+                    // On a phone on its side the frame around the page asks, across the bar as well.
+                    if (sidePhone) Unit else if (live && phoneReader()) PhoneLeaveSheet() else Box(
                         Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.25f))
