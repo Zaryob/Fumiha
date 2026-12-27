@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.zaryob.fumiha.core.ui.motionSpec
@@ -1516,7 +1517,7 @@ internal fun PenWidthSlider(
             val line = 6.dp.toPx()
             drawRect(rest, Offset(start, centerY - line / 2), Size(end - start, line))
             drawRect(flat, Offset(start, centerY - line / 2), Size(knob.x - start, line))
-            drawCircle(Color(0x3315171C), 13.dp.toPx(), knob + Offset(0f, 1.5.dp.toPx()))
+            if (castsShadow) drawCircle(Color(0x3315171C), 13.dp.toPx(), knob + Offset(0f, 1.5.dp.toPx()))
             drawCircle(flat, 12.dp.toPx(), knob)
             drawCircle(Color.White, 5.5.dp.toPx(), knob)
             if (focused) drawCircle(Ink, 16.dp.toPx(), knob, style = Stroke(2.dp.toPx()))

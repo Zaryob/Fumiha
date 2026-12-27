@@ -66,6 +66,7 @@ import io.github.zaryob.fumiha.state.fountainPenNibs
 import io.github.zaryob.fumiha.state.penEraseMode
 import io.github.zaryob.fumiha.state.penShapes
 import io.github.zaryob.fumiha.state.shapeLineStyles
+import io.github.zaryob.fumiha.state.UiState
 import org.jetbrains.compose.resources.stringResource
 
 /** Set where the notebook's Select and Text are drawn as cells of the phone's tools: what a touch on one does besides its own work. */
@@ -219,7 +220,7 @@ internal fun PhoneToolRow(pen: PhonePen, modifier: Modifier) {
     val filling = pen.tool == "fill"
     val choose = stringResource(Res.string.reader_phone_pen_colour_choose)
     val leave = stringResource(Res.string.reader_phone_pen_tool_leave)
-    val colour = state.displayInk(state.s("r.pen.color", "#1E1D1B"))
+    val colour = state.writtenInk(state.s("r.pen.color", "#1E1D1B"))
     Row(modifier.height(52.dp).padding(start = 20.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!filling) PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
         Text(if (filling) stringResource(Res.string.reader_phone_pen_fill_touch) else penShapeLabel(state.penShape()), Modifier.weight(1f), color = Ink,
@@ -234,6 +235,9 @@ internal fun PhoneToolRow(pen: PhonePen, modifier: Modifier) {
 @Composable
 private fun ColourDot(colour: Color, wide: Dp) =
     Box(Modifier.size(wide).clip(CircleShape).background(colour).border(1.dp, if (colour.isPale()) Hairline else Color.Transparent, CircleShape))
+
+/** The colour [hex] leaves on the page: without colours the dark grey and the white are still themselves. */
+internal fun UiState.writtenInk(hex: String): Color = resolveDisplayInkColor(hex, color, nightMode = false)
 
 /** What the shapes or the fill draw in: the width of the line, where there is a line, and the colour. */
 @Composable
@@ -250,7 +254,7 @@ internal fun PhonePenStyle(pen: PhonePen) {
     val rule = Hairline
     val removable = state.penSlotCount() > PEN_SLOT_MIN
     if (pen.marking) Box(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(stringResource(Res.string.reader_pen_sample), Modifier.background(state.displayInk(state.s("r.pen.color")).copy(alpha = .45f))
+        Text(stringResource(Res.string.reader_pen_sample), Modifier.background(state.writtenInk(state.s("r.pen.color")).copy(alpha = .45f))
             .padding(horizontal = 22.dp, vertical = 4.dp), color = Ink, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
         if (removable) RemovePen(slot, Modifier.align(Alignment.CenterEnd))
@@ -290,7 +294,7 @@ private fun SavedPenFrames(pen: PhonePen, removable: Boolean) = Row(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
             Icon(if (preset.tool == "marker") "highlighter" else penTipIcon(preset.tool), Modifier.size(24.dp), Ink)
-            InkLine(state.displayInk(preset.color), 26.dp)
+            InkLine(state.writtenInk(preset.color), 26.dp)
         }
     }
     if (count < PEN_SLOT_MAX) {
@@ -363,7 +367,7 @@ private fun Colours(pen: PhonePen) {
                         contentAlignment = Alignment.Center,
                     ) {
                         if (on) Box(Modifier.size(38.dp).border(2.dp, ink, CircleShape))
-                        ColourDot(state.displayInk(hex), if (on) 29.dp else 34.dp)
+                        ColourDot(state.writtenInk(hex), if (on) 29.dp else 34.dp)
                     }
                 }
             }

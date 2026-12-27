@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.ruleColour
@@ -438,7 +439,7 @@ fun SharedReaderToolCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.width(2.5.dp).height(34.dp).background(HighlightAmber))
+                    Box(Modifier.width(2.5.dp).height(34.dp).background(HighlightAmber.onThisScreen()))
                     Text(
                         text,
                         Modifier.weight(1f).heightIn(max = 200.dp).verticalScroll(rememberScrollState()),

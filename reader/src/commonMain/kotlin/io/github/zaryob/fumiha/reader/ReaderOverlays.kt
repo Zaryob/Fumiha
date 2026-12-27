@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.unit.Dp
+import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.softRaise
@@ -401,7 +402,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(2.5.dp).height(34.dp).background(HighlightAmber))
+                Box(Modifier.width(2.5.dp).height(34.dp).background(HighlightAmber.onThisScreen()))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         "“$quote”",

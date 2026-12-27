@@ -154,6 +154,7 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Pager
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PillShape
@@ -1174,7 +1175,7 @@ internal fun ChapterProgressRail(
         val tickHeight = 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
         // The plain rail is grey under a white page's menu, and a faint ink under a night page's.
-        drawRect(if (plain) ink.copy(alpha = 0.16f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
+        drawRect(if (plain) ink.copy(alpha = if (castsShadow) 0.16f else 0.34f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         if (readColor != null) {
             val thick = if (plain) 6.dp.toPx() else 4.dp.toPx()
             val read = travel * fraction
@@ -1229,7 +1230,8 @@ internal fun ChapterProgressRail(
         if (plain) {
             val centre = Offset(across(fraction), y)
             if (castsShadow) drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centre.x, centre.y + 2.dp.toPx()))
-            drawCircle(Color.White, radius, centre)
+            // Where the ring is ink on a night page, a white middle would leave no ring.
+            drawCircle(if (currentLook.dark && !castsShadow) Paper else Color.White, radius, centre)
             drawCircle(readColor ?: ink, radius - 3.25.dp.toPx(), centre, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.5.dp.toPx()))
         } else if (tablet) drawSliderThumb(Offset(across(fraction), y), radius, readColor ?: ink, SliderClothRing)
         else drawSliderThumb(Offset(across(fraction), y), radius)
