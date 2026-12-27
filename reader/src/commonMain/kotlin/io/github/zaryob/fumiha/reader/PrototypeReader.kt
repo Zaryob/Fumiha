@@ -1043,6 +1043,9 @@ private fun ReadingScreen(
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 val phoneNotices = live && phoneReader()
+                if (phoneNotices && state.s(NOTE_KEPT).isNotEmpty() && !toolOpen && !state.b("r.menu") && toastNoteId.isEmpty() && !fullNotebook) {
+                    PhoneNoteKept(state, Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp))
+                }
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
                     val toastTitle = state.s("r.scrapToast.noteTitle").ifEmpty { stringResource(Res.string.reader_menu_notebook) }
                     val toastPage = state.i("r.scrapToast.page") + 1
@@ -1169,10 +1172,10 @@ private fun ReadingScreen(
             // On a phone the crop's own sheet stands in for the hint and lies over the page's foot.
             val cropSheet = state.b("r.pdf.cropSelect") && phoneReader()
             if (cropSheet) PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter))
+            val penFoot = if (phonePen && !sidePhone && !menuUp && phonePenDock(state.s("r.pen.dock"), state.fabSide()) == "bottom") PhonePenRoom + roundCornerRoom() else 0.dp
             val message = (if (cropSheet) "" else tr(state.s("msg"))).ifEmpty {
                 if (showFillHint && !menuUp && !phonePen && state.penPanel() == null) stringResource(Res.string.reader_pen_fill_hint) else ""
             }
-            val penFoot = if (phonePen && !sidePhone && !menuUp && phonePenDock(state.s("r.pen.dock"), state.fabSide()) == "bottom") PhonePenRoom + roundCornerRoom() else 0.dp
             if (message.isNotEmpty()) {
                 val toast = !menuUp && state.s("r.scrapToast.noteId").isNotEmpty()
                 val atBottom = !menuUp && filling && effectivePenDock == "top" && !toast

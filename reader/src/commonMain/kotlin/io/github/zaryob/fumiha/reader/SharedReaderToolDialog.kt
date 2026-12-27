@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.reader
 import io.github.zaryob.fumiha.reader.resources.reader_note_hand
 import io.github.zaryob.fumiha.reader.resources.reader_note_keyboard
 import io.github.zaryob.fumiha.reader.resources.reader_note_show
+import io.github.zaryob.fumiha.reader.resources.reader_page_short
 import io.github.zaryob.fumiha.reader.resources.reader_note_done
 import io.github.zaryob.fumiha.reader.resources.reader_note_page_title
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -1138,11 +1139,11 @@ fun selectionMenuIsSheet(): Boolean {
     return io.github.zaryob.fumiha.core.ui.currentLook.shadows && window.isSmallScreen && window.heightDp > window.widthDp
 }
 
-/**
 /** Whether the menu for chosen words lies across the foot of the screen: on any phone that is not an e-ink one, on its side too. */
 @Composable
 fun selectionMenuLies(): Boolean = selectionMenuIsSheet() || phoneOnSide()
 
+/**
  * What is done with chosen words, on a phone: a sheet with the kinds of mark in one row, the
  * colours under them, and everything else as a grid of signs with their names. Nothing is hidden
  * behind a "more".
@@ -1184,8 +1185,8 @@ private fun PhoneSelectionSheet(
             .testTag("selection-menu")
             .verticalScroll(rememberScrollState()),
     ) {
-        // A name whose reading aloud can be mended heads the sheet, with the way to do it beside it.
         val lying = phoneOnSide()
+        // A name whose reading aloud can be mended heads the sheet, with the way to do it beside it.
         if (spokenNameLabel != null && !lying) Row(
             Modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, rule).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1235,7 +1236,6 @@ private fun PhoneSelectionSheet(
                 }
             }
         }
-        val deeds = if (existing) buildList {
         // On a phone on its side the marks and their colours share one low row, so the words stay in sight over it.
         if (lying) Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
             marks(Modifier.weight(if (state.color) .46f else 1f).fillMaxHeight())
@@ -1251,6 +1251,7 @@ private fun PhoneSelectionSheet(
                 colours(Modifier.fillMaxWidth())
             }
         }
+        val deeds = if (existing) buildList {
             // On a mark that is there already, what is done with the mark itself comes first.
             add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
             add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), if (landscape) "scrapAdd:split" else "scrapAdd:full"))
@@ -1419,11 +1420,14 @@ private fun PhoneNotePage(
                 fontWeight = FontWeight.Black, fontFamily = face, maxLines = 1)
             Box(
                 Modifier.height(48.dp).testTag("note-done").clickable(role = Role.Button) {
+                    val mark = if (tool == "annotation") state.s("r.tool.id") else NEW_NOTE
                     when {
                         tool == "annotation" -> dispatch("annotationEdit:$note")
                         written -> dispatch("saveMark:$note")
                         else -> dispatch("dismissTool")
                     }
+                    // The page of the book says that the note was kept, and offers the way back into it.
+                    if (written) dispatch("set:$NOTE_KEPT:$mark")
                 }.padding(start = 12.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(Res.string.reader_note_done), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
@@ -1434,7 +1438,10 @@ private fun PhoneNotePage(
                 maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (tool == "annotation") Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
+            // Where in the book the words stand.
+            val mark = state.list("r.annotations").filterIsInstance<io.github.zaryob.fumiha.state.ReaderResult>().firstOrNull { it.id == state.s("r.tool.id") }
+            val place = if (mark == null) "" else listOf(mark.chapter, stringResource(Res.string.reader_page_short, mark.page)).filter { it.isNotBlank() }.joinToString(" · ")
+            Text(place, Modifier.weight(1f), color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = face, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(Modifier.height(44.dp).clickable(role = Role.Button) { dispatch("annotationGo:${state.s("r.tool.id")}") }, contentAlignment = Alignment.Center) {
                 Text(stringResource(Res.string.reader_note_show) + " ›", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = face)
             }
