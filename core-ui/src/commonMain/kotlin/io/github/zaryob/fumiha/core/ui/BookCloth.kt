@@ -29,10 +29,10 @@ import kotlin.math.sin
 /**
  * A cloth a book is bound in: its [color], and the [deep] one of its spine. A book takes the cloth
  * nearest to the strongest colour of its cover, and that colour marks the book wherever it is shown
- * on a phone or a colour tablet. On black-and-white e-ink a grey and the lines of its [weave] stand
- * for it, see [greyFor]; an e-ink tablet shows none of it.
+ * on a phone or a colour tablet. On black-and-white e-ink a grey stands for it, see
+ * [greyFor]; an e-ink tablet shows none of it.
  */
-data class Cloth(val color: Color, val deep: Color, val weave: Weave = Weave.Plain) {
+data class Cloth(val color: Color, val deep: Color) {
     /** What is written on the cloth: white, or ink on the one cloth that is light. */
     val words: Color get() = if (color.luminance() > 0.4f) ClothLook.ink else Color.White
 }

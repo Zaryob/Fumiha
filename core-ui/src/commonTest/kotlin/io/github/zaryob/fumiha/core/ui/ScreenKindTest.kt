@@ -81,7 +81,6 @@ class ScreenKindTest {
     @Test
     fun everyClothHasAGreyOfItsOwnThatWordsCanBeReadOn() {
         val greys = cloths.map(::greyFor)
-        assertEquals(cloths.size, greys.map { it.color to it.weave }.toSet().size)
         assertEquals(cloths.size, greys.map { it.color }.toSet().size)
         for (grey in greys) {
             assertEquals(grey.color.red, grey.color.green)

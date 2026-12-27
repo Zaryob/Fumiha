@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.zaryob.fumiha.core.ui.clothSample
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
@@ -285,7 +284,7 @@ internal fun PhoneCoverChoices(pattern: String, color: String, swatch: Dp, onPat
                             drawRect(Ink, Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out))
                             drawRect(Paper)
                         }.padding(3.dp) else Modifier)
-                        .clothSample(notebookCloth(hex)).then(if (chosen) Modifier else Modifier.border(1.dp, HairlineStrong)),
+                        .background(notebookCloth(hex).color).then(if (chosen) Modifier else Modifier.border(1.dp, HairlineStrong)),
                 )
             }
         }

@@ -1,14 +1,7 @@
 package io.github.zaryob.fumiha.core.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.unit.dp
 
 /*
  * What a screen asks before it draws. There are three questions, and each has its own answer:
@@ -47,28 +40,28 @@ val drawsColour: Boolean get() = currentLook.colours
 /** Whether what lies on top casts a shadow; on e-ink a thin line parts the two. */
 val castsShadow: Boolean get() = currentLook.shadows
 
-/** The lines a cloth is told by on a screen without colours, beside its grey. */
-enum class Weave { Plain, Level, Upright, Rising, Falling, Crossed, Dotted }
+private fun grey(tone: Int, deep: Int) = Cloth(Color(tone, tone, tone), Color(deep, deep, deep))
 
-private fun grey(tone: Int, deep: Int, weave: Weave) = Cloth(Color(tone, tone, tone), Color(deep, deep, deep), weave)
-
-/** The greys that stand for the cloths. White words can be read on all of them but the lightest, as on the cloths. */
+/**
+ * The greys that stand for the cloths, each a tone a panel of sixteen greys has. White words can be
+ * read on all of them but the lightest, as on the cloths.
+ */
 private val greyCloths = mapOf(
-    ClothCoal to grey(0x26, 0x16, Weave.Plain),
-    ClothNight to grey(0x38, 0x22, Weave.Upright),
-    ClothTile to grey(0x48, 0x2C, Weave.Rising),
-    ClothPlum to grey(0x50, 0x34, Weave.Crossed),
-    ClothSea to grey(0x5C, 0x3A, Weave.Level),
-    ClothPine to grey(0x64, 0x40, Weave.Falling),
-    ClothBrick to grey(0x70, 0x48, Weave.Dotted),
-    ClothSaffron to grey(0xC8, 0x8C, Weave.Plain),
+    ClothCoal to grey(0x11, 0x00),
+    ClothNight to grey(0x22, 0x11),
+    ClothTile to grey(0x33, 0x22),
+    ClothPlum to grey(0x44, 0x22),
+    ClothSea to grey(0x55, 0x33),
+    ClothPine to grey(0x66, 0x44),
+    ClothBrick to grey(0x74, 0x55),
+    ClothSaffron to grey(0xCC, 0x88),
 )
 
 /** The grey as light as this colour is to the eye, as see-through as it was. */
 fun greyFor(color: Color): Color = (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue).let { Color(it, it, it, color.alpha) }
 
-/** The grey and the lines that stand for this cloth on black-and-white e-ink. */
-fun greyFor(cloth: Cloth): Cloth = greyCloths[cloth] ?: Cloth(greyFor(cloth.color), greyFor(cloth.deep), cloth.weave)
+/** The grey that stands for this cloth on black-and-white e-ink. */
+fun greyFor(cloth: Cloth): Cloth = greyCloths[cloth] ?: Cloth(greyFor(cloth.color), greyFor(cloth.deep))
 
 /** Whether greys stand for the colours here. An e-ink tablet, which does not wear the cloths yet, draws what it always did. */
 private val takesGreys: Boolean get() = !drawsColour && wearsCloth
@@ -78,45 +71,6 @@ fun Color.onThisScreen(): Color = if (!takesGreys) this else greyFor(this)
 
 /** This cloth as the screen in use shows it. */
 fun Cloth.onThisScreen(): Cloth = if (!takesGreys) this else greyFor(this)
-
-/** A plain field of [cloth], such as one to choose a colour by: with its lines where there is no colour to tell it by. */
-fun Modifier.clothSample(cloth: Cloth): Modifier = drawBehind {
-    drawRect(cloth.color)
-    weave(cloth)
-}
-
-private fun DrawScope.weave(cloth: Cloth) {
-    val apart = 6.dp.toPx()
-    val thick = 1.25.dp.toPx()
-    val thread = cloth.words
-    fun level() { var y = apart / 2; while (y < size.height) { drawRect(thread, Offset(0f, y), Size(size.width, thick)); y += apart } }
-    fun upright() { var x = apart / 2; while (x < size.width) { drawRect(thread, Offset(x, 0f), Size(thick, size.height)); x += apart } }
-    fun slanted(rising: Boolean) {
-        var x = -size.height
-        while (x < size.width) {
-            drawLine(thread, Offset(x, if (rising) size.height else 0f), Offset(x + size.height, if (rising) 0f else size.height), thick)
-            x += apart * 1.4f
-        }
-    }
-    clipRect {
-        when (cloth.weave) {
-            Weave.Plain -> Unit
-            Weave.Level -> level()
-            Weave.Upright -> upright()
-            Weave.Crossed -> { level(); upright() }
-            Weave.Rising -> slanted(true)
-            Weave.Falling -> slanted(false)
-            Weave.Dotted -> {
-                var y = apart / 2
-                while (y < size.height) {
-                    var x = apart / 2
-                    while (x < size.width) { drawCircle(thread, thick, Offset(x, y)); x += apart }
-                    y += apart
-                }
-            }
-        }
-    }
-}
 
 /**
  * Whether the four highlight colours are four greys here: on every black-and-white e-ink screen, a
