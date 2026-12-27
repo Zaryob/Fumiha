@@ -515,9 +515,10 @@ private fun ReadingScreen(
     // Wide and low, the window gives the reader one bar down its right edge; the page keeps the
     // whole height but for a thin status line. E-ink screens keep the bars they have.
     val sideBar = window.usesSideBar && !LocalEInk.current
-    // A phone held upright has its own menu for a real book: one panel at the foot and no bar over
-    // the page. On its side the phone keeps the bar down its edge.
-    val phoneMenu = live && !sideBar && phoneReader()
+    // A phone has its own menu for a real book: one panel at the foot and no bar over the page. On
+    // its side a bar of the phone's own stands down the edge beside it.
+    val phoneMenu = live && phoneReader()
+    val sidePhone = phoneMenu && sideBar
     // A side bar already takes the status line out of the page's height, so the page reserves
     // nothing for it; everywhere else the status row keeps its full height.
     val statusHeight = if (status && !sideBar) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
@@ -535,7 +536,8 @@ private fun ReadingScreen(
     // The status line the side bar leaves under the page: thin, and still the way into the menu.
     // The line gives way to a mark's tools but keeps its room: a page laid out again as they open
     // would move the words from under the finger that is picking them.
-    val sideStatus: (@Composable () -> Unit)? = if (status && !sideHalves) {
+    // A phone says the page's number in its bar and draws how far the book is read over the page's foot.
+    val sideStatus: (@Composable () -> Unit)? = if (status && !sideHalves && (!sidePhone || fullNotebook)) {
         { if (!toolOpen) ReadingStatus(state, Modifier, thin = true) }
     } else null
 
@@ -551,6 +553,8 @@ private fun ReadingScreen(
     val notebookMenu = live && notebook != null && !fullNotebook && notebookFrame?.menu == true &&
         notebookBesideBook(split, window.threePanels)
     LaunchedEffect(menu) { if (menu) notebookFrame?.close() }
+    // The contents take the whole screen of a phone on its side, the bar's part of it too.
+    val sideContents = sidePhone && contents && !state.menuOnSide() && !fullNotebook && !indexStandsInPanel
     val topBarShown = !sideBar && ((menu && !phoneMenu) || notebookMenu) && !fullNotebook && !(contents && indexStandsInPanel)
     val pageShift = if (topBarShown) topBarHeight else 0
     // A touch on either of two pages shuts the menu, whichever page or notebook it was opened for.
@@ -562,8 +566,18 @@ private fun ReadingScreen(
     }
     ReaderSideBarFrame(
         sideBar = sideBar,
-        bar = { ReaderSideBar(state, menu = live && menu && !fullNotebook) },
+        bar = {
+            if (!sidePhone || fullNotebook) ReaderSideBar(state)
+            else PhoneSideBar(
+                state, menu = menu, speaking = tts && !menu,
+                // Beside a notebook the pen is the notebook's own button.
+                penShown = penSupported && state.i("r.pdf.grid") <= 1 && !(notebook != null && notebookBesideBook(split, window.threePanels)),
+                place = if (status && !sideHalves) "${readingPlace(state)} / ${state.screenPages}" else "",
+            )
+        },
         statusLine = sideStatus,
+        barWidth = if (sidePhone && !fullNotebook) PhoneSideBarWidth else SideBarWidth,
+        over = if (sideContents) ({ PhoneSideContents(state, book) }) else null,
     ) { frame ->
         ReaderPageLayout(
             state,
@@ -821,9 +835,10 @@ private fun ReadingScreen(
                 }
                 if (rows && across) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             } else {
-                renderPage(Modifier.fillMaxSize().then(underTopBar), footerHeight)
+                renderPage(Modifier.fillMaxSize().then(underTopBar), if (sidePhone && status) PhoneSideFoot else footerHeight)
                 if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
+            if (sidePhone && status && !sideHalves && !tts && !fullNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
             val expanded = pen && state.penExpanded()
             val filling = pen && state.s("r.pen.tool") == "fill"
             var showFillHint by remember(filling) { mutableStateOf(filling) }
@@ -843,12 +858,14 @@ private fun ReadingScreen(
             // beginnings of its lines standing beside it.
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val menuPlace = when {
-                !sideBar || notebookMenu -> Modifier.align(Alignment.BottomCenter)
+                !sideBar || notebookMenu || sidePhone -> Modifier.align(Alignment.BottomCenter)
                 state.s("r.panel").isEmpty() -> Modifier.align(Alignment.BottomCenter)
                 else -> Modifier.align(if (rtl) Alignment.TopStart else Alignment.TopEnd)
                     .width(minOf(viewportWidth * .62f, 440.dp)).fillMaxHeight()
             }
-            if (contents && indexInPanel) {
+            if (sideContents) {
+                // Drawn over the page and the bar together, by the frame around them.
+            } else if (contents && indexInPanel) {
                 // Beside a notebook the three-panel layout already stands the index in its left panel,
                 // so the menu never draws a second list over the page.
             } else if (menuUp && !(phoneMenu && state.b("r.exitConfirm"))) {
@@ -861,7 +878,7 @@ private fun ReadingScreen(
                 val penWord = penNear && phoneMenu && !notebookInView
                 if (notebookMenu) notebook?.invoke(measured, "menu")
                 else if (phoneMenu) PhoneReaderMenu(state, book, flow, viewportHeight, measured, penShown = penWord)
-                else ReadingPanel(state, book, flow, viewportHeight, measured, beside = sideBar)
+                else ReadingPanel(state, book, flow, viewportHeight, measured)
                 // Elsewhere its button stands clear of the menu, puts it away and opens the pen bar.
                 if (penNear && !penWord) {
                     PenButtonOverMenu(state, pageShift, menuHeight, footerHeight) { place ->
@@ -899,10 +916,16 @@ private fun ReadingScreen(
                 if (tts && !(live && menu) && state.b("r.ttsSingle") && !tabletopActive) {
                     // Over the page, which stays where the sentence is, down to the bar and no less:
                     // a strip of the page left showing between the two looked like a fault.
-                    val bar = with(LocalDensity.current) { speechBarHeight.toDp() } + if (live) 0.dp else statusHeight
+                    val bar = if (sidePhone) 0.dp else with(LocalDensity.current) { speechBarHeight.toDp() } + if (live) 0.dp else statusHeight
                     SingleSentenceView(state, Modifier.fillMaxSize().padding(bottom = bar))
                 }
-                if (tts && !(live && menu) && !tabletopActive) {
+                if (tts && sidePhone) {
+                    // The speech's buttons are in the bar down the edge; only their settings open over the page.
+                    if (!menu && state.b("r.ttsOptions")) Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().registerOverlayBounds("ttsBar").risenEdge(1.dp)
+                            .background(Paper).consumeBackgroundTaps().padding(bottom = roundCornerRoom()).testTag("tts-bar"),
+                    ) { PhoneSpeechOptions(state) }
+                } else if (tts && !(live && menu) && !tabletopActive) {
                     // In the place of the status row, so it hides no line of the page being read.
                     TtsBar(
                         state,
@@ -924,7 +947,9 @@ private fun ReadingScreen(
                 // Beside a notebook the notebook's bar is the one pen control.
                 // A book's pages laid out small to choose from are not written on: no pen button there.
                 val choosingPage = live && state.i("r.pdf.grid") > 1
-                val showFloating = !toolOpen && !notebookInView && !choosingPage &&
+                // On a phone on its side the pen is a button of the bar, so no round one lies over the words.
+                val penInBar = sidePhone && !pen && !state.b("r.quick")
+                val showFloating = !penInBar && !toolOpen && !notebookInView && !choosingPage &&
                     (penAllowed || state.b("r.quick")) &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
@@ -1155,6 +1180,9 @@ internal fun ReaderSideBarFrame(
     sideBar: Boolean,
     bar: @Composable () -> Unit,
     statusLine: (@Composable () -> Unit)?,
+    barWidth: Dp = SideBarWidth,
+    /** What lies over the page and the bar alike, while something does. */
+    over: (@Composable () -> Unit)? = null,
     page: @Composable (Modifier) -> Unit,
 ) {
     // The page goes from one frame to the other as it is when the window is turned: the book's
@@ -1172,7 +1200,7 @@ internal fun ReaderSideBarFrame(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (rtl) SideBarWidth else 0.dp, end = if (rtl) 0.dp else SideBarWidth),
+                .padding(start = if (rtl) barWidth else 0.dp, end = if (rtl) 0.dp else barWidth),
         ) {
             Box(Modifier.weight(1f).fillMaxWidth().testTag("reader-page-region")) {
                 kept(Modifier.fillMaxSize())
@@ -1186,20 +1214,21 @@ internal fun ReaderSideBarFrame(
         Box(
             Modifier
                 .fillMaxHeight()
-                .width(SideBarWidth)
+                .width(barWidth)
                 .align(if (rtl) Alignment.CenterStart else Alignment.CenterEnd)
                 .testTag("reader-side-bar"),
         ) { bar() }
+        over?.invoke()
     }
 }
 
 /**
- * The reader's one bar in a wide, low window: the top bar's actions, stacked, and with the [menu]
- * open its four pages under them. The page beside it then stays whole but for the position line.
+ * The bar beside a notebook that fills a wide, low window: the top bar's actions, stacked. A book's
+ * own page has [PhoneSideBar] in its place.
  * A rule on its left keeps it apart from the page.
  */
 @Composable
-private fun ReaderSideBar(state: UiState, menu: Boolean) {
+private fun ReaderSideBar(state: UiState) {
     Column(
         Modifier
             .fillMaxHeight()
@@ -1217,14 +1246,6 @@ private fun ReaderSideBar(state: UiState, menu: Boolean) {
     ) {
         ReaderTopAction("back", "Kitaplık", "lib")
         ReaderBookActions(state, labelled = true, tight = true)
-        if (menu) {
-            val panel = state.s("r.panel")
-            Box(Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Ink))
-            ReaderLabelledAction("toc", tr("İçindekiler"), "readerIndex:toc", "reader-menu-toc", labelled = true, tight = true, active = panel == "toc")
-            ReaderLabelledAction("aa", tr("Görünüm"), "panel:look", "reader-menu-look", labelled = true, tight = true, active = panel in lookPanels)
-            ReaderLabelledAction("split", stringResource(Res.string.reader_menu_split), "panel:split", "reader-menu-split", labelled = true, tight = true, active = panel == "split")
-            ReaderLabelledAction("more", stringResource(Res.string.reader_menu_more), "panel:more", "reader-menu-more", labelled = true, tight = true, active = panel == "more")
-        }
     }
 }
 
@@ -1396,15 +1417,11 @@ private fun ReaderLabelledAction(
     icon: String, label: String, action: String, tag: String, labelled: Boolean,
     /** Down the side bar: seven of them share the height of a phone on its side. */
     tight: Boolean = false,
-    /** Whether this is the menu's page that is open; framed, as in the strip under the page. */
-    active: Boolean = false,
 ) {
     Column(
         Modifier
             .heightIn(min = if (tight) 46.dp else 48.dp)
             .then(if (tight) Modifier.fillMaxWidth() else Modifier.widthIn(min = 52.dp))
-            .semantics { if (active) selected = true }
-            .then(if (active) Modifier.padding(3.dp).border(2.dp, Ink) else Modifier)
             .testTag(tag)
             // The word under the icon names the button; without it the name is kept for reading out.
             .then(if (labelled) Modifier else Modifier.semantics { contentDescription = label })
@@ -1415,7 +1432,7 @@ private fun ReaderLabelledAction(
     ) {
         Icon(icon, Modifier.size(if (tight) 20.dp else 22.dp), Ink)
         if (labelled) Text(label, color = Ink, fontSize = stripTextSize(if (tight) 10 else 11), lineHeight = stripTextSize(if (tight) 12 else 13),
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+            fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1498,6 +1515,19 @@ internal fun chapterScreensOf(
     else -> (page - chapterStart + 1).coerceAtLeast(1) to (chapterEnd - chapterStart + 1).coerceAtLeast(1)
 }
 
+/** The page shown, or the two of them, as the status line and a phone's bar name them. */
+internal fun readingPlace(state: UiState): String {
+    val page = state.i("r.page")
+    val last = if (state.pdfSpread()) minOf(page + 1, state.document.pages) else page
+    // Two pages of this book side by side are both named, the book's own first.
+    val beside = state.i("r.compare.page").takeIf { state.sideAcross() && state.sideHasPages() && state.catalog != null }
+    return when {
+        beside != null && beside != page -> "${minOf(page, beside)}–${maxOf(page, beside)}"
+        page == last -> "${state.screenPage}"
+        else -> "$page–$last"
+    }
+}
+
 @Composable
 private fun ReadingStatus(
     state: UiState,
@@ -1513,14 +1543,7 @@ private fun ReadingStatus(
     val page = state.i("r.page")
     val count = state.document.pages
     val total = state.screenPages
-    val last = if (state.pdfSpread()) minOf(page + 1, count) else page
-    // Two pages of this book side by side are both named, the book's own first.
-    val beside = state.i("r.compare.page").takeIf { state.sideAcross() && state.sideHasPages() && state.catalog != null }
-    val displayed = when {
-        beside != null && beside != page -> "${minOf(page, beside)}–${maxOf(page, beside)}"
-        page == last -> "${state.screenPage}"
-        else -> "$page–$last"
-    }
+    val displayed = readingPlace(state)
     if (half != null) {
         PaneStatus(state, modifier.action("zact:menu"), marked = marked, corner = corner, clearOf = clearOf) {
             PaneStatusText(state, half, fill = true)
@@ -1856,7 +1879,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier, large: Boolean = false) 
     }
 }
 
-private fun speedText(speed: Double) = "${formatOneDecimal(speed)}×"
+internal fun speedText(speed: Double) = "${formatOneDecimal(speed)}×"
 
 /** One of the buttons under a book being read: a sign over its name, like the reader's menu. */
 @Composable
@@ -1955,7 +1978,7 @@ private fun SpeechOptions(state: UiState) {
 
 /** How the book is read, on a phone: a page of the bar under its own name, with the speed as steps, when to stop, and whose voice. */
 @Composable
-private fun PhoneSpeechOptions(state: UiState) {
+internal fun PhoneSpeechOptions(state: UiState) {
     val speed = state.n("r.speed", 1.0)
     val minutes = state.i("r.sleep")
     val face = io.github.zaryob.fumiha.core.ui.UiFont

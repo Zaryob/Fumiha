@@ -73,9 +73,9 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 import org.jetbrains.compose.resources.stringResource
 
-/** The menu at the foot of an upright phone's page is the one in use: its pages have a form of their own. */
+/** The menu at the foot of a phone's page is the one in use: its pages have a form of their own. */
 @Composable
-internal fun phoneMenuForm(): Boolean = phoneReader() && !LocalWindowLayout.current.usesSideBar
+internal fun phoneMenuForm(): Boolean = phoneReader()
 
 /**
  * A value as a row of steps shows it: with as many decimals as its step has, and the decimal mark
@@ -151,6 +151,10 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
             MenuListRow(stringResource(Res.string.reader_themes_saved), "set:r.more:typography/themes", lastRow = true)
         }
         else -> {
+            if (phoneOnSide()) {
+                PhoneSideLook(state)
+                return true
+            }
             // Whose settings these are is said on the pages under this one, where they are set one by one.
             PhonePageHead(tr("Görünüm"), back = null, note = "")
             PhoneTypeSizeRow(state)
@@ -172,6 +176,52 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
         }
     }
     return false
+}
+
+/**
+ * How a flowing book looks, on a phone on its side: two low rows across the foot of the page, so
+ * the lines over them are seen to change. The first has the size, the four grounds and the cross;
+ * the second the two spacings and the way to the type's own settings.
+ */
+@Composable
+private fun PhoneSideLook(state: UiState) {
+    val shut = tr("Kapat")
+    val steps = listOf(Res.string.reader_margin_narrow, Res.string.reader_preset_normal, Res.string.reader_margin_wide)
+    val line = lineSpacingPreset(state.n("r.f.line"))
+    val margin = state.n("r.f.margin")
+    // A smaller phone keeps the names whole and gives the choices less room.
+    val choices = if (LocalWindowLayout.current.widthDp < 740) 132.dp else 170.dp
+    MirroredRow(Modifier.fillMaxWidth().padding(start = 18.dp, top = 12.dp, end = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(226.dp)) { PhoneTypeSizeRow(state, height = 48) }
+        Box(Modifier.weight(1f)) { PhoneGroundTiles(state) }
+        Box(
+            Modifier.size(48.dp).testTag("reader-look-close").semantics { contentDescription = shut }.action("panel:look", role = Role.Button),
+            contentAlignment = Alignment.Center,
+        ) { Icon("close", Modifier.size(20.dp), Ink) }
+    }
+    MirroredRow(Modifier.fillMaxWidth().topRule(1.dp, Hairline).heightIn(min = 62.dp).padding(start = 18.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        @Composable
+        fun choice(label: String, options: List<Choice>) = MirroredRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(label, Modifier.weight(1f), color = Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Segment(options, Modifier.width(choices))
+        }
+        choice(tr("Satır aralığı"), steps.mapIndexed { index, label ->
+            val value = LINE_SPACING_PRESETS[index]
+            Choice(stringResource(label), "set:r.f.line:$value", line == value)
+        })
+        choice(tr("Kenar boşluğu"), steps.mapIndexed { index, label ->
+            val value = MARGIN_PRESETS[index]
+            Choice(stringResource(label), "set:r.f.margin:$value", abs(margin - value) <= 10)
+        })
+        Box(Modifier.height(48.dp).testTag("reader-look-type").action("set:r.more:typography", role = Role.Button).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center) {
+            Text(tr("Yazı tipi") + " ›", color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont,
+                maxLines = 1, softWrap = false)
+        }
+    }
 }
 
 /**
@@ -341,19 +391,19 @@ private fun PhoneChoiceRow(label: String, choices: List<Choice>) {
 
 /** The size of the type: a smaller and a larger letter to touch, and the size between them. */
 @Composable
-private fun PhoneTypeSizeRow(state: UiState) {
+private fun PhoneTypeSizeRow(state: UiState, height: Int = 52) {
     val label = tr("Yazı boyutu")
     val size = state.n("r.f.size")
-    MirroredRow(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(if (height < 52) 0.dp else 8.dp)) {
         @Composable
         fun letter(sign: String, delta: Int, type: Int, enabled: Boolean) = Box(
-            Modifier.weight(1f).height(52.dp).alpha(if (enabled) 1f else .4f).background(Paper).border(1.dp, HairlineStrong)
+            Modifier.weight(1f).height(height.dp).alpha(if (enabled) 1f else .4f).background(Paper).border(1.dp, HairlineStrong)
                 .semantics { contentDescription = "$label $sign" }
                 .action("step:r.f.size:$delta:12:36", enabled = enabled, role = Role.Button),
             contentAlignment = Alignment.Center,
         ) { Text("A$sign", color = Ink, fontSize = type.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont) }
         letter("−", -1, 16, size > 12.0)
-        Text(stepValueText(size, 1.0), Modifier.widthIn(min = 56.dp).testTag("reader-look-size").semantics { contentDescription = label },
+        Text(stepValueText(size, 1.0), Modifier.widthIn(min = if (height < 52) 48.dp else 56.dp).testTag("reader-look-size").semantics { contentDescription = label },
             color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, textAlign = TextAlign.Center)
         letter("+", 1, 23, size < 36.0)
     }

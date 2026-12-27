@@ -159,15 +159,9 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ReadingPanel(
     state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier,
-    /** The window is wide and low: the menu's pages are in the bar down its side. */
-    beside: Boolean = false,
 ) {
     val panel = state.s("r.panel")
     val live = state.catalog != null
-    if (live && beside) {
-        SideMenuPage(state, book, flow, viewportHeight, modifier)
-        return
-    }
     if (live) {
         ReadingMenuStrip(state, book, flow, viewportHeight, modifier)
         return
@@ -331,38 +325,6 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             MenuStripButton("aa", tr("Görünüm"), "panel:look", panel in lookPanels, cell, tag = "reader-menu-look")
             MenuStripButton("split", stringResource(Res.string.reader_menu_split), "panel:split", panel == "split", cell, tag = "reader-menu-split")
             MenuStripButton("more", stringResource(Res.string.reader_menu_more), "panel:more", panel == "more", cell, tag = "reader-menu-more")
-        }
-    }
-}
-
-/**
- * The menu beside the bar of a wide, low window: the position as one line along the foot of the page,
- * or the page of the menu that is open as a column of the page's whole height.
- */
-@Composable
-private fun SideMenuPage(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier) {
-    val panel = state.s("r.panel")
-    val moreSub = state.s("r.more")
-    val line = panel.isEmpty()
-    val list = panel == "more" || panel == "split" || panel == "notebook"
-    Column(
-        modifier
-            .fillMaxWidth()
-            .imePadding()
-            .registerOverlayBounds("readingPanel")
-            .background(Paper)
-            .then(if (line) Modifier.topRule(1.dp) else Modifier.drawBehind { drawRect(Ink, size = Size(1.5.dp.toPx(), size.height)) })
-            .consumeBackgroundTaps()
-            .testTag("reader-menu"),
-    ) {
-        if (line && state.sideKind().isNotEmpty() && !state.sideAcross()) MenuPageHalves(state, book)
-        Column(
-            (if (line || panel == "toc") Modifier.fillMaxWidth() else Modifier.fillMaxWidth().verticalScroll(key(panel, moreSub) { rememberScrollState() }))
-                .padding(horizontal = 20.dp, vertical = if (line) 2.dp else if (list) 6.dp else 12.dp)
-                .testTag("reader-menu-panel"),
-            verticalArrangement = Arrangement.spacedBy(if (panel == "more" || panel == "notebook") 0.dp else if (line) 2.dp else 10.dp),
-        ) {
-            PanelBody(state, book, flow, viewportHeight, panel, live = true)
         }
     }
 }

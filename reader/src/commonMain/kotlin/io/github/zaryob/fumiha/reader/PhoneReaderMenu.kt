@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -139,6 +140,7 @@ internal fun PhoneReaderMenu(
     val panel = state.s("r.panel")
     val moreSub = state.s("r.more")
     val low = LocalWindowLayout.current.isShortWindow
+    val lying = phoneOnSide()
     // No bar stands over the page, so a list may take all the height the strip under it leaves.
     val bodyMax = (if (low) viewportHeight - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
@@ -180,25 +182,31 @@ internal fun PhoneReaderMenu(
         val onSide = state.menuOnSide()
         if (panel.isEmpty()) {
             if (state.sideKind().isNotEmpty() && !state.sideAcross()) MenuPageHalves(state, book)
-            if (!onSide) PhoneMenuPlace(state, book, penShown, ink)
+            if (lying && !onSide) PhoneMenuPlace(state, book, penShown = false, ink = ink, lying = true)
+            else if (!onSide) PhoneMenuPlace(state, book, penShown, ink)
             else {
-                PhoneActionRow(state, penShown = false, bookmark = false, ink = ink)
+                // On its side the phone has these in its bar and in the strip.
+                if (!lying) PhoneActionRow(state, penShown = false, bookmark = false, ink = ink)
                 // The page beside the book says its own name and place, and has its own slider.
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).testTag("reader-menu-panel")) {
                     PanelBody(state, book, flow, viewportHeight, panel, live = true)
                 }
             }
         } else if (panel == "more" && moreSub in phoneMoreSheets && !onSide) {
-            PhoneMoreSheet(state, book, moreSub, penShown, tallest = if (low) bodyMax + 64.dp else viewportHeight * .72f)
+            PhoneMoreSheet(state, book, moreSub, penShown, tallest = if (lying) PhoneSideSheetHeight else if (low) bodyMax + 64.dp else viewportHeight * .72f)
         } else if (panel == "split" && !onSide && selectionMenuIsSheet()) {
             PhoneBesideSheet(state, book)
         } else {
             // The typefaces and the spacing are lists too: their rows stand one on the other.
             val list = (panel == "more" && moreSub != PLACE_PAGE) || panel == "notebook" ||
                 (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone", "typography", "themes", "pdfTurn", ENCODING_PAGE))
+            // The first page of a flowing book's look is two rows from edge to edge on a phone on its side.
+            val sideLook = lying && !onSide && panel == "look" && moreSub.isEmpty() && flow && !book.fixed
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
                 panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
+                lying && !onSide -> Modifier.fillMaxWidth().heightIn(max = PhoneSideSheetHeight)
+                    .verticalScroll(key(panel, moreSub) { rememberScrollState() })
                 // A page of the look has the strip's room too, since the strip is not under it.
                 else -> Modifier.fillMaxWidth().heightIn(max = if ((panel in lookPanels || panel == "more" && moreSub == PLACE_PAGE) && !onSide) bodyMax + 64.dp else bodyMax)
                     .verticalScroll(key(panel, moreSub) { rememberScrollState() })
@@ -207,10 +215,10 @@ internal fun PhoneReaderMenu(
             val wide = panel == "look" && moreSub.substringAfterLast('/') == ENCODING_PAGE
             Column(
                 panelBox
-                    .padding(horizontal = if (wide) 0.dp else 20.dp, vertical = if (list) 6.dp else 12.dp)
+                    .padding(horizontal = if (wide || sideLook) 0.dp else 20.dp, vertical = if (sideLook) 0.dp else if (list) 6.dp else 12.dp)
                     .clipToBounds()
                     .testTag("reader-menu-panel"),
-                verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (list || sideLook) 0.dp else 10.dp),
             ) {
                 when {
                     panel == "more" && moreSub == PLACE_PAGE -> PhonePlacePage(state)
@@ -222,6 +230,11 @@ internal fun PhoneReaderMenu(
                     else -> PanelBody(state, book, flow, viewportHeight, panel, live = true)
                 }
             }
+        }
+        if (lying) {
+            if (panel.isEmpty() || onSide && !typing) PhoneSideStrip(state, ink, if (night) NightStrip else null)
+            else Spacer(Modifier.height(roundCornerRoom()))
+            return@Column
         }
         val corner = roundCornerRoom()
         // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
@@ -257,7 +270,11 @@ private val NightStrip = Color(0xFF1E1E1E)
  * says where the reader is heading.
  */
 @Composable
-private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, ink: Color) {
+private fun PhoneMenuPlace(
+    state: UiState, book: DemoBook, penShown: Boolean, ink: Color,
+    /** On a phone on its side the name, the line through the book and the page stand in one row. */
+    lying: Boolean = false,
+) {
     val epub = state.b("r.epub")
     val page = state.screenPage
     val count = state.screenPages.coerceAtLeast(1)
@@ -300,21 +317,28 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
             span = if (epub) 100.0 else (count - 1).toDouble(),
         )
     }
-    MirroredRow(
-        Modifier.fillMaxWidth().height(36.dp).padding(start = 18.dp, end = 18.dp, top = 4.dp).testTag("reader-menu-title"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // The book's name and the chapter's share the line; neither pushes the other out of it.
-        Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-            Text(book.t, Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
+    // The book's name and the chapter's share the line; neither pushes the other out of it.
+    val named: @Composable (Modifier) -> Unit = { place ->
+        Row(place.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            // In the narrower place on a phone's side the book's name takes what it needs, up to two thirds.
+            Text(book.t, if (lying) Modifier.widthIn(max = 168.dp) else Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (chapterText.isNotEmpty()) Text(" · $chapterText", Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp,
                 lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+    val clock: @Composable () -> Unit = {
         if (state.b("r.statusClock")) Text(deviceStatusText(), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
             fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
-    PhoneActionRow(state, penShown, bookmark = true, ink = ink)
+    if (!lying) MirroredRow(
+        Modifier.fillMaxWidth().height(36.dp).padding(start = 18.dp, end = 18.dp, top = 4.dp).testTag("reader-menu-title"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        named(Modifier.weight(1f))
+        clock()
+    }
+    if (!lying) PhoneActionRow(state, penShown, bookmark = true, ink = ink)
     // The page follows the thumb once it rests for a moment, so the reader sees where they are
     // heading without the page being redrawn for every step of the drag.
     LaunchedEffect(preview) {
@@ -326,10 +350,11 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
     val typeHint = stringResource(Res.string.reader_frame_type_page)
     MirroredRow(
         // The box a number is typed in is drawn in ink on paper, whatever the page's colours are.
-        Modifier.fillMaxWidth().background(if (typing) Paper else Color.Transparent).heightIn(min = 48.dp)
-            .padding(start = 10.dp, end = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().background(if (typing) Paper else Color.Transparent).heightIn(min = if (lying) 46.dp else 48.dp)
+            .padding(start = if (lying) 18.dp else 10.dp, end = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (lying) 14.dp else 10.dp),
     ) {
+        if (lying) named(Modifier.width(if (LocalWindowLayout.current.widthDp < 740) 190.dp else 252.dp).testTag("reader-menu-title"))
         if (typing) {
             Spacer(Modifier.width(8.dp))
             InlinePageBox(page = shownPage, maxPage = count, epub = epub,
@@ -360,7 +385,7 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
             // The place is also the way to a page by its number: a touch turns the row into a box to type in.
             Box(
                 Modifier
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = if (lying) 46.dp else 48.dp)
                     .testTag("reader-position")
                     .semantics(mergeDescendants = true) { stateDescription = typeHint }
                     .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
@@ -369,6 +394,7 @@ private fun PhoneMenuPlace(state: UiState, book: DemoBook, penShown: Boolean, in
                 Text("$heading / $count", color = ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
                     fontFamily = UiFont, maxLines = 1, softWrap = false)
             }
+            if (lying) clock()
         }
     }
 }
