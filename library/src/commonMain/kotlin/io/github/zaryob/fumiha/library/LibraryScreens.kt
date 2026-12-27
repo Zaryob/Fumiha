@@ -108,7 +108,8 @@ private val notes = listOf(
 internal fun SearchScreen(state: UiState, modifier: Modifier) {
     val query = state.s("q.text")
     val terms = remember(query) { query.trim().split(Regex("\\s+")).filter(String::isNotEmpty) }
-    val tab = state.s("q.tab", "books")
+    // A phone searches everything at once; a foldable opened out starts from the books again.
+    val tab = state.s("q.tab", "books").let { if (it == SEARCH_ALL) "books" else it }
     Column(modifier.fillMaxSize().imePadding()) {
         LibraryHeader("Ara")
         Column(

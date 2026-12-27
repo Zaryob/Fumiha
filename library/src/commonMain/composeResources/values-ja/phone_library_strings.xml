@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_lib_add_book">本を追加</string>
+    <string name="phone_lib_continue">続きを読む</string>
+    <string name="phone_lib_book_menu">この本の操作</string>
+    <string name="phone_lib_show_what">何を表示しますか？</string>
+    <string name="phone_lib_all_books">すべての本</string>
+    <string name="phone_lib_folder_name">「%1$s」フォルダ</string>
+    <string name="phone_lib_choose_books">本を選ぶ</string>
+    <string name="phone_lib_sort_filter">並べ替えと絞り込み</string>
+    <string name="phone_lib_list_view">表紙の代わりにリスト</string>
+    <string name="phone_lib_elsewhere_too">ほかの端末の本も</string>
+    <string name="phone_lib_pick_book">本を選択</string>
+    <string name="phone_lib_pick_book_note">本のファイルを1つ</string>
+    <string name="phone_lib_folder_note">中の本がすべて追加されます。「ダウンロード」は選べません。</string>
+    <string name="phone_lib_folder_note_ios">中の本がすべて追加されます。</string>
+    <string name="phone_lib_calibre">Calibre からダウンロード</string>
+    <string name="phone_lib_calibre_note">パソコンの本棚</string>
+    <string name="phone_lib_stats">読書の統計</string>
+    <string name="phone_lib_rescan">フォルダを再スキャン</string>
+    <string name="phone_lib_book">本</string>
+    <string name="phone_lib_read_part">%1$s 読了</string>
+    <string name="phone_lib_finished">読了にする</string>
+    <string name="phone_lib_nearby">近くの端末へ送る</string>
+    <string name="phone_lib_open_with">ほかのアプリで開く</string>
+    <string name="phone_lib_share">共有</string>
+    <string name="phone_lib_remove">ライブラリから外す</string>
+    <string name="phone_lib_delete">本を削除</string>
+    <string name="phone_lib_rename_shelf">名前を変更</string>
+    <string name="phone_lib_delete_shelf">本棚を削除</string>
+    <string name="phone_lib_delete_shelf_ask">本棚「%1$s」を削除しますか？</string>
+    <string name="phone_lib_which_shelf">「%1$s」はどの本棚？</string>
+    <string name="phone_lib_no_favorites">お気に入りはまだありません。</string>
+    <string name="phone_lib_no_favorites_hint">本の横の「···」を押し、「お気に入りに追加」をオンにします。</string>
+    <string name="phone_lib_shelf_empty">この本棚は空です。</string>
+    <string name="phone_lib_shelf_empty_hint">本の横の「···」を押し、「本棚に追加」を選びます。</string>
+    <string name="phone_lib_back_home">ライブラリへ戻る</string>
+    <string name="phone_lib_no_match">この条件に合う本はありません。</string>
+    <string name="phone_lib_filter_on">%1$s で絞り込み中です。</string>
+    <string name="phone_lib_filter_off">絞り込みを解除</string>
+    <string name="phone_lib_first_title">最初の本を追加しましょう。</string>
+    <string name="phone_lib_first_body">本を1冊選ぶか、フォルダごと追加できます。%1$s を開けます。</string>
+    <string name="phone_lib_first_downloads">Android では「ダウンロード」フォルダ全体は選べません。そこにある本は「本を選択」から追加してください。</string>
+    <string name="phone_lib_first_tour">短いツアーを見る</string>
+    <string name="phone_lib_loading">本を読み込んでいます…</string>
+    <string name="phone_lib_order">並び順</string>
+    <string name="phone_lib_sort_by">何で並べ替えますか？</string>
+    <string name="phone_lib_rising">昇順</string>
+    <string name="phone_lib_falling">降順</string>
+    <string name="phone_lib_any">すべて</string>
+    <string name="phone_lib_keep">この本棚をいつもこの表示で開く</string>
+    <string name="phone_lib_find_author">著者を検索</string>
+    <string name="phone_lib_search_hint">本・メモ・ノートを検索</string>
+    <string name="phone_lib_search_notes">メモとハイライト</string>
+    <string name="phone_lib_search_none">「%1$s」は見つかりませんでした。</string>
+    <string name="phone_lib_search_none_hint">書名、著者、メモ、ノートを調べました。本の中を検索するには、その本を開いてください。</string>
+    <string name="phone_lib_page_of">%1$s · %2$dページ</string>
+    <string name="phone_lib_favorite">お気に入り</string>
+    <string name="phone_lib_stop_choosing">選択をやめる</string>
+    <plurals name="phone_lib_show_count">
+        <item quantity="other">%1$d冊を表示</item>
+    </plurals>
+    <plurals name="phone_lib_shelf_books_stay">
+        <item quantity="other">中の%1$d冊はライブラリに残ります。</item>
+    </plurals>
+</resources>

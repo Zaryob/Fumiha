@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -148,7 +150,7 @@ fun PrototypeLibrary(
     FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
         when (state.s("screen")) {
             "search" -> Box(contentMod) {
-                SearchScreen(state, Modifier.fillMaxSize())
+                if (phoneLibrary()) PhoneSearch(state, Modifier.fillMaxSize()) else SearchScreen(state, Modifier.fillMaxSize())
                 if (state.s("sheet") == "elsewhere") LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter))
             }
             "stats" -> StatsScreen(state, contentMod)
@@ -163,11 +165,11 @@ fun PrototypeLibrary(
                 }
             }
             "settings" -> SettingsScreen(state, contentMod)
-            else -> LibraryHome(state, contentMod, supportedFormats)
+            else -> if (phoneLibrary()) PhoneLibrary(state, contentMod, supportedFormats) else LibraryHome(state, contentMod, supportedFormats)
         }
     }
     NearbyShareDialog(state)
-    FolderScanOffer(state)
+    if (phoneLibrary()) PhoneFolderQuestion(state) else FolderScanOffer(state)
     }
     }
 }
@@ -189,8 +191,13 @@ private fun FumihaRailShell(
         // So do the shelf's own screens: a new notebook, its cover, the deleted ones.
         val notebookOpen = screen == "notes" && state.catalog != null &&
             (!state.b("notes.browse") || state.s("notes.view") in setOf("new", "cover", "bin"))
-        if (screen == "library" || (screen == "notes" && !notebookOpen)) HomeTopBar(state, screen)
+        // On a phone each of these pages has a head of its own, and the ways between them are along the foot.
+        val phone = phoneLibrary()
+        if (!phone && (screen == "library" || (screen == "notes" && !notebookOpen))) HomeTopBar(state, screen)
         content(Modifier.weight(1f).fillMaxWidth())
+        val tab = if (!phone) null else if (screen == "notes") "notes".takeUnless { notebookOpen } else state.phoneTab()
+        // While something is typed the keyboard has the foot of the screen.
+        if (tab != null && WindowInsets.ime.getBottom(LocalDensity.current) == 0) PhoneHomeBar(tab)
     }
 }
 
@@ -343,7 +350,7 @@ private fun folderSubtreeIds(folders: List<CatalogFolder>, root: String): Set<St
     return result
 }
 
-private fun UiState.folderBooks(folderId: String): Pair<List<CatalogFolder>, List<DemoBook>> {
+internal fun UiState.folderBooks(folderId: String): Pair<List<CatalogFolder>, List<DemoBook>> {
     val live = catalog ?: return emptyList<CatalogFolder>() to filteredBooks()
     val subfolders = live.folders.filter { it.parent == folderId }
     val directBooks = filteredBooks()
@@ -1161,7 +1168,7 @@ private fun BookGrid(
  * so any of these shows at a glance among the covers.
  */
 @Composable
-private fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
+internal fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
     if (book.elsewhere) {
         // Written dark on light, so it is told at a glance from what the other tags say of reading.
         Box(modifier, contentAlignment = Alignment.BottomStart) {
@@ -1249,7 +1256,7 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
 }
 
 /** A cover that stands for a book kept on another device, paler than those that open. */
-private fun Modifier.fadedIf(elsewhere: Boolean): Modifier = if (elsewhere) alpha(0.5f) else this
+internal fun Modifier.fadedIf(elsewhere: Boolean): Modifier = if (elsewhere) alpha(0.5f) else this
 
 private val coverColors = listOf(
     Color(0xFFF0D9A8), Color(0xFFDFE6D6), Color(0xFFCFD9E4),
@@ -1469,7 +1476,7 @@ private fun Modifier.selectionOutline(selected: Boolean): Modifier = if (!select
 internal fun bookCount(count: Int): String = pluralStringResource(Res.plurals.lib_book_count, count, count)
 
 @Composable
-private fun bookProgress(book: DemoBook): String = when (book.p) {
+internal fun bookProgress(book: DemoBook): String = when (book.p) {
     0 -> tr("Yeni")
     100 -> tr("Bitti")
     else -> stringResource(Res.string.lib_percent, book.p)
