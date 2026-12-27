@@ -48,6 +48,7 @@ import io.github.zaryob.fumiha.core.ui.coverDepth
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_opening
+import io.github.zaryob.fumiha.reader.resources.reader_opening_short
 import io.github.zaryob.fumiha.state.UiState
 import org.jetbrains.compose.resources.stringResource
 
@@ -99,7 +100,7 @@ internal fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
                         if (author.isNotEmpty()) Text(author, color = cloth.words, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont,
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(opening, color = cloth.words, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+                    Text(stringResource(Res.string.reader_opening_short), color = cloth.words, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
                 }
                 val dispatch = LocalDispatch.current
                 PhoneFootRow { PhoneFootButton(giveUp, main = false, tag = "reader-opening-cancel") { dispatch("libDirect") } }

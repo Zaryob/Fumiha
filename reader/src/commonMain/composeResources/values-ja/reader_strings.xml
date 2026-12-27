@@ -519,4 +519,5 @@
     <string name="reader_scan_done_one">1ページを読み取りました。</string>
     <string name="reader_voice_making">章の音声を作成中・%1$s</string>
     <string name="reader_open_failed_body">ファイルが壊れているか、ダウンロードが途中の可能性があります。もう一度ダウンロードしてください。</string>
+    <string name="reader_opening_short">開いています…</string>
 </resources>

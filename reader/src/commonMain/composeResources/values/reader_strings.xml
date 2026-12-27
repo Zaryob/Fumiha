@@ -525,4 +525,5 @@
     <string name="reader_scan_done_one">1 page scanned.</string>
     <string name="reader_voice_making">Making the chapter’s voice · %1$s</string>
     <string name="reader_open_failed_body">The file may be damaged or not fully downloaded. Download it again and try.</string>
+    <string name="reader_opening_short">Opening…</string>
 </resources>

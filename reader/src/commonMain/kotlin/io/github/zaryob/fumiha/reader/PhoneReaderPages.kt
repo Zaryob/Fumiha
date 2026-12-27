@@ -97,13 +97,14 @@ internal fun PhoneRelinkPage(state: UiState, text: String, dispatch: (String) ->
             PageWords(stringResource(Res.string.reader_relink_which))
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 itemsIndexed(matches) { _, (id, title) ->
-                    val book = state.books.firstOrNull { it.id.toString() == id }
+                    // The choice names a book by its contents; its cover and author are the shelf's, found by the title.
+                    val book = state.books.firstOrNull { it.id.toString() == id } ?: state.books.filter { it.t == title }.singleOrNull()
                     MirroredRow(
                         Modifier.fillMaxWidth().heightIn(min = 72.dp).bottomRule(1.dp, Hairline).semantics(mergeDescendants = true) { }
                             .action("relinkSelect:$id", role = Role.Button).padding(horizontal = 20.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        id.toIntOrNull()?.let { PhoneSmallCover(it, 36.dp, 50.dp) }
+                        book?.let { PhoneSmallCover(it.id, 36.dp, 50.dp) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(title, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)

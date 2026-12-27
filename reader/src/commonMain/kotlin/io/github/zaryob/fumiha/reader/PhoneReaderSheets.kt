@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -217,6 +218,11 @@ internal fun PhoneMenuRow(label: String, action: String, icon: String, modifier:
 /** What can be sent out of the book, each with the kind of file it becomes. */
 @Composable
 private fun ShareRows(state: UiState, book: DemoBook) {
+    // Once a file has gone out the page comes back, with the strip that says where it went lying over its foot.
+    val dispatch = LocalDispatch.current
+    val saved = state.s("exportedFileUri")
+    val savedBefore = remember { saved }
+    LaunchedEffect(saved) { if (saved.isNotEmpty() && saved != savedBefore) dispatch("set:r.menu:false") }
     // The notes go out as the kind of file the settings ask for.
     PhoneMenuRow(stringResource(Res.string.reader_notes_and_highlights), "exportNotes", "note", value = state.s("opt.exp", "pdf").uppercase())
     PhoneMenuRow(stringResource(Res.string.reader_share_notebook), "exportStudyNote", "notes", value = "PDF")
