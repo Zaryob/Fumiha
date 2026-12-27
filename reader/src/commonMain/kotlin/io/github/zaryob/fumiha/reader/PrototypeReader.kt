@@ -261,8 +261,10 @@ internal fun ReaderBookPane(
     }
     val currentTap by rememberUpdatedState(onTap)
     // The pen bar floats over the page: opening it must not resize or shift what is being read.
+    // A page being cropped on a phone stands clear of the sheet at the foot, so all four grips can be reached.
+    val cropping = live && book.fixed && state.b("r.pdf.cropSelect") && phoneReader()
     val documentSurface = if (live) {
-        pageSurface.padding(bottom = pageFooter)
+        pageSurface.padding(bottom = pageFooter + if (cropping) CROP_SHEET_ROOM else 0.dp)
     } else pageSurface
     if (pageContent != null) pageContent(
         documentSurface.registerOverlayBounds(inkBounds)
@@ -429,6 +431,8 @@ internal fun ReaderBookPane(
             )
         }
     }
+    // On a phone a crop is set with a frame and its grips, not by drawing a box across the page.
+    if (cropping) PhoneCropTool(state, documentSurface)
     // Handwriting comes with the words it stands by, never on a page that is still empty.
     if (!spread && !(live && state.b("r.epub") && state.b("r.inkHeld")) &&
         (bookPen || sharedPen || state.ink().isNotEmpty() || state.carriedInk().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
@@ -1056,7 +1060,10 @@ private fun ReadingScreen(
             }
             // Under the menu's bar while that is open: in the bar beside the title it was cut to a word.
             MessageTimeout(state.s("msg"), held = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select"))
-            val message = tr(state.s("msg")).ifEmpty {
+            // On a phone the crop's own sheet stands in for the hint and lies over the page's foot.
+            val cropSheet = state.b("r.pdf.cropSelect") && phoneReader()
+            if (cropSheet) PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter))
+            val message = (if (cropSheet) "" else tr(state.s("msg"))).ifEmpty {
                 if (showFillHint && !menuUp && state.penPanel() == null) stringResource(Res.string.reader_pen_fill_hint) else ""
             }
             if (message.isNotEmpty()) {
