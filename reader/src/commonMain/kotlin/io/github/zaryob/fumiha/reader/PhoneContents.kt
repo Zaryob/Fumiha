@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -123,6 +125,7 @@ internal fun ColumnScope.PhoneIndexPage(state: UiState, book: DemoBook) {
         return
     }
     val lists = indexLists(state, book, toc)
+    val lying = phoneOnSide()
     if (toc == "notes" && state.s("r.more") == NOTE_FILTER_PAGE) {
         PhoneNoteFilter(state, lists)
         return
@@ -133,11 +136,15 @@ internal fun ColumnScope.PhoneIndexPage(state: UiState, book: DemoBook) {
                 "notesSelectAll:${lists.selectableIds.joinToString(",")}")
         }
     } else {
-        PhoneIndexHead(tr("İçindekiler"), close = "panel:toc")
-        PhoneIndexTabs(gap = 22, height = 48) {
-            PhoneIndexTab(stringResource(Res.string.reader_frame_chapters), "set:r.toc:toc", toc !in listOf("bm", "notes"), "index-tab-toc")
-            PhoneIndexTab(tr("Yer imleri"), "set:r.toc:bm", toc == "bm", "index-tab-bm")
-            PhoneIndexTab(stringResource(Res.string.reader_index_notes), "set:r.toc:notes", toc == "notes", "index-tab-notes")
+        val tabs: @Composable () -> Unit = {
+            PhoneIndexTab(stringResource(Res.string.reader_frame_chapters), "set:r.toc:toc", toc !in listOf("bm", "notes"), "index-tab-toc", lying)
+            PhoneIndexTab(tr("Yer imleri"), "set:r.toc:bm", toc == "bm", "index-tab-bm", lying)
+            PhoneIndexTab(stringResource(Res.string.reader_index_notes), "set:r.toc:notes", toc == "notes", "index-tab-notes", lying)
+        }
+        if (lying) PhoneSideIndexHead(tr("İçindekiler"), close = "panel:toc", tabs)
+        else {
+            PhoneIndexHead(tr("İçindekiler"), close = "panel:toc")
+            PhoneIndexTabs(gap = 22, height = 48) { tabs() }
         }
     }
     Column(Modifier.fillMaxWidth()) { if (toc == "notes" && !lists.selectMode) PhoneNotesBar(state, lists) }
@@ -146,13 +153,15 @@ internal fun ColumnScope.PhoneIndexPage(state: UiState, book: DemoBook) {
     if (toc !in listOf("bm", "notes")) {
         // The list of chapters opens on the one being read, with the one before it still in sight.
         val here = lists.entries.indexOfFirst { it.selected }
-        val row = with(LocalDensity.current) { 60.dp.roundToPx() }
-        LaunchedEffect(book.id) { if (here > 1) scroll.scrollTo((here - 1) * row) }
+        val row = with(LocalDensity.current) { (if (lying) 64.dp else 60.dp).roundToPx() }
+        val line = if (lying && here >= 0) here % sideRows(lists.entries.size) else here
+        LaunchedEffect(book.id) { if (line > 1) scroll.scrollTo((line - 1) * row) }
     }
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).testTag("index-list")) {
             if (lists.entries.isEmpty()) PhoneIndexEmpty(toc, book, lists)
-            lists.entries.forEach { entry ->
+            if (lying && toc !in listOf("bm", "notes")) PhoneSideChapters(lists.entries)
+            else lists.entries.forEach { entry ->
                 when {
                     toc == "bm" -> PhoneBookmarkRow(entry)
                     toc == "notes" && entry.snippet != null -> EntryRow(entry.label, entry.detail, entry.action ?: "jump:${entry.page}", entry.icon,
@@ -209,7 +218,11 @@ private fun PhoneIndexTabs(gap: Int, height: Int, tabs: @Composable RowScope.() 
 
 /** One plain tab: a word as wide as itself, heavier over a line in the book's colour while its list is the open one. */
 @Composable
-private fun PhoneIndexTab(label: String, action: String, chosen: Boolean, tag: String) {
+private fun PhoneIndexTab(
+    label: String, action: String, chosen: Boolean, tag: String,
+    /** Beside the page's name, on a phone on its side, the words are a step heavier. */
+    heavy: Boolean = false,
+) {
     val line = Accent
     Box(
         Modifier.fillMaxHeight().testTag(tag)
@@ -222,7 +235,70 @@ private fun PhoneIndexTab(label: String, action: String, chosen: Boolean, tag: S
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont,
-            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+            fontWeight = if (heavy) (if (chosen) FontWeight.ExtraBold else FontWeight.SemiBold) else if (chosen) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1, softWrap = false)
+    }
+}
+
+/** How many rows the chapters take on a phone on its side, where they stand in two columns. */
+internal fun sideRows(entries: Int): Int = ((entries + 1) / 2).coerceAtLeast(1)
+
+/** The head of the contents on a phone on its side: the page's name, its tabs and its cross share one low row. */
+@Composable
+private fun PhoneSideIndexHead(title: String, close: String, tabs: @Composable () -> Unit) {
+    val shut = tr("Kapat")
+    MirroredRow(
+        Modifier.fillMaxWidth().height(56.dp).bottomRule(1.dp, Hairline).padding(start = 20.dp, end = 6.dp).testTag("index-head"),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Text(title, color = Ink, fontSize = 21.sp, lineHeight = 28.sp, fontFamily = UiFont, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp,
+            maxLines = 1, softWrap = false)
+        tabs()
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.action(close, role = Role.Button),
+            contentAlignment = Alignment.Center,
+        ) { Icon("close", Modifier.size(20.dp), Ink) }
+    }
+}
+
+/** The chapters in two columns, read down the first and then down the second, with a rule between the two. */
+@Composable
+private fun PhoneSideChapters(entries: List<Entry>) {
+    val rows = sideRows(entries.size)
+    val rule = Hairline
+    repeat(rows) { row ->
+        // The two of a row are as tall as the taller of them, so the rules under them meet.
+        MirroredRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            PhoneSideChapter(entries.getOrNull(row), Modifier.weight(1f).fillMaxHeight())
+            Box(Modifier.width(1.dp).fillMaxHeight().background(if (entries.size > 1) rule else Color.Transparent))
+            PhoneSideChapter(entries.getOrNull(row + rows), Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** One chapter of the two columns; the one being read lies on a wash of the book's colour. */
+@Composable
+private fun PhoneSideChapter(entry: Entry?, modifier: Modifier) {
+    if (entry == null) return Spacer(modifier)
+    val line = Accent
+    MirroredRow(
+        modifier.heightIn(min = 64.dp).bottomRule(1.dp, Hairline)
+            .then(if (entry.selected) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
+            .semantics { selected = entry.selected }
+            .action(entry.action ?: "jump:${entry.page}")
+            .padding(start = 20.dp + 16.dp * entry.indent, end = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(entry.title.ifBlank { entry.label }, color = Ink, fontSize = 17.sp, lineHeight = 22.sp,
+                fontFamily = if (entry.selected) UiFont else BookWords,
+                fontWeight = if (entry.selected) FontWeight.ExtraBold else FontWeight.Medium,
+                maxLines = if (entry.selected) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (entry.selected) Text(stringResource(Res.string.reader_here_now), color = Ink, fontSize = 13.sp, lineHeight = 16.sp, fontFamily = UiFont)
+        }
+        Text(entry.pageText.ifEmpty { entry.detail }, color = InkSecondary, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+            fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
 }
 
@@ -422,7 +498,7 @@ private fun PhoneIndexEmpty(toc: String, book: DemoBook, lists: IndexLists) {
         book.fixed -> stringResource(Res.string.reader_empty_toc_explanation) to ""
         else -> tr("Henüz kayıt yok.") to ""
     }
-    PhoneSaying(title, hint, Modifier.fillMaxWidth().padding(top = 96.dp)) {
+    PhoneSaying(title, hint, Modifier.fillMaxWidth().padding(top = if (phoneOnSide()) 28.dp else 96.dp)) {
         if (toc !in listOf("bm", "notes") && book.fixed) PhoneFootButton(stringResource(Res.string.reader_browse_pages), "pdfPreview:4",
             Modifier.fillMaxWidth().padding(top = 8.dp), icon = "grid", filled = true)
     }
@@ -651,7 +727,7 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook) {
             else -> null
         }
         if (note != null) Column(Modifier.weight(1f).fillMaxWidth().testTag("search-note"), verticalArrangement = Arrangement.Center) {
-            PhoneSaying(note.first, note.second, Modifier.fillMaxWidth().padding(bottom = 90.dp)) {
+            PhoneSaying(note.first, note.second, Modifier.fillMaxWidth().padding(bottom = if (phoneOnSide()) 0.dp else 90.dp)) {
                 if (book.f == "PDF" && !marks && status == "empty") PhoneFootButton(stringResource(Res.string.tools_pdf_ocr), "pdfOcr",
                     Modifier.fillMaxWidth().padding(top = 8.dp))
             }
