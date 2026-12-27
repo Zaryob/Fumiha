@@ -3,7 +3,6 @@ package io.github.zaryob.fumiha.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +60,7 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.raisedBox
 import org.jetbrains.compose.resources.stringResource
 
 data class CalibreUiDownload(val url: String, val format: BookFormat)
@@ -119,8 +119,8 @@ fun SharedCalibreCatalogDialog(
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.imePadding().padding(18.dp)) {
             Column(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().background(Paper)
-                    .border(1.5.dp, Ink).padding(20.dp),
+                Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    .raisedBox(1.5.dp).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -142,6 +142,7 @@ fun SharedCalibreCatalogDialog(
                         singleLine = true,
                         enabled = !state.busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        colors = catalogFieldColours(),
                     )
                     OutlinedTextField(
                         state.username,
@@ -150,6 +151,7 @@ fun SharedCalibreCatalogDialog(
                         label = { Text(stringResource(Res.string.calibre_username)) },
                         enabled = !state.busy,
                         singleLine = true,
+                        colors = catalogFieldColours(),
                     )
                     OutlinedTextField(
                         state.password,
@@ -160,6 +162,7 @@ fun SharedCalibreCatalogDialog(
                         enabled = !state.busy,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        colors = catalogFieldColours(),
                     )
                     }
                     CalibreButton(
@@ -178,6 +181,7 @@ fun SharedCalibreCatalogDialog(
                                 Modifier.weight(1f),
                                 label = { Text(stringResource(Res.string.calibre_search)) },
                                 singleLine = true,
+                                colors = catalogFieldColours(),
                             )
                             CalibreButton(
                                 stringResource(Res.string.calibre_search),

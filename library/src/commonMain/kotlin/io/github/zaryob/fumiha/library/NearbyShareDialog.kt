@@ -2,7 +2,6 @@ package io.github.zaryob.fumiha.library
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import io.github.zaryob.fumiha.data.QrCode
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.touchSize
-import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.veil
@@ -37,6 +35,7 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.outsideTap
+import io.github.zaryob.fumiha.core.ui.raisedBox
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -59,7 +58,7 @@ fun NearbyShareDialog(state: UiState) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 380.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp).then(scrolls),
+            Modifier.widthIn(max = 380.dp).padding(24.dp).raisedBox(2.dp).consumeBackgroundTaps().padding(20.dp).then(scrolls),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -78,7 +77,7 @@ fun NearbyShareDialog(state: UiState) {
             val sent = state.i("share.sent")
             if (sent > 0) LibraryText(stringResource(Res.string.nearby_sent, sent), size = 14, bold = true)
             Box(
-                Modifier.heightIn(min = touchSize(44.dp)).border(2.dp, Ink).action("share:stop").padding(horizontal = 22.dp, vertical = 10.dp),
+                Modifier.heightIn(min = touchSize(44.dp)).answerFrame().action("share:stop").padding(horizontal = 22.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 LibraryText(stringResource(Res.string.nearby_done), size = 15, bold = true)
@@ -103,7 +102,7 @@ fun NearbyReceiveDialog(state: UiState) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 380.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp),
+            Modifier.widthIn(max = 380.dp).padding(24.dp).raisedBox(2.dp).consumeBackgroundTaps().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -112,7 +111,7 @@ fun NearbyReceiveDialog(state: UiState) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for ((label, action) in listOf(Res.string.nearby_refuse to "share:refuse", Res.string.nearby_take to "share:take")) {
                     Box(
-                        Modifier.heightIn(min = touchSize(44.dp)).border(2.dp, Ink).action(action).padding(horizontal = 22.dp, vertical = 10.dp),
+                        Modifier.heightIn(min = touchSize(44.dp)).answerFrame().action(action).padding(horizontal = 22.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         LibraryText(stringResource(label), size = 15, bold = true)

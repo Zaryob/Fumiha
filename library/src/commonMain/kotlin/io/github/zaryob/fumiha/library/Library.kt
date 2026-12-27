@@ -92,6 +92,7 @@ import io.github.zaryob.fumiha.core.ui.Accent
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.ClothCoal
+import io.github.zaryob.fumiha.core.ui.ClothEdge
 import io.github.zaryob.fumiha.core.ui.notebookCloth
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.LocalCloth
@@ -133,6 +134,11 @@ import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import io.github.zaryob.fumiha.core.ui.chosenCloth
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.plane
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.ruleColour
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -560,7 +566,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HeroContinueCard(current, state.color, minutes, guess, Modifier.weight(if (lastNotebook == null) 1f else 1.25f),
-                        before = dimensions.pad, after = if (lastNotebook == null) dimensions.pad else 24.dp)
+                        before = dimensions.pad, after = if (lastNotebook == null) dimensions.pad else 24.dp + clothSeam())
                     if (lastNotebook != null) {
                         Box(Modifier.width(1.dp).height(HERO_COVER).background(heroRule()))
                         HeroNotebookCard(lastNotebook, Modifier.weight(1f), before = 24.dp, after = dimensions.pad)
@@ -645,8 +651,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                         Column(
                             Modifier
                                 .widthIn(max = 480.dp)
-                                .background(Paper)
-                                .border(1.5.dp, Ink)
+                                .firstRunBox(loading = catalog?.loading == true)
                                 .padding(horizontal = 28.dp, vertical = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -692,8 +697,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                                 folderSubfolders.forEach { child ->
                                     Row(
                                         Modifier
-                                            .background(Paper)
-                                            .border(1.dp, Ink)
+                                            .plane(1.dp)
                                             .action("dir:${child.id}")
                                             .heightIn(min = touchSize(0.dp))
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -762,7 +766,7 @@ private fun LibraryMessage(message: String) {
     LibraryText(
         tr(message),
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 560.dp)
-            .background(Paper).border(1.5.dp, Ink).padding(horizontal = 18.dp, vertical = 12.dp).testTag("library-message"),
+            .raisedBox(1.5.dp).padding(horizontal = 18.dp, vertical = 12.dp).testTag("library-message"),
         size = 15, bold = true, color = Ink, align = TextAlign.Center,
     )
 }
@@ -781,7 +785,7 @@ private fun heroRule(): Color = if (LocalEInk.current) Ink else Color.Transparen
  * The field of cloth a book or a notebook lies on, on a phone and a colour tablet. It is drawn
  * [before] and [after] the card's own sides, into the room around it, so that nothing is moved.
  */
-private fun Modifier.clothField(cloth: Cloth?, before: Dp, after: Dp): Modifier = if (cloth == null) this else drawBehind {
+internal fun Modifier.clothField(cloth: Cloth?, before: Dp, after: Dp): Modifier = if (cloth == null) this else drawBehind {
     drawRect(cloth.color, Offset(-before.toPx(), 0f), Size(size.width + before.toPx() + after.toPx(), size.height))
 }
 
@@ -800,7 +804,7 @@ private fun HeroContinueCard(
     val cloth = if (LocalEInk.current) null else bookCloth(now.id)
     val words = cloth?.words ?: Ink
     MirroredRow(
-        modifier.clothField(cloth, before, after).padding(vertical = 14.dp).testTag("home-continue").clickable(
+        modifier.heroCloth(cloth, "waves", before, after).padding(vertical = 14.dp).testTag("home-continue").clickable(
             interactionSource = null, indication = pressTone(), role = Role.Button,
         ) {
             BookOpening.start(now, color, images)
@@ -839,7 +843,7 @@ private fun HeroNotebookCard(notebook: StudyNotebookView, modifier: Modifier, co
     val cloth = if (LocalEInk.current) null else notebookCloth(cover.color)
     val words = cloth?.words ?: Ink
     MirroredRow(
-        modifier.clothField(cloth, before, after).padding(vertical = 14.dp).testTag("home-last-notebook").action("noteOpen:${notebook.id}"),
+        modifier.heroCloth(cloth, cover.pattern, before, after).padding(vertical = 14.dp).testTag("home-last-notebook").action("noteOpen:${notebook.id}"),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -945,6 +949,7 @@ private fun HomeMoreAction(
 ) {
     val display = tr(label)
     val visibleText = if (LocalLabels.current) display else "···"
+    val line = if (colourTablet()) Accent else Ink
     Box(
         Modifier
             .widthIn(min = 48.dp)
@@ -961,7 +966,7 @@ private fun HomeMoreAction(
             visibleText,
             modifier = if (selected) Modifier.drawBehind {
                 val h = 2.dp.toPx()
-                drawRect(Ink, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, h))
+                drawRect(line, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, h))
             } else Modifier,
             size = 15,
             bold = true,
@@ -1050,7 +1055,7 @@ private fun TileGrid(tiles: List<LibraryTile>, dimensions: LibraryDimensions) {
                             .weight(1f)
                             .aspectRatio(1.35f)
                             .background(Paper)
-                            .border(1.5.dp, Ink)
+                            .border(1.5.dp, tileFrame())
                             .action(tile.action)
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -1115,8 +1120,7 @@ private fun BookGrid(
                             if (selecting) {
                                 Box(
                                     Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
-                                        .background(Paper)
-                                        .border(if (isSelected) 2.dp else 1.dp, Ink),
+                                        .plane(if (isSelected) 2.dp else 1.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (isSelected) Icon("done", color = Ink)
@@ -1178,7 +1182,7 @@ internal fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
     if (book.elsewhere) {
         // Written dark on light, so it is told at a glance from what the other tags say of reading.
         Box(modifier, contentAlignment = Alignment.BottomStart) {
-            Box(Modifier.appearSoftly().background(Paper).border(1.dp, Ink).padding(horizontal = 5.dp, vertical = 2.dp)) {
+            Box(Modifier.appearSoftly().background(Paper).border(1.dp, tileFrame()).padding(horizontal = 5.dp, vertical = 2.dp)) {
                 LibraryText(stringResource(Res.string.lib_elsewhere_tag), size = 10, bold = true, maxLines = 2)
             }
         }
@@ -1214,6 +1218,7 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
         },
     ).semantics { if (selected) this.selected = true }
     val chosen = Accent
+    val tablet = colourTablet()
     MirroredRow(
         Modifier
             .appearSoftly(rise = 8.dp)
@@ -1221,7 +1226,8 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
             .height(80.dp)
             .background(Paper)
             .then(
-                if (selected) Modifier.drawBehind {
+                if (selected && tablet) Modifier.chosenCloth(chosen, ClothEdge.Beside)
+                else if (selected) Modifier.drawBehind {
                     drawRect(chosen, Offset.Zero, Size(3.dp.toPx(), size.height))
                 } else Modifier
             )
@@ -1458,14 +1464,18 @@ internal fun LibraryText(
     )
 }
 
-internal fun Modifier.topLine(width: Dp): Modifier = drawBehind {
+/** A rule along the upper edge: ink, and thin grey on a colour tablet. */
+@Composable
+internal fun Modifier.topLine(width: Dp, color: Color = ruleColour()): Modifier = drawBehind {
     val stroke = width.toPx()
-    drawRect(Ink, size = Size(size.width, stroke))
+    drawRect(color, size = Size(size.width, stroke))
 }
 
-internal fun Modifier.bottomLine(width: Dp): Modifier = drawBehind {
+/** A rule along the lower edge: ink, and thin grey on a colour tablet. */
+@Composable
+internal fun Modifier.bottomLine(width: Dp, color: Color = ruleColour()): Modifier = drawBehind {
     val stroke = width.toPx()
-    drawRect(Ink, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
+    drawRect(color, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
 }
 
 private fun Modifier.selectionOutline(selected: Boolean): Modifier = if (!selected) this else drawBehind {

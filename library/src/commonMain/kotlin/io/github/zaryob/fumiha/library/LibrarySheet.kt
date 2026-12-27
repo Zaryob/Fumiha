@@ -1,9 +1,7 @@
 package io.github.zaryob.fumiha.library
 
 import io.github.zaryob.fumiha.library.resources.*
-
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,12 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.MirroredRow
-import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.Sheet
 import io.github.zaryob.fumiha.core.ui.T
@@ -65,8 +63,10 @@ import io.github.zaryob.fumiha.core.ui.tr
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.rememberUpdatedState
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.outsideTap
+import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.veil
 
 /** The sheets [LibrarySheet] draws, by the names `sheet` keeps them under. */
@@ -184,7 +184,7 @@ private fun SheetBody(state: UiState, itemCount: Int, modifier: Modifier) {
             BasicTextField(
                 name,
                 { name = it.take(80) },
-                Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp),
+                Modifier.fillMaxWidth().plane(1.dp).padding(12.dp),
                 textStyle = TextStyle(color = Ink, fontSize = 18.sp),
                 cursorBrush = SolidColor(Ink),
                 singleLine = true,
@@ -217,7 +217,7 @@ private fun SheetBody(state: UiState, itemCount: Int, modifier: Modifier) {
                     BasicTextField(
                         name,
                         { name = it.take(80) },
-                        Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp),
+                        Modifier.fillMaxWidth().plane(1.dp).padding(12.dp),
                         textStyle = TextStyle(color = Ink, fontSize = 18.sp),
                         cursorBrush = SolidColor(Ink),
                         singleLine = true,
@@ -407,7 +407,7 @@ private fun AuthorsSheet(state: UiState, modifier: Modifier) {
         BasicTextField(
             query,
             { query = it },
-            Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp)
+            Modifier.fillMaxWidth().plane(1.dp).padding(12.dp)
                 .semantics { contentDescription = label },
             textStyle = TextStyle(color = Ink, fontSize = 17.sp),
             cursorBrush = SolidColor(Ink),
@@ -459,8 +459,8 @@ private fun BookInfoSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f).height(8.dp).background(Paper).border(1.dp, Ink)) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(Ink))
+                    Box(Modifier.weight(1f).height(8.dp).progressTrack()) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(if (colourTablet()) Accent else Ink))
                     }
                     LibraryText("${stringResource(Res.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)
                 }
