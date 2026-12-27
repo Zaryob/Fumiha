@@ -1,5 +1,13 @@
 package io.github.zaryob.fumiha.reader
 
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +82,31 @@ internal fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
     val cloth = bookCloth(book.id)
     val loader = LocalReaderCover.current
     val cover by produceState<ImageBitmap?>(null, loader, book.id) { value = loader?.load(book.id) }
+    if (phoneReader()) {
+        // On a phone the way out is a wide button at the foot, where the thumb is.
+        BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).clothWaves(cloth.words).testTag("reader-opening")) {
+            val artHeight = (maxHeight * 0.4f).coerceAtMost(238.dp)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
+                    cover?.let { picture ->
+                        Image(picture, null, contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(artHeight).aspectRatio(picture.width.toFloat() / picture.height.coerceAtLeast(1)).coverDepth())
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (title.isNotEmpty()) Text(title, color = cloth.words, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold,
+                            fontFamily = UiFont, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (author.isNotEmpty()) Text(author, color = cloth.words, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont,
+                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(opening, color = cloth.words, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+                }
+                val dispatch = LocalDispatch.current
+                PhoneFootRow { PhoneFootButton(giveUp, main = false, tag = "reader-opening-cancel") { dispatch("libDirect") } }
+            }
+        }
+        return
+    }
     BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).testTag("reader-opening")) {
         // The cover keeps the smaller share of a short window, so the name and the way out stay in view.
         val artHeight = (maxHeight * 0.4f).coerceAtMost(238.dp)
@@ -101,4 +134,44 @@ internal fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
             ) { Text(giveUp, color = ClothLook.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont) }
         }
     }
+}
+
+/** The weave of the cloth: rows of waves, each lying over the one above it, in the thinnest shade of [thread]. */
+private fun Modifier.clothWaves(thread: Color): Modifier = drawBehind {
+    val wide = 36.dp.toPx()
+    val step = 9.dp.toPx()
+    val line = Stroke(1.dp.toPx())
+    val faint = thread.copy(alpha = 0.16f)
+    val half = wide / 2
+    var row = 0
+    while (row * step < size.height + half) {
+        val y = row * step + half
+        var x = if (row % 2 == 0) 0f else half
+        while (x < size.width + half) {
+            // Only the part of each wave that the two below it leave bare is drawn: an arc over its middle.
+            for (ring in 0..2) {
+                val r = half * (1f - ring * 0.27f)
+                val open = waveOpening(r, half, step)
+                drawArc(faint, 270f - open, open * 2, useCenter = false, topLeft = Offset(x - r, y - r), size = Size(r * 2, r * 2), style = line)
+            }
+            x += wide
+        }
+        row++
+    }
+}
+
+/**
+ * How far to each side of its top, in degrees, a ring of radius [r] shows before the wave of radius
+ * [reach] under it, half a wave along and one [step] down, covers it.
+ */
+private fun waveOpening(r: Float, reach: Float, step: Float): Float {
+    var degrees = 0f
+    while (degrees < 90f) {
+        val turn = degrees * PI.toFloat() / 180f
+        val dx = r * sin(turn) - reach
+        val dy = -r * cos(turn) - step
+        if (dx * dx + dy * dy < reach * reach) break
+        degrees += 3f
+    }
+    return degrees
 }
