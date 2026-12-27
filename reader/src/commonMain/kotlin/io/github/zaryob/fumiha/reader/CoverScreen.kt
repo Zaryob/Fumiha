@@ -81,6 +81,10 @@ fun CoverScreen(
     modifier: Modifier = Modifier,
     onOpenBook: () -> Unit = {},
 ) {
+    if (foldSpeechForm()) {
+        if (state.b("r.tts")) PhoneFoldCoverListening(state, onOpenBook, modifier) else PhoneFoldCoverIdle(state, book, onOpenBook, modifier)
+        return
+    }
     val ground = coverGround(state)
     val ink = coverInk(state)
     Column(modifier.fillMaxSize().background(ground)) {

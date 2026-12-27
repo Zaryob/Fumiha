@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -63,7 +65,9 @@ fun SingleSentenceView(state: UiState, modifier: Modifier) {
     val on = stringResource(Res.string.reader_single_next)
     Column(modifier.fillMaxSize().background(ground).testTag("single-sentence")) {
         // Lines from top to bottom keep the page they have; a phone sets the others as a paragraph of the book.
-        if (phoneReader() && !state.b("r.ttsVertical")) PhoneSpokenSentence(state, Modifier.fillMaxSize())
+        if (foldSpeechForm() && LocalWindowLayout.current.posture == WindowPosture.Tabletop && !state.b("r.ttsVertical"))
+            PhoneFoldSentence(state, TabletopSentence, Modifier.fillMaxSize().padding(horizontal = 70.dp, vertical = 34.dp))
+        else if (phoneReader() && !state.b("r.ttsVertical")) PhoneSpokenSentence(state, Modifier.fillMaxSize())
         else SpokenSentence(state, Modifier.fillMaxSize())
     }
     // The three places to touch, over the text, and a long press anywhere on it.

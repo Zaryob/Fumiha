@@ -198,5 +198,8 @@
     <string name="reader_single_next">Sonraki cümle</string>
     <string name="reader_cover_start">Sesli oku</string>
     <string name="reader_cover_open">Sayfayı aç</string>
+    <string name="reader_cover_listen">Kaldığın yerden dinle</string>
+    <string name="reader_cover_book">Kitabı aç</string>
+    <string name="reader_cover_read">%1$s okundu</string>
     <string name="tools_sleep_chapter">Bölüm bitince</string>
 </resources>

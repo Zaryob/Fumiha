@@ -198,5 +198,8 @@
     <string name="reader_single_next">Next sentence</string>
     <string name="reader_cover_start">Read aloud</string>
     <string name="reader_cover_open">Open the page</string>
+    <string name="reader_cover_listen">Listen from where you left off</string>
+    <string name="reader_cover_book">Open the book</string>
+    <string name="reader_cover_read">%1$s read</string>
     <string name="tools_sleep_chapter">End of chapter</string>
 </resources>
