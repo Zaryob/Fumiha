@@ -354,7 +354,12 @@ private fun PhonePaperCard(
             if (chosen) Box(Modifier.align(Alignment.BottomEnd).size(28.dp).background(accent), contentAlignment = Alignment.Center) {
                 Icon("done", Modifier.size(20.dp), Paper)
             }
-            if (onDelete != null) PhoneSignButton("trash", stringResource(Res.string.scrap_delete), Modifier.align(Alignment.TopEnd).testTag(deleteTag), onClick = onDelete)
+            // The sign stands on a patch of its own, so the lines of the paper do not run through it.
+            if (onDelete != null) PhoneSignButton("trash", stringResource(Res.string.scrap_delete), Modifier.align(Alignment.TopEnd).testTag(deleteTag)
+                .drawBehind {
+                    val side = 30.dp.toPx()
+                    drawRect(Paper, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side))
+                }, onClick = onDelete)
         }
         Text(label, color = Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, fontFamily = UiFont,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
