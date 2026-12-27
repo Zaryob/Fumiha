@@ -701,12 +701,17 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook) {
         delay(SEARCH_TYPING_PAUSE_MS)
         dispatch("searchBook")
     }
-    PhoneIndexHead(tr("Kitapta ara"), close = "panel:toc", heavy = true)
-    Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 4.dp)) {
+    val lying = phoneOnSide()
+    val field: @Composable (Modifier, Int) -> Unit = { modifier, height ->
         CompositionLocalProvider(LocalDispatch provides { action -> if (action.isEmpty()) dispatch("set:r.find:") else dispatch(action) }) {
-            PhonePlaneField(query, { dispatch("set:r.find:$it") }, tr("Kitapta ara"), Modifier.fillMaxWidth().focusRequester(box).testTag("search-box"),
-                height = 52, weight = FontWeight.SemiBold, onDone = { dispatch("searchBook") })
+            PhonePlaneField(query, { dispatch("set:r.find:$it") }, tr("Kitapta ara"), modifier.focusRequester(box).testTag("search-box"),
+                height = height, weight = FontWeight.SemiBold, onDone = { dispatch("searchBook") })
         }
+    }
+    if (lying) PhoneSideSearchHead(close = "panel:toc") { field(Modifier.weight(1f).typingLine(), 46) }
+    else {
+        PhoneIndexHead(tr("Kitapta ara"), close = "panel:toc", heavy = true)
+        Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 4.dp)) { field(Modifier.fillMaxWidth(), 52) }
     }
     // A touch on anything under the box puts the keyboard away first, so what was found is in sight.
     // The other tab looks the same words up in its own place at once: there is no button to ask it with.
@@ -715,11 +720,13 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook) {
         dispatch(action)
         if (action.startsWith("set:r.search.scope:")) dispatch("searchBook")
     }) {
-        val found = if (status == "ready") " ${items.size}" else ""
-        PhoneIndexTabs(gap = 18, height = 56) {
+        val found = if (status == "ready" && !lying) " ${items.size}" else ""
+        val tabs: @Composable () -> Unit = {
             PhoneIndexTab(stringResource(Res.string.reader_search_in_text) + if (marks) "" else found, "set:r.search.scope:content", !marks, "search-tab-text")
             PhoneIndexTab(stringResource(Res.string.reader_search_in_notes) + if (marks) found else "", "set:r.search.scope:marks", marks, "search-tab-marks")
         }
+        if (lying) PhoneSideFound(items.size.takeIf { status == "ready" }) { tabs() }
+        else PhoneIndexTabs(gap = 18, height = 56) { tabs() }
         val note = when (status) {
             "busy" -> stringResource(Res.string.tools_searching) to ""
             "empty" -> stringResource(Res.string.reader_search_none, state.s("r.search.query")) to stringResource(Res.string.reader_search_none_hint)
@@ -736,7 +743,7 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook) {
                 // Shown only where it is known: a number guessed for a place would send the reader's eye to the wrong page.
                 val placed = result.page > 0 || (state.value("r.pos.hits") as? Map<*, *>)?.containsKey(result.id) == true
                 val page = if (placed) state.screenPageOf(state.shownPageOf(result, "hits")) else 0
-                PhoneSearchRow(result.text, if (page > 0) page.toString() else "",
+                PhoneSearchRow(result.text, page,
                     "searchHit:${result.id}", state.s("r.search.query"))
             }
         }
@@ -745,7 +752,7 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook) {
 
 /** One place the words were found: the line they stand in, in the book's face with the words heavy, and its page. */
 @Composable
-private fun PhoneSearchRow(text: String, page: String, action: String, match: String) {
+private fun PhoneSearchRow(text: String, page: Int, action: String, match: String) {
     val line = remember(text, match) {
         val whole = text.replace(Regex("\\s+"), " ").trim()
         val found = if (match.isEmpty()) -1 else whole.indexOf(match, ignoreCase = true)
@@ -758,6 +765,7 @@ private fun PhoneSearchRow(text: String, page: String, action: String, match: St
             if (position >= 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), position, position + match.length)
         }
     }
+    if (phoneOnSide()) return PhoneSideSearchRow(line, if (page > 0) stringResource(Res.string.reader_page_short, page) else "", action)
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).bottomRule(1.dp, Hairline).action(action)
             .padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 9.dp),
@@ -765,6 +773,6 @@ private fun PhoneSearchRow(text: String, page: String, action: String, match: St
     ) {
         Text(line, Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 23.sp, fontFamily = BookWords, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
-        if (page.isNotEmpty()) Text(page, color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
+        if (page > 0) Text(page.toString(), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
 }

@@ -369,7 +369,10 @@ internal fun PhoneLeaveSheet(modifier: Modifier = Modifier) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dispatch("exitDocumentCancel") },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Column(Modifier.fillMaxWidth().risenEdge().background(Paper).consumeBackgroundTaps().padding(bottom = roundCornerRoom()).testTag("leave-sheet")) {
+        if (phoneOnSide()) PhoneSideQuestion(stringResource(Res.string.reader_leave_title), stringResource(Res.string.reader_leave_body), Modifier.testTag("leave-sheet")) {
+            PhoneFootButton(stringResource(Res.string.reader_leave_stay), main = false, tag = "leave-stay") { dispatch("exitDocumentCancel") }
+            PhoneFootButton(stringResource(Res.string.reader_leave_go), main = true, tag = "leave-go") { dispatch("exitDocumentConfirm") }
+        } else Column(Modifier.fillMaxWidth().risenEdge().background(Paper).consumeBackgroundTaps().padding(bottom = roundCornerRoom()).testTag("leave-sheet")) {
             Column(Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(Res.string.reader_leave_title), color = Ink, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold,
                     fontFamily = UiFont, letterSpacing = (-0.2).sp)
