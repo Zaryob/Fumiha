@@ -429,7 +429,7 @@ private fun NotebookPane(
                     val marked = frame.menu
                     if (!bareSheet) Row(
                         Modifier.fillMaxWidth().height(NotebookStatusHeight + corner)
-                            .drawBehind { paneStatusRule(marked, Ink) }
+                            .paneStatusHead(marked, Ink)
                             .padding(start = 6.dp, end = 6.dp, bottom = corner)
                             .semantics { if (marked) selected = true }
                             .testTag("scrapbook-status"),
