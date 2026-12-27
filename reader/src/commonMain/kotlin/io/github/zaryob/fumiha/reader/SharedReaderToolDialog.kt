@@ -190,7 +190,7 @@ import org.jetbrains.compose.resources.stringResource
 
 private val brokenLine = Regex("(?<=\\S)\n(?=\\S)")
 
-private val SHARED_HIGHLIGHT_SWATCHES = listOf(
+internal val SHARED_HIGHLIGHT_SWATCHES = listOf(
     Color(0xFFD4A017),
     Color(0xFF2E5E8E),
     Color(0xFF3D7051),

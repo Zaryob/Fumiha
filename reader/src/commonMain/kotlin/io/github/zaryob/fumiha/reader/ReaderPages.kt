@@ -73,10 +73,11 @@ import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.action
 import kotlin.math.roundToInt
 
+/** The highlight colours by the number a mark keeps: yellow, blue, green, pink, as on the page and in the menu for chosen words. */
 internal val highlightColors = listOf(
     Triple("Sarı", Color(0xFFFFE066), Color(0xFFB8860B)),
-    Triple("Yeşil", Color(0xFFA8E6A1), Color(0xFF1E8449)),
     Triple("Mavi", Color(0xFFA9D3FF), Color(0xFF1F5FBF)),
+    Triple("Yeşil", Color(0xFFA8E6A1), Color(0xFF1E8449)),
     Triple("Pembe", Color(0xFFFFB3C7), Color(0xFFC0392B)),
 )
 /** Whether there are highlight colours to choose from: colours, or the four greys of black-and-white e-ink. */
