@@ -250,7 +250,7 @@ fun SharedReaderToolDialog(
                 .then(scrim)
                 .padding(bottom = listeningBarRoom(state))
                 // A phone's menu is a sheet that reaches the edges of the screen.
-                .then(if (selectionMenuIsSheet()) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 20.dp)),
+                .then(if (selectionMenuLies()) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 20.dp)),
             contentAlignment = Alignment.BottomCenter,
         ) {
             val landscape = maxWidth > maxHeight
@@ -715,7 +715,7 @@ fun SharedSelectionMenu(
         SHARED_HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(SHARED_HIGHLIGHT_SWATCHES.indices)].copy(alpha = .45f)
     } else Ink.copy(alpha = .18f)
     var more by remember(state.s("r.tool.mode"), state.s("r.tool.id")) { mutableStateOf(false) }
-    if (selectionMenuIsSheet()) {
+    if (selectionMenuLies()) {
         CompositionLocalProvider(LocalCloth provides sheetCloth(state)) {
             PhoneSelectionSheet(state, existing, landscape, swatch, dispatch, modifier, spokenNameLabel)
         }
@@ -1129,7 +1129,7 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
 
 /** The cloth of the book a phone's sheet stands over: these sheets are drawn beside the reader, not in it. Elsewhere it stays as it is. */
 @Composable
-private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuIsSheet()) bookCloth(state.i("r.book")) else LocalCloth.current
+private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuLies()) bookCloth(state.i("r.book")) else LocalCloth.current
 
 /** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone that is not an e-ink one. */
 @Composable
@@ -1139,6 +1139,10 @@ fun selectionMenuIsSheet(): Boolean {
 }
 
 /**
+/** Whether the menu for chosen words lies across the foot of the screen: on any phone that is not an e-ink one, on its side too. */
+@Composable
+fun selectionMenuLies(): Boolean = selectionMenuIsSheet() || phoneOnSide()
+
  * What is done with chosen words, on a phone: a sheet with the kinds of mark in one row, the
  * colours under them, and everything else as a grid of signs with their names. Nothing is hidden
  * behind a "more".
@@ -1181,7 +1185,8 @@ private fun PhoneSelectionSheet(
             .verticalScroll(rememberScrollState()),
     ) {
         // A name whose reading aloud can be mended heads the sheet, with the way to do it beside it.
-        if (spokenNameLabel != null) Row(
+        val lying = phoneOnSide()
+        if (spokenNameLabel != null && !lying) Row(
             Modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, rule).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(state.s("r.tool.text").replace(Regex("\\s+"), " ").trim(), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
@@ -1192,7 +1197,7 @@ private fun PhoneSelectionSheet(
                     fontFamily = face, maxLines = 1)
             }
         }
-        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+        val marks = @Composable { place: Modifier -> Row(place, verticalAlignment = Alignment.CenterVertically) {
             listOf(
                 "highlight" to Res.string.tools_highlight,
                 "underline" to Res.string.tools_underline,
@@ -1202,21 +1207,19 @@ private fun PhoneSelectionSheet(
                 if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(rule))
                 SharedMarkCell(style, stringResource(labelRes), swatch, Modifier.weight(1f)) { dispatch("markSelection:$style") }
             }
-        }
-        if (state.color) {
+        } }
+        val colours = @Composable { place: Modifier ->
             val colorLabels = listOf(Res.string.tools_sel_yellow, Res.string.tools_sel_blue, Res.string.tools_sel_green, Res.string.tools_sel_pink)
             // A mark shows the colour it has; words not marked yet show the one they would get.
             val chosen = if (state.s("r.tool.mode") == "annotation") state.i("r.tool.color", -1) else state.i("r.hlc")
-            if (!existing) Text(stringResource(Res.string.reader_sel_colour_hint), Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
-                color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = face)
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(place.padding(start = if (lying) 14.dp else 16.dp, top = if (lying) 0.dp else 10.dp, end = 4.dp, bottom = if (lying) 0.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (lying) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
                     val active = chosen == index
                     val label = stringResource(colorLabels[index])
                     Box(
                         // Shown as the mark it leaves on the page: the colour laid thinly on the paper.
-                        Modifier.weight(1f).height(36.dp).background(Paper).background(color.copy(alpha = .45f))
+                        Modifier.weight(1f).height(if (lying) 34.dp else 36.dp).background(Paper).background(color.copy(alpha = .45f))
                             .then(if (active) Modifier.border(3.dp, line) else Modifier)
                             .testTag("selection-color-$index")
                             .semantics { contentDescription = label; if (active) selected = true }
@@ -1233,6 +1236,21 @@ private fun PhoneSelectionSheet(
             }
         }
         val deeds = if (existing) buildList {
+        // On a phone on its side the marks and their colours share one low row, so the words stay in sight over it.
+        if (lying) Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+            marks(Modifier.weight(if (state.color) .46f else 1f).fillMaxHeight())
+            if (state.color) {
+                Box(Modifier.width(1.dp).fillMaxHeight().background(rule))
+                colours(Modifier.weight(.54f))
+            }
+        } else {
+            marks(Modifier.fillMaxWidth().height(52.dp))
+            if (state.color) {
+                if (!existing) Text(stringResource(Res.string.reader_sel_colour_hint), Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
+                    color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = face)
+                colours(Modifier.fillMaxWidth())
+            }
+        }
             // On a mark that is there already, what is done with the mark itself comes first.
             add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
             add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), if (landscape) "scrapAdd:split" else "scrapAdd:full"))
@@ -1252,10 +1270,13 @@ private fun PhoneSelectionSheet(
             if (state.b("r.searchSupported")) add(Triple("search", stringResource(Res.string.tools_search_selection), "findSelection"))
             add(Triple("share", stringResource(Res.string.tools_share_selection), "shareSelection"))
         }
-        val tags = mapOf("noteTool" to "selection-action-noteTool", "copySelection" to "selection-action-copySelection", "ttsHere" to "selection-listen")
-        Column(Modifier.fillMaxWidth().background(io.github.zaryob.fumiha.core.ui.PaperTint).padding(vertical = 4.dp)) {
-            deeds.chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(60.dp)) {
+        // On its side the phone has no height for that head: the way to mend the reading stands among the rest.
+        val cells = if (lying && spokenNameLabel != null) deeds + Triple("pen", stringResource(Res.string.reader_word_fix_reading), "ttsName") else deeds
+        val tags = mapOf("ttsName" to "selection-action-ttsName", "noteTool" to "selection-action-noteTool", "copySelection" to "selection-action-copySelection", "ttsHere" to "selection-listen")
+        Column(Modifier.fillMaxWidth().background(io.github.zaryob.fumiha.core.ui.PaperTint).padding(vertical = if (lying) 0.dp else 4.dp)) {
+            val across = if (lying) cells.size else 4
+            cells.chunked(across).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(if (lying) 62.dp else 60.dp)) {
                     row.forEach { (icon, label, action) ->
                         val tag = when {
                             action.startsWith("scrapAdd") -> "selection-add-notebook"
@@ -1272,7 +1293,7 @@ private fun PhoneSelectionSheet(
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

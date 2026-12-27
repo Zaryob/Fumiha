@@ -50,7 +50,7 @@ internal fun SelectionLayer(
     state: UiState, geometry: SelectionGeometry?, existing: Boolean, dragHandle: @Composable (() -> Unit)?, dispatch: (String) -> Unit,
 ) {
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val sheet = io.github.zaryob.fumiha.reader.selectionMenuIsSheet()
+    val sheet = io.github.zaryob.fumiha.reader.selectionMenuLies()
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         if (geometry != null && !existing && geometry.grips) {
             SelectionGrip("start", geometry.start - origin, geometry.startLine, geometry.surface, dispatch)
