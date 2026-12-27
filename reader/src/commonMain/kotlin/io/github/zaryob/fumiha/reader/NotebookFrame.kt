@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
@@ -124,7 +125,7 @@ internal fun NotebookMenu(
                 .registerOverlayBounds("notebookTopBar")
                 .background(Paper)
                 .consumeBackgroundTaps()
-                .bottomRule(1.5.dp, Ink)
+                .bottomRule(1.5.dp)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .testTag("notebook-top-bar"),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -239,6 +240,7 @@ internal fun NotebookMenu(
         }
         return
     }
+    val tablet = colourTablet()
     CompositionLocalProvider(LocalDispatch provides ask) {
         Column(
             modifier
@@ -246,8 +248,10 @@ internal fun NotebookMenu(
                 // A page number or a name typed here stays in sight above the keyboard.
                 .imePadding()
                 .registerOverlayBounds("notebookMenu")
+                // On a colour tablet the panel casts a soft shadow on the page; elsewhere it is ruled off.
+                .then(if (tablet) Modifier.risenEdge() else Modifier)
                 .background(Paper)
-                .topRule(1.dp)
+                .then(if (tablet) Modifier else Modifier.topRule(1.dp))
                 .consumeBackgroundTaps()
                 .testTag("notebook-menu"),
         ) {
@@ -405,13 +409,14 @@ private fun NotebookPagesPage(
                     }
                 }
             }
+            val dashes = frameColour()
             val addLabel = stringResource(Res.string.scrap_add_page)
             PageTile(cardWidth, false, "", addLabel, Modifier.testTag("scrapbook-add-page-tile"), onClick = { book.addPage() }) {
                 // The next page has the shape of the last one, drawn as a page that is not there yet.
                 val shape = book.pages.lastOrNull()?.let { it.width / it.height } ?: (SCRAP_WIDTH / SCRAP_HEIGHT)
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(shape).drawBehind {
-                        drawRect(Ink, style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
+                        drawRect(dashes, style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
                     },
                     contentAlignment = Alignment.Center,
                 ) { Icon("plus", Modifier.size(22.dp), Ink) }
@@ -427,7 +432,7 @@ private fun PageTile(
 ) {
     Column(
         modifier.width(width)
-            .border(if (current) 2.dp else 0.dp, if (current) Ink else androidx.compose.ui.graphics.Color.Transparent, RectangleShape)
+            .border(if (current) 2.dp else 0.dp, if (current) frameColour() else androidx.compose.ui.graphics.Color.Transparent, RectangleShape)
             .semantics(mergeDescendants = true) { selected = current; contentDescription = spoken }
             .clickable(role = Role.Button, interactionSource = null, indication = null, onClick = onClick)
             .padding(4.dp),

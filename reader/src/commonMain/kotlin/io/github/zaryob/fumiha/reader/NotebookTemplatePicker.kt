@@ -74,6 +74,10 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.core.ui.BuiltInPaperTemplateCatalog
 import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateImageBitmap
@@ -163,7 +167,7 @@ internal fun NewNotebookCreatorPane(
             ScopeButton(stringResource(Res.string.scrap_orientation_landscape), landscape, "notebook-orientation-landscape") {
                 landscape = true
             }
-            Box(Modifier.width(1.dp).height(32.dp).background(Ink))
+            Box(Modifier.width(1.dp).height(32.dp).background(if (colourTablet()) Accent else Ink))
             Text(stringResource(Res.string.scrap_dated_heading), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             ScopeButton(stringResource(Res.string.scrap_dated_none), dated == null, "notebook-dated-none") { dated = null }
             ScopeButton(stringResource(Res.string.scrap_dated_daily, PLANNER_DAYS), dated == DatedPlanner.DAY, "notebook-dated-day") {
@@ -314,7 +318,7 @@ private fun TemplateCatalog(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(ruleColour()))
         val ids = when (tab) {
             // Covers are not paper, so they never show up among the recently used ones.
             PaperTemplateCategory.RECENT -> host.recentTemplates.filter { id ->
@@ -380,7 +384,7 @@ private fun TemplateCatalog(
     host.pdfNotebookProgress?.let { (done, total) ->
         Dialog(onDismissRequest = {}) {
             Text(stringResource(Res.string.scrap_pdf_notebook_progress, (done + 1).coerceAtMost(total), total),
-                Modifier.background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("template-pdf-notebook-progress"),
+                Modifier.plane(1.5.dp).padding(20.dp).testTag("template-pdf-notebook-progress"),
                 color = Ink, fontSize = 16.sp)
         }
     }
@@ -408,10 +412,12 @@ private fun TemplateCard(
     landscape: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val tablet = colourTablet()
+    val mark = if (tablet) Accent else Ink
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             val face = Modifier.fillMaxWidth().aspectRatio(sheetAspect(landscape))
-                .border(if (selected) 2.5.dp else 1.dp, Ink)
+                .border(if (selected) 2.5.dp else 1.dp, if (selected) mark else frameColour())
                 .testTag("scrapbook-template-$id")
                 .semantics { this.selected = selected; contentDescription = label }
                 .clickable(role = Role.Button, onClick = onClick)
@@ -428,9 +434,9 @@ private fun TemplateCard(
             }
             if (selected) {
                 Box(
-                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).background(Ink, FlatShape),
+                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).background(mark, FlatShape),
                     contentAlignment = Alignment.Center,
-                ) { Icon("done", Modifier.size(16.dp), Paper) }
+                ) { Icon("done", Modifier.size(16.dp), if (tablet) onAccent(mark) else Paper) }
             }
             if (onDelete != null) {
                 val delete = stringResource(Res.string.scrap_delete)
@@ -440,7 +446,7 @@ private fun TemplateCard(
                         .clickable(role = Role.Button, onClick = onDelete),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(32.dp).background(Paper, FlatShape).border(1.dp, Ink, FlatShape),
+                    Box(Modifier.size(32.dp).plane(),
                         contentAlignment = Alignment.Center) { Icon("trash", Modifier.size(16.dp), Ink) }
                 }
             }
@@ -499,7 +505,7 @@ private fun PdfPageDialog(host: NotebookHost, pending: PendingPdfTemplate, onNot
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT).background(Paper)
-                        .border(1.dp, Ink)) {
+                        .border(1.dp, frameColour())) {
                         thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                     }
                     Text(label, color = Ink, fontSize = 13.sp)
@@ -514,7 +520,7 @@ private fun PdfPageDialog(host: NotebookHost, pending: PendingPdfTemplate, onNot
 private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(16.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().raisedWindow(1.5.dp).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -527,8 +533,7 @@ private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composa
 private fun ScopeButton(label: String, active: Boolean, tag: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = 48.dp).clip(FlatShape)
-            .background(Paper)
-            .border(if (active) 2.dp else 1.dp, Ink, FlatShape)
+            .choiceGround(active)
             .testTag(tag).semantics { selected = active }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -548,7 +553,7 @@ private fun PickerButton(
 ) {
     Box(
         modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(FlatShape)
-            .then(if (emphasized) Modifier.border(1.5.dp, Ink, FlatShape) else Modifier)
+            .then(if (emphasized) Modifier.strongWord() else Modifier)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),

@@ -115,6 +115,11 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.LocalCloth
+import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.plane
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
@@ -160,6 +165,19 @@ fun ScrapbookPane(
     pairMenu: Boolean = false,
     /** Of two notebooks side by side, this one stands where the menu's bar opens (see [sheetBand]). */
     pairOnTop: Boolean = true,
+) {
+    // Beside a book everything is marked in the book's colour, and on the shelf in the colour of the one read last.
+    val own = placement == "pair" || placement == "overlay" || placement == "window" || placement == "full" && !state.b("notes.browse")
+    CompositionLocalProvider(LocalCloth provides notebookPageCloth(host, state, own)) {
+        NotebookPane(host, state, placement, modifier, dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)
+    }
+}
+
+/** What [ScrapbookPane] shows, in the colour that was settled there. */
+@Composable
+private fun NotebookPane(
+    host: NotebookHost, state: UiState, placement: String, modifier: Modifier, dispatch: (String) -> Unit,
+    canOpenWindow: Boolean, pairFrame: NotebookFrameState?, pairMenu: Boolean, pairOnTop: Boolean,
 ) {
     if (placement == "source") {
         ScrapbookSourcePane(host, state, modifier, dispatch)
@@ -337,7 +355,7 @@ fun ScrapbookPane(
             if (highlights) {
                 ScrapbookHighlights(host, state, Modifier.weight(.42f).fillMaxHeight(), allowDrag = true,
                     onClose = { frame.highlights = false }, onPick = {})
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+                Box(Modifier.width(1.dp).fillMaxHeight().background(ruleColour()))
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 // Drawn narrow, the page keeps the notebook's name in sight by giving the page arrows less room.
@@ -360,7 +378,7 @@ fun ScrapbookPane(
                                 modifier = Modifier.testTag("scrapbook-place-here")) { book.placeAuto() }
                             BarButton(null, stringResource(Res.string.scrap_cancel), text = true) { book.pending = null }
                         }
-                        val strip = Modifier.fillMaxWidth().heightIn(min = MenuTopBarHeight).bottomRule(1.dp, Ink)
+                        val strip = Modifier.fillMaxWidth().heightIn(min = MenuTopBarHeight).bottomRule(1.dp, ruleColour())
                             .padding(horizontal = 14.dp).testTag("scrapbook-placing")
                         // Beside its buttons a phone left the line a few letters' width, and it ran down half the page.
                         if (with(LocalDensity.current) { paneWidth.toDp() } < 560.dp) {
@@ -457,7 +475,7 @@ fun ScrapbookPane(
                                     onDismissRequest = { choosing = false },
                                 ) {
                                     Box(
-                                        Modifier.widthIn(max = 420.dp).heightIn(max = 560.dp).background(Paper).border(1.5.dp, Ink)
+                                        Modifier.widthIn(max = 420.dp).heightIn(max = 560.dp).raisedWindow(1.5.dp)
                                             .testTag("scrapbook-name-menu"),
                                     ) {
                                         NotebookChooser(state, book.notebookId, dispatch, onNew = {
@@ -585,6 +603,8 @@ fun NotebookPair(
     var menuHeight by remember(menuUp, front) { mutableStateOf(0) }
     val menu = frontFrame.menu && !frontSide.state.b("notes.elsewhere")
     val corner = roundCornerRoom()
+    // The menu and the pen are across both, in the colour of the notebook they belong to now.
+    CompositionLocalProvider(LocalCloth provides notebookPageCloth(frontSide.host, frontSide.state, own = true)) {
     Box(modifier.background(Paper).clipToBounds().testTag("notebook-pair")) {
         SplitPanes(
             bookFirst = !state.b("r.splitSwap"),
@@ -649,6 +669,7 @@ fun NotebookPair(
                 beside = false, pairUndo = undoOn != null, pairRedo = redoOn != null,
             )
         }
+    }
     }
 }
 
@@ -866,7 +887,7 @@ internal fun ScrapbookHighlights(
                 BarButton(null, stringResource(if (allBooks) Res.string.scrap_all_books else Res.string.scrap_this_book)) { allBooks = !allBooks }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(ruleColour()))
         if (items.isNullOrEmpty()) {
             Text(stringResource(if (items == null) Res.string.scrap_loading else Res.string.scrap_no_highlights),
                 Modifier.padding(16.dp), color = InkSecondary)
@@ -883,7 +904,7 @@ internal fun ScrapbookHighlights(
                     }
                     if (allowDrag) ScrapbookDragHandle(book, item, onClick = pick)
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(ruleColour()))
             }
         }
     }
@@ -952,7 +973,7 @@ internal fun DrawScope.drawScrapStroke(
 /** A page in miniature: ink as drawn, quotes and text as their outlines with the first words. */
 @Composable
 fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: Boolean, modifier: Modifier) {
-    BoxWithConstraints(modifier.border(1.dp, Ink)) {
+    BoxWithConstraints(modifier.border(1.dp, frameColour())) {
         val density = LocalDensity.current
         val scale = with(density) { maxWidth.toPx() / page.width }
         val height = with(density) { (page.height * scale).toDp() }
@@ -988,6 +1009,9 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
     var renameText by remember { mutableStateOf("") }
     var deletingId by remember { mutableStateOf<String?>(null) }
     val notebooks = state.studyNotebooks()
+    val tablet = colourTablet()
+    val rule = ruleColour()
+    val mark = if (tablet) Accent else Ink
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
@@ -996,7 +1020,7 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
             when {
                 renamingId == notebook.id -> Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(FlatShape)
-                        .border(1.5.dp, Ink, FlatShape).padding(horizontal = 12.dp),
+                        .then(if (tablet) Modifier.background(PaperTint) else Modifier.border(1.5.dp, Ink, FlatShape)).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -1016,8 +1040,8 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
                     BarButton("close", stringResource(Res.string.scrap_cancel)) { renamingId = null }
                 }
                 deletingId == notebook.id -> Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(FlatShape).background(Paper)
-                        .border(1.dp, Ink, FlatShape).padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(FlatShape).plane()
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -1034,8 +1058,8 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
                         // One line under each row; the open notebook is bold with a bar at its head.
                         .drawBehind {
                             val line = 1.dp.toPx()
-                            drawRect(Ink, Offset(0f, size.height - line), Size(size.width, line))
-                            if (current) drawRect(Ink, Offset.Zero, Size(3.dp.toPx(), size.height - line))
+                            drawRect(rule, Offset(0f, size.height - line), Size(size.width, line))
+                            if (current) drawRect(mark, Offset.Zero, Size(3.dp.toPx(), size.height - line))
                         }
                         .semantics { selected = current }
                         .clickable(role = Role.Button) { dispatch("noteSelect:${notebook.id}"); close() }
@@ -1095,7 +1119,7 @@ fun BarButton(
     val tint = if (enabled) Ink else InkTertiary
     Row(
         modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(FlatShape)
-            .then(if (emphasized) Modifier.border(1.5.dp, Ink, FlatShape) else Modifier)
+            .then(if (emphasized) Modifier.strongWord() else Modifier)
             .semantics { contentDescription = spoken }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),
@@ -1473,7 +1497,7 @@ internal fun TextBox(
     val style = TextStyle(color = Ink, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
     val frame = when {
         phone -> if (selected && !editing) Modifier.background(Paper).border(2.5.dp, Accent) else Modifier
-        editing -> Modifier.border(1.5.dp, Ink, ControlShape)
+        editing -> if (colourTablet()) Modifier.raisedBox(shape = ControlShape) else Modifier.border(1.5.dp, Ink, ControlShape)
         selected -> Modifier.border(2.5.dp, Ink, ControlShape)
         else -> Modifier
     }
@@ -1572,7 +1596,7 @@ fun NotebookWindowChooser(state: UiState, modifier: Modifier, onPick: (String) -
                 Column(
                     Modifier.fillMaxWidth()
                         .clickable(role = Role.Button) { onPick(notebook.id) }
-                        .border(1.dp, Ink)
+                        .border(1.dp, frameColour())
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {

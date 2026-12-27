@@ -166,16 +166,16 @@ private fun DrawScope.leafTriangle(a: Offset, b: Offset, c: Offset, color: Color
     for (corner in listOf(a, b, c)) drawLine(color, middle, corner, line)
 }
 
-/** An empty place on the shelf for a notebook not made yet. */
+/** An empty place on the shelf for a notebook not made yet, framed in [frame] with a plus of the colour [mark]. */
 @Composable
-fun NotebookCoverBlank(label: String, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.border(1.5.dp, Ink)) {
+fun NotebookCoverBlank(label: String, modifier: Modifier = Modifier, frame: Color = Ink, mark: Color = Ink) {
+    BoxWithConstraints(modifier.border(1.5.dp, frame)) {
         Canvas(Modifier.fillMaxSize()) {
             val arm = size.width * 0.12f
             val center = Offset(size.width / 2f, size.height * 0.42f)
             val line = 2.dp.toPx()
-            drawRect(Ink, Offset(center.x - arm, center.y - line / 2f), Size(arm * 2f, line))
-            drawRect(Ink, Offset(center.x - line / 2f, center.y - arm), Size(line, arm * 2f))
+            drawRect(mark, Offset(center.x - arm, center.y - line / 2f), Size(arm * 2f, line))
+            drawRect(mark, Offset(center.x - line / 2f, center.y - arm), Size(line, arm * 2f))
         }
         Text(label, Modifier.offset(y = maxHeight * 0.58f).width(maxWidth).padding(horizontal = 8.dp), color = Ink,
             fontSize = with(LocalDensity.current) { (maxWidth * 0.095f).toSp() },

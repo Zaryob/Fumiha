@@ -66,6 +66,10 @@ import io.github.zaryob.fumiha.state.notebookCoverPatterns
 import io.github.zaryob.fumiha.state.notebookSorts
 import io.github.zaryob.fumiha.state.sortedAs
 import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
@@ -172,7 +176,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                                             Modifier.weight(1f).testTag("notebook-index-new").semantics { contentDescription = label }
                                                 .clickable(interactionSource = null, indication = null, role = Role.Button) { dispatch("set:notes.view:new") },
                                             contentAlignment = Alignment.TopStart,
-                                        ) { NotebookCoverBlank(label, Modifier.width(coverWidth).height(cover)) }
+                                        ) { NotebookCoverBlank(label, Modifier.width(coverWidth).height(cover), frameColour(), if (colourTablet()) Accent else Ink) }
                                         return@forEach
                                     }
                                     val preview = previews[notebook.id]
@@ -189,7 +193,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                                             ) { dispatch("noteOpen:${notebook.id}") },
                                     ) {
                                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
-                                            Box(Modifier.width(coverWidth).height(cover).then(if (chosen) Modifier.border(4.dp, Ink) else Modifier)) {
+                                            Box(Modifier.width(coverWidth).height(cover).chosenFrame(chosen, 4.dp)) {
                                                 NotebookFace(host, state, notebook, preview, Modifier.fillMaxSize())
                                             }
                                         }
@@ -285,7 +289,7 @@ internal fun WordAction(label: String, modifier: Modifier = Modifier, strong: Bo
     val tint = if (enabled) Ink else InkTertiary
     Box(
         modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
-            .then(if (strong) Modifier.border(1.5.dp, tint) else Modifier)
+            .then(if (strong) Modifier.strongWord(tint) else Modifier)
             .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (strong) 14.dp else 6.dp),
         contentAlignment = Alignment.Center,
@@ -295,11 +299,13 @@ internal fun WordAction(label: String, modifier: Modifier = Modifier, strong: Bo
 /** A sheet along the bottom edge, as the library's are; a touch anywhere else puts it away. */
 @Composable
 private fun ShelfSheet(title: String, tag: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val tablet = colourTablet()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = close))
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Paper).consumeBackgroundTaps().imePadding()
-                .drawBehind { drawRect(Ink, Offset.Zero, Size(size.width, 1.5.dp.toPx())) }
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (tablet) Modifier.risenEdge() else Modifier)
+                .background(Paper).consumeBackgroundTaps().imePadding()
+                .drawBehind { if (!tablet) drawRect(Ink, Offset.Zero, Size(size.width, 1.5.dp.toPx())) }
                 .padding(horizontal = 20.dp, vertical = 16.dp).testTag(tag),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -347,7 +353,7 @@ internal fun NotebookNameField(
     name: String, onName: (String) -> Unit, modifier: Modifier, tag: String, focused: Boolean = false, onDone: () -> Unit = {},
 ) {
     val label = stringResource(Res.string.scrap_notebook_name)
-    Box(Modifier.heightIn(min = 48.dp).then(modifier).border(1.5.dp, Ink).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.heightIn(min = 48.dp).then(modifier).then(if (colourTablet()) Modifier.background(PaperTint) else Modifier.border(1.5.dp, Ink)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
         NameInput(name, { onName(it.take(NOTEBOOK_NAME_LENGTH)) }, label, tag, focused, onDone, Modifier.fillMaxWidth())
     }
 }
@@ -366,9 +372,10 @@ internal expect fun NameInput(
 /** The bar a screen of the shelf opens with: the way back, what the screen is, and what finishes it. */
 @Composable
 fun ShelfScreenBar(title: String, close: () -> Unit, content: @Composable () -> Unit = {}) {
+    val rule = ruleColour()
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp)
-            .drawBehind { drawRect(Ink, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }
+            .drawBehind { drawRect(rule, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -431,7 +438,7 @@ internal fun CoverChoices(
                         .clickable(interactionSource = null, indication = null, role = Role.Button) { onPattern(id) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.then(if (chosen) Modifier.border(2.dp, Ink) else Modifier).padding(5.dp)) {
+                    Box(Modifier.chosenFrame(chosen, 2.dp).padding(5.dp)) {
                         NotebookCoverArt("", id, color, Modifier.width(swatch).height(swatch * NOTEBOOK_COVER_RATIO))
                     }
                     Text(label, color = Ink, fontSize = 13.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
@@ -447,8 +454,9 @@ internal fun CoverChoices(
                 Box(
                     Modifier.size(52.dp).testTag("cover-color-${hex.drop(1)}").semantics { selected = chosen; contentDescription = label }
                         .clickable(interactionSource = null, indication = null, role = Role.Button) { onColor(hex) }
-                        .then(if (chosen) Modifier.border(2.dp, Ink) else Modifier).padding(5.dp)
-                        .background(cloth).border(1.dp, Ink),
+                        .chosenFrame(chosen, 2.dp).padding(5.dp)
+                        // On a colour tablet the cloths stand bare; only one as light as the paper keeps a line.
+                        .background(cloth).then(if (!colourTablet()) Modifier.border(1.dp, Ink) else if (cloth.luminance() > 0.7f) Modifier.border(1.dp, ruleColour()) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) { if (chosen) Icon("done", Modifier.size(20.dp), if (cloth.luminance() > 0.4f) Ink else Paper) }
             }
@@ -460,6 +468,7 @@ internal fun CoverChoices(
 @Composable
 private fun NotebookBin(state: UiState, modifier: Modifier, dispatch: (String) -> Unit, close: () -> Unit) {
     val binned = state.deletedNotebooks()
+    val rule = ruleColour()
     var purging by rememberSaveable { mutableStateOf("") }
     Column(modifier.background(Paper).consumeBackgroundTaps().testTag("notebook-bin")) {
         ShelfScreenBar(stringResource(Res.string.scrap_bin), close)
@@ -475,7 +484,7 @@ private fun NotebookBin(state: UiState, modifier: Modifier, dispatch: (String) -
                 binned.drop(page * perPage).take(perPage).forEach { notebook ->
                     Row(
                         Modifier.fillMaxWidth().height(BIN_ROW)
-                            .drawBehind { drawRect(Ink, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) },
+                            .drawBehind { drawRect(rule, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
