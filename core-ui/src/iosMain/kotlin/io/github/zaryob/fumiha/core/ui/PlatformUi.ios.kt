@@ -55,7 +55,9 @@ import platform.Foundation.localizedUppercaseString
 import platform.UIKit.UIScreen
 
 @Composable
-actual fun roundCornerRoom(): Dp = 0.dp
+// The pages stand clear of the round corners as they are laid out; on a phone on its side only the
+// home bar is left to stand clear of.
+actual fun roundCornerRoom(): Dp = LocalScreenEdges.current.foot
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable

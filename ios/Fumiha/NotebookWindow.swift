@@ -107,6 +107,9 @@ private struct SceneSessionReader: UIViewControllerRepresentable {
 struct FumihaSceneRoot: View {
     let bridge: FumihaIosBridge
     @State private var role: FumihaSceneRole?
+    /// Whether what lies under the clock is dark. The scene is dark then, which is what turns the
+    /// clock and the signs beside it white; what the app draws stays light.
+    @State private var lightStatusText = false
 
     var body: some View {
         ZStack {
@@ -128,7 +131,10 @@ struct FumihaSceneRoot: View {
             .frame(width: 0, height: 0)
         }
         .ignoresSafeArea()
-        .preferredColorScheme(.light)
+        .preferredColorScheme(lightStatusText ? .dark : .light)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("FumihaStatusText"))) { note in
+            if role == .main { lightStatusText = note.userInfo?["light"] as? Bool ?? false }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             Task { @MainActor in
                 await NotebookWindowCoordinator.shared.appDidEnterBackground()

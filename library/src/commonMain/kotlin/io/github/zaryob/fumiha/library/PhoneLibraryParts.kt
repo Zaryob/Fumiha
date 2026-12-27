@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.EdgeReach
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -72,10 +74,14 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.currentLook
+import io.github.zaryob.fumiha.core.ui.drawIntoEdges
+import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.tr
+import kotlin.math.ceil
 
 /*
  * What the phone's library screens are built from: their heads, rows, buttons and boxes to type in.
@@ -243,7 +249,7 @@ internal fun PhoneButtonRow(modifier: Modifier = Modifier, buttons: @Composable 
 /** The foot of a page, lying over the list whose last rows go under its edge. */
 @Composable
 internal fun PhoneFoot(buttons: @Composable RowScope.() -> Unit) {
-    PhoneButtonRow(Modifier.risenEdge().background(Paper), buttons)
+    PhoneButtonRow(Modifier.risenEdge().background(Paper).clearOfHomeBar(), buttons)
 }
 
 /** What a page says when it has nothing to list: a sentence in large type, one under it, and what can be done. */
@@ -319,36 +325,39 @@ internal fun PhoneField(
     )
 }
 
-/** The waves woven into a field of cloth: rows of round scales, each lying over the one above it. */
-private fun DrawScope.clothWaves(cloth: Color, thread: Color) {
+/** The waves woven into a field of cloth: rows of round scales, each lying over the one above it. They go on as far past the field as it [reach]es. */
+private fun DrawScope.clothWaves(cloth: Color, thread: Color, reach: EdgeReach) {
     val wide = 44.dp.toPx()
     val step = 11.dp.toPx()
     val line = Stroke(1.32.dp.toPx())
     // Thin and faint on the cloth: the words stand on it.
     val faint = thread.copy(alpha = 0.13f)
-    var row = 0
-    while (row * step - wide / 2 <= size.height) {
-        var x = if (row % 2 == 0) 0f else wide / 2
-        while (x - wide / 2 <= size.width) {
+    var row = -ceil(reach.top / step).toInt()
+    val before = ceil(reach.left / wide) * wide
+    while (row * step - wide / 2 <= size.height + reach.bottom) {
+        var x = (if (row % 2 == 0) 0f else wide / 2) - before
+        while (x - wide / 2 <= size.width + reach.right) {
             val centre = Offset(x, row * step)
             drawCircle(cloth, wide / 2, centre)
-            for (reach in listOf(22f, 14.96f, 7.92f)) drawCircle(faint, reach.dp.toPx(), centre, style = line)
+            for (ring in listOf(22f, 14.96f, 7.92f)) drawCircle(faint, ring.dp.toPx(), centre, style = line)
             x += wide
         }
         row++
     }
 }
 
-/** The ground of a book's own colour, with the waves woven into it. */
-internal fun Modifier.wovenCloth(cloth: Color, thread: Color): Modifier = clipToBounds().drawBehind {
-    drawRect(cloth)
-    clothWaves(cloth, thread)
-}
+/** The ground of a book's own colour, with the waves woven into it. Beside an iPhone's camera it goes on to the edge of the screen. */
+internal fun Modifier.wovenCloth(cloth: Color, thread: Color): Modifier = drawIntoEdges { reach ->
+    clipRect(-reach.left, -reach.top, size.width + reach.right, size.height + reach.bottom) {
+        drawRect(cloth, Offset(-reach.left, -reach.top), Size(size.width + reach.left + reach.right, size.height + reach.top + reach.bottom))
+        clothWaves(cloth, thread, reach)
+    }
+}.clipToBounds()
 
 /** A page that takes the whole screen from what is behind it. */
 @Composable
 internal fun PhonePage(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxSize().background(Paper), content = content)
+    Column(modifier.fillMaxSize().intoEdges(Paper).background(Paper), content = content)
 }
 
 /** The mark on a cover while books are being chosen: an empty box, or one filled with the book's colour. */

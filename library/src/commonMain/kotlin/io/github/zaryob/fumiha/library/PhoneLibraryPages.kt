@@ -48,6 +48,7 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
 import io.github.zaryob.fumiha.core.ui.outsideTap
@@ -285,7 +286,7 @@ internal fun PhoneAuthorsPage(state: UiState) {
 private fun PhoneSheet(title: String, close: String, modifier: Modifier, foot: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     // A long sheet on a phone on its side leaves a strip of the page over it, to be touched to put it away.
     val high = if (phoneLibraryOnSide()) Modifier.heightIn(max = 300.dp) else Modifier
-    Column(modifier.then(high).fillMaxWidth().risenEdge().background(Paper).testTag("phone-sheet")) {
+    Column(modifier.then(high).fillMaxWidth().risenEdge().background(Paper).clearOfHomeBar().testTag("phone-sheet")) {
         MirroredRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp)) {
             PhoneLibText(title, 20, 25, FontWeight.ExtraBold, Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 2, spacing = -0.2)
             Box(Modifier.height(52.dp), contentAlignment = Alignment.Center) { PhoneLibIconButton("close", tr("Kapat"), close, tag = "phone-close") }
@@ -299,7 +300,7 @@ private fun PhoneSheet(title: String, close: String, modifier: Modifier, foot: (
 @Composable
 private fun PhoneLibQuestion(title: String, body: String, modifier: Modifier, answers: @Composable RowScope.() -> Unit) {
     if (phoneLibraryOnSide()) return PhoneSideQuestion(title, body, modifier, answers)
-    Column(modifier.fillMaxWidth().risenEdge().background(Paper).testTag("phone-question")) {
+    Column(modifier.fillMaxWidth().risenEdge().background(Paper).clearOfHomeBar().testTag("phone-question")) {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PhoneLibText(title, 21, 26, FontWeight.ExtraBold)

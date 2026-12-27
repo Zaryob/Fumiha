@@ -426,7 +426,8 @@ struct FlowTypographyStyle: Equatable {
         case "oled", "black":
             return ("#000000", "#DCDAD4", "#7AB8FF")
         case "sepia", "warm":
-            return ("#F4ECD8", "#3B2F23", "#8B4513")
+            // On an iPhone the page's ground goes on to the edges of the screen, in the reader's own shade of it.
+            return (UIDevice.current.userInterfaceIdiom == .phone ? "#F6EFE2" : "#F4ECD8", "#3B2F23", "#8B4513")
         case "green":
             return ("#E4EFE4", "#1F2E22", "#1B6B3A")
         case "ink", "slate":

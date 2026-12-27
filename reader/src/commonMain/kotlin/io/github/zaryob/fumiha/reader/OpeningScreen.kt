@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.draw.drawBehind
+import io.github.zaryob.fumiha.core.ui.intoEdges
 import kotlin.math.sin
 import kotlin.math.cos
 import kotlin.math.PI
@@ -7,7 +9,6 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,7 @@ import org.jetbrains.compose.resources.stringResource
  * cover lies on its own cloth; e-ink has the words alone, in ink on paper.
  */
 @Composable
-internal fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
+fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
     val book = state.books.firstOrNull { it.id == state.i("r.book") }
     val title = book?.t.orEmpty()
     val author = book?.a.orEmpty()
@@ -85,7 +86,7 @@ internal fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
     val cover by produceState<ImageBitmap?>(null, loader, book.id) { value = loader?.load(book.id) }
     if (phoneReader()) {
         // On a phone the way out is a wide button at the foot, where the thumb is.
-        BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).clothWaves(cloth.words).testTag("reader-opening")) {
+        BoxWithConstraints(modifier.fillMaxSize().intoEdges(cloth.color).background(cloth.color).clothWaves(cloth.words).testTag("reader-opening")) {
             val artHeight = (maxHeight * 0.4f).coerceAtMost(238.dp)
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.weight(1f).padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally,

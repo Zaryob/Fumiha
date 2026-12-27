@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.clipToPage
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
 import androidx.compose.ui.draw.alpha
 import io.github.zaryob.fumiha.core.ui.TitleFont
@@ -7,6 +8,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import androidx.compose.ui.semantics.role
+import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 
@@ -614,7 +616,7 @@ private fun ReadingScreen(
         val noteImePadding = if (split == "text" || fullNotebook) Modifier.imePadding() else Modifier
         val surfaceBg = state.pagePaper()
         val underTopBar = Modifier.offset { androidx.compose.ui.unit.IntOffset(0, pageShift) }
-        BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(surfaceBg).clipToBounds().testTag("reader")
+        BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(surfaceBg).clipToPage().testTag("reader")
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
@@ -1908,7 +1910,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier, large: Boolean = false) 
         // The sentence itself is underlined on the page, so it is not repeated here.
         Column(
             modifier.fillMaxWidth().registerOverlayBounds("ttsBar")
-                .then(if (phoneBar) Modifier.risenEdge(1.dp) else Modifier).background(ground).consumeBackgroundTaps()
+                .then(if (phoneBar) Modifier.risenEdge(1.dp).intoEdges(ground) else Modifier).background(ground).consumeBackgroundTaps()
                 .then(if (phoneBar) Modifier else Modifier.drawBehind { drawRect(ink, size = Size(size.width, 1.5.dp.toPx())) }).testTag("tts-bar")
                 .padding(bottom = corner),
         ) {

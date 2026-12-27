@@ -42,12 +42,15 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalLeftHand
+import io.github.zaryob.fumiha.core.ui.LocalScreenEdges
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
+import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.tr
@@ -90,7 +93,7 @@ internal fun PhoneSideHomeBar(chosen: String, modifier: Modifier = Modifier) {
                 drawRect(Brush.horizontalGradient(shade, startX = -reach, endX = 0f), Offset(-reach, 0f), Size(reach, size.height))
                 drawRect(Color(0x1415171C), Offset(-hair, 0f), Size(hair, size.height))
             }
-        }.background(Paper).testTag("phone-home-bar"),
+        }.intoEdges(Paper).background(Paper).testTag("phone-home-bar"),
     ) { phoneHomeWays(chosen).forEach { PhoneSideHomeTab(it) } }
 }
 
@@ -140,7 +143,8 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
                 shelf.loading -> PhoneLoading(4)
                 shelf.nothingLeft -> PhoneNoMatch(shelf.filtered, Modifier.fillMaxSize())
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val across = sideCoversAcross(maxWidth.value)
+                    // Between an iPhone's camera and its round corners the row is a little shorter, and still has its four.
+                    val across = sideCoversAcross(maxWidth.value, least = if (LocalScreenEdges.current.none) 100f else 97f)
                     LazyColumn(Modifier.fillMaxSize(), state = shelfPlace(if (shelf.covers) "all" else "list"),
                         contentPadding = PaddingValues(top = if (shelf.covers) 4.dp else 0.dp, bottom = 12.dp)) {
                         // With no book begun there is no field beside the covers, so the notebook stands over them.
@@ -160,8 +164,8 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
     }
 }
 
-/** How many covers stand in a row of [width] on a phone on its side, each about as wide as on an upright one. */
-internal fun sideCoversAcross(width: Float): Int = ((width - 44f + 10f) / (100f + 10f)).toInt().coerceAtLeast(2)
+/** How many covers stand in a row of [width] on a phone on its side, each about as wide as on an upright one and no narrower than [least]. */
+internal fun sideCoversAcross(width: Float, least: Float = 100f): Int = ((width - 44f + 10f) / (least + 10f)).toInt().coerceAtLeast(2)
 
 /** The notebook last written in, under the book being read. */
 @Composable
@@ -248,7 +252,7 @@ private fun PhoneSideFirstBook(supportedFormats: String) = MirroredRow(Modifier.
 /** A question on a phone on its side: what is asked on one half of a low strip, the answers on the other. */
 @Composable
 internal fun PhoneSideQuestion(title: String, body: String, modifier: Modifier, answers: @Composable RowScope.() -> Unit) = MirroredRow(
-    modifier.fillMaxWidth().risenEdge().background(Paper).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp).testTag("phone-question"),
+    modifier.fillMaxWidth().risenEdge().background(Paper).clearOfHomeBar().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp).testTag("phone-question"),
     horizontalArrangement = Arrangement.spacedBy(24.dp),
 ) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

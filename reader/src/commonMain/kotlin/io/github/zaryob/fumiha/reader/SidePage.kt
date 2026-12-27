@@ -208,7 +208,7 @@ fun sideCloseActionOf(state: UiState): String = sideCloseAction(state)
 internal fun pagesStackOnly(): Boolean = !io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current.showsSideBySide
 
 /** The paper a page is drawn on, as the reader chose it. */
-internal fun UiState.pagePaper(): Color = when (readingBackground()) {
+fun UiState.pagePaper(): Color = when (readingBackground()) {
     "night" -> Color(0xFF121212)
     "sepia" -> Color(0xFFF6EFE2)
     else -> Paper

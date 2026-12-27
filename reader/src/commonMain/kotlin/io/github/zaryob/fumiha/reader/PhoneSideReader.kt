@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalScreenEdges
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -51,6 +53,7 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.stripTextSize
@@ -67,7 +70,7 @@ import org.jetbrains.compose.resources.stringResource
 internal val PhoneSideBarWidth = 68.dp
 
 /** The room under the page's last line on a phone on its side: the line of what is read is drawn in it. */
-internal val PhoneSideFoot = 12.dp
+internal val PhoneSideFoot: Dp @Composable get() = 12.dp + LocalScreenEdges.current.foot
 
 /** How tall one of the menu's pages may be on a phone on its side: lines of the book stay in sight over it. */
 internal val PhoneSideSheetHeight = 250.dp
@@ -111,7 +114,7 @@ internal fun PhoneSideBar(
     val onLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(
         Modifier.fillMaxHeight().width(PhoneSideBarWidth).registerOverlayBounds("readerSideBar")
-            .sideEdge(onLeft).background(Paper).consumeBackgroundTaps().testTag("phone-side-bar"),
+            .sideEdge(onLeft).intoEdges(Paper).background(Paper).consumeBackgroundTaps().testTag("phone-side-bar"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (speaking) {
@@ -228,7 +231,7 @@ internal fun PhoneSideProgress(state: UiState, modifier: Modifier) {
     // A flowing book's own night and sepia grounds are a shade off the paper the reader draws under
     // the page; the room at its foot takes the book's, so no strip shows there.
     val ground = when {
-        !state.b("r.epub") -> Color.Transparent
+        !state.b("r.epub") || !LocalScreenEdges.current.none -> Color.Transparent
         state.isNightMode() -> Color.Black
         state.readingBackground() == "sepia" -> Color(0xFFFAF4E8)
         else -> Color.Transparent
@@ -244,7 +247,7 @@ internal fun PhoneSideProgress(state: UiState, modifier: Modifier) {
 /** The contents on a phone on its side: a page of its own over the book and the bar alike. */
 @Composable
 internal fun PhoneSideContents(state: UiState, book: DemoBook) = Column(
-    Modifier.fillMaxSize().imePadding().registerOverlayBounds("readingPanel").background(Paper).consumeBackgroundTaps()
+    Modifier.fillMaxSize().imePadding().registerOverlayBounds("readingPanel").intoEdges(Paper).background(Paper).consumeBackgroundTaps()
         .padding(bottom = roundCornerRoom()).testTag("reader-menu"),
 ) { PhoneIndexPage(state, book) }
 
@@ -260,7 +263,7 @@ internal fun PhoneSideStrip(state: UiState, ink: Color, ground: Color?) {
     val onBook = !state.menuOnSide()
     val corner = roundCornerRoom()
     MirroredRow(
-        Modifier.fillMaxWidth().background(ground ?: PaperTint).padding(start = corner / 2, bottom = corner)
+        Modifier.fillMaxWidth().intoEdges(ground ?: PaperTint).background(ground ?: PaperTint).padding(start = corner / 2, bottom = corner)
             .height(if (LocalDensity.current.fontScale > 1.3f) 72.dp else 62.dp),
     ) {
         StripCell("toc", tr("İçindekiler"), "reader-menu-toc", ink, panel == "toc") { dispatch("readerIndex:toc") }

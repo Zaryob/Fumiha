@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.core.ui
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.node.invalidateDraw
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.LocalIndication
@@ -248,9 +249,20 @@ fun Modifier.topRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehin
 /**
  * The upper edge of what rises from the foot of the screen over the page: a sheet, a menu, a bar.
  * On e-ink it is ruled off with the line it always had; elsewhere it casts a soft shadow upwards.
+ * Where it touches the edge of an iPhone's screen it lies on it to the very end.
  */
-fun Modifier.risenEdge(width: Dp = 1.dp): Modifier = drawBehind {
-    if (currentLook.shadows) drawRisenShadow() else drawRect(color = Ink, size = Size(size.width, width.toPx()))
+fun Modifier.risenEdge(width: Dp = 1.dp): Modifier = drawIntoEdges { reach ->
+    if (currentLook.shadows) drawRisen(reach) else drawRect(color = Ink, size = Size(size.width, width.toPx()))
+}
+
+/** The shadow over what has risen, and its paper on into the strips of the screen it [reach]es. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRisen(reach: EdgeReach) {
+    if (reach.none) return drawRisenShadow()
+    val from = androidx.compose.ui.geometry.Offset(-reach.left, -reach.top)
+    val whole = Size(size.width + reach.left + reach.right, size.height + reach.top + reach.bottom)
+    // What goes up behind the clock has nothing over it to cast a shadow on.
+    if (reach.top == 0f) inset(-reach.left, 0f, -reach.right, 0f) { drawRisenShadow() }
+    drawRect(Paper, from, whole)
 }
 
 /** The shadow over the upper edge of what lies on top; drawn above the bounds of what casts it. */

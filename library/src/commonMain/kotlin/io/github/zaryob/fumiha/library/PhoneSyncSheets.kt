@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.outsideTap
 import io.github.zaryob.fumiha.core.ui.risenEdge
@@ -85,7 +86,7 @@ internal fun PhoneNearbyShare(state: UiState, qr: QrCode) = Column(Modifier.fill
         val sent = state.i("share.sent")
         if (sent > 0) PhoneText(stringResource(Res.string.nearby_sent, sent), 16f, 18f, weight = FontWeight.Bold)
     }
-    Box(Modifier.fillMaxWidth().risenEdge(1.dp).background(Paper).padding(start = PhoneSide, end = PhoneSide, top = 12.dp, bottom = 16.dp)) {
+    Box(Modifier.fillMaxWidth().risenEdge(1.dp).background(Paper).clearOfHomeBar().padding(start = PhoneSide, end = PhoneSide, top = 12.dp, bottom = 16.dp)) {
         PhoneBigButton(stringResource(Res.string.nearby_done), "share:stop", Modifier.fillMaxWidth())
     }
 }

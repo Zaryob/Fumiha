@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.layout.onSizeChanged
+import io.github.zaryob.fumiha.core.ui.drawIntoEdges
 import io.github.zaryob.fumiha.reader.resources.reader_note_hand
 import io.github.zaryob.fumiha.reader.resources.reader_note_keyboard
 import io.github.zaryob.fumiha.reader.resources.reader_note_show
@@ -1165,6 +1167,8 @@ private fun PhoneSelectionSheet(
     var headRoom by remember { mutableStateOf(0) }
     var footRoom by remember { mutableStateOf(0) }
     var atHead by remember { mutableStateOf(false) }
+    var signsHeight by remember { mutableStateOf(0) }
+    val signsGround = io.github.zaryob.fumiha.core.ui.PaperTint
     Column(
         modifier
             .fillMaxWidth()
@@ -1178,6 +1182,11 @@ private fun PhoneSelectionSheet(
             // Against the head of the screen it is the sheet's foot that lies over the page.
             .then(if (atHead) Modifier.fallenEdge() else Modifier.risenEdge())
             .background(Paper)
+            // The grey the signs stand on goes on behind an iPhone's home bar, and beside its camera.
+            .then(if (atHead || io.github.zaryob.fumiha.core.ui.LocalScreenEdges.current.none) Modifier else Modifier.drawIntoEdges { reach ->
+                val high = signsHeight + footRoom + reach.bottom
+                drawRect(signsGround, Offset(-reach.left, size.height + reach.bottom - high), androidx.compose.ui.geometry.Size(size.width + reach.left + reach.right, high))
+            })
             .padding(top = with(density) { headRoom.toDp() }, bottom = with(density) { footRoom.toDp() })
             .consumeBackgroundTaps()
             // The words the tools act on, announced with them; the menu itself shows no excerpt.
@@ -1274,7 +1283,7 @@ private fun PhoneSelectionSheet(
         // On its side the phone has no height for that head: the way to mend the reading stands among the rest.
         val cells = if (lying && spokenNameLabel != null) deeds + Triple("pen", stringResource(Res.string.reader_word_fix_reading), "ttsName") else deeds
         val tags = mapOf("ttsName" to "selection-action-ttsName", "noteTool" to "selection-action-noteTool", "copySelection" to "selection-action-copySelection", "ttsHere" to "selection-listen")
-        Column(Modifier.fillMaxWidth().background(io.github.zaryob.fumiha.core.ui.PaperTint).padding(vertical = if (lying) 0.dp else 4.dp)) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { signsHeight = it.height }.background(signsGround).padding(vertical = if (lying) 0.dp else 4.dp)) {
             val across = if (lying) cells.size else 4
             cells.chunked(across).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(if (lying) 62.dp else 60.dp)) {

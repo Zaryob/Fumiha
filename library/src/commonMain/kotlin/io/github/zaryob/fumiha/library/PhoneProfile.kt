@@ -57,6 +57,7 @@ import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
@@ -208,7 +209,7 @@ private fun PhoneProfileEdit(state: UiState, modifier: Modifier) {
                 PhoneGenres(state)
             }
         }
-        Box(Modifier.fillMaxWidth().risenEdge(1.dp).background(Paper).padding(start = PhoneSide, end = PhoneSide, top = 12.dp, bottom = 16.dp)) {
+        Box(Modifier.fillMaxWidth().risenEdge(1.dp).background(Paper).clearOfHomeBar().padding(start = PhoneSide, end = PhoneSide, top = 12.dp, bottom = 16.dp)) {
             PhoneBigButton(stringResource(Res.string.catalog_save), "profileSave", Modifier.fillMaxWidth())
         }
     }

@@ -61,6 +61,7 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.outsideTap
 import io.github.zaryob.fumiha.core.ui.pressTone
@@ -228,14 +229,14 @@ private fun PhoneCalibreFeed(
             }
             val trouble = calibreTrouble(state, stringResource(Res.string.phone_calibre_download_failed))
                 ?: if (state.busy && asked.isEmpty()) stringResource(Res.string.phone_calibre_connecting) else null
-            if (trouble != null || first) Column(Modifier.fillMaxWidth().risenEdge().background(Paper)) {
+            if (trouble != null || first) Column(Modifier.fillMaxWidth().risenEdge().background(Paper).clearOfHomeBar()) {
                 if (trouble != null) PhoneCalibreTrouble(trouble, Modifier.padding(start = 20.dp, top = 14.dp, end = 20.dp, bottom = if (first) 2.dp else 16.dp))
                 if (first) PhoneButtonRow { PhoneButton(stringResource(Res.string.phone_calibre_change), "", Modifier.weight(1f), disabled = state.busy, onClick = onBack) }
             }
         }
         choosing?.let { entry ->
             Box(Modifier.fillMaxSize().outsideTap { choosing = null }, contentAlignment = Alignment.BottomCenter) {
-                Column(Modifier.fillMaxWidth().risenEdge().background(Paper).consumeBackgroundTaps().padding(bottom = 8.dp).testTag("calibre-formats")) {
+                Column(Modifier.fillMaxWidth().risenEdge().background(Paper).consumeBackgroundTaps().clearOfHomeBar().padding(bottom = 8.dp).testTag("calibre-formats")) {
                     Column(Modifier.padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PhoneLibText(stringResource(Res.string.phone_calibre_choose_format), 20, 25, FontWeight.ExtraBold)
                         PhoneLibText(entry.title, 15, 21, FontWeight.Normal, maxLines = 2)

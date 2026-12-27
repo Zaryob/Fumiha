@@ -62,6 +62,7 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.tr
@@ -586,7 +587,7 @@ private fun PhoneChoosing(state: UiState) {
                 }
             }
         }
-        MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).height(60.dp)) {
+        MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).clearOfHomeBar().height(60.dp)) {
             val any = picked.isNotEmpty()
             PhoneDeed("shelf", tr("Rafa ekle"), any) { dispatch("sheet:shelfpick") }
             PhoneDeed("bookmark", stringResource(Res.string.phone_lib_favorite), any) {

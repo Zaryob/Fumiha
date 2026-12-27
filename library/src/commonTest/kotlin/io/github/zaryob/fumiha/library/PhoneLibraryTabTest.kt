@@ -43,5 +43,6 @@ class PhoneLibraryTabTest {
         assertEquals(4, sideCoversAcross(482f))
         assertEquals(2, sideCoversAcross(322f))
         assertEquals(6, sideCoversAcross(800f))
+        assertEquals(4, sideCoversAcross(464f, least = 97f))
     }
 }

@@ -268,7 +268,6 @@ struct FumihaApp: App {
             FumihaSceneRoot(bridge: bridge)
                 .onOpenURL { url in bridge.handleIncomingURL(url) }
                 .ignoresSafeArea()
-                .preferredColorScheme(.light)
         }
     }
 }
@@ -308,7 +307,10 @@ struct FumihaComposeView: UIViewControllerRepresentable {
     let bridge: FumihaIosBridge
 
     func makeUIViewController(context: Context) -> UIViewController {
-        bridge.makeViewController()
+        let controller = bridge.makeViewController()
+        // The app is drawn light whatever the scene is asked for; see `lightStatusText`.
+        controller.overrideUserInterfaceStyle = .light
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}

@@ -13,6 +13,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.reader.pagePaper
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1276,12 +1278,16 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         epubInk.readAgain(slots.mapNotNull { (slot, strokes) -> slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to strokes } }.toMap())
     }
 
+    /** The flowing book whose page has been drawn since the reader opened, or 0. */
+    internal var drawnBook by mutableStateOf(0)
+
     fun epubScreen(signature: String, screen: Int) {
         if (!state.b("r.epub")) return
         val position = state.i("r.page")
         val book = state.i("r.book")
         // The chapter is laid out and drawn: a cover still waiting over it may go.
         BookOpening.pageShown(book)
+        drawnBook = book
         val own = epubInkSheet(epubInkLayout(signature), position, screen)
         val sheet = if (screen == 0) joinedSheet(book, own, shared = position) else own
         if (state.i("r.inkSheet") != sheet) state = state.update("r.inkSheet" to sheet)
@@ -1775,6 +1781,7 @@ private fun FumihaIosAppRoot(
             }
         }
     }
+    val readerCovers = remember(covers) { io.github.zaryob.fumiha.reader.ReaderCoverLoader(covers.revision, covers.load) }
     val profilePhoto = remember(platform) {
         ProfilePhotoLoader { name ->
             withContext(Dispatchers.Default) {
@@ -1797,6 +1804,12 @@ private fun FumihaIosAppRoot(
     )
     // No iPhone or iPad has an e-ink screen.
     io.github.zaryob.fumiha.core.ui.useLook(eInk = false)
+    val phone = isPhoneScreen()
+    val awaited = phone && pageAwaited(controller, state)
+    // On a phone the page's own ground goes on under the clock and behind the home bar.
+    val readerShown = phone && state.s("screen") == "reader" && !state.b("r.scrap.full")
+    PhoneStatusText(light = phone && (awaited && openingIsDark(state) || !awaited && readerShown && state.isNightMode()))
+    val screen = if (phone) phoneScreen() else null
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,
@@ -1806,6 +1819,8 @@ private fun FumihaIosAppRoot(
     ) {
         Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
+            io.github.zaryob.fumiha.core.ui.LocalScreenEdges provides (screen?.edges ?: io.github.zaryob.fumiha.core.ui.ScreenEdges()),
+            io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
             LocalPencilHover provides pencilHover,
             io.github.zaryob.fumiha.reader.LocalPageTurnsItself provides true,
             io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides io.github.zaryob.fumiha.reader.rememberPencilOnlyDrawing(),
@@ -1862,8 +1877,8 @@ private fun FumihaIosAppRoot(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Paper)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .background(if (readerShown) state.pagePaper() else Paper)
+                    .windowInsetsPadding(screen?.insets ?: WindowInsets.safeDrawing)
                     .onGloballyPositioned { rootOrigin = it.positionInRoot() }
                     .onSizeChanged { controller.updateOrientation(it.width > it.height) },
             ) {
@@ -1917,6 +1932,8 @@ private fun FumihaIosAppRoot(
                     }
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
                 }
+                // Until its first page is drawn a flowing book is an empty sheet: its cover stands there with the way out.
+                if (awaited) io.github.zaryob.fumiha.reader.OpeningScreen(state, Modifier.consumeBackgroundTaps())
                 io.github.zaryob.fumiha.library.BookOpeningOverlay()
                 io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                 io.github.zaryob.fumiha.library.SyncOfferDialog(state, controller.syncOfferGate)

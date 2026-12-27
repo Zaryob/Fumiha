@@ -80,6 +80,7 @@ import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.risenEdge
@@ -157,6 +158,7 @@ internal fun PhoneReaderMenu(
                 .imePadding()
                 .fillMaxHeight()
                 .registerOverlayBounds("readingPanel")
+                .intoEdges(Paper)
                 .background(Paper)
                 .consumeBackgroundTaps()
                 .padding(bottom = roundCornerRoom())
@@ -168,14 +170,19 @@ internal fun PhoneReaderMenu(
     val night = state.isNightMode() && panel.isEmpty()
     val ground = if (night) state.pagePaper() else Paper
     val ink = if (night) state.pageInkColor() else Ink
+    // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
+    val strip = !lying && !typing && ((panel !in lookPanels && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets)) &&
+        !(panel == "split" && selectionMenuIsSheet())) || state.menuOnSide())
     Column(
         modifier
             .fillMaxWidth()
             // A page number typed into the position row stays in sight above the keyboard.
             .imePadding()
             .registerOverlayBounds("readingPanel")
-            .background(ground)
             .risenEdge(1.dp)
+            // What lies at the foot goes on behind an iPhone's home bar.
+            .intoEdges(if (!strip) ground else if (night) NightStrip else PaperTint)
+            .background(ground)
             .consumeBackgroundTaps()
             .testTag("reader-menu"),
     ) {
@@ -238,8 +245,7 @@ internal fun PhoneReaderMenu(
             return@Column
         }
         val corner = roundCornerRoom()
-        // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
-        if (!typing && ((panel !in lookPanels && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets)) && !(panel == "split" && selectionMenuIsSheet())) || onSide)) MirroredRow(
+        if (strip) MirroredRow(
             Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
                 .padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),
