@@ -156,22 +156,40 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
                 return true
             }
             // Whose settings these are is said on the pages under this one, where they are set one by one.
-            PhonePageHead(tr("Görünüm"), back = null, note = "")
-            PhoneTypeSizeRow(state)
-            PhoneGroundTiles(state)
+            // The rows are ruled off from one edge of the screen to the other; beside another page the menu keeps its own margin.
+            val margins = if (state.menuOnSide()) 0.dp else 20.dp
+            Box(Modifier.padding(horizontal = margins).height(52.dp), contentAlignment = Alignment.Center) { PhonePageHead(tr("Görünüm"), back = null, note = "") }
+            Box(Modifier.padding(start = margins, top = 4.dp, end = margins, bottom = 12.dp)) { PhoneTypeSizeRow(state) }
+            Box(Modifier.padding(start = margins, top = 4.dp, end = margins, bottom = 14.dp)) { PhoneGroundTiles(state) }
+            @Composable
+            fun row(content: @Composable () -> Unit) = Box(
+                Modifier.fillMaxWidth().topRule(1.dp, Hairline).heightIn(min = 58.dp).padding(horizontal = margins, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) { content() }
             val line = lineSpacingPreset(state.n("r.f.line"))
             val steps = listOf(Res.string.reader_margin_narrow, Res.string.reader_preset_normal, Res.string.reader_margin_wide)
-            PhoneChoiceRow(tr("Satır aralığı"), steps.mapIndexed { index, label ->
-                val value = LINE_SPACING_PRESETS[index]
-                Choice(stringResource(label), "set:r.f.line:$value", line == value)
-            })
+            row {
+                PhoneChoiceRow(tr("Satır aralığı"), steps.mapIndexed { index, label ->
+                    val value = LINE_SPACING_PRESETS[index]
+                    Choice(stringResource(label), "set:r.f.line:$value", line == value)
+                })
+            }
             val margin = state.n("r.f.margin")
-            PhoneChoiceRow(tr("Kenar boşluğu"), steps.mapIndexed { index, label ->
-                val value = MARGIN_PRESETS[index]
-                Choice(stringResource(label), "set:r.f.margin:$value", abs(margin - value) <= 10)
-            })
-            MenuListRow(stringResource(Res.string.reader_look_type_more), "set:r.more:typography",
-                modifier = Modifier.testTag("reader-look-type"), lastRow = true)
+            row {
+                PhoneChoiceRow(tr("Kenar boşluğu"), steps.mapIndexed { index, label ->
+                    val value = MARGIN_PRESETS[index]
+                    Choice(stringResource(label), "set:r.f.margin:$value", abs(margin - value) <= 10)
+                })
+            }
+            val more = stringResource(Res.string.reader_look_type_more)
+            MirroredRow(
+                Modifier.fillMaxWidth().topRule(1.dp, Hairline).heightIn(min = 56.dp).testTag("reader-look-type")
+                    .semantics { contentDescription = more }.action("set:r.more:typography", role = Role.Button).padding(horizontal = margins, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(more, Modifier.weight(1f), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+                Text("›", color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont)
+            }
             return true
         }
     }
@@ -394,7 +412,7 @@ private fun PhoneChoiceRow(label: String, choices: List<Choice>) {
 private fun PhoneTypeSizeRow(state: UiState, height: Int = 52) {
     val label = tr("Yazı boyutu")
     val size = state.n("r.f.size")
-    MirroredRow(Modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(if (height < 52) 0.dp else 8.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(if (height < 52) 0.dp else 10.dp)) {
         @Composable
         fun letter(sign: String, delta: Int, type: Int, enabled: Boolean) = Box(
             Modifier.weight(1f).height(height.dp).alpha(if (enabled) 1f else .4f).background(Paper).border(1.dp, HairlineStrong)
@@ -403,7 +421,7 @@ private fun PhoneTypeSizeRow(state: UiState, height: Int = 52) {
             contentAlignment = Alignment.Center,
         ) { Text("A$sign", color = Ink, fontSize = type.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont) }
         letter("−", -1, 16, size > 12.0)
-        Text(stepValueText(size, 1.0), Modifier.widthIn(min = if (height < 52) 48.dp else 56.dp).testTag("reader-look-size").semantics { contentDescription = label },
+        Text(stepValueText(size, 1.0), Modifier.widthIn(min = if (height < 52) 48.dp else 64.dp).testTag("reader-look-size").semantics { contentDescription = label },
             color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, textAlign = TextAlign.Center)
         letter("+", 1, 23, size < 36.0)
     }
@@ -413,7 +431,7 @@ private fun PhoneTypeSizeRow(state: UiState, height: Int = 52) {
 @Composable
 private fun PhoneGroundTiles(state: UiState) {
     val active = state.readingBackground()
-    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
             // The book's own ground is shown as the book has it, whatever the menu around it wears.
             Triple("doc", Res.string.reader_bg_book, Color.White to Color(0xFF15171C)),
@@ -427,7 +445,7 @@ private fun PhoneGroundTiles(state: UiState) {
                 Modifier.weight(1f).semantics { contentDescription = label; selected = chosen }
                     .action("set:r.bg:$key", role = Role.Button),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(
                     // The chosen one stands in a frame a little off it, which shows around the dark ground too.

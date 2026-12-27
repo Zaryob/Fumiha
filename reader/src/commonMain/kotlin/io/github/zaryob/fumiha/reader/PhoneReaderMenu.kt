@@ -201,8 +201,8 @@ internal fun PhoneReaderMenu(
             // The typefaces and the spacing are lists too: their rows stand one on the other.
             val list = (panel == "more" && moreSub != PLACE_PAGE) || panel == "notebook" ||
                 (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone", "typography", "themes", "pdfTurn", ENCODING_PAGE))
-            // The first page of a flowing book's look is two rows from edge to edge on a phone on its side.
-            val sideLook = lying && !onSide && panel == "look" && moreSub.isEmpty() && flow && !book.fixed
+            // The first page of a flowing book's look is rows from edge to edge.
+            val frontLook = !onSide && panel == "look" && moreSub.isEmpty() && flow && !book.fixed
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
                 panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
@@ -216,10 +216,10 @@ internal fun PhoneReaderMenu(
             val wide = panel == "look" && moreSub.substringAfterLast('/') == ENCODING_PAGE
             Column(
                 panelBox
-                    .padding(horizontal = if (wide || sideLook) 0.dp else 20.dp, vertical = if (sideLook) 0.dp else if (list) 6.dp else 12.dp)
+                    .padding(horizontal = if (wide || frontLook) 0.dp else 20.dp, vertical = if (frontLook) 0.dp else if (list) 6.dp else 12.dp)
                     .clipToBounds()
                     .testTag("reader-menu-panel"),
-                verticalArrangement = Arrangement.spacedBy(if (list || sideLook) 0.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (list || frontLook) 0.dp else 10.dp),
             ) {
                 when {
                     panel == "more" && moreSub == PLACE_PAGE -> PhonePlacePage(state)
