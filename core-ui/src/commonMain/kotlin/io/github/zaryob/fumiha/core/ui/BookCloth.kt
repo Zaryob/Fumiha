@@ -128,6 +128,11 @@ fun learnBookCloth(id: Int, cover: ImageBitmap?) {
     if (cloth == null) bookCloths.remove(id) else if (bookCloths[id] != cloth) bookCloths[id] = cloth
 }
 
+/** Binds book [id], one that has no cover to take a cloth from, in [cloth]. */
+fun bindBook(id: Int, cloth: Cloth) {
+    if (bookCloths[id] != cloth) bookCloths[id] = cloth
+}
+
 /**
  * The cloth a notebook's cover of the colour kept as [hex] is drawn in. The colour that is kept is
  * never changed: six of the eight are matched to the cloth of the same name here, as they are

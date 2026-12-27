@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_tour_close_tour">Turu kapat</string>
+    <string name="phone_tour_skip">Bu adımı geç</string>
+    <string name="phone_tour_next">Sonraki</string>
+    <string name="phone_tour_close">Kapat</string>
+    <string name="phone_tour_finish">Bitir</string>
+    <string name="phone_tour_turn_title">Sağa dokun, sonraki sayfa. Sola dokun, önceki.</string>
+    <string name="phone_tour_turn_text">Kaydırmak da olur.</string>
+    <string name="phone_tour_menu_title">Alttaki satıra dokun, menü açılsın.</string>
+    <string name="phone_tour_menu_done">Oldu, menü bu.</string>
+    <string name="phone_tour_menu_done_text">Yazı boyutu Görünüm’de, kitabın sesi Dinle’de.</string>
+    <string name="phone_tour_mark_title">Bir cümleye basılı tut, sonra “Vurgula”ya bas.</string>
+    <string name="phone_tour_mark_done">Oldu, ilk vurgun.</string>
+    <string name="phone_tour_mark_done_text">Kendi kitaplarında da böyle yapılır.</string>
+    <string name="phone_tour_write_title">Kalem sayfaya, Defter kendi sayfana yazar.</string>
+    <string name="phone_tour_write_text">İkisi de menüde. Turu Ayarlar’dan yeniden açabilirsin.</string>
+    <string name="phone_tour_add_book">İlk kitabını ekle</string>
+    <string name="phone_tour_done">Oldu</string>
+</resources>

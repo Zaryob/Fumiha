@@ -102,6 +102,10 @@ data class TourPage(
     val markStyle: String,
     /** The sentence being read aloud, without sound, if any. */
     val spoken: String?,
+    /** Which of the four highlight colours the mark has. */
+    val markColor: Int = 0,
+    /** Whether the held words lie on the blue of a selection, in the place of the grey a place just found has. */
+    val heldInBlue: Boolean = false,
 )
 
 /** The host's reader, setting one page of the tour's book. */
@@ -126,6 +130,11 @@ fun DemoTourScreen(
     reading: UiState? = null,
     library: (@Composable (state: UiState, modifier: Modifier) -> Unit)? = null,
 ) {
+    // An upright phone has a shorter tour of its own, laid over the page it speaks of.
+    if (selectionMenuIsSheet()) {
+        PhoneTourScreen(onClose, page, modifier, reading)
+        return
+    }
     val texts = rememberTourTexts()
     val language = stringResource(Res.string.tour_language)
     // The person's settings as they were when the tour opened; nothing the app does meanwhile and
@@ -304,7 +313,7 @@ private fun TourReader(
 }
 
 @Composable
-private fun TourPageTouches(dispatch: (String) -> Unit, modifier: Modifier) {
+internal fun TourPageTouches(dispatch: (String) -> Unit, modifier: Modifier) {
     var travel by remember { mutableStateOf(0f) }
     Box(
         modifier
@@ -387,7 +396,7 @@ private fun TourNotebook(state: UiState, texts: DemoTourTexts, modifier: Modifie
 }
 
 @Composable
-private fun TourInk(showDemo: Boolean, modifier: Modifier) {
+internal fun TourInk(showDemo: Boolean, modifier: Modifier) {
     val dispatch = LocalDispatch.current
     // The stroke stays on the glass after the finger lifts, so the reader sees what they wrote
     // until the card moves on.
@@ -548,7 +557,7 @@ private fun UiState.speak(sentence: String): UiState =
     update("r.ttsFull" to sentence, "r.ttsSentence" to sentence)
 
 @Composable
-private fun rememberTourTexts(): DemoTourTexts = DemoTourTexts(
+internal fun rememberTourTexts(): DemoTourTexts = DemoTourTexts(
     book = stringResource(Res.string.tour_book_title),
     author = stringResource(Res.string.tour_book_author),
     chapter = stringResource(Res.string.tour_chapter),

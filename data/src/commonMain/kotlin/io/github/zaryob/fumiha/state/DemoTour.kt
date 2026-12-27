@@ -53,9 +53,13 @@ private val DEMO_TOUR_READING = listOf("r.f", "r.a", "r.bg", "r.night")
  * reader where the menu is. [reading] is the app's state, only read: its type and page settings are
  * copied, so the sample book is set as the person's own books are. Nothing is ever written back.
  */
-fun demoTourState(texts: DemoTourTexts, reading: UiState? = null): UiState {
+fun demoTourState(
+    texts: DemoTourTexts, reading: UiState? = null,
+    /** The number the sample book goes by, where it must not be one of the reader's own. */
+    bookId: Int = TOUR_BOOK,
+): UiState {
     val book = DemoBook(
-        id = TOUR_BOOK, t = texts.book, a = texts.author, f = "EPUB", p = 45, series = "", sn = 0,
+        id = bookId, t = texts.book, a = texts.author, f = "EPUB", p = 45, series = "", sn = 0,
         tags = emptyList(), mb = 0.4, dir = "", last = 0, added = 0, pages = 2,
         // A flowing book, like the books most readers bring: its page takes ink, and its look panel
         // holds the type size the second step asks for.
@@ -65,13 +69,13 @@ fun demoTourState(texts: DemoTourTexts, reading: UiState? = null): UiState {
     val notebooks = listOf(
         mapOf(
             "id" to TOUR_NOTEBOOK, "title" to texts.notebook, "template" to "dot", "count" to 1,
-            "book" to TOUR_BOOK, "bookTitle" to texts.book, "updated" to 0, "cover" to "",
+            "book" to bookId, "bookTitle" to texts.book, "updated" to 0, "cover" to "",
         ),
     )
     val entries = listOf(
         mapOf(
             "id" to TOUR_ENTRY, "noteId" to TOUR_NOTEBOOK, "kind" to "text",
-            "quote" to texts.quote, "bookId" to TOUR_BOOK, "bookTitle" to texts.book,
+            "quote" to texts.quote, "bookId" to bookId, "bookTitle" to texts.book,
             "page" to 2, "citation" to texts.citation,
         ),
     )
@@ -89,7 +93,7 @@ fun demoTourState(texts: DemoTourTexts, reading: UiState? = null): UiState {
         .copy(books = listOf(book), catalog = CatalogView(loading = false), openDocument = document)
         .update(
             "screen" to "reader",
-            "r.book" to TOUR_BOOK,
+            "r.book" to bookId,
             "r.page" to 1,
             "r.prev" to 1,
             "r.touch" to true,

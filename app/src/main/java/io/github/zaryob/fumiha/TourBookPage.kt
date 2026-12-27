@@ -21,7 +21,7 @@ internal fun TourBookPage(page: TourPage, modifier: Modifier) {
         )
     }
     val state = remember(page.state) { page.state.update("r.page" to 1) }
-    val marks = remember(page.marked, page.markStyle) {
+    val marks = remember(page.marked, page.markStyle, page.markColor, page.selected, page.heldInBlue) {
         listOfNotNull(
             page.marked?.let { sentence ->
                 ReaderAnnotation(
@@ -29,14 +29,22 @@ internal fun TourBookPage(page: TourPage, modifier: Modifier) {
                     target = TextTarget(page = 1, text = sentence),
                     note = "",
                     underline = page.markStyle == "line",
-                    colorIndex = 0,
+                    colorIndex = page.markColor,
+                    style = when (page.markStyle) {
+                        "line" -> "underline"
+                        "strike", "wavy" -> page.markStyle
+                        else -> "highlight"
+                    },
                 )
+            },
+            page.selected?.takeIf { page.heldInBlue }?.let { words ->
+                ReaderAnnotation(id = "tour-held", target = TextTarget(page = 1, text = words), note = "", underline = false, colorIndex = 1)
             },
         )
     }
     // A sentence read aloud is underlined as it is in every book; a held one is washed as a place
     // just found is.
-    val focus = (page.spoken ?: page.selected)?.let { TextTarget(page = 1, text = it) }
+    val focus = (page.spoken ?: page.selected.takeUnless { page.heldInBlue })?.let { TextTarget(page = 1, text = it) }
     val handle = remember(document) { PagedTextRenderHandle() }
     PagedTextPage(
         document = document,

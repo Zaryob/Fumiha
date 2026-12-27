@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import io.github.zaryob.fumiha.core.ui.WindowLayout
+import io.github.zaryob.fumiha.core.ui.useLook
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -55,6 +56,22 @@ class TourScreenComposeTest {
         // The last card speaks of no page: it only has to stay in the window.
         assertInside(width, height)
         onNodeWithTag("tour-add").assertExists()
+    }
+
+    /** An upright phone's tour is shorter, and its card rises over the page. */
+    private fun ComposeUiTest.walkThePhonesSteps(width: Float, height: Float) {
+        repeat(3) {
+            assertInside(width, height)
+            onNodeWithTag("tour-next").performClick()
+            waitForIdle()
+        }
+        assertInside(width, height)
+        onNodeWithTag("tour-add").assertExists()
+    }
+
+    private fun upright(run: () -> Unit) {
+        useLook(eInk = false)
+        try { run() } finally { useLook(eInk = true) }
     }
 
     private fun ComposeUiTest.screen(width: Dp, height: Dp, fontScale: Float) {
@@ -97,5 +114,21 @@ class TourScreenComposeTest {
     fun aLargeSystemFontKeepsTheCardInsideAndUnderThePage() = runComposeUiTest {
         screen(360.dp, 640.dp, 2f)
         walkAllSteps(360f, 640f)
+    }
+
+    @Test
+    fun anUprightPhoneKeepsItsOwnCardInside() = upright {
+        runComposeUiTest {
+            screen(360.dp, 640.dp, 1f)
+            walkThePhonesSteps(360f, 640f)
+        }
+    }
+
+    @Test
+    fun anUprightPhoneWithALargeSystemFontKeepsItsOwnCardInside() = upright {
+        runComposeUiTest {
+            screen(360.dp, 640.dp, 2f)
+            walkThePhonesSteps(360f, 640f)
+        }
     }
 }

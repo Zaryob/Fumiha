@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_tour_close_tour">Close tour</string>
+    <string name="phone_tour_skip">Skip this step</string>
+    <string name="phone_tour_next">Next</string>
+    <string name="phone_tour_close">Close</string>
+    <string name="phone_tour_finish">Finish</string>
+    <string name="phone_tour_turn_title">Tap the right side for the next page, the left for the one before.</string>
+    <string name="phone_tour_turn_text">Swiping works too.</string>
+    <string name="phone_tour_menu_title">Tap the line at the foot to open the menu.</string>
+    <string name="phone_tour_menu_done">There, that is the menu.</string>
+    <string name="phone_tour_menu_done_text">The type size is in Appearance, the book’s voice in Listen.</string>
+    <string name="phone_tour_mark_title">Hold a sentence, then tap “Highlight”.</string>
+    <string name="phone_tour_mark_done">There, your first highlight.</string>
+    <string name="phone_tour_mark_done_text">It works the same way in your own books.</string>
+    <string name="phone_tour_write_title">The pen writes on the page, Notebook on a page of your own.</string>
+    <string name="phone_tour_write_text">Both are in the menu. You can open the tour again from Settings.</string>
+    <string name="phone_tour_add_book">Add your first book</string>
+    <string name="phone_tour_done">Done</string>
+</resources>
