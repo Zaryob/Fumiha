@@ -136,9 +136,7 @@ internal data class PhoneTour(
 private const val PHONE_TOUR_BOOK = -4646
 
 /** A slow line drawn by hand under a few words, across and down in parts of its own box. */
-private val WrittenLine = listOf(
-    0f to .35f, .12f to .15f, .27f to .45f, .41f to .8f, .55f to .55f, .7f to .85f, .85f to .5f, 1f to .7f,
-)
+private val WrittenLine = listOf(0f to .35f, .16f to .6f, .4f to .75f, .62f to .55f, .82f to .5f, 1f to .3f)
 
 /**
  * The tour on an upright phone: the sample book fills the screen as a book does, and a card that
@@ -262,12 +260,14 @@ private fun PhoneTourRing(modifier: Modifier) {
 @Composable
 private fun PhoneTourWriting(modifier: Modifier) {
     Canvas(modifier) {
-        val path = Path()
-        WrittenLine.forEachIndexed { index, (x, y) ->
-            val at = Offset(x * size.width, y * size.height)
-            if (index == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
+        val at = WrittenLine.map { (x, y) -> Offset(x * size.width, y * size.height) }
+        val path = Path().apply {
+            moveTo(at[0].x, at[0].y)
+            // Bent through the middles between the points, so the line has no corners.
+            for (i in 1 until at.lastIndex) quadraticTo(at[i].x, at[i].y, (at[i].x + at[i + 1].x) / 2, (at[i].y + at[i + 1].y) / 2)
+            lineTo(at.last().x, at.last().y)
         }
-        drawPath(path, Ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, Ink, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
