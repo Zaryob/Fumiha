@@ -559,6 +559,9 @@ private fun ReadingScreen(
     LaunchedEffect(menu) { if (menu) notebookFrame?.close() }
     // The contents take the whole screen of a phone on its side, the bar's part of it too.
     val sideContents = sidePhone && contents && !state.menuOnSide() && !fullNotebook && !indexStandsInPanel
+    // On a phone the pen's bar is one of its own: down the edge of a phone on its side, in the bar's place.
+    val phonePen = phoneMenu && pen && state.penExpanded() && penSupported && state.i("r.pdf.grid") <= 1 && !toolOpen && !fullNotebook
+    val sidePen = sidePhone && phonePen && !menu && !state.liveNoteOpen() && !(notebook != null && notebookBesideBook(split, window.threePanels))
     val topBarShown = !sideBar && ((menu && !phoneMenu) || notebookMenu) && !fullNotebook && !(contents && indexStandsInPanel)
     val pageShift = if (topBarShown) topBarHeight else 0
     // A touch on either of two pages shuts the menu, whichever page or notebook it was opened for.
@@ -572,6 +575,8 @@ private fun ReadingScreen(
         sideBar = sideBar,
         bar = {
             if (!sidePhone || fullNotebook) ReaderSideBar(state)
+            // With the pen out its own strip stands in the bar's place, and Done brings the bar back.
+            else if (sidePen) PhonePenStrip(bookPhonePen(state), upright = true, Modifier.registerOverlayBounds("penBar").sideEdge(LocalLayoutDirection.current == LayoutDirection.Rtl).fillMaxHeight())
             else PhoneSideBar(
                 state, menu = menu, speaking = tts && !menu,
                 // Beside a notebook the pen is the notebook's own button.
@@ -977,7 +982,7 @@ private fun ReadingScreen(
                 // A book's pages laid out small to choose from are not written on: no pen button there.
                 val choosingPage = live && state.i("r.pdf.grid") > 1
                 // On a phone on its side the pen is a button of the bar, so no round one lies over the words.
-                val penInBar = sidePhone && !pen && !state.b("r.quick")
+                val penInBar = sidePhone && (penAllowed || !state.b("r.quick"))
                 val showFloating = !penInBar && tabs?.penAway != true && !toolOpen && !notebookInView && !choosingPage &&
                     (penAllowed || state.b("r.quick")) &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
@@ -987,7 +992,19 @@ private fun ReadingScreen(
                 if (notebookInView && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty()) {
                     notebook?.invoke(Modifier.fillMaxSize().padding(bottom = footerHeight), "pen")
                 }
-                if (showFloating && expanded && penAllowed && !sideDock) {
+                val phoneDock = if (tabletopActive) "bottom" else phonePenDock(state.s("r.pen.dock"), state.fabSide())
+                if (sidePen) {
+                    // The strip itself is in the reader's bar; here is what opens beside it.
+                    Box(Modifier.fillMaxSize(), contentAlignment = if (rtl) Alignment.BottomStart else Alignment.BottomEnd) {
+                        PhonePenBeside(bookPhonePen(state), minOf(viewportHeight, PhoneSideSheetHeight), null, Modifier.fillMaxHeight())
+                    }
+                } else if (showFloating && phonePen) {
+                    val bar = bookPhonePen(state)
+                    when (phoneDock) {
+                        "top", "bottom" -> PhonePenBar(bar, phoneDock, viewportHeight, Modifier.align(if (phoneDock == "top") Alignment.TopCenter else Alignment.BottomCenter))
+                        else -> PhonePenUpright(bar, phoneDock, viewportHeight, Modifier.align(Alignment.Center))
+                    }
+                } else if (showFloating && expanded && penAllowed && !sideDock) {
                     val bottomPad = if (effectivePenDock == "bottom") footerHeight + 12.dp else 0.dp
                     val penAlignment = when (effectivePenDock) {
                         "top" -> Alignment.TopCenter
@@ -1153,8 +1170,9 @@ private fun ReadingScreen(
             val cropSheet = state.b("r.pdf.cropSelect") && phoneReader()
             if (cropSheet) PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter))
             val message = (if (cropSheet) "" else tr(state.s("msg"))).ifEmpty {
-                if (showFillHint && !menuUp && state.penPanel() == null) stringResource(Res.string.reader_pen_fill_hint) else ""
+                if (showFillHint && !menuUp && !phonePen && state.penPanel() == null) stringResource(Res.string.reader_pen_fill_hint) else ""
             }
+            val penFoot = if (phonePen && !sidePhone && !menuUp && phonePenDock(state.s("r.pen.dock"), state.fabSide()) == "bottom") PhonePenRoom + roundCornerRoom() else 0.dp
             if (message.isNotEmpty()) {
                 val toast = !menuUp && state.s("r.scrapToast.noteId").isNotEmpty()
                 val atBottom = !menuUp && filling && effectivePenDock == "top" && !toast
@@ -1166,7 +1184,7 @@ private fun ReadingScreen(
                 // On a phone what has just happened is said over the foot of the page, as the offers to take it back are.
                 val hint = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select")
                 if (live && phoneReader() && !hint) PhoneNotice(message, (if (menuUp) Modifier.align(Alignment.TopCenter).then(underTopBar).padding(top = 12.dp)
-                    else Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + if (toast) 72.dp else 8.dp)).testTag("reader-message"))
+                    else Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(footerHeight, penFoot) + if (toast) 72.dp else 8.dp)).testTag("reader-message"))
                 else Box(position.padding(horizontal = 16.dp)
                     .widthIn(max = 560.dp)
                     .heightIn(min = 48.dp)

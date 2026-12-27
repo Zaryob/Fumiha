@@ -398,6 +398,32 @@ internal fun BoxScope.FloatingTools(
 /** A bar this long holds every tool a phone keeps folded away on its upright screen. */
 private val WHOLE_BAR = 560.dp
 
+/** Whether the reader's pen has a step to take back or to bring forward, and on which page. */
+internal class PenSteps(val hasUndo: Boolean, val hasRedo: Boolean, val undoAction: String, val redoAction: String)
+
+internal fun UiState.penSteps(): PenSteps {
+    val live = catalog != null
+    val inkPath = io.github.zaryob.fumiha.state.inkPath(i("r.book"), inkSheet())
+    val pageUndo = if (live) b("r.inkHistory.$inkPath.undo") else (canUndoInk() || hasInk())
+    val pageRedo = if (live) b("r.inkHistory.$inkPath.redo") else canRedoInk()
+    // With a page of a book beside this one the pen writes on both. Undo starts from the page
+    // written on last, and goes on to the other when that one has nothing left to take back.
+    val sidePath = sideInkPath()
+    val sideShown = live && sideHasPages() && sidePath != inkPath
+    val sideUndo = sideShown && b("r.inkHistory.$sidePath.undo")
+    val sideRedo = sideShown && b("r.inkHistory.$sidePath.redo")
+    val sideLast = s("r.pen.surface") == "side"
+    val undoOnSide = sideUndo && (sideLast || !pageUndo)
+    val redoOnSide = sideRedo && (sideLast || !pageRedo)
+    return PenSteps(
+        // With a second book beside this one the same holds: its reader says whether it has a step to take back.
+        hasUndo = pageUndo || sideUndo || (besideReader() && b("r.compare.undo")),
+        hasRedo = pageRedo || sideRedo || (besideReader() && b("r.compare.redo")),
+        undoAction = if (undoOnSide) "side:undo:page" else "undo:page",
+        redoAction = if (redoOnSide) "side:redo:page" else "redo:page",
+    )
+}
+
 /**
  * Floating pen tools: a collapsed pen button, or the bar with its settings panel on the side that
  * faces the page. The bar and the panel register separate overlay bounds, so on BOOX each is
@@ -412,24 +438,10 @@ internal fun PenBar(
     dockOverride: String? = null,
     anchoredEnd: Boolean? = null,
 ) {
-    val live = state.catalog != null
-    val book = state.i("r.book")
-    val inkPath = io.github.zaryob.fumiha.state.inkPath(book, state.inkSheet())
+    val steps = state.penSteps()
     val hasInk = state.hasInk()
-    val pageUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else (state.canUndoInk() || hasInk)
-    val pageRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.canRedoInk()
-    // With a page of a book beside this one the pen writes on both. Undo starts from the page
-    // written on last, and goes on to the other when that one has nothing left to take back.
-    val sidePath = state.sideInkPath()
-    val sideShown = live && state.sideHasPages() && sidePath != inkPath
-    val sideUndo = sideShown && state.b("r.inkHistory.$sidePath.undo")
-    val sideRedo = sideShown && state.b("r.inkHistory.$sidePath.redo")
-    val sideLast = state.s("r.pen.surface") == "side"
-    val undoOnSide = sideUndo && (sideLast || !pageUndo)
-    val redoOnSide = sideRedo && (sideLast || !pageRedo)
-    // With a second book beside this one the same holds: its reader says whether it has a step to take back.
-    val hasUndo = pageUndo || sideUndo || (state.besideReader() && state.b("r.compare.undo"))
-    val hasRedo = pageRedo || sideRedo || (state.besideReader() && state.b("r.compare.redo"))
+    val hasUndo = steps.hasUndo
+    val hasRedo = steps.hasRedo
     val tool = state.s("r.pen.tool")
     val dock = dockOverride ?: state.penDock()
     val tag = if (tool == "eraser") "reader-eraser" else "reader-pen"
@@ -445,8 +457,8 @@ internal fun PenBar(
             maxLength = length,
             reversed = anchoredEnd == true,
             floating = anchoredEnd != null,
-            undoAction = if (undoOnSide) "side:undo:page" else "undo:page",
-            redoAction = if (redoOnSide) "side:redo:page" else "redo:page",
+            undoAction = steps.undoAction,
+            redoAction = steps.redoAction,
             hasUndo = hasUndo,
             hasRedo = hasRedo,
         )
@@ -715,6 +727,53 @@ fun NotePenBar(
     LaunchedEffect(tool) {
         if (panel == "shapes" && tool == "fill") panel = "fill" else if (panel == "fill" && tool != "fill") panel = "shapes".takeIf { tool == "shapes" }
     }
+    // On a phone a notebook's page has the bar a book's page has.
+    val alone = state.b("r.scrap.full") || state.s("screen") != "reader"
+    if (head != null && phoneReader() && (alone || !phoneOnSide())) {
+        val take = { slot: Int, settings: Boolean ->
+            onTakePen()
+            val own = penInHand && slot == state.i("r.pen.slot") && tool == state.penPreset(slot).tool
+            if (!own) dispatch("penPick:$slot")
+            panel = "style".takeIf { settings || (own && panel != "style") }
+        }
+        val told: (String) -> Unit = { action ->
+            val value = action.substringAfter(':', "")
+            when (action.substringBefore(':')) {
+                "penPreset" -> take(value.toInt(), false)
+                "penTool" -> {
+                    onTakePen()
+                    val own = penInHand && tool == value
+                    if (!own) dispatch("set:r.pen.tool:$value")
+                    panel = value.takeIf { own && panel != value }
+                }
+                "penShape", "penDash" -> {
+                    onTakePen()
+                    val shape = action.startsWith("penShape")
+                    dispatch(if (shape) "set:r.pen.shape:$value" else "set:r.pen.dash:$value")
+                    dispatch("set:r.pen.tool:shapes")
+                    if (shape) panel = null
+                }
+                "penSub" -> panel = value
+                "penFold" -> panel = null
+                "pendone" -> {
+                    panel = null
+                    onClose?.invoke()
+                }
+                "penPresetAdd" -> {
+                    onTakePen()
+                    dispatch(action)
+                    panel = "style"
+                }
+                else -> dispatch(action)
+            }
+        }
+        PhoneNotePenBar(
+            PhonePen(state, panel, undoAction, redoAction, canUndo, canRedo, hasInk, clearAction, inHand = penInHand, tool = state.notebookTool(),
+                head = head, name = "notePenBar", openPen = { take(it, true) }),
+            told, modifier, barModifier,
+        )
+        return
+    }
     val strip: @Composable () -> Unit = {
         // Select and Text stay put at the bar's head while the pens scroll: on a short bar they
         // are the two tools that must never be out of sight.
@@ -894,6 +953,12 @@ fun NotePenBar(
  */
 @Composable
 fun PenBarWordButton(icon: String, label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    // On a phone it stands among the tools, or in the row over them, as one of their cells.
+    val shut = LocalPhoneToolCells.current
+    if (shut != null) return PhoneToolCell(icon, label, Modifier.testTag(tag), selected) {
+        onClick()
+        shut()
+    }
     val fg = if (selected) Paper else Ink
     Column(
         Modifier
@@ -955,7 +1020,7 @@ private fun foldIcon(side: String): String = "collapse"
  * hand its own tools follow on the same bar, so the pen and eraser shortcuts step aside for them.
  */
 @Composable
-private fun shortcutEntries(state: UiState, penSupported: Boolean, cell: Dp, penSection: Boolean): List<@Composable () -> Unit> {
+internal fun shortcutEntries(state: UiState, penSupported: Boolean, cell: Dp, penSection: Boolean): List<@Composable () -> Unit> {
     if (!state.b("r.quick")) return emptyList()
     val live = state.catalog != null
     val activeBookFixed = state.books.firstOrNull { it.id == state.i("r.book") }?.fixed == true
@@ -1095,10 +1160,10 @@ private fun PenBarButton(
     }
 }
 
-private fun UiState.displayInk(hex: String): Color = if (color || hex in NeutralInk) swatch(hex) else Ink
+internal fun UiState.displayInk(hex: String): Color = if (color || hex in NeutralInk) swatch(hex) else Ink
 
 @Composable
-private fun penTipLabel(tip: String): String = when (tip) {
+internal fun penTipLabel(tip: String): String = when (tip) {
     "brush" -> tr("Fırça")
     "ballpoint" -> stringResource(Res.string.reader_pen_ballpoint)
     "pencil" -> stringResource(Res.string.reader_pen_pencil)
@@ -1117,7 +1182,7 @@ private fun penToolIcon(tool: String): String = when (tool) {
     else -> penTipIcon(tool)
 }
 
-private fun penTipIcon(tip: String): String = when (tip) {
+internal fun penTipIcon(tip: String): String = when (tip) {
     "brush" -> "tipBrush"
     "ballpoint" -> "tipBallpoint"
     "pencil" -> "tipPencil"
@@ -1365,7 +1430,11 @@ private fun PenTips(tool: String) {
  * gesture drops the preview so the last saved value shows again.
  */
 @Composable
-private fun PenWidthSlider(committed: Int, shown: Int, onPreview: (Int?) -> Unit, onCommit: (Int) -> Unit) {
+internal fun PenWidthSlider(
+    committed: Int, shown: Int, onPreview: (Int?) -> Unit, onCommit: (Int) -> Unit, modifier: Modifier = Modifier,
+    /** A phone's sliders are an even line filled up to the knob; null draws the tapered rail. */
+    flat: Color? = null,
+) {
     val label = tr("Kalınlık")
     val valueText = stringResource(Res.string.reader_pen_width_value, shown)
     val saved by rememberUpdatedState(committed)
@@ -1378,8 +1447,9 @@ private fun PenWidthSlider(committed: Int, shown: Int, onPreview: (Int?) -> Unit
         if (next != saved) commit(next)
         return true
     }
+    val rest = io.github.zaryob.fumiha.core.ui.Hairline
     Canvas(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(48.dp)
             .testTag("reader-pen-width")
@@ -1439,6 +1509,17 @@ private fun PenWidthSlider(committed: Int, shown: Int, onPreview: (Int?) -> Unit
         val centerY = size.height / 2f
         val start = radius
         val end = size.width - radius
+        if (flat != null) {
+            val knob = Offset(start + penWidthFraction(shown) * (end - start), centerY)
+            val line = 6.dp.toPx()
+            drawRect(rest, Offset(start, centerY - line / 2), Size(end - start, line))
+            drawRect(flat, Offset(start, centerY - line / 2), Size(knob.x - start, line))
+            drawCircle(Color(0x3315171C), 13.dp.toPx(), knob + Offset(0f, 1.5.dp.toPx()))
+            drawCircle(flat, 12.dp.toPx(), knob)
+            drawCircle(Color.White, 5.5.dp.toPx(), knob)
+            if (focused) drawCircle(Ink, 16.dp.toPx(), knob, style = Stroke(2.dp.toPx()))
+            return@Canvas
+        }
         val thin = 1.dp.toPx()
         val thick = 7.dp.toPx()
         val rail = Path().apply {
@@ -1455,11 +1536,14 @@ private fun PenWidthSlider(committed: Int, shown: Int, onPreview: (Int?) -> Unit
     }
 }
 
+/** The colours a pen can write in: the palette, or on a screen without colour its greys. */
+internal fun penColours(state: UiState): List<Pair<String, String>> = if (state.color) penPalette16 else listOf(
+    "#1E1D1B" to "Siyah", "#555555" to "Koyu gri", "#8C867C" to "Gri", "#F2EFE9" to "Beyaz",
+)
+
 @Composable
 private fun PenColorRow(state: UiState) {
-    val colors = if (state.color) penPalette16 else listOf(
-        "#1E1D1B" to "Siyah", "#555555" to "Koyu gri", "#8C867C" to "Gri", "#F2EFE9" to "Beyaz",
-    )
+    val colors = penColours(state)
     val active = state.s("r.pen.color", "#1E1D1B")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         colors.chunked(4).forEach { rowColors ->
@@ -1650,7 +1734,7 @@ private fun PanelButton(label: String, filled: Boolean, tag: String, onClick: ()
 
 /** The shape as it is drawn: the same picture in the list and, once picked, on the bar. */
 @Composable
-private fun PenShapeGlyph(shape: String, color: Color, modifier: Modifier) {
+internal fun PenShapeGlyph(shape: String, color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         val pad = 3.dp.toPx()
@@ -1667,7 +1751,7 @@ private fun PenShapeGlyph(shape: String, color: Color, modifier: Modifier) {
 
 /** A line style as it looks: a short run of the line drawn in it. */
 @Composable
-private fun LineStyleGlyph(style: String, color: Color, modifier: Modifier) {
+internal fun LineStyleGlyph(style: String, color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val width = 2.dp.toPx()
         val y = size.height / 2f
@@ -1677,7 +1761,7 @@ private fun LineStyleGlyph(style: String, color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun penShapeLabel(shape: String): String = stringResource(when (shape) {
+internal fun penShapeLabel(shape: String): String = stringResource(when (shape) {
     "wave" -> Res.string.reader_pen_shape_wave
     "arrow" -> Res.string.reader_pen_shape_arrow
     "triangle" -> Res.string.reader_pen_shape_triangle
@@ -1690,7 +1774,7 @@ private fun penShapeLabel(shape: String): String = stringResource(when (shape) {
 })
 
 @Composable
-private fun lineStyleLabel(style: String): String = stringResource(when (style) {
+internal fun lineStyleLabel(style: String): String = stringResource(when (style) {
     "dot" -> Res.string.reader_pen_line_dot
     "dash" -> Res.string.reader_pen_line_dash
     "longdash" -> Res.string.reader_pen_line_longdash

@@ -564,4 +564,27 @@
     <string name="reader_split_close_tab">%1$s sekmesini kapat</string>
     <string name="reader_split_translation_failed">Sayfa çevrilemedi.</string>
     <string name="reader_split_translation_failed_body">Bu dilin çevirisi yanıt vermedi. Birazdan yeniden dene.</string>
+    <string name="reader_phone_pen_tools">Araçlar</string>
+    <string name="reader_phone_pen_bar_place">Çubuk nerede dursun</string>
+    <string name="reader_phone_pen_bar_foot">Altta</string>
+    <string name="reader_phone_pen_bar_head">Üstte</string>
+    <string name="reader_phone_pen_bar_left">Solda</string>
+    <string name="reader_phone_pen_bar_right">Sağda</string>
+    <string name="reader_phone_pen_fill_short">Doldur</string>
+    <string name="reader_phone_pen_text_short">Metin</string>
+    <string name="reader_phone_pen_scribble_short">Karalayınca sil</string>
+    <string name="reader_phone_pen_circle_short">Daire çizince vurgula</string>
+    <string name="reader_phone_pen_fill_touch">Kapalı bir şeklin içine dokun</string>
+    <string name="reader_phone_pen_tool_leave">Bu aracı bırak</string>
+    <string name="reader_phone_pen_colour_choose">Renk seç</string>
+    <string name="reader_phone_pen_erase_stroke">Çizgiyi sil</string>
+    <string name="reader_phone_pen_erase_stroke_note">Dokunduğun çizgi bütün olarak gider</string>
+    <string name="reader_phone_pen_erase_touched">Değdiğin yeri sil</string>
+    <string name="reader_phone_pen_erase_area">Çevrelediğin alanı sil</string>
+    <string name="reader_phone_pen_erase_page">Sayfadaki bütün çizimleri sil</string>
+    <string name="reader_phone_pen_nib_round">Yuvarlak uç</string>
+    <string name="reader_phone_pen_fountain_short">Dolma</string>
+    <string name="reader_phone_pen_ballpoint_short">Tükenmez</string>
+    <string name="reader_phone_pen_charcoal_short">Kömür</string>
+    <string name="reader_note_kept">Not saklandı</string>
 </resources>

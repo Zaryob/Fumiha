@@ -565,4 +565,27 @@
     <string name="reader_split_close_tab">Close the %1$s tab</string>
     <string name="reader_split_translation_failed">The page was not translated.</string>
     <string name="reader_split_translation_failed_body">The translation of this language did not answer. Try again in a little while.</string>
+    <string name="reader_phone_pen_tools">Tools</string>
+    <string name="reader_phone_pen_bar_place">Where the bar stands</string>
+    <string name="reader_phone_pen_bar_foot">Bottom</string>
+    <string name="reader_phone_pen_bar_head">Top</string>
+    <string name="reader_phone_pen_bar_left">Left</string>
+    <string name="reader_phone_pen_bar_right">Right</string>
+    <string name="reader_phone_pen_fill_short">Fill</string>
+    <string name="reader_phone_pen_text_short">Text</string>
+    <string name="reader_phone_pen_scribble_short">Erase by scribbling</string>
+    <string name="reader_phone_pen_circle_short">Highlight by circling</string>
+    <string name="reader_phone_pen_fill_touch">Touch inside a closed shape</string>
+    <string name="reader_phone_pen_tool_leave">Put this tool down</string>
+    <string name="reader_phone_pen_colour_choose">Choose a colour</string>
+    <string name="reader_phone_pen_erase_stroke">Erase the line</string>
+    <string name="reader_phone_pen_erase_stroke_note">The whole line you touch goes</string>
+    <string name="reader_phone_pen_erase_touched">Erase where you touch</string>
+    <string name="reader_phone_pen_erase_area">Erase what you circle</string>
+    <string name="reader_phone_pen_erase_page">Erase all drawings on the page</string>
+    <string name="reader_phone_pen_nib_round">Round nib</string>
+    <string name="reader_phone_pen_fountain_short">Fountain</string>
+    <string name="reader_phone_pen_ballpoint_short">Ballpoint</string>
+    <string name="reader_phone_pen_charcoal_short">Charcoal</string>
+    <string name="reader_note_kept">Note kept</string>
 </resources>

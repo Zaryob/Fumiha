@@ -559,4 +559,27 @@
     <string name="reader_split_close_tab">「%1$s」のタブを閉じる</string>
     <string name="reader_split_translation_failed">ページを翻訳できませんでした。</string>
     <string name="reader_split_translation_failed_body">この言語の翻訳が応答しませんでした。少ししてからもう一度お試しください。</string>
+    <string name="reader_phone_pen_tools">ツール</string>
+    <string name="reader_phone_pen_bar_place">バーの位置</string>
+    <string name="reader_phone_pen_bar_foot">下</string>
+    <string name="reader_phone_pen_bar_head">上</string>
+    <string name="reader_phone_pen_bar_left">左</string>
+    <string name="reader_phone_pen_bar_right">右</string>
+    <string name="reader_phone_pen_fill_short">塗る</string>
+    <string name="reader_phone_pen_text_short">テキスト</string>
+    <string name="reader_phone_pen_scribble_short">なぐり書きで消す</string>
+    <string name="reader_phone_pen_circle_short">囲んでハイライト</string>
+    <string name="reader_phone_pen_fill_touch">閉じた図形の中をタッチ</string>
+    <string name="reader_phone_pen_tool_leave">このツールをやめる</string>
+    <string name="reader_phone_pen_colour_choose">色を選ぶ</string>
+    <string name="reader_phone_pen_erase_stroke">線を消す</string>
+    <string name="reader_phone_pen_erase_stroke_note">触れた線がまるごと消えます</string>
+    <string name="reader_phone_pen_erase_touched">触れたところを消す</string>
+    <string name="reader_phone_pen_erase_area">囲んだところを消す</string>
+    <string name="reader_phone_pen_erase_page">ページの書き込みをすべて消す</string>
+    <string name="reader_phone_pen_nib_round">丸いペン先</string>
+    <string name="reader_phone_pen_fountain_short">万年筆</string>
+    <string name="reader_phone_pen_ballpoint_short">ボールペン</string>
+    <string name="reader_phone_pen_charcoal_short">木炭</string>
+    <string name="reader_note_kept">ノートを保存しました</string>
 </resources>
