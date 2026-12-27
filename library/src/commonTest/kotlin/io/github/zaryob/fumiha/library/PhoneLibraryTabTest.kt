@@ -37,4 +37,11 @@ class PhoneLibraryTabTest {
         assertEquals(3, coversAcross(430f))
         assertEquals(4, coversAcross(560f))
     }
+
+    @Test fun coversBesideTheBookBeingRead() {
+        // What is left of 800 and 640 dp beside the bar and the book being read, and a page of its own.
+        assertEquals(4, sideCoversAcross(482f))
+        assertEquals(2, sideCoversAcross(322f))
+        assertEquals(6, sideCoversAcross(800f))
+    }
 }

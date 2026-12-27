@@ -321,7 +321,7 @@ internal fun PhoneMeter(fraction: Float, modifier: Modifier = Modifier) = Box(mo
 
 /** What rises from the foot of a phone's page to ask something: the question, what it means, and the answers side by side. */
 @Composable
-internal fun PhoneQuestion(title: String, text: String, modifier: Modifier = Modifier, answers: @Composable RowScope.() -> Unit) = Column(
+internal fun PhoneQuestion(title: String, text: String, modifier: Modifier = Modifier, answers: @Composable RowScope.() -> Unit) = if (phoneLibraryOnSide()) PhoneSideQuestion(title, text, modifier, answers) else Column(
     modifier.fillMaxWidth().risenEdge(1.dp).background(Paper),
 ) {
     Column(Modifier.padding(start = PhoneSide, end = PhoneSide, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

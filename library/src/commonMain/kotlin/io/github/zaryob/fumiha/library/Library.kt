@@ -194,10 +194,16 @@ private fun FumihaRailShell(
         // On a phone each of these pages has a head of its own, and the ways between them are along the foot.
         val phone = phoneLibrary()
         if (!phone && (screen == "library" || (screen == "notes" && !notebookOpen))) HomeTopBar(state, screen)
-        content(Modifier.weight(1f).fillMaxWidth())
-        val tab = if (!phone) null else if (screen == "notes") "notes".takeUnless { notebookOpen } else state.phoneTab()
         // While something is typed the keyboard has the foot of the screen.
-        if (tab != null && WindowInsets.ime.getBottom(LocalDensity.current) == 0) PhoneHomeBar(tab)
+        val tab = if (!phone || WindowInsets.ime.getBottom(LocalDensity.current) > 0) null
+        else if (screen == "notes") "notes".takeUnless { notebookOpen } else state.phoneTab()
+        // A phone on its side has the same ways down one edge, where the height is left to the page.
+        val beside = tab != null && phoneLibraryOnSide()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            content(Modifier.fillMaxSize().then(if (beside) Modifier.besideHomeBar() else Modifier))
+            if (tab != null && beside) PhoneSideHomeBar(tab, Modifier.align(homeBarEdge()))
+        }
+        if (tab != null && !beside) PhoneHomeBar(tab)
     }
 }
 

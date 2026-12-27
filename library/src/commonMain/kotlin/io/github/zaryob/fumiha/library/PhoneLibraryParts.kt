@@ -82,13 +82,13 @@ import io.github.zaryob.fumiha.core.ui.tr
  */
 
 /**
- * A phone held upright that is not e-ink. The library has screens of its own there; a tablet, an
- * e-ink screen of any size and a phone on its side keep the ones they have.
+ * A phone that is not e-ink, held either way. The library has screens of its own there; a tablet
+ * and an e-ink screen of any size keep the ones they have. [phoneLibraryOnSide] tells it lying down.
  */
 @Composable
 internal fun phoneLibrary(): Boolean {
     val window = LocalWindowLayout.current
-    return currentLook.shadows && !LocalEInk.current && window.isSpecified && window.isSmallScreen && !window.usesSideBar
+    return currentLook.shadows && !LocalEInk.current && window.isSpecified && window.isSmallScreen
 }
 
 /** Text in the app's own face, with its size and the height of its line. */
@@ -274,6 +274,7 @@ internal fun PhoneField(
     icon: String? = "search",
     /** Ready to type in as soon as it is shown. */
     focused: Boolean = false,
+    height: Dp = 52.dp,
     ime: ImeAction = ImeAction.Search,
     onDone: () -> Unit = {},
 ) {
@@ -292,7 +293,7 @@ internal fun PhoneField(
     val style = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
     BasicTextField(
         input, ::take,
-        modifier.fillMaxWidth().height(52.dp).focusRequester(requester).onFocusChanged { typing = it.isFocused }.background(PaperTint)
+        modifier.fillMaxWidth().height(height).focusRequester(requester).onFocusChanged { typing = it.isFocused }.background(PaperTint)
             .drawBehind { if (typing) drawRect(line, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx())) }
             .semantics { contentDescription = label },
         textStyle = style,
@@ -308,7 +309,7 @@ internal fun PhoneField(
                     inner()
                 }
                 if (input.text.isNotEmpty()) Box(
-                    Modifier.size(44.dp, 52.dp).testTag("query-clear").semantics { contentDescription = clear }
+                    Modifier.size(44.dp, height).testTag("query-clear").semantics { contentDescription = clear }
                         .clickable(interactionSource = null, indication = pressTone(), role = Role.Button) { take(TextFieldValue("")) },
                     contentAlignment = Alignment.Center,
                 ) { Icon("close", Modifier.size(18.dp), Ink) }
@@ -359,21 +360,33 @@ internal fun PhoneChosenBox(chosen: Boolean, modifier: Modifier = Modifier) {
     ) { if (chosen) Icon("done", Modifier.size(23.dp), Color.White) }
 }
 
-/** The bar along a phone's foot: the library, the notebooks, search, and everything used less often. */
+/** One of the ways between the library's own pages: its picture, its word, and what a touch on it does. */
+internal class PhoneHomeWay(val icon: String, val label: String, val chosen: Boolean, val onTouch: () -> Unit)
+
+/** The library, the notebooks, search, and everything used less often. */
+@Composable
+internal fun phoneHomeWays(chosen: String): List<PhoneHomeWay> {
+    val dispatch = LocalDispatch.current
+    // Tapping the one that is open does nothing, except for the library, whose long page goes back to its top.
+    return listOf(
+        PhoneHomeWay("books", tr("Kitaplık"), chosen == "library") { if (chosen == "library") shelfToTop() else dispatch("lib") },
+        PhoneHomeWay("notes", tr("Defterler"), chosen == "notes") { if (chosen != "notes") dispatch("notesIndex") },
+        PhoneHomeWay("search", tr("Ara"), chosen == "search") { if (chosen != "search") dispatch("go:search") },
+        PhoneHomeWay("menu", tr("Diğer"), chosen == "more") {
+            if (chosen != "more") {
+                // It is a page of the library's, whichever screen it is asked for from.
+                if (chosen != "library") dispatch("lib")
+                dispatch("sheet:home")
+            }
+        },
+    )
+}
+
+/** The bar along a phone's foot. */
 @Composable
 internal fun PhoneHomeBar(chosen: String) {
-    val dispatch = LocalDispatch.current
     MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).height(64.dp).testTag("phone-home-bar")) {
-        // Tapping the one that is open does nothing, except for the library, whose long page goes back to its top.
-        PhoneHomeTab("books", tr("Kitaplık"), chosen == "library") { if (chosen == "library") shelfToTop() else dispatch("lib") }
-        PhoneHomeTab("notes", tr("Defterler"), chosen == "notes") { if (chosen != "notes") dispatch("notesIndex") }
-        PhoneHomeTab("search", tr("Ara"), chosen == "search") { if (chosen != "search") dispatch("go:search") }
-        PhoneHomeTab("menu", tr("Diğer"), chosen == "more") {
-            if (chosen == "more") return@PhoneHomeTab
-            // It is a page of the library's, whichever screen it is asked for from.
-            if (chosen != "library") dispatch("lib")
-            dispatch("sheet:home")
-        }
+        phoneHomeWays(chosen).forEach { PhoneHomeTab(it.icon, it.label, it.chosen, it.onTouch) }
     }
 }
 

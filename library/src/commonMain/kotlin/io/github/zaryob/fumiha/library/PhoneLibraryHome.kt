@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -105,7 +106,10 @@ private object ShelfPlaces {
 /** Takes the library's own list back to the book being read. */
 internal fun shelfToTop() = ShelfPlaces.toTop()
 
-/** The library on a phone held upright: one long page of books, and the pages its sheets have become. */
+/** Where [list] was left. A phone turned over finds its place again, as both ways of holding it share it. */
+internal fun shelfPlace(list: String): LazyListState = ShelfPlaces.of(list)
+
+/** The library on a phone: one long page of books, and the pages its sheets have become. */
 @Composable
 internal fun PhoneLibrary(state: UiState, modifier: Modifier, supportedFormats: String) {
     val source = state.s("lib.source", "all")
@@ -115,6 +119,9 @@ internal fun PhoneLibrary(state: UiState, modifier: Modifier, supportedFormats: 
     val list = source in setOf("shelves", "folders") && !part
     if (list) LaunchedEffect(source) { dispatch("set:lib.source:all") }
     val sheet = state.s("sheet")
+    val onSide = phoneLibraryOnSide()
+    // Under a sheet the page on a phone on its side stays as wide as it was, with its bar beside it.
+    val covered = onSide && state.librarySheetOpen()
     Box(modifier.fillMaxSize().background(Paper)) {
         when {
             sheet == "home" -> PhoneMorePage(state)
@@ -124,6 +131,10 @@ internal fun PhoneLibrary(state: UiState, modifier: Modifier, supportedFormats: 
             sheet == "authors" -> PhoneAuthorsPage(state)
             state.b("lib.select") -> PhoneChoosing(state)
             part -> PhonePart(state)
+            onSide -> {
+                Box(Modifier.fillMaxSize().then(if (covered) Modifier.besideHomeBar() else Modifier)) { PhoneSideShelf(state, supportedFormats) }
+                if (covered) PhoneSideHomeBar("library", Modifier.align(homeBarEdge()))
+            }
             else -> PhoneShelf(state, supportedFormats)
         }
         if (sheet !in phonePages) {
@@ -146,9 +157,19 @@ internal fun PhoneMessage(message: String) {
     ) { PhoneLibText(tr(message), 15, 20, FontWeight.Medium, Modifier.weight(1f)) }
 }
 
-/** The library's first page: the book being read, the last notebook, and all the other books. */
+/** What the library's first page has to show. */
+internal class PhoneShelfContents(
+    val books: List<DemoBook>, val covers: Boolean, val loading: Boolean,
+    /** Nothing has ever been added: the page says how to begin. */
+    val first: Boolean,
+    /** What the filter leaves, in words; empty while none is set. */
+    val filtered: String,
+) {
+    val nothingLeft: Boolean get() = books.isEmpty() && filtered.isNotEmpty()
+}
+
 @Composable
-private fun PhoneShelf(state: UiState, supportedFormats: String) {
+internal fun phoneShelf(state: UiState): PhoneShelfContents {
     val catalog = state.catalog
     val filters = filterGroups.flatMap { (group, label) -> state.strings("lib.f.$group").map { Triple(group, label, it) } }
     val filtered = filters.map { (group, label, value) -> "${tr(label)}: ${if (group == "status") tr(statuses.getValue(value)) else value}" }.joinToString(" · ")
@@ -157,13 +178,23 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     val first = catalog != null && !catalog.hasSources && !held && !loading
     val covers = state.s("lib.view", "cover") == "cover"
     val books = remember(state) { state.filteredBooks() }
+    return PhoneShelfContents(books, covers, loading, first, filtered)
+}
+
+/** The library's first page: the book being read, the last notebook, and all the other books. */
+@Composable
+private fun PhoneShelf(state: UiState, supportedFormats: String) {
+    val shelf = phoneShelf(state)
+    val books = shelf.books
+    val covers = shelf.covers
+    val filtered = shelf.filtered
     // The book being read stands over the covers and is not shown a second time among them.
     val now = state.recent.firstOrNull().takeIf { covers }
     val shown = if (now == null) books else books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar")) {
             PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
-            if (!first && !loading) MirroredRow(
+            if (!shelf.first && !shelf.loading) MirroredRow(
                 Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -172,11 +203,9 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
             }
         }
         when {
-            loading -> PhoneLoading()
-            first -> PhoneFirstBook(supportedFormats)
-            books.isEmpty() && filters.isNotEmpty() -> PhoneSaying(
-                stringResource(Res.string.phone_lib_no_match), stringResource(Res.string.phone_lib_filter_on, filtered), Modifier.fillMaxSize(),
-            ) { PhoneButton(stringResource(Res.string.phone_lib_filter_off), "clearf", Modifier.fillMaxWidth().padding(top = 10.dp), filled = true) }
+            shelf.loading -> PhoneLoading()
+            shelf.first -> PhoneFirstBook(supportedFormats)
+            shelf.nothingLeft -> PhoneNoMatch(filtered, Modifier.fillMaxSize())
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = coversAcross(maxWidth.value)
                 LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of(if (covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -198,12 +227,18 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     }
 }
 
+/** The filter lets no book through: what it is, and the way to be rid of it. */
+@Composable
+internal fun PhoneNoMatch(filtered: String, modifier: Modifier) = PhoneSaying(
+    stringResource(Res.string.phone_lib_no_match), stringResource(Res.string.phone_lib_filter_on, filtered), modifier,
+) { PhoneButton(stringResource(Res.string.phone_lib_filter_off), "clearf", Modifier.fillMaxWidth().padding(top = 10.dp), filled = true) }
+
 /** Three covers across a phone; one a little wider, such as an unfolded cover screen, takes four. */
 internal fun coversAcross(width: Float): Int = if (width < 520f) 3 else 4
 
 /** How far the book being read is, and how long the rest of it takes. */
 @Composable
-private fun continueWords(state: UiState, now: DemoBook): String {
+internal fun continueWords(state: UiState, now: DemoBook): String {
     val position = now.positionLabel.ifBlank { bookProgress(now) }
     val minutes = state.continueMinutesLeft(now.id) ?: return position
     val guess = state.b("lib.leftGuess")
@@ -216,19 +251,25 @@ private fun continueWords(state: UiState, now: DemoBook): String {
 }
 
 /** What a button on a field of cloth is written in: the cloth's darker shade, or ink on the one cloth that is light. */
-private fun Cloth.buttonInk(): Color = if (words == Color.White) deep else words
+internal fun Cloth.buttonInk(): Color = if (words == Color.White) deep else words
+
+/** What a touch on the book being read does: it opens, its cover growing from where it stands. */
+@Composable
+internal fun phoneOpening(book: DemoBook, color: Boolean): () -> Unit {
+    val dispatch = LocalDispatch.current
+    val images = LocalCatalogCovers.current
+    return {
+        BookOpening.start(book, color, images)
+        dispatch("open:${book.id}")
+    }
+}
 
 /** One book on the cloth of its own cover: the cover, its name, how far it is read, and the way into it. */
 @Composable
 internal fun PhoneNow(book: DemoBook, color: Boolean, place: String, open: String, menu: Boolean = false) {
     val cloth = bookCloth(book.id)
-    val dispatch = LocalDispatch.current
-    val images = LocalCatalogCovers.current
     val about = stringResource(Res.string.phone_lib_book_menu)
-    val start = {
-        BookOpening.start(book, color, images)
-        dispatch("open:${book.id}")
-    }
+    val start = phoneOpening(book, color)
     MirroredRow(
         Modifier.fillMaxWidth().height(186.dp).wovenCloth(cloth.color, cloth.words).testTag("home-continue")
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = start)
@@ -260,11 +301,12 @@ internal fun PhoneNow(book: DemoBook, color: Boolean, place: String, open: Strin
     }
 }
 
+internal fun UiState.lastNotebook(): StudyNotebookView? = studyNotebooks().let { all -> all.firstOrNull { it.id == s("notes.active") } ?: all.firstOrNull() }
+
 /** The notebook last written in, in its own small cover. */
 @Composable
-private fun PhoneLastNotebook(state: UiState) {
-    val notebooks = state.studyNotebooks()
-    val last = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull() ?: return
+internal fun PhoneLastNotebook(state: UiState) {
+    val last = state.lastNotebook() ?: return
     PhoneNotebookRow(last, stringResource(Res.string.lib_home_last_notebook), "home-last-notebook")
 }
 
@@ -291,15 +333,27 @@ internal fun PhoneNotebookCover(notebook: StudyNotebookView, width: Int, height:
 /** Over the books: what they are, the choice of what is shown, and what the filter leaves while it is set. */
 @Composable
 private fun PhoneShelfHeading(state: UiState, filtered: String, height: Int) {
-    val all = stringResource(Res.string.lib_tab_all)
     MirroredRow(Modifier.fillMaxWidth().height(height.dp).padding(start = 18.dp, end = 8.dp)) {
         PhoneLibText(stringResource(Res.string.lib_tab_books), 16, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
-        Box(
-            Modifier.height(48.dp).testTag("home-source").semantics { contentDescription = all }.action("sheet:source", role = Role.Button)
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) { PhoneLibText("$all ⌄", 15, 18, FontWeight.SemiBold, maxLines = 1) }
+        PhoneSourceWord(10)
     }
+    PhoneShelfNotes(state, filtered)
+}
+
+/** The choice of what the library shows. */
+@Composable
+internal fun PhoneSourceWord(side: Int) {
+    val all = stringResource(Res.string.lib_tab_all)
+    Box(
+        Modifier.height(48.dp).testTag("home-source").semantics { contentDescription = all }.action("sheet:source", role = Role.Button)
+            .padding(horizontal = side.dp),
+        contentAlignment = Alignment.Center,
+    ) { PhoneLibText("$all ⌄", 15, 18, FontWeight.SemiBold, maxLines = 1) }
+}
+
+/** What is being done to the library now, and what the filter leaves while it is set. */
+@Composable
+internal fun PhoneShelfNotes(state: UiState, filtered: String) = Column(Modifier.fillMaxWidth()) {
     // A library being read again and a voice being fetched are told of here, where they are seen without opening anything.
     val doing = listOf(
         if (state.catalog?.loading == true) stringResource(Res.string.phone_lib_loading) else "", state.s("lib.voiceStatus"),
@@ -313,8 +367,11 @@ private fun PhoneShelfHeading(state: UiState, filtered: String, height: Int) {
 
 /** One row of covers, the last one filled up with empty places so that every cover keeps its width. */
 @Composable
-private fun PhoneCoverRow(row: List<DemoBook>, across: Int, gap: Int, cell: @Composable androidx.compose.foundation.layout.RowScope.(DemoBook) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = gap.dp), horizontalArrangement = Arrangement.spacedBy(10.5.dp)) {
+internal fun PhoneCoverRow(
+    row: List<DemoBook>, across: Int, gap: Int, end: Int = 18, between: Float = 10.5f,
+    cell: @Composable androidx.compose.foundation.layout.RowScope.(DemoBook) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = end.dp, bottom = gap.dp), horizontalArrangement = Arrangement.spacedBy(between.dp)) {
         row.forEach { cell(it) }
         repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
     }
@@ -323,10 +380,11 @@ private fun PhoneCoverRow(row: List<DemoBook>, across: Int, gap: Int, cell: @Com
 /**
  * A book on the shelf: its cover, how far it is read as a line in its own colour, its name and
  * author, and what can be done with it. On a [plain] page, a shelf or a folder, the line and the
- * author are left out.
+ * author are left out. On a [low] screen the author gives way, so that a whole row with what is
+ * under it stays in sight.
  */
 @Composable
-private fun PhoneCoverCell(book: DemoBook, color: Boolean, modifier: Modifier, plain: Boolean = false) {
+internal fun PhoneCoverCell(book: DemoBook, color: Boolean, modifier: Modifier, plain: Boolean = false, low: Boolean = false) {
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
     val about = stringResource(Res.string.phone_lib_book_menu)
@@ -351,16 +409,16 @@ private fun PhoneCoverCell(book: DemoBook, color: Boolean, modifier: Modifier, p
                 val read = if (book.elsewhere) 0 else book.p.coerceIn(0, 100)
                 val cloth = bookCloth(book.id).color
                 val track = Hairline
-                Box(Modifier.padding(top = 9.dp, bottom = 7.dp).fillMaxWidth().height(4.dp).then(if (read > 0) Modifier.drawBehind {
+                Box(Modifier.padding(top = if (low) 8.dp else 9.dp, bottom = if (low) 6.dp else 7.dp).fillMaxWidth().height(4.dp).then(if (read > 0) Modifier.drawBehind {
                     drawRect(track)
                     // The first pages of a long book are less than a dot wide.
                     drawRect(cloth, size = Size((size.width * read / 100f).coerceAtLeast(3.dp.toPx()), size.height))
                 } else Modifier))
             }
-            PhoneLibText(book.t, 14, 18, if (plain) FontWeight.SemiBold else FontWeight.Bold, Modifier.fillMaxWidth(), maxLines = 2, minLines = 2)
-            if (!plain) PhoneLibText(book.a.ifBlank { book.f }, 13, 16, FontWeight.Normal, Modifier.fillMaxWidth().padding(top = 3.dp), maxLines = 1)
+            PhoneLibText(book.t, 14, if (low) 17 else 18, if (plain) FontWeight.SemiBold else FontWeight.Bold, Modifier.fillMaxWidth(), maxLines = 2, minLines = 2)
+            if (!plain && !low) PhoneLibText(book.a.ifBlank { book.f }, 13, 16, FontWeight.Normal, Modifier.fillMaxWidth().padding(top = 3.dp), maxLines = 1)
         }
-        MirroredRow(Modifier.fillMaxWidth().height(if (plain) 34.dp else 31.dp)) {
+        MirroredRow(Modifier.fillMaxWidth().height(if (plain) 34.dp else if (low) 28.dp else 31.dp)) {
             PhoneLibText(book.positionLabel.ifBlank { bookProgress(book) }, 13, 16, FontWeight.SemiBold, Modifier.weight(1f), maxLines = 1)
             Box(
                 Modifier.offset(x = 8.dp).requiredSize(44.dp).semantics { contentDescription = about }.action(more, role = Role.Button),
@@ -419,6 +477,7 @@ private fun PhonePart(state: UiState) {
     }
     val parent = folder?.parent
     val filtered = filterGroups.keys.any { state.strings("lib.f.$it").isNotEmpty() }
+    val onSide = phoneLibraryOnSide()
     Column(Modifier.fillMaxSize()) {
         PhoneBackHead(title, if (parent != null) "dir:$parent" else "set:lib.source:all", ruled = inside.isNotEmpty(),
             note = if (inFolder || books.isEmpty()) "" else bookCount(books.size))
@@ -431,11 +490,11 @@ private fun PhonePart(state: UiState) {
                     else -> Res.string.lib_empty to null
                 }
                 PhoneSaying(stringResource(none), hint?.let { stringResource(it) }.orEmpty(), Modifier.fillMaxSize(),
-                    lift = if (shelf?.catalogId != null || source == "favorites" && !filtered) 10.dp else 90.dp) {
+                    lift = if (onSide) 0.dp else if (shelf?.catalogId != null || source == "favorites" && !filtered) 10.dp else 90.dp) {
                     if (filtered) PhoneButton(stringResource(Res.string.phone_lib_filter_off), "clearf", Modifier.fillMaxWidth().padding(top = 10.dp), filled = true)
                 }
             } else BoxWithConstraints(Modifier.fillMaxSize()) {
-                val across = coversAcross(maxWidth.value)
+                val across = if (onSide) sideCoversAcross(maxWidth.value) else coversAcross(maxWidth.value)
                 LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of("$source/${state.s("lib.dir")}/${shelf?.catalogId}"),
                     contentPadding = PaddingValues(bottom = 8.dp)) {
                     items(inside, key = { "folder-${it.id}" }) { PhoneLibRow(it.name, "dir:${it.id}", icon = "folder", value = "${it.bookCount}") }
@@ -469,6 +528,7 @@ private fun PhoneChoosing(state: UiState) {
         if (state.s("lib.source") == "folders" && state.s("lib.dir").isNotEmpty()) state.folderBooks(state.s("lib.dir")).second else state.filteredBooks()
     }
     val picked = state.books.filter { it.id in chosen }
+    val onSide = phoneLibraryOnSide()
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 6.dp)) {
             PhoneLibText(
@@ -479,7 +539,7 @@ private fun PhoneChoosing(state: UiState) {
             PhoneLibIconButton("close", stringResource(Res.string.phone_lib_stop_choosing), "select")
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val across = coversAcross(maxWidth.value)
+            val across = if (onSide) sideCoversAcross(maxWidth.value) else coversAcross(maxWidth.value)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 10.dp, bottom = 10.dp)) {
                 items(books.chunked(across), key = { "row-${it.first().id}" }) { row ->
                     PhoneCoverRow(row, across, 20) { book ->
@@ -538,7 +598,7 @@ private fun androidx.compose.foundation.layout.RowScope.PhoneDeed(icon: String, 
 
 /** While the books are looked for: their places, empty. */
 @Composable
-private fun PhoneLoading() {
+internal fun PhoneLoading(across: Int = 3) {
     val line = Hairline
     MirroredRow(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 18.dp)) {
         PhoneLibText(stringResource(Res.string.phone_lib_loading), 16, 18, FontWeight.SemiBold)
@@ -546,7 +606,7 @@ private fun PhoneLoading() {
     LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) {
         items(4) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.5.dp)) {
-                repeat(3) {
+                repeat(across) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Box(Modifier.fillMaxWidth().aspectRatio(101f / 140f).border(1.dp, line))
                         Box(Modifier.size(80.dp, 10.dp).background(PaperTint))
@@ -563,9 +623,21 @@ private fun PhoneLoading() {
 private fun androidx.compose.foundation.layout.ColumnScope.PhoneFirstBook(supportedFormats: String) {
     PhoneSunrise(Modifier.fillMaxWidth().aspectRatio(360f / 250f))
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-        PhoneLibText(stringResource(Res.string.phone_lib_first_title), 21, 27, FontWeight.Bold)
-        PhoneLibText(stringResource(Res.string.phone_lib_first_body, supportedFormats), 15, 22, FontWeight.Normal)
+        PhoneFirstWords(supportedFormats)
     }
+    PhoneFirstWays()
+}
+
+/** What the app is for and what it opens. */
+@Composable
+internal fun PhoneFirstWords(supportedFormats: String) {
+    PhoneLibText(stringResource(Res.string.phone_lib_first_title), 21, 27, FontWeight.Bold)
+    PhoneLibText(stringResource(Res.string.phone_lib_first_body, supportedFormats), 15, 22, FontWeight.Normal)
+}
+
+/** The two ways to begin, and the tour. */
+@Composable
+internal fun PhoneFirstWays() {
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PhoneButton(stringResource(Res.string.catalog_add_folder), "catalog:import", Modifier.weight(1f), icon = "folder")
@@ -585,10 +657,12 @@ private val birds = listOf(
 
 /** Birds flying to a low sun over the sea, on woven cloth. */
 @Composable
-private fun PhoneSunrise(modifier: Modifier) {
+internal fun PhoneSunrise(modifier: Modifier) {
     Canvas(modifier.wovenCloth(ClothSea.color, Color.White)) {
         val unit = size.width / 360f
-        scale(unit, unit, Offset.Zero) {
+        // In a place taller than the picture it stands at the foot, with more sky over it.
+        val sky = (size.height - 250f * unit).let { if (it > 2f) it else 0f }
+        translate(top = sky) { scale(unit, unit, Offset.Zero) {
             drawCircle(Color(0xFFF4B928), 60f, Offset(262f, 155f))
             fun wave(left: Float, crest: Float, middle: Float, right: Float, color: Color) = drawPath(Path().apply {
                 moveTo(0f, left)
@@ -605,6 +679,6 @@ private fun PhoneSunrise(modifier: Modifier) {
                 quadraticTo(x - wing * 0.35f, y - wing * 0.55f, x, y)
                 quadraticTo(x + wing * 0.35f, y - wing * 0.55f, x + wing, y - wing * 0.35f)
             }, Color.White, style = Stroke(2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+        } }
     }
 }

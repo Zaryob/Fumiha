@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -56,11 +57,17 @@ internal fun PhoneSearch(state: UiState, modifier: Modifier) {
     else state.list("q.notebooks").filterIsInstance<Map<*, *>>().filter { it["itemId"]?.toString().orEmpty().isNotEmpty() }
     val looking = state.s("q.notesStatus") == "busy"
     PhonePage(modifier.imePadding()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
-            PhoneLibText(tr("Ara"), 26, 32, FontWeight.ExtraBold, maxLines = 1)
+        val hint = stringResource(Res.string.phone_lib_search_hint)
+        // On a phone on its side the keyboard leaves room for little: the box and the cross stand in one low row.
+        if (phoneLibraryOnSide()) MirroredRow(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f)) { PhoneField(query, { dispatch("set:q.text:$it") }, hint, focused = query.isEmpty(), height = 46.dp) }
+            PhoneLibIconButton("close", tr("Kapat"), "back", tag = "phone-close")
+        } else {
+            Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                PhoneLibText(tr("Ara"), 26, 32, FontWeight.ExtraBold, maxLines = 1)
+            }
+            PhoneField(query, { dispatch("set:q.text:$it") }, hint, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp), focused = query.isEmpty())
         }
-        PhoneField(query, { dispatch("set:q.text:$it") }, stringResource(Res.string.phone_lib_search_hint),
-            Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp), focused = query.isEmpty())
         when {
             terms.isEmpty() -> Unit
             books.isEmpty() && notes.isEmpty() && notebooks.isEmpty() && written.isEmpty() -> PhoneSaying(

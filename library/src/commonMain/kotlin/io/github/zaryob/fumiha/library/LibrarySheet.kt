@@ -90,8 +90,8 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier, ab
     val sheet = state.s("sheet")
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val outside = if (sheet == "authors") "sheet:filter" else "sheet:$sheet"
-    // Only a phone on its side dims what is behind; held upright, its sheet has an edge and a shadow
-    // of its own. A tablet keeps the books as they are, and e-ink never dims.
+    // A phone's sheet has an edge and a shadow of its own. A tablet keeps the books as they are, and
+    // e-ink never dims.
     val ground = if (LocalWindowLayout.current.isSmallScreen && !phoneLibrary()) Modifier.veil() else Modifier
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(ground).outsideTap { dispatch(outside) })

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Choice
@@ -94,32 +96,53 @@ internal fun PhoneMorePage(state: UiState) {
 /** One book: how far it is read and the way into it, and everything that can be done with it. */
 @Composable
 internal fun PhoneBookPage(state: UiState, book: DemoBook) {
-    val kept = state.catalog?.removeDeletesBook != true
+    if (phoneLibraryOnSide()) return PhoneSideBookPage(state, book)
     PhonePage {
         PhoneCloseHead(stringResource(Res.string.phone_lib_book), "sheet:book")
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            val read = if (book.p in 1..99) stringResource(Res.string.phone_lib_read_part, stringResource(Res.string.lib_percent, book.p)) else bookProgress(book)
-            PhoneNow(book, state.color, "$read · ${book.f} · ${book.fileSize()}", tr(if (book.p in 1..99) "Okumaya devam et" else "Aç"))
+            PhoneNow(book, state.color, phoneBookPlace(book), phoneBookOpen(book))
             // The notebook kept with this book, a tap away from the book itself.
             state.notebookOfBook(book.id)?.let { PhoneNotebookRow(it, stringResource(Res.string.lib_book_notebook), "book-notebook", side = 20) }
-            PhoneLibRow(stringResource(Res.string.catalog_favorite), "catalog:favorite:${book.id}", icon = "bookmark", on = book.favorite)
-            PhoneLibRow(stringResource(Res.string.phone_lib_finished), "finish:${book.id}", icon = "done", on = book.p == 100)
-            PhoneLibRow(tr("Rafa ekle"), "sheet:shelfpick", icon = "shelf", value = state.shelves.firstOrNull { book.id in it.ids }?.n.orEmpty())
-            PhoneLibRow(stringResource(Res.string.phone_lib_nearby), "catalog:nearby:${book.id}", icon = "share")
-            PhoneLibRow(stringResource(Res.string.phone_lib_open_with), "catalog:external:${book.id}", icon = "open")
-            PhoneLibRow(stringResource(Res.string.phone_lib_share), "catalog:share:${book.id}", icon = "share")
-            PhoneLibRow(stringResource(if (kept) Res.string.phone_lib_remove else Res.string.phone_lib_delete), "sheet:del", icon = "trash", leads = false)
+            PhoneBookDeeds(state, book)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PhoneLibText(stringResource(Res.string.lib_file_row, book.filename), 13, 18, FontWeight.Normal)
-                val about = buildList {
-                    if (book.series.isNotEmpty()) add("${book.series} ${book.sn}")
-                    if (book.pages > 0) add(pluralStringResource(Res.plurals.lib_page_count, book.pages, book.pages))
-                    if (book.tags.isNotEmpty()) add(book.tags.joinToString(", "))
-                }
-                if (about.isNotEmpty()) PhoneLibText(about.joinToString(" · "), 13, 18, FontWeight.Normal)
+                val about = phoneBookAbout(book)
+                if (about.isNotEmpty()) PhoneLibText(about, 13, 18, FontWeight.Normal)
             }
         }
     }
+}
+
+/** How far a book is read, what kind of file it is and how large. */
+@Composable
+internal fun phoneBookPlace(book: DemoBook): String {
+    val read = if (book.p in 1..99) stringResource(Res.string.phone_lib_read_part, stringResource(Res.string.lib_percent, book.p)) else bookProgress(book)
+    return "$read · ${book.f} · ${book.fileSize()}"
+}
+
+/** The word on the button that opens a book: a book half read is gone on with. */
+@Composable
+internal fun phoneBookOpen(book: DemoBook): String = tr(if (book.p in 1..99) "Okumaya devam et" else "Aç")
+
+/** The series, the pages and the tags a book is known to have. */
+@Composable
+internal fun phoneBookAbout(book: DemoBook): String = buildList {
+    if (book.series.isNotEmpty()) add("${book.series} ${book.sn}")
+    if (book.pages > 0) add(pluralStringResource(Res.plurals.lib_page_count, book.pages, book.pages))
+    if (book.tags.isNotEmpty()) add(book.tags.joinToString(", "))
+}.joinToString(" · ")
+
+/** Everything that can be done with one book, a row each. */
+@Composable
+internal fun PhoneBookDeeds(state: UiState, book: DemoBook, height: Dp = 54.dp) {
+    val kept = state.catalog?.removeDeletesBook != true
+    PhoneLibRow(stringResource(Res.string.catalog_favorite), "catalog:favorite:${book.id}", icon = "bookmark", height = height, on = book.favorite)
+    PhoneLibRow(stringResource(Res.string.phone_lib_finished), "finish:${book.id}", icon = "done", height = height, on = book.p == 100)
+    PhoneLibRow(tr("Rafa ekle"), "sheet:shelfpick", icon = "shelf", height = height, value = state.shelves.firstOrNull { book.id in it.ids }?.n.orEmpty())
+    PhoneLibRow(stringResource(Res.string.phone_lib_nearby), "catalog:nearby:${book.id}", icon = "share", height = height)
+    PhoneLibRow(stringResource(Res.string.phone_lib_open_with), "catalog:external:${book.id}", icon = "open", height = height)
+    PhoneLibRow(stringResource(Res.string.phone_lib_share), "catalog:share:${book.id}", icon = "share", height = height)
+    PhoneLibRow(stringResource(if (kept) Res.string.phone_lib_remove else Res.string.phone_lib_delete), "sheet:del", icon = "trash", height = height, leads = false)
 }
 
 /** One part of the filter: its name, and the choices under it. */
@@ -260,7 +283,9 @@ internal fun PhoneAuthorsPage(state: UiState) {
 /** What rises from a phone's foot: its name, the cross that shuts it, and its rows. */
 @Composable
 private fun PhoneSheet(title: String, close: String, modifier: Modifier, foot: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().risenEdge().background(Paper).testTag("phone-sheet")) {
+    // A long sheet on a phone on its side leaves a strip of the page over it, to be touched to put it away.
+    val high = if (phoneLibraryOnSide()) Modifier.heightIn(max = 300.dp) else Modifier
+    Column(modifier.then(high).fillMaxWidth().risenEdge().background(Paper).testTag("phone-sheet")) {
         MirroredRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp)) {
             PhoneLibText(title, 20, 25, FontWeight.ExtraBold, Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 2, spacing = -0.2)
             Box(Modifier.height(52.dp), contentAlignment = Alignment.Center) { PhoneLibIconButton("close", tr("Kapat"), close, tag = "phone-close") }
@@ -273,6 +298,7 @@ private fun PhoneSheet(title: String, close: String, modifier: Modifier, foot: (
 /** A question from a phone's foot: what is asked, what follows from it, and its two answers. */
 @Composable
 private fun PhoneLibQuestion(title: String, body: String, modifier: Modifier, answers: @Composable RowScope.() -> Unit) {
+    if (phoneLibraryOnSide()) return PhoneSideQuestion(title, body, modifier, answers)
     Column(modifier.fillMaxWidth().risenEdge().background(Paper).testTag("phone-question")) {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
