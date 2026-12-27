@@ -1,11 +1,11 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.veil
 import androidx.compose.foundation.rememberScrollState
@@ -106,7 +105,7 @@ fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp).then(scrolls),
+            Modifier.widthIn(max = 420.dp).padding(24.dp).raisedBox(2.dp).consumeBackgroundTaps().padding(20.dp).then(scrolls),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             LibraryText(stringResource(Res.string.catalog_sync_offer_title), size = 19, bold = true, serif = true)
@@ -119,7 +118,7 @@ fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
             }
             for ((label, action) in choices) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).border(2.dp, Ink).action(action).padding(horizontal = 18.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).plane(2.dp).action(action).padding(horizontal = 18.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     LibraryText(stringResource(label), size = 15, bold = true)
@@ -140,13 +139,13 @@ internal fun FolderScanOffer(state: UiState) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(24.dp).background(Paper).border(2.dp, Ink).consumeBackgroundTaps().padding(20.dp),
+            Modifier.widthIn(max = 420.dp).padding(24.dp).raisedBox(2.dp).consumeBackgroundTaps().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             LibraryText(stringResource(Res.string.catalog_folder_scan_title), size = 19, bold = true, serif = true)
             LibraryText(stringResource(Res.string.catalog_folder_scan_help), size = 14, color = Ink)
             for (yes in listOf(true, false)) Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).border(2.dp, Ink).clickable(role = Role.Button) {
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).plane(2.dp).clickable(role = Role.Button) {
                     if (yes) dispatch("set:opt.autoScan:true")
                     dispatch("set:folders.askScan:false")
                 }.padding(horizontal = 18.dp, vertical = 10.dp),

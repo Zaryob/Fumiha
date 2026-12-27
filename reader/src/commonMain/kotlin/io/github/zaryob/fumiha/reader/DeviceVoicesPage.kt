@@ -50,8 +50,7 @@ fun DeviceVoicesPage(
         val phone = phoneReader()
         if (phone) PhoneCoverHead(stringResource(Res.string.tools_offline_voices)) { dispatch("dismissTool") }
         else Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp)
-                .drawBehind { drawRect(Ink, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomRule(1.5.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -99,7 +98,7 @@ fun VoiceRow(
 fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, voices: Boolean = false, leads: Boolean = false, onClick: () -> Unit) {
     // A phone's rows are a little higher, parted by a thin grey rule, with a drawn tick.
     val phone = voices && phoneReader()
-    val rule = if (phone) Hairline else Ink
+    val rule = if (phone) Hairline else ruleColour()
     Row(
         Modifier.fillMaxWidth().heightIn(min = if (phone) 54.dp else 52.dp)
             .then(if (last) Modifier else Modifier.drawBehind {

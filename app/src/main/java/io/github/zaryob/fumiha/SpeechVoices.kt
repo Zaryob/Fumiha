@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.reader.VoiceRow
@@ -48,7 +51,6 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.reader.SharedOwnNamesSection
 import io.github.zaryob.fumiha.reader.ShelfScreenBar
 import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import java.util.Locale
@@ -227,15 +229,20 @@ private fun DeviceEngines(state: UiState, dispatch: (String) -> Unit) {
     }
 }
 
-/** How much has arrived, as a framed rule filling with ink. */
+/** How much has arrived, as a framed rule filling with ink; on a colour screen, a grey one filling with the book's colour. */
 @Composable
 private fun Arrived(arrived: Int, whole: Int) {
     val part = if (whole > 0) (arrived.toFloat() / whole).coerceIn(0f, 1f) else 0f
     // A phone's bar fills with the book's colour on a grey ground, as its other measures do.
     val phone = io.github.zaryob.fumiha.reader.selectionMenuIsSheet()
-    val fill = if (phone) io.github.zaryob.fumiha.core.ui.Accent else Ink
+    val tablet = colourTablet()
+    val fill = if (phone || tablet) io.github.zaryob.fumiha.core.ui.Accent else Ink
     Box(
-        Modifier.fillMaxWidth().then(if (phone) Modifier.height(10.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint) else Modifier.height(14.dp).border(1.5.dp, Ink))
+        Modifier.fillMaxWidth().then(when {
+            phone -> Modifier.height(10.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint)
+            tablet -> Modifier.height(14.dp).background(Hairline)
+            else -> Modifier.height(14.dp).border(1.5.dp, Ink)
+        })
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) }.testTag("voice-progress"),
     ) {
         if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(fill))
@@ -253,7 +260,7 @@ internal fun FasterVoiceDialog(state: UiState, dispatch: (String) -> Unit) {
     if (megabytes <= 0) return
     androidx.compose.ui.window.Dialog(onDismissRequest = { dispatch("ttsUpgradeLater") }) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp)
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().raisedBox(1.5.dp).padding(20.dp)
                 .testTag("faster-voice-offer"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -276,7 +283,7 @@ internal fun SleepPermissionDialog(state: UiState, dispatch: (String) -> Unit) {
     if (!state.b("r.sleepAsk")) return
     androidx.compose.ui.window.Dialog(onDismissRequest = { dispatch("sleepAskLater") }) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp)
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().raisedBox(1.5.dp).padding(20.dp)
                 .testTag("sleep-permission"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

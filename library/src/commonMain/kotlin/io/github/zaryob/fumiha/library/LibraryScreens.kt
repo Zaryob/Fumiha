@@ -16,7 +16,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -72,6 +71,11 @@ import io.github.zaryob.fumiha.state.CatalogNoteResult
 import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.chosenCloth
+import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.ClothEdge
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.CardShape
@@ -84,7 +88,6 @@ import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
-import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.Segment
@@ -113,7 +116,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
     Column(modifier.fillMaxSize().imePadding()) {
         LibraryHeader("Ara")
         Column(
-            Modifier.fillMaxWidth().bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().bottomRule(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             QueryField("q.text", query, "Aranacak metni yaz")
@@ -155,7 +158,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                         if (found.isEmpty()) LibraryEmpty(stringResource(Res.string.lib_search_empty_notebooks))
                         found.forEach { nb ->
                             Column(
-                                Modifier.fillMaxWidth().heightIn(min = 72.dp).bottomLine(1.dp)
+                                Modifier.fillMaxWidth().heightIn(min = 72.dp).bottomRule(1.dp)
                                     .action("noteOpen:${nb.id}").padding(horizontal = 20.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -173,7 +176,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                     found.forEach { note ->
                         val bookTitle = state.books.firstOrNull { it.id == note.book }?.t.orEmpty()
                         Column(
-                            Modifier.fillMaxWidth().height(104.dp).bottomLine(1.dp).action("open:${note.book}")
+                            Modifier.fillMaxWidth().height(104.dp).bottomRule(1.dp).action("open:${note.book}")
                                 .padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -209,7 +212,7 @@ private fun CatalogNotebookResults(state: UiState) {
                 bookTitle.takeIf { it.isNotBlank() },
             ).joinToString(" · ")
             Column(
-                Modifier.fillMaxWidth().heightIn(min = 84.dp).bottomLine(1.dp)
+                Modifier.fillMaxWidth().heightIn(min = 84.dp).bottomRule(1.dp)
                     .action("scrapToastOpen:$noteId:$scrapPage:$itemId")
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.Center,
@@ -245,7 +248,7 @@ private fun CatalogNoteResults(state: UiState) {
                 if (book.fixed) Res.string.lib_note_meta else Res.string.lib_note_epub_meta, book.t, page, kind,
             )
             Column(
-                Modifier.fillMaxWidth().heightIn(min = 88.dp).bottomLine(1.dp).action("openNote:${result.id}")
+                Modifier.fillMaxWidth().heightIn(min = 88.dp).bottomRule(1.dp).action("openNote:${result.id}")
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -339,8 +342,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                     Column(
                         Modifier
                             .weight(1f)
-                            .background(PaperLift)
-                            .border(1.5.dp, Ink)
+                            .figureCard()
                             .padding(16.dp),
                     ) {
                         LibraryText(tr(label))
@@ -354,7 +356,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                 UpperLabel("Günlük okuma süresi (dakika)")
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(190.dp).bottomLine(1.dp)
+                    Modifier.fillMaxWidth().height(190.dp).bottomRule(1.dp)
                         .padding(start = 6.dp, end = 6.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Bottom,
@@ -367,7 +369,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                         ) {
                             LibraryText(minutes.toString(), bold = true)
                             if (minutes > 0) {
-                                Box(Modifier.height((minutes * 136f / maxMinutes).coerceIn(4f, 136f).dp).fillMaxWidth().background(Ink))
+                                Box(Modifier.height((minutes * 136f / maxMinutes).coerceIn(4f, 136f).dp).fillMaxWidth().background(measureColour()))
                             } else {
                                 Spacer(Modifier.height(0.dp))
                             }
@@ -380,7 +382,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                 UpperLabel("Kitap başına süre")
                 perBook.forEach { (book, duration) ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 6.dp, bottom = 7.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomRule(1.dp).padding(top = 6.dp, bottom = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -420,8 +422,7 @@ private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(PaperLift)
-            .border(1.5.dp, Ink)
+            .figureCard()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -442,7 +443,7 @@ private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
                     Modifier
                         .width(touchSize(36.dp))
                         .height(touchSize(36.dp))
-                        .border(1.5.dp, if (canDec) Ink else InkTertiary)
+                        .stepButton(canDec)
                         .action("set:opt.goal:$decValue", enabled = canDec)
                         .semantics { contentDescription = decLabel },
                     contentAlignment = Alignment.Center,
@@ -458,7 +459,7 @@ private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
                     Modifier
                         .width(touchSize(36.dp))
                         .height(touchSize(36.dp))
-                        .border(1.5.dp, if (canInc) Ink else InkTertiary)
+                        .stepButton(canInc)
                         .action("set:opt.goal:$incValue", enabled = canInc)
                         .semantics { contentDescription = incLabel },
                     contentAlignment = Alignment.Center,
@@ -471,14 +472,14 @@ private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
             Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .border(1.dp, Ink),
+                .measureGround(),
         ) {
             if (fraction > 0f) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(fraction)
-                        .background(Ink),
+                        .background(measureColour()),
                 )
             }
         }
@@ -901,7 +902,7 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
         // What became of a dictionary is said over the dictionaries' own settings only.
         LibraryHeader("Ayarlar", meta = state.s("dictionaryImportStatus").takeIf { categories[index].label == "Sözlük ve notlar" }.orEmpty().ifEmpty { tr(state.s("msg")) })
         Column(
-            Modifier.fillMaxWidth().bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().bottomRule(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             QueryField("set.q", query, "Ayarlarda ara")
@@ -925,7 +926,7 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                             SettingsTab(tr(category.label), "set:set.cat:$position", index == position)
                         }
                     }
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(ruleColour()))
                     LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 24.dp, vertical = 8.dp)) {
                         items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
                     }
@@ -934,7 +935,7 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                 Column(Modifier.fillMaxSize()) {
                     if (text.isEmpty()) {
                         Row(
-                            Modifier.fillMaxWidth().bottomLine(1.dp).horizontalScroll(rememberScrollState())
+                            Modifier.fillMaxWidth().bottomRule(1.dp).horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -964,9 +965,15 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
 @Composable
 private fun SettingsTab(label: String, action: String, selected: Boolean) {
     val chosen = io.github.zaryob.fumiha.core.ui.Accent
+    // A colour tablet lays the open one on pale cloth beside the same rule.
+    val tablet = colourTablet()
     Box(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { this.selected = selected }.action(action)
-            .then(if (selected) Modifier.drawBehind { drawRect(chosen, Offset.Zero, Size(3.dp.toPx(), size.height)) } else Modifier)
+            .then(when {
+                !selected -> Modifier
+                tablet -> Modifier.chosenCloth(chosen, ClothEdge.Beside)
+                else -> Modifier.drawBehind { drawRect(chosen, Offset.Zero, Size(3.dp.toPx(), size.height)) }
+            })
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) { LibraryText(label, size = 16, bold = selected, color = Ink, maxLines = 2) }
@@ -984,8 +991,7 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                     LibraryText(
                         tr(if (state.s("r.scope") == "all") "Tüm kitaplar" else "Bu kitap"),
                         Modifier
-                            .background(PaperLift)
-                            .border(1.dp, Ink)
+                            .wordTag()
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         bold = true,
                     )
@@ -1021,7 +1027,7 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
             }
         }
     }
-    val row = Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 8.dp, bottom = 8.dp)
+    val row = Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomRule(1.dp).padding(top = 8.dp, bottom = 8.dp)
     // A button or a switch fits beside its name on any screen; only what is as wide as the row goes under it.
     val small = control is SettingControl.Button || control is SettingControl.Switch
     // Many choices in a row need the row's whole width to be read, on a wide screen too.
@@ -1072,12 +1078,11 @@ private fun QueryField(path: String, value: String, placeholder: String) {
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .onFocusChanged { focused = it.isFocused }
-            .background(PaperLift)
-            .border(if (focused) 2.dp else 1.dp, Ink)
+            .writingField(focused)
             .semantics { contentDescription = description },
         singleLine = true,
         textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
-        cursorBrush = SolidColor(Ink),
+        cursorBrush = SolidColor(cursorColour()),
         decorationBox = { inner ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {

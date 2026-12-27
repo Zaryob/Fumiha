@@ -1,11 +1,11 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +35,6 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.InkSecondary
-import io.github.zaryob.fumiha.core.ui.Paper
 
 /*
  * Earlier builds read book folders straight from storage, with "All files access", and saved
@@ -92,7 +91,7 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
     if (folders.isEmpty()) return
     Dialog(onDismissRequest = { dispatch("set:lib.legacyLater:true") }) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().raisedBox(1.5.dp).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
@@ -129,7 +128,7 @@ internal fun DialogButton(label: String, strong: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = 48.dp)
-            .border(if (strong) 1.5.dp else 1.dp, Ink)
+            .plane(if (strong) 1.5.dp else 1.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,

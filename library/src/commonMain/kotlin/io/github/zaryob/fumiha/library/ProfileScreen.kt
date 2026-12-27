@@ -62,6 +62,9 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.profileAccent
 import io.github.zaryob.fumiha.state.profileAccents
 import io.github.zaryob.fumiha.state.profileInitials
+import io.github.zaryob.fumiha.core.ui.softRaise
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.Chip
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.HighlightAmber
@@ -111,7 +114,7 @@ internal fun ProfileScreen(state: UiState, modifier: Modifier) {
         // Save and Cancel get their own row: both labels beside the title would not fit a phone in Japanese.
         if (editing) {
             Row(
-                Modifier.fillMaxWidth().bottomLine(1.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().bottomRule(1.dp).padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 T(stringResource(Res.string.lib_notes_save_changes), "profileSave")
@@ -160,12 +163,17 @@ internal fun ProfileAvatarButton(state: UiState, modifier: Modifier = Modifier) 
 
 @Composable
 private fun ProfileBand(name: String, bio: String, accent: String, photo: String, photoRevision: Int) {
+    // On a colour tablet the band is a field of its colour without a frame, and the picture stands off it.
+    val tablet = colourTablet()
     Column(
-        Modifier.fillMaxWidth().background(accentColor(accent)).border(1.5.dp, Ink).padding(18.dp),
+        Modifier.fillMaxWidth().background(accentColor(accent)).then(if (tablet) Modifier else Modifier.border(1.5.dp, Ink)).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ProfileAvatar(name, accent, 76.dp, fill = PaperLift, photo = photo, photoRevision = photoRevision)
+        ProfileAvatar(
+            name, accent, 76.dp, fill = PaperLift, photo = photo, photoRevision = photoRevision,
+            modifier = if (tablet) Modifier.softRaise(CircleShape) else Modifier,
+        )
         LibraryText(name, size = 24, bold = true, serif = true, align = TextAlign.Center, maxLines = 2)
         if (bio.isNotBlank()) {
             LibraryText(bio, size = 15, align = TextAlign.Center, color = InkSecondary, maxLines = 4)
@@ -181,8 +189,9 @@ internal fun ProfileAvatar(
     fill: Color? = null,
     photo: String = "",
     photoRevision: Int = 0,
-    /** Whether a line of ink runs around it. */
-    ring: Boolean = true,
+    /** Whether a line of ink runs around it; on a colour tablet none does. */
+    ring: Boolean = !colourTablet(),
+    modifier: Modifier = Modifier,
 ) {
     val initials = profileInitials(name)
     val loader = LocalProfilePhoto.current
@@ -192,7 +201,7 @@ internal fun ProfileAvatar(
         value = loader?.load(photo, photoRevision)
     }
     Box(
-        Modifier.size(size).clip(CircleShape).background(fill ?: accentColor(accent)).then(if (ring) Modifier.border(1.5.dp, Ink, CircleShape) else Modifier),
+        modifier.size(size).clip(CircleShape).background(fill ?: accentColor(accent)).then(if (ring) Modifier.border(1.5.dp, Ink, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         val shown = image
@@ -254,7 +263,7 @@ private fun ProfileDetails(state: UiState) {
 
 @Composable
 private fun ProfileTag(text: String) {
-    Box(Modifier.background(PaperLift).border(1.dp, Ink).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Box(Modifier.wordTag().padding(horizontal = 12.dp, vertical = 8.dp)) {
         LibraryText(text, bold = true, maxLines = 1)
     }
 }
@@ -393,14 +402,13 @@ private fun ProfileTextField(
         modifier = modifier
             .heightIn(min = 52.dp)
             .onFocusChanged { focused = it.isFocused }
-            .background(PaperLift)
-            .border(if (focused) 2.dp else 1.dp, Ink)
+            .writingField(focused, tall = minLines > 1)
             .semantics { contentDescription = hint },
         singleLine = minLines == 1,
         minLines = minLines,
         maxLines = if (minLines == 1) 1 else minLines + 2,
         textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
-        cursorBrush = SolidColor(Ink),
+        cursorBrush = SolidColor(cursorColour()),
         decorationBox = { inner ->
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -433,7 +441,7 @@ private fun ReadingSummary(state: UiState, stats: CatalogReadingStats?) {
             )
         }
         Column(
-            Modifier.fillMaxWidth().background(PaperLift).border(1.5.dp, Ink).padding(16.dp),
+            Modifier.fillMaxWidth().figureCard().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -444,9 +452,9 @@ private fun ReadingSummary(state: UiState, stats: CatalogReadingStats?) {
                     serif = true,
                 )
             }
-            Box(Modifier.fillMaxWidth().height(8.dp).border(1.dp, Ink)) {
+            Box(Modifier.fillMaxWidth().height(8.dp).measureGround()) {
                 if (fraction > 0f) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Ink))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(measureColour()))
                 }
             }
             if (todayMinutes >= goal) LibraryText(stringResource(Res.string.lib_stats_goal_done))
@@ -457,7 +465,7 @@ private fun ReadingSummary(state: UiState, stats: CatalogReadingStats?) {
 @Composable
 private fun ProfileStat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.background(PaperLift).border(1.5.dp, Ink).padding(12.dp),
+        modifier.figureCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         WholeWords(label, Modifier.fillMaxWidth(), maxLines = 3)
