@@ -55,11 +55,16 @@ internal fun PhoneCoverHead(title: String, back: () -> Unit) {
 
 /**
  * [text] as the paragraphs it is made of. A licence's lines are as long as a typewriter's: [joined],
- * a paragraph's own lines run on, so a narrow page breaks them only where it has to.
+ * a paragraph's own lines run on, so a narrow page breaks them only where it has to, and lines set
+ * in the middle of the sheet stay lines. A row of equals signs, which parts a list's licences, is
+ * wider than the page; the room between paragraphs says the same.
  */
 internal fun licenceParagraphs(text: String, joined: Boolean): List<String> =
-    text.replace("\r\n", "\n").split(Regex("\n[ \t]*\n")).map { part ->
-        if (joined) part.lines().joinToString(" ") { it.trim() }.trim() else part.trimEnd()
+    text.replace("\r\n", "\n").replace(Regex("(?m)^={5,}[ \t]*$"), "").split(Regex("\n[ \t]*\n")).map { part ->
+        if (!joined) part.trim('\n').trimEnd()
+        else part.lines().fold("") { sum, line ->
+            sum + (if (line.startsWith("          ")) "\n" else " ") + line.trim().replace(Regex(" {2,}"), " ")
+        }.trim()
     }.filter { it.isNotBlank() }
 
 /** A licence on a phone: a page to read down, its words as large as any other page's. */

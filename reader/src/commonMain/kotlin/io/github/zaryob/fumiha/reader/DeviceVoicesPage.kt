@@ -75,7 +75,7 @@ fun DeviceVoicesPage(
                 VoiceRow(voice.label, chosen = voice.id == selected) { dispatch("ttsVoice:${voice.id}") }
             }
             if (!everyLanguage && other.isNotEmpty()) item {
-                VoiceRow(stringResource(Res.string.tools_voice_other_languages, other.size) + "  ›", last = true) { everyLanguage = true }
+                VoiceRow(stringResource(Res.string.tools_voice_other_languages, other.size), last = true, leads = true) { everyLanguage = true }
             }
         }
     }
@@ -89,11 +89,14 @@ fun VoicesHeading(text: String) =
 
 /** A row of the voices' page. */
 @Composable
-fun VoiceRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, onClick: () -> Unit) =
-    SheetRow(label, last, chosen, tag, enabled, voices = true, onClick = onClick)
+fun VoiceRow(
+    label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true,
+    /** The row leads somewhere: a phone has the mark of that at its end, other screens after its words. */
+    leads: Boolean = false, onClick: () -> Unit,
+) = SheetRow(if (leads && !phoneReader()) "$label  ›" else label, last && !phoneReader(), chosen, tag, enabled, voices = true, leads = leads, onClick = onClick)
 
 @Composable
-fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, voices: Boolean = false, onClick: () -> Unit) {
+fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, voices: Boolean = false, leads: Boolean = false, onClick: () -> Unit) {
     // A phone's rows are a little higher, parted by a thin grey rule, with a drawn tick.
     val phone = voices && phoneReader()
     val rule = if (phone) Hairline else Ink
@@ -110,6 +113,7 @@ fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag:
     ) {
         Text(label, Modifier.weight(1f), color = if (enabled) Ink else InkTertiary, fontSize = 16.sp, fontWeight = if (chosen) FontWeight.Bold else if (phone) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
         // The choice in force is marked by a tick as well as by weight.
+        if (leads && phone) Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
         if (chosen && phone) Icon("done", Modifier.size(20.dp), Ink)
         else if (chosen) Text("✓", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }

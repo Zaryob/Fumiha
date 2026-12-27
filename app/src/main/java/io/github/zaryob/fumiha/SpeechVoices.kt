@@ -110,6 +110,8 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
     val arrived = state.i("r.voice.arrived")
     val installed = state.b("r.voice.installed")
     val selected = state.s("r.tool.voice")
+    // On a phone the one thing to do about the voices is a bar across the page.
+    val wide = if (io.github.zaryob.fumiha.reader.selectionMenuIsSheet()) Modifier.fillMaxWidth() else Modifier
     Column(Modifier.fillMaxWidth().testTag("natural-voices")) {
         Heading(stringResource(R.string.tools_voices_natural))
         // The voices stand here before they can be used as well, as what the download brings.
@@ -171,19 +173,19 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                     Words(stringResource(R.string.tools_voice_downloading, arrived, whole), strong = true)
                     Arrived(arrived, whole)
                     Words(stringResource(R.string.tools_voice_download_stays))
-                    T(stringResource(R.string.tools_voice_stop), "ttsDownloadStop")
+                    T(stringResource(R.string.tools_voice_stop), "ttsDownloadStop", wide)
                 }
                 arrived > 0 -> {
                     Words(stringResource(R.string.tools_voice_download_paused, arrived, whole), strong = true)
                     Arrived(arrived, whole)
                     if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed))
-                    T(stringResource(R.string.tools_voice_resume), "ttsDownload", primary = true)
+                    T(stringResource(R.string.tools_voice_resume), "ttsDownload", wide, primary = true)
                 }
                 else -> {
                     Words(stringResource(R.string.tools_voice_natural_about, whole))
                     NaturalLanguages(state)
                     if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed), strong = true)
-                    T(stringResource(R.string.tools_voice_download, whole), "ttsDownload", primary = true)
+                    T(stringResource(R.string.tools_voice_download, whole), "ttsDownload", wide, primary = true)
                 }
             }
         }
@@ -219,7 +221,7 @@ private fun DeviceEngines(state: UiState, dispatch: (String) -> Unit) {
             Words(stringResource(R.string.tools_voice_engine))
             engines.forEach { engine -> VoiceRow(engine.name, chosen = engine.id == state.s("r.voice.engine")) { dispatch("ttsEngine:${engine.id}") } }
         } else Words(stringResource(R.string.tools_voice_engine_one, engines.firstOrNull()?.name ?: "–"))
-        VoiceRow(stringResource(R.string.tools_voice_settings) + "  ›", last = true) {
+        VoiceRow(stringResource(R.string.tools_voice_settings), last = true, leads = true) {
             runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
     }
@@ -229,11 +231,14 @@ private fun DeviceEngines(state: UiState, dispatch: (String) -> Unit) {
 @Composable
 private fun Arrived(arrived: Int, whole: Int) {
     val part = if (whole > 0) (arrived.toFloat() / whole).coerceIn(0f, 1f) else 0f
+    // A phone's bar fills with the book's colour on a grey ground, as its other measures do.
+    val phone = io.github.zaryob.fumiha.reader.selectionMenuIsSheet()
+    val fill = if (phone) io.github.zaryob.fumiha.core.ui.Accent else Ink
     Box(
-        Modifier.fillMaxWidth().height(14.dp).border(1.5.dp, Ink)
+        Modifier.fillMaxWidth().then(if (phone) Modifier.height(10.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint) else Modifier.height(14.dp).border(1.5.dp, Ink))
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) }.testTag("voice-progress"),
     ) {
-        if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(Ink))
+        if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(fill))
     }
 }
 
