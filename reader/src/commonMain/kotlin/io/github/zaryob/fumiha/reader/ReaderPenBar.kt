@@ -277,7 +277,7 @@ internal fun BoxScope.FloatingTools(
     // with the pen in hand it shows the tool, as it always did.
     val restCloth = if (penOn || open || io.github.zaryob.fumiha.core.ui.LocalEInk.current) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
     val fillModeLabel = if (penOn && tool == "fill") stringResource(Res.string.reader_pen_fill) else null
-    val compact = LocalWindowLayout.current.isSmallScreen
+    val compact = LocalWindowLayout.current.isNarrowScreen
     val upper = savedY < .5f
     // Where the button was last laid out, so a drag starts from it and ends as a saved fraction.
     val geometry = remember { IntArray(4) }
@@ -580,7 +580,7 @@ private fun PenStrip(
     // On a phone the bar keeps one short column: the two first pens, the eraser, undo and redo, with
     // the rest behind a button of their own.
     // Along the foot of a phone on its side there is room for all of them.
-    val compact = LocalWindowLayout.current.isSmallScreen && (vertical || maxLength < WHOLE_BAR)
+    val compact = LocalWindowLayout.current.isNarrowScreen && (vertical || maxLength < WHOLE_BAR)
     var showAll by remember { mutableStateOf(false) }
     val slot = state.i("r.pen.slot")
     val penInHand = slot in 0 until slotCount && state.penPreset(slot).tool == tool
@@ -987,7 +987,7 @@ fun PenRoundButton(
     settled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val compact = LocalWindowLayout.current.isSmallScreen
+    val compact = LocalWindowLayout.current.isNarrowScreen
     // Over a book, on a phone and a colour tablet, the button is in the book's own colour.
     val cloth = if (io.github.zaryob.fumiha.core.ui.LocalEInk.current) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
     Box(
@@ -1006,10 +1006,10 @@ fun PenRoundButton(
 }
 
 /** How wide the round pen button stands on the page, its own margin included. */
-val PenButtonWidth: Dp @Composable get() = if (LocalWindowLayout.current.isSmallScreen) 56.dp else 76.dp
+val PenButtonWidth: Dp @Composable get() = if (LocalWindowLayout.current.isNarrowScreen) 56.dp else 76.dp
 
 /** How much of the page the round pen button takes, its own margin included. */
-val PenButtonHeight: Dp @Composable get() = if (LocalWindowLayout.current.isSmallScreen) 68.dp else 76.dp
+val PenButtonHeight: Dp @Composable get() = if (LocalWindowLayout.current.isNarrowScreen) 68.dp else 76.dp
 
 /** Both floating bars fold with the same mark, so it is never mistaken for a page arrow. */
 @Suppress("UNUSED_PARAMETER")

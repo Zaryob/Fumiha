@@ -115,7 +115,10 @@ data class WindowLayout(
     val isTabletWidth: Boolean get() = widthDp >= 600
 
     /** The narrow side is below 600 dp, whatever the window's orientation. */
-    val isSmallScreen: Boolean get() = smallestWidthDp < 600
+    val isNarrowScreen: Boolean get() = smallestWidthDp < 600
+
+    /** A phone, which wears the phone's look: a narrow screen, or one that folds and is opened out (see [isOpenedPhone]). */
+    val isSmallScreen: Boolean get() = isNarrowScreen || isOpenedPhone
 
     /** The narrow side is at least 840 dp: a ten-inch e-ink tablet held either way. */
     val isLargeScreen: Boolean get() = smallestWidthDp >= 840

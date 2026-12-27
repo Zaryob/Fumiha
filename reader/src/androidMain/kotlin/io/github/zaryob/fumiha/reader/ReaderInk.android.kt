@@ -213,7 +213,7 @@ internal actual fun InkLayer(
     // With the pen bar folded the pen writes on and the finger is the page's, whichever pen is out.
     // On a phone the finger is the pen, and with the bar folded it writes on. Left to the page, a pen
     // that was out and wrote nothing looked broken.
-    val fingerIsThePen = io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current.isSmallScreen
+    val fingerIsThePen = io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current.isNarrowScreen
     val barFolded = enabled && !fingerIsThePen && !(if (sharedPen) penLink?.barOpen != false else state.penExpanded())
     val stylusOnly = barFolded || sharedPenStylusOnly(
         sharedPen, bookPen,
