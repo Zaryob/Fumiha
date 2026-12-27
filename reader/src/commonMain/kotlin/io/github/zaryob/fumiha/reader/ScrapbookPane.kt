@@ -163,6 +163,8 @@ fun ScrapbookPane(
         return
     }
     if (placement == "pen") {
+        // The round button lies above both pages; it would stand on the sheet or the page a phone has opened over this one.
+        if (phoneReader() && LocalNotebookPen.current?.frame?.asked?.isNotEmpty() == true) return
         NotebookPagePen(host, state, modifier, dispatch, beside = true)
         return
     }
@@ -470,7 +472,7 @@ fun ScrapbookPane(
             }
         }
         // Alone on screen the notebook draws its own menu over its page.
-        if (choosing && phone) PhoneNotebookChooser(host, state, book.notebookId, dispatch, onNew = {
+        if (choosing && phone) PhoneNotebookChooser(host, state, frame, book.notebookId, dispatch, onNew = {
             book.finishEditing()
             choosing = false
             frame.asked = "new"

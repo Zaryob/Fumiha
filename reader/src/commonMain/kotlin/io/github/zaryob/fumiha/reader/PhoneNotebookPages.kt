@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -220,8 +221,15 @@ private fun RowScope.PhoneFootDeed(icon: String, label: String, tag: String, ena
 
 /** The other notebooks, risen over the page that is open: the open one marked, and the way to a new one last. */
 @Composable
-internal fun PhoneNotebookChooser(host: NotebookHost, state: UiState, activeId: String, dispatch: (String) -> Unit, onNew: () -> Unit, close: () -> Unit) {
+internal fun PhoneNotebookChooser(
+    host: NotebookHost, state: UiState, frame: NotebookFrameState, activeId: String, dispatch: (String) -> Unit, onNew: () -> Unit, close: () -> Unit,
+) {
     val accent = Accent
+    // Said to whatever is drawn above both pages beside a book, so it leaves the sheet alone.
+    DisposableEffect(frame) {
+        frame.asked = "choose"
+        onDispose { if (frame.asked == "choose") frame.asked = "" }
+    }
     PhoneNotebookSheet("scrapbook-name-menu", close) {
         PhoneSheetHead(stringResource(Res.string.scrap_your_notebooks), close)
         state.studyNotebooks().forEach { notebook ->
