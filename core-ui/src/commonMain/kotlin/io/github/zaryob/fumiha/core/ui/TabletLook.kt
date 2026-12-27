@@ -103,13 +103,14 @@ fun ruleColour(): Color = if (tabletLayout()) Hairline else Ink
 
 /**
  * A field of [cloth] with the [pattern] of a notebook's cover printed on it, "waves" for a book:
- * the cards at the head of the library. The print is faint, since words stand on it. The field goes
- * on [before] and [after] what it is drawn behind, and takes no room there.
+ * the cards at the head of the library. The print is faint, since words stand on it, and fainter
+ * without colours: one step of the panel's sixteen greys. The field goes on [before] and [after]
+ * what it is drawn behind, and takes no room there.
  */
 fun Modifier.printedCloth(cloth: Cloth, pattern: String = "waves", before: Dp = 0.dp, after: Dp = 0.dp): Modifier = drawBehind {
     inset(-before.toPx(), 0f, -after.toPx(), 0f) {
         drawRect(cloth.color)
         val across = if (pattern == "waves") 220.dp else 188.dp
-        clipRect { coverPattern(pattern, cloth.color, cloth.words.copy(alpha = 0.16f), soft = true, across = across.toPx()) }
+        clipRect { coverPattern(pattern, cloth.color, cloth.words.copy(alpha = if (drawsColour) 0.16f else 0.10f), soft = true, across = across.toPx()) }
     }
 }

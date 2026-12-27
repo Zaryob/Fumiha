@@ -374,8 +374,8 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
 
 @Composable
 private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, phone: Boolean, fontSize: Int) {
-    // A phone's choices lie side by side on one grey plane; an e-ink screen keeps its framed cells, and
-    // a tablet has the plane with cells of the same size, parted by thin grey rules.
+    // A phone's choices lie side by side on one grey plane, a tablet's in cells of the same size
+    // that thin grey rules part.
     if (phoneLayout()) return PlaneSegmentRow(options, modifier, equalWidths, fontSize)
     val tablet = tabletLayout()
     Row(

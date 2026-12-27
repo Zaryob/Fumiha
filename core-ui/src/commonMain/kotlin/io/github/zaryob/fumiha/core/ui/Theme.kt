@@ -256,8 +256,8 @@ fun Modifier.risenEdge(width: Dp = 1.dp): Modifier = drawIntoEdges { reach ->
 }
 
 /**
- * The line that parts what has risen from the page on e-ink. Under the app's own look it lies over
- * the upper edge, where the shadow would, so that no ground laid after it hides it.
+ * The line that parts what has risen from the page on e-ink. It lies over the upper edge, where the
+ * shadow would, so that no ground laid after it hides it.
  */
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRisenLine(width: Dp) {
     val thick = width.toPx()

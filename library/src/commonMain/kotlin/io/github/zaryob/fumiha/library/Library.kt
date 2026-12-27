@@ -1,6 +1,5 @@
 package io.github.zaryob.fumiha.library
 
-import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
@@ -546,11 +545,11 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                 HeroContinueCard(heroBook, state.color, state.continueMinutesLeft(heroBook.id), state.b("lib.leftGuess"), Modifier.fillMaxWidth(), compact = true,
                     before = dimensions.pad, after = dimensions.pad)
                 if (lastNotebook != null) {
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(heroRule()))
+                    Spacer(Modifier.fillMaxWidth().height(1.dp))
                     HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true, before = dimensions.pad, after = dimensions.pad)
                 }
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(heroRule()))
+            Spacer(Modifier.width(1.dp).fillMaxHeight())
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Column(Modifier.fillMaxWidth().onSizeChanged { measuredHeadHeight = it.height }) {
@@ -568,13 +567,13 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                     HeroContinueCard(current, state.color, minutes, guess, Modifier.weight(if (lastNotebook == null) 1f else 1.25f),
                         before = dimensions.pad, after = if (lastNotebook == null) dimensions.pad else 24.dp + clothSeam())
                     if (lastNotebook != null) {
-                        Box(Modifier.width(1.dp).height(HERO_COVER).background(heroRule()))
+                        Spacer(Modifier.width(1.dp).height(HERO_COVER))
                         HeroNotebookCard(lastNotebook, Modifier.weight(1f), before = 24.dp, after = dimensions.pad)
                     }
                 } else Column(Modifier.fillMaxWidth().bottomLine(1.5.dp).padding(horizontal = dimensions.pad)) {
                     HeroContinueCard(current, state.color, minutes, guess, Modifier.fillMaxWidth(), compact = true, before = dimensions.pad, after = dimensions.pad)
                     if (lastNotebook != null && !bookOnly) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(heroRule()))
+                        Spacer(Modifier.fillMaxWidth().height(1.dp))
                         HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true, before = dimensions.pad, after = dimensions.pad)
                     }
                 }
@@ -776,10 +775,6 @@ private val HERO_COVER = 116.dp
 /** The width the book being read and the last notebook take beside the covers. */
 private val HERO_SIDE = 264.dp
 private val HERO_COVER_COMPACT = 64.dp
-
-/** The line between the book being read and the last notebook. Two fields of cloth need none. */
-@Composable
-private fun heroRule(): Color = if (castsShadow) Color.Transparent else Paper
 
 /**
  * The field of cloth a book or a notebook lies on, on a phone and a tablet. It is drawn

@@ -28,9 +28,8 @@ import kotlin.math.sin
 
 /**
  * A cloth a book is bound in: its [color], and the [deep] one of its spine. A book takes the cloth
- * nearest to the strongest colour of its cover, and that colour marks the book wherever it is shown
- * on a phone or a tablet. On black-and-white e-ink a grey stands for it, see
- * [greyFor]; an e-ink tablet shows none of it.
+ * nearest to the strongest colour of its cover, and that colour marks the book wherever it is shown.
+ * On black-and-white e-ink a grey stands for it, see [greyFor].
  */
 data class Cloth(val color: Color, val deep: Color) {
     /** What is written on the cloth: white, or ink on the one cloth that is light. */

@@ -17,6 +17,8 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.SliderLine
 import io.github.zaryob.fumiha.core.ui.bookCloth
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.drawsColour
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.state.UiState
@@ -45,14 +47,14 @@ internal fun Modifier.languageChip(chosen: Boolean): Modifier = when {
 @Composable
 internal fun languageChipInk(chosen: Boolean): Color = if (chosen && !tabletLayout()) Paper else Ink
 
-/** What marks the colour in use around its sample: a grey ring on a tablet, an ink one elsewhere. Both take the same room. */
+/** What marks the colour in use around its sample: a grey ring on a tablet that is not e-ink, an ink one elsewhere. Both take the same room. */
 @Composable
 internal fun Modifier.sampleInUse(): Modifier =
-    if (tabletLayout()) background(PaperTint).padding(3.dp) else border(2.dp, Ink).padding(3.dp)
+    if (castsShadow && tabletLayout()) background(PaperTint).padding(3.dp) else border(2.dp, Ink).padding(3.dp)
 
-/** The thin outline of a colour's sample, which a tablet leaves out. */
+/** The thin outline of a colour's sample, which a tablet leaves out where it is a colour: the lightest grey needs one. */
 @Composable
-internal fun Modifier.sampleOutline(): Modifier = if (tabletLayout()) this else border(1.dp, Ink)
+internal fun Modifier.sampleOutline(): Modifier = if (drawsColour && tabletLayout()) this else border(1.dp, Ink)
 
 /** The line between the parts of the menu over chosen words: a little paler on a tablet. */
 @Composable
