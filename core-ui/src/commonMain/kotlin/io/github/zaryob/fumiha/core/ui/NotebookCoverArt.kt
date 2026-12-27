@@ -50,7 +50,7 @@ private const val ROUND = 0.05f
 fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Modifier = Modifier, soft: Boolean = false) {
     // On a phone and a colour tablet the cover is bound in the cloth of its colour's name, has a
     // darker spine and an elastic band, and casts a shadow instead of standing in a frame.
-    val bound = if (LocalEInk.current) null else notebookCloth(color)
+    val bound = if (!wearsCloth) null else notebookCloth(color)
     val cloth = bound?.color ?: parsePaperInkColor(color)
     val thread = if (bound != null) bound.words else if (cloth.luminance() > 0.5f) Ink else Paper
     val round = bound != null && (soft || colourTablet())

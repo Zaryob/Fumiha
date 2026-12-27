@@ -282,7 +282,7 @@ fun BlackSlider(
             drawRect(railColour, Offset(halfThumb, trackY - thick / 2), Size(travel, thick))
             drawRect(fillColour, Offset(halfThumb, trackY - thick / 2), Size(centerX - halfThumb, thick))
             val radius = 12.dp.toPx()
-            drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centerX, trackY + 2.dp.toPx()))
+            if (castsShadow) drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centerX, trackY + 2.dp.toPx()))
             drawCircle(Color.White, radius, Offset(centerX, trackY))
             drawCircle(fillColour, radius - 3.25.dp.toPx(), Offset(centerX, trackY), style = Stroke(width = 6.5.dp.toPx()))
             return@Canvas

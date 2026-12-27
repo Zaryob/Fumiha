@@ -6,8 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /**
- * The colours the app is drawn in. An e-ink screen has its own, chosen on the panels themselves
- * and never changed with the rest; a phone or a colour tablet has the white ground.
+ * The colours the app is drawn in, and what the screen can do with them. E-ink has its own, chosen
+ * on the panels themselves; every other screen has the white ground.
  */
 data class Look(
     val ink: Color,
@@ -21,9 +21,15 @@ data class Look(
     val hairlineStrong: Color,
     /** Whether what lies on top of the page casts a shadow; on e-ink it is ruled off with a line. */
     val shadows: Boolean,
+    /** Whether a colour is drawn as it is, or a grey stands for it; see [drawsColour]. */
+    val colours: Boolean = true,
+    /** Whether the app's own face, covers and cloths are worn; see [wearsCloth]. */
+    val clothed: Boolean = true,
+    /** Whether the ground is dark and the words on it light. */
+    val dark: Boolean = false,
 )
 
-/** What an e-ink screen shows. These numbers are pinned by a test: they do not follow the other look. */
+/** What an e-ink tablet shows. These numbers are pinned by a test: they do not follow the other look. */
 val EInkLook = Look(
     ink = Color(0xFF1E1D1B),
     paper = Color(0xFFF6F4EF),
@@ -35,7 +41,27 @@ val EInkLook = Look(
     hairline = Color(0x1F1E1D1B),
     hairlineStrong = Color(0x381E1D1B),
     shadows = false,
+    colours = false,
+    clothed = false,
 )
+
+/**
+ * What a phone with a colour e-ink screen shows: the ink and paper of e-ink. The planes, the rules and
+ * the grey words are darker than on an e-ink tablet, for this look tells things apart by them.
+ */
+val EInkClothLook = EInkLook.copy(
+    tint = Color(0xFFE4DFD3),
+    deep = Color(0xFFCFC9BB),
+    secondary = Color(0xFF4A4740),
+    tertiary = Color(0xFF6B665D),
+    hairline = Color(0xFF9A948A),
+    hairlineStrong = Color(0xFF6B665D),
+    colours = true,
+    clothed = true,
+)
+
+/** What a phone with a black-and-white e-ink screen shows: the same, with greys for the colours. */
+val EInkMonoLook = EInkClothLook.copy(colours = false)
 
 /** What a phone and a colour tablet show: black on a white ground, with grey planes and rules. */
 val ClothLook = Look(
@@ -71,23 +97,52 @@ val NightLook = Look(
     hairline = Color(0xFF2C2C2C),
     hairlineStrong = Color(0xFF4A4A4A),
     shadows = true,
+    dark = true,
 )
 
-private var eInkNow = true
+/** The same on e-ink, where only greys far enough apart are told from each other. */
+val EInkNightLook = NightLook.copy(
+    ink = Color(0xFFF6F4EF),
+    tint = Color(0xFF2C2C2C),
+    deep = Color(0xFF444444),
+    secondary = Color(0xFFCFCBC2),
+    tertiary = Color(0xFFA9A7A0),
+    hairline = Color(0xFF7C7A75),
+    hairlineStrong = Color(0xFFA9A7A0),
+    shadows = false,
+)
+
+/** What the screen is made of, whatever its window wears. */
+var screenKindNow: ScreenKind by mutableStateOf(ScreenKind.MonoEInk)
+    private set
+private var clothNow = false
 private var nightNow = false
 
+/** The look for a screen of [kind]; [cloth] says that its window has the app's own look, which an e-ink tablet does not. */
+internal fun lookFor(kind: ScreenKind, cloth: Boolean, night: Boolean): Look = when {
+    kind == ScreenKind.Colour -> if (night) NightLook else ClothLook
+    !cloth -> EInkLook
+    night -> EInkNightLook.copy(colours = kind == ScreenKind.ColourEInk)
+    kind == ScreenKind.ColourEInk -> EInkClothLook
+    else -> EInkMonoLook
+}
+
 private fun settle() {
-    val wanted = if (eInkNow) EInkLook else if (nightNow) NightLook else ClothLook
+    val wanted = lookFor(screenKindNow, clothNow, nightNow)
     if (currentLook != wanted) currentLook = wanted
 }
 
-/** Takes the look for an e-ink screen, or the other one. */
-fun useLook(eInk: Boolean) {
-    eInkNow = eInk
+/**
+ * Takes the look for an e-ink screen, or the other one. On e-ink [colour] says whether the panel
+ * shows colours, and [cloth] whether the window is one that has the app's own look there: a phone's.
+ */
+fun useLook(eInk: Boolean, colour: Boolean = false, cloth: Boolean = false) {
+    screenKind(eInk, colour).let { if (screenKindNow != it) screenKindNow = it }
+    clothNow = cloth
     settle()
 }
 
-/** Turns the night look on or off; an e-ink screen keeps its own whatever is asked. */
+/** Turns the night look on or off; an e-ink tablet keeps its own whatever is asked. */
 fun useNight(on: Boolean) {
     nightNow = on
     settle()

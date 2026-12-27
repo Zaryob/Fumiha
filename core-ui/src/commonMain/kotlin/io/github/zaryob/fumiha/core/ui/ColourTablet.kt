@@ -46,10 +46,10 @@ val ChosenRowLine = 3.dp
 internal val PressedTone = Color(0x1415171C)
 
 /** The thin line a slider's ring runs on. */
-val SliderLine: Color get() = if (currentLook === NightLook) HairlineStrong else Color(0xFFC9CDD5)
+val SliderLine: Color get() = if (currentLook.dark || !castsShadow) HairlineStrong else Color(0xFFC9CDD5)
 
-/** The pale tint of a cloth that what is chosen lies on, for the cloth's own colour [line]. */
-fun paleCloth(line: Color): Color = line.copy(alpha = 0.15f)
+/** The pale tint of a cloth that what is chosen lies on, for the cloth's own colour [line]. Colour e-ink is pale itself, and has more of it. */
+fun paleCloth(line: Color): Color = line.copy(alpha = if (drawsColour && !castsShadow) 0.28f else 0.15f)
 
 /** The side of a chosen thing its cloth line runs along: under a button or a tab, beside a row of a list. */
 enum class ClothEdge { Under, Beside }
@@ -88,9 +88,9 @@ fun Modifier.plane(line: Dp = 1.dp): Modifier =
 fun Modifier.raisedBox(line: Dp = 1.5.dp, shape: Shape = RectangleShape): Modifier =
     if (colourTablet()) softRaise(shape).background(PaperLift, shape) else background(Paper, shape).border(line, Ink, shape)
 
-/** The soft shadow of what floats over the page, without a ground of its own. */
+/** The soft shadow of what floats over the page, without a ground of its own; a thin frame on e-ink. */
 fun Modifier.softRaise(shape: Shape = RectangleShape): Modifier =
-    shadow(12.dp, shape, clip = false, ambientColor = ClothLook.ink, spotColor = ClothLook.ink)
+    if (!castsShadow) border(1.5.dp, Ink, shape) else shadow(12.dp, shape, clip = false, ambientColor = ClothLook.ink, spotColor = ClothLook.ink)
 
 /** The colour of a rule between two things: thin grey on a colour tablet, ink elsewhere. */
 @Composable

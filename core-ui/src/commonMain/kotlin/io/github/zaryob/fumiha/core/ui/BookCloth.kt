@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.Dp
@@ -28,9 +29,10 @@ import kotlin.math.sin
 /**
  * A cloth a book is bound in: its [color], and the [deep] one of its spine. A book takes the cloth
  * nearest to the strongest colour of its cover, and that colour marks the book wherever it is shown
- * on a phone or a colour tablet. E-ink shows none of it.
+ * on a phone or a colour tablet. On black-and-white e-ink a grey and the lines of its [weave] stand
+ * for it, see [greyFor]; an e-ink tablet shows none of it.
  */
-data class Cloth(val color: Color, val deep: Color) {
+data class Cloth(val color: Color, val deep: Color, val weave: Weave = Weave.Plain) {
     /** What is written on the cloth: white, or ink on the one cloth that is light. */
     val words: Color get() = if (color.luminance() > 0.4f) ClothLook.ink else Color.White
 }
@@ -138,7 +140,9 @@ fun bindBook(id: Int, cloth: Cloth) {
  * never changed: six of the eight are matched to the cloth of the same name here, as they are
  * drawn, and brown and white, which have no cloth, stay as they are.
  */
-fun notebookCloth(hex: String): Cloth = when (hex.uppercase()) {
+fun notebookCloth(hex: String): Cloth = colouredNotebookCloth(hex).onThisScreen()
+
+private fun colouredNotebookCloth(hex: String): Cloth = when (hex.uppercase()) {
     "#2E5E8E" -> ClothTile
     "#9C4434" -> ClothBrick
     "#3D7051" -> ClothPine
@@ -151,30 +155,31 @@ fun notebookCloth(hex: String): Cloth = when (hex.uppercase()) {
 }
 
 /** The cloth of book [id]: [ClothCoal] until its cover has been seen, and for a book without one. */
-fun bookCloth(id: Int): Cloth = bookCloths[id] ?: ClothCoal
+fun bookCloth(id: Int): Cloth = (bookCloths[id] ?: ClothCoal).onThisScreen()
 
 /** The cloth of the book this part of the screen belongs to; none where there is no such book. */
 val LocalCloth = compositionLocalOf<Cloth?> { null }
 
 /**
  * The colour of what is chosen: the line under a chosen tab, the filled part of a line that says
- * how far a book is read. It is the book's own colour, and plain ink on e-ink and where no book is.
+ * how far a book is read. It is the book's own colour, and plain ink where
+ * there are no colours and where no book is.
  */
 val Accent: Color
     @Composable get() {
-        if (LocalEInk.current) return Ink
+        if (!drawsColour) return Ink
         val cloth = LocalCloth.current?.color ?: return Ink
         // On the night look a dark cloth would be lost on the dark ground: it is shown lighter there.
-        return if (currentLook === NightLook) androidx.compose.ui.graphics.lerp(cloth, Color.White, 0.45f) else cloth
+        return if (currentLook.dark) androidx.compose.ui.graphics.lerp(cloth, Color.White, 0.45f) else cloth
     }
 
 /**
  * How thick the line of what is chosen is: 4 dp on a phone, and [otherwise], what it always was,
- * on a tablet and on e-ink.
+ * on a tablet.
  */
 @Composable
 fun chosenLine(otherwise: Dp): Dp =
-    if (!LocalEInk.current && LocalWindowLayout.current.isSmallScreen) 4.dp else otherwise
+    if (phoneLayout()) 4.dp else otherwise
 
 /** A soft shadow under a rectangle the size of what is drawn, moved by [x] and [y] and spread by [blur]. */
 private fun DrawScope.softShadow(x: Dp, y: Dp, blur: Dp, alpha: Float) {
@@ -193,11 +198,14 @@ private fun DrawScope.softShadow(x: Dp, y: Dp, blur: Dp, alpha: Float) {
 /**
  * What makes a cover a thing with thickness on a phone and a colour tablet: the edge of the pages
  * under it, its shadow on the page, and the light along its spine. It is drawn around and over the
- * cover and takes no room. E-ink has none of it. With a [corner], a share of the width, the pages are round at their
+ * cover and takes no room. On e-ink it stands in a thin frame instead. With a [corner], a share of the width, the pages are round at their
  * outer corners, and the spine has no light on it: a notebook's binding is a cloth of its own.
  */
 fun Modifier.coverDepth(corner: Float = 0f): Modifier = drawWithContent {
-    if (!currentLook.shadows) return@drawWithContent drawContent()
+    if (!castsShadow) {
+        drawContent()
+        return@drawWithContent if (wearsCloth) coverFrame(corner) else Unit
+    }
     // A cover in a row of a list is too small for the shadow of one on the shelf.
     val small = size.width < 60.dp.toPx()
     val edge = if (small) 1.dp else 2.dp
@@ -218,6 +226,14 @@ fun Modifier.coverDepth(corner: Float = 0f): Modifier = drawWithContent {
     drawRect(Color.White, Offset(edge.toPx() + half, edge.toPx() + half), Size(size.width - 2 * half, size.height - 2 * half))
     drawContent()
     spineLight(if (small) 3.dp else 7.dp)
+}
+
+/** The frame of a cover that casts no shadow, just inside its edges, and round where the cover is. */
+private fun DrawScope.coverFrame(corner: Float) {
+    val thick = 1.dp.toPx()
+    val radius = CornerRadius((corner * size.width - thick / 2).coerceAtLeast(0f))
+    val edge = RoundRect(thick / 2, thick / 2, size.width - thick / 2, size.height - thick / 2, topRightCornerRadius = radius, bottomRightCornerRadius = radius)
+    drawPath(Path().apply { addRoundRect(edge) }, Ink, style = Stroke(thick))
 }
 
 private fun ContentDrawScope.spineLight(width: Dp) {

@@ -222,8 +222,8 @@ private const val PAGE_DRAW_MS = 140L
 
 /**
  * How tall or wide a small thing that is pressed is made: at least 48 dp on a phone, where such
- * things stand side by side under a thumb, and [drawn], as it always was, on a tablet and on e-ink.
+ * things stand side by side under a thumb, and [drawn], as it always was, on a tablet.
  */
 @Composable
 fun touchSize(drawn: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
-    if (!LocalEInk.current && LocalWindowLayout.current.isSmallScreen) maxOf(drawn, 48.dp) else drawn
+    if (phoneLayout()) maxOf(drawn, 48.dp) else drawn

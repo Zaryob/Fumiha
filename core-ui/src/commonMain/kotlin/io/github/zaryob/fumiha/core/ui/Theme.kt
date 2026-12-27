@@ -195,13 +195,13 @@ fun PrototypeTheme(
             LocalRippleConfiguration provides null,
             LocalIndication provides NoIndication,
         ) {
-            // E-ink keeps the system's sans and its serif headings; the white look has its own face.
-            val own = if (look.shadows) ownFontFamily() else null
+            // An e-ink tablet keeps the system's sans and its serif headings; the white look has its own face.
+            val own = if (look.clothed) ownFontFamily() else null
             CompositionLocalProvider(
                 LocalUiFont provides (own ?: FontFamily.SansSerif),
                 // Where the app's own face has no letters for the language, headings take the system's
-                // sans with the rest: only e-ink sets them in a serif.
-                LocalTitleFont provides (own ?: if (look.shadows) FontFamily.SansSerif else FontFamily.Serif),
+                // sans with the rest: only an e-ink tablet sets them in a serif.
+                LocalTitleFont provides (own ?: if (look.clothed) FontFamily.SansSerif else FontFamily.Serif),
             ) {
                 ProvideTextStyle(
                     if (own != null) prototypeBodyTextStyle().copy(fontFamily = own) else prototypeBodyTextStyle(),
@@ -249,11 +249,20 @@ fun Modifier.topRule(width: Dp = 1.dp, color: Color = ruleColour()): Modifier = 
 
 /**
  * The upper edge of what rises from the foot of the screen over the page: a sheet, a menu, a bar.
- * On e-ink it is ruled off with the line it always had; elsewhere it casts a soft shadow upwards.
+ * On e-ink it is ruled off with a line; elsewhere it casts a soft shadow upwards.
  * Where it touches the edge of an iPhone's screen it lies on it to the very end.
  */
 fun Modifier.risenEdge(width: Dp = 1.dp): Modifier = drawIntoEdges { reach ->
-    if (currentLook.shadows) drawRisen(reach) else drawRect(color = Ink, size = Size(size.width, width.toPx()))
+    if (castsShadow) drawRisen(reach) else drawRisenLine(width)
+}
+
+/**
+ * The line that parts what has risen from the page on e-ink. Under the app's own look it lies over
+ * the upper edge, where the shadow would, so that no ground laid after it hides it.
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRisenLine(width: Dp) {
+    val thick = width.toPx()
+    drawRect(Ink, androidx.compose.ui.geometry.Offset(0f, if (wearsCloth) -thick else 0f), Size(size.width, thick))
 }
 
 /** The shadow over what has risen, and its paper on into the strips of the screen it [reach]es. */

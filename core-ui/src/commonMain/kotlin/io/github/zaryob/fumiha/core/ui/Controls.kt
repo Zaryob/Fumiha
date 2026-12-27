@@ -62,7 +62,7 @@ import androidx.compose.ui.window.PopupProperties
  * face is wide enough as drawn.
  */
 val ControlTextMetrics: TextGeometricTransform
-    get() = TextGeometricTransform(scaleX = if (currentLook.shadows) 1f else 1.08f)
+    get() = TextGeometricTransform(scaleX = if (wearsCloth) 1f else 1.08f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -253,7 +253,8 @@ private fun TextControl(
     val pressed by interactions.collectIsPressedAsState()
     val active = (selected || primary || pressed) && !disabled
     val tablet = colourTablet()
-    val filled = primary && !disabled && mainButtonIsInk(LocalEInk.current, tablet, inkOnTablet)
+    // A screen that does not wear the cloth, an e-ink tablet today, frames its main button instead.
+    val filled = primary && !disabled && mainButtonIsInk(!wearsCloth, tablet, inkOnTablet)
     val foreground = if (disabled) DisabledInk else if (filled) Paper else Ink
     // What is chosen is marked in the book's colour; what is only pressed, and the main button, in ink.
     val mark = if (selected && !primary) Accent else Ink
@@ -387,7 +388,7 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
 private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, phone: Boolean, fontSize: Int) {
     // A phone's choices lie side by side on one grey plane; an e-ink screen keeps its framed cells, and
     // a colour tablet has the plane with cells of the same size, parted by thin grey rules.
-    if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) return PlaneSegmentRow(options, modifier, equalWidths, fontSize)
+    if (phoneLayout()) return PlaneSegmentRow(options, modifier, equalWidths, fontSize)
     val tablet = colourTablet()
     Row(
         modifier

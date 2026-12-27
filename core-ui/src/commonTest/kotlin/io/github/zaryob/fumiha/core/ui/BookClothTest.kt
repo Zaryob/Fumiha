@@ -1,10 +1,18 @@
 package io.github.zaryob.fumiha.core.ui
 
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** The cloth a book takes from the colours of its cover. */
 class BookClothTest {
+    @BeforeTest
+    fun onAColourScreen() = useLook(eInk = false)
+
+    @AfterTest
+    fun backToTheStart() = useLook(eInk = true)
+
     private fun cover(vararg parts: Pair<Int, Int>): IntArray =
         parts.flatMap { (colour, count) -> List(count) { 0xFF000000.toInt() or colour } }.toIntArray()
 

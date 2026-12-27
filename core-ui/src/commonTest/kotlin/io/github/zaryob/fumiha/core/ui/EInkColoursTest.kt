@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
  */
 class EInkColoursTest {
     @Test
-    fun theInkAndPaperOfAnEInkScreenStayAsTheyAre() {
+    fun theInkAndPaperOfAnEInkTabletStayAsTheyAre() {
         assertEquals(Color(0xFF1E1D1B), EInkLook.ink)
         assertEquals(Color(0xFFF6F4EF), EInkLook.paper)
         assertEquals(Color(0xFFFAF8F4), EInkLook.lift)
@@ -21,6 +21,16 @@ class EInkColoursTest {
         assertEquals(Color(0x1F1E1D1B), EInkLook.hairline)
         assertEquals(Color(0x381E1D1B), EInkLook.hairlineStrong)
         assertEquals(false, EInkLook.shadows)
+        assertEquals(false, EInkLook.clothed)
+    }
+
+    @Test
+    fun aPhoneOfEInkHasTheSameInkAndPaper() {
+        for (look in listOf(EInkClothLook, EInkMonoLook)) {
+            assertEquals(EInkLook.ink, look.ink)
+            assertEquals(EInkLook.paper, look.paper)
+            assertEquals(EInkLook.lift, look.lift)
+        }
     }
 
     @Test
