@@ -261,9 +261,10 @@ private fun CatalogNoteResults(state: UiState) {
 internal fun StatsScreen(state: UiState, modifier: Modifier) {
     val live = state.catalog != null
     val stats = state.value("readingStats") as? CatalogReadingStats
+    val phone = live && phonePages()
     if (live && stats == null) {
         Column(modifier.fillMaxSize()) {
-            LibraryHeader("Okuma istatistiği")
+            if (phone) PhoneHead(tr("Okuma istatistiği")) else LibraryHeader("Okuma istatistiği")
             LibraryEmpty(stringResource(if (state.b("readingStatsError")) Res.string.lib_stats_error else Res.string.lib_stats_loading))
         }
         return
@@ -288,6 +289,15 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     }
     val goalMinutes = state.i("opt.goal", DAILY_GOAL_DEFAULT).coerceIn(DAILY_GOAL_MIN, DAILY_GOAL_MAX)
     val todayMinutes = ((stats?.todayMillis ?: (42 * 60_000L)) / 60_000L).toInt().coerceAtLeast(0)
+    if (phone && stats != null) {
+        if (stats.totalMillis == 0L && perBook.isEmpty()) return PhoneStatsEmpty(state, modifier)
+        val sum = durationText(when (period) {
+            "today" -> stats.todayMillis
+            "total" -> stats.totalMillis
+            else -> stats.daysMillis.sum()
+        })
+        return PhoneStats(state, modifier, period, sum, days, todayMinutes, perBook)
+    }
     Column(modifier.fillMaxSize()) {
         LibraryHeader("Okuma istatistiği")
         if (live && (stats?.totalMillis ?: 0L) == 0L && perBook.isEmpty()) {

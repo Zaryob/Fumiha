@@ -89,6 +89,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun ProfileScreen(state: UiState, modifier: Modifier) {
+    if (state.catalog != null && phonePages()) return PhoneProfile(state, modifier)
     val editing = state.b("profile.edit")
     val stats = state.value("readingStats") as? CatalogReadingStats
     val live = state.catalog != null
@@ -173,13 +174,15 @@ private fun ProfileBand(name: String, bio: String, accent: String, photo: String
 }
 
 @Composable
-private fun ProfileAvatar(
+internal fun ProfileAvatar(
     name: String,
     accent: String,
     size: Dp,
     fill: Color? = null,
     photo: String = "",
     photoRevision: Int = 0,
+    /** Whether a line of ink runs around it. */
+    ring: Boolean = true,
 ) {
     val initials = profileInitials(name)
     val loader = LocalProfilePhoto.current
@@ -189,7 +192,7 @@ private fun ProfileAvatar(
         value = loader?.load(photo, photoRevision)
     }
     Box(
-        Modifier.size(size).clip(CircleShape).background(fill ?: accentColor(accent)).border(1.5.dp, Ink, CircleShape),
+        Modifier.size(size).clip(CircleShape).background(fill ?: accentColor(accent)).then(if (ring) Modifier.border(1.5.dp, Ink, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         val shown = image
@@ -463,7 +466,7 @@ private fun ProfileStat(label: String, value: String, modifier: Modifier = Modif
 }
 
 /** The accent colours are the design system's highlight tones; all stay apart in greyscale. */
-private fun accentColor(key: String): Color = when (profileAccent(key)) {
+internal fun accentColor(key: String): Color = when (profileAccent(key)) {
     "sage" -> HighlightSage
     "slate" -> HighlightSlate
     "rose" -> HighlightRose
@@ -472,7 +475,7 @@ private fun accentColor(key: String): Color = when (profileAccent(key)) {
 }
 
 @Composable
-private fun accentLabel(key: String): String = stringResource(
+internal fun accentLabel(key: String): String = stringResource(
     when (profileAccent(key)) {
         "sage" -> Res.string.lib_profile_accent_sage
         "slate" -> Res.string.lib_profile_accent_slate
