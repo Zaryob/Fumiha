@@ -76,7 +76,8 @@ fun splitDragCloses(bookShare: Float): SplitPage? = when {
  * book set anew for every step of the finger lost its lines and its place under it. Where letting
  * go would close a page, that page is covered and says so. [content] receives the geometry and the
  * two pane modifiers, so the caller can place the page, the page beside it and anything else that
- * has to stay clear of the hinge.
+ * has to stay clear of the hinge. [sideBinds] says the page beside the book is bound in a cloth of
+ * its own down the edge it shares with the book, so no band is laid there.
  */
 @Composable
 fun SplitPanes(
@@ -89,6 +90,7 @@ fun SplitPanes(
     stacked: Boolean = false,
     onClose: (SplitPage) -> Unit = {},
     lineColor: androidx.compose.ui.graphics.Color = Ink,
+    sideBinds: Boolean = false,
     content: @Composable BoxScope.(geometry: SplitGeometry, book: Modifier, notebook: Modifier) -> Unit,
 ) {
     val window = LocalWindowLayout.current
@@ -102,9 +104,11 @@ fun SplitPanes(
         val first = if (stacked) Alignment.TopCenter else Alignment.TopStart
         val second = if (stacked) Alignment.BottomCenter else Alignment.TopEnd
         // On a phone the two are held by a band of cloth, as two books bound in one: across an upright
-        // one, and down a phone on its side, where the band takes its width from the second page.
-        val bound = geometry.hinge <= 0.dp && !geometry.pinned && if (stacked) selectionMenuIsSheet() else phoneOnSide()
-        val bandRoom = if (bound && !stacked) Modifier.padding(start = PhoneBindingUpright) else Modifier
+        // one, and down a phone on its side, where the band takes its width from the second page. On a
+        // phone that is opened out the band lies along the fold, whether or not the fold holds the pages apart.
+        val bound = geometry.hinge <= 0.dp && if (stacked) selectionMenuIsSheet() else phoneOpened() || !geometry.pinned && phoneOnSide()
+        val ownBand = sideBinds && bound && !stacked && bookFirst
+        val bandRoom = if (bound && !stacked && !ownBand) Modifier.padding(start = PhoneBindingUpright) else Modifier
         fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
         content(
             geometry,
@@ -130,6 +134,7 @@ fun SplitPanes(
             Box(Modifier.fillMaxSize().drawBehind {
                 // While it is dragged the line goes with the finger, and the pages' own edge stays in view.
                 for (at in setOf(rests, moves)) {
+                    if (ownBand && at == rests) continue
                     if (bound) { if (stacked) stackedBinding(at) else uprightBinding(at) }
                     else if (stacked) drawLine(lineColor, Offset(0f, at), Offset(size.width, at), linePx)
                     else drawLine(lineColor, Offset(at, 0f), Offset(at, size.height), linePx)

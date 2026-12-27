@@ -838,6 +838,8 @@ private fun ReadingScreen(
                         }
                     },
                     lineColor = state.pageInkColor(),
+                    // On an opened phone the notebook's pages come with their own binding.
+                    sideBinds = notebookSplit && phoneOpened(),
                 ) { _, bookPane, sidePane ->
                     val bookSurface = bookPane.shutsMenu(menuUp, shutMenus)
                     // A list or a translation has rows and buttons that work beside an open menu;
@@ -1012,7 +1014,8 @@ private fun ReadingScreen(
                 // With a notebook on screen the one round button and its bar are the notebook's to
                 // draw: the same button in the same corner, with Select and Text at the bar's head.
                 if (notebookInView && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty()) {
-                    notebook?.invoke(Modifier.fillMaxSize().padding(bottom = footerHeight), "pen")
+                    // On an opened phone each page has a line of its own at the foot, and the bar lies over both.
+                    notebook?.invoke(Modifier.fillMaxSize().padding(bottom = if (phoneOpened()) 0.dp else footerHeight), "pen")
                 }
                 val phoneDock = if (tabletopActive) "bottom" else phonePenDock(state.s("r.pen.dock"), state.fabSide())
                 if (sidePen) {

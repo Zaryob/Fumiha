@@ -159,20 +159,22 @@ internal class PhonePageScroll {
  * is the live [sheet]; the ones before and after it show what is on them, and a touch or a stroke on
  * one of them makes it the open one where it stands. A finger moves the pages while no tool is in
  * hand, and two fingers do at any time. [covered] is how much of the foot lies under a bar or the
- * keyboard: the last page can still be drawn up clear of it.
+ * keyboard: the last page can still be drawn up clear of it. Without [spine] the pages lie against
+ * a band that is drawn beside them.
  */
 @Composable
 internal fun PhonePageStack(
     book: ScrapbookController, state: UiState, template: String, cloth: Cloth, scroll: PhonePageScroll, covered: Float,
-    fingerWrites: Boolean, held: Boolean, dispatch: (String) -> Unit, modifier: Modifier, sheet: @Composable () -> Unit,
+    fingerWrites: Boolean, held: Boolean, dispatch: (String) -> Unit, modifier: Modifier, spine: Boolean = true,
+    sheet: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val fling = ScrollableDefaults.flingBehavior()
     BoxWithConstraints(modifier.background(PaperTint).clipToBounds().testTag("notebook-page-stack")) {
         val density = LocalDensity.current
-        val spine = with(density) { PhoneSpineWidth.roundToPx() }
+        val spineRoom = if (spine) with(density) { PhoneSpineWidth.roundToPx() } else 0
         val full = constraints.maxHeight.toFloat()
-        val wide = (constraints.maxWidth - spine).toFloat().coerceAtLeast(1f)
+        val wide = (constraints.maxWidth - spineRoom).toFloat().coerceAtLeast(1f)
         val view = (full - covered).coerceAtLeast(1f)
         val run = PhonePageRun(book.pages.map { it.height * wide / it.width }, with(density) { PhonePageGap.toPx() })
         val limit = (run.length - view).coerceAtLeast(0f)
@@ -237,7 +239,7 @@ internal fun PhonePageStack(
         fun oneFingerMoves(at: Offset): Boolean {
             if (book.mode == "pen" && writes || book.mode == "select" && book.penBarOpen) return false
             val scale = wide / book.page.width
-            val x = (at.x - spine) / scale
+            val x = (at.x - spineRoom) / scale
             val y = (at.y + scroll.offset.coerceIn(0f, scroll.limit) - (runNow.tops.getOrNull(book.pageIndex) ?: 0f)) / scale
             val under = book.page.itemAt(x, y)?.id ?: book.page.strokeAt(x, y)?.id
             return under == null || under !in book.selection
@@ -289,7 +291,7 @@ internal fun PhonePageStack(
                     val rule = Hairline
                     val high = run.heights[index]
                     Box(
-                        Modifier.offset { IntOffset(spine, (run.tops[index] - scroll.offset.coerceIn(0f, scroll.limit)).roundToInt()) }
+                        Modifier.offset { IntOffset(spineRoom, (run.tops[index] - scroll.offset.coerceIn(0f, scroll.limit)).roundToInt()) }
                             // On its side the phone is lower than a page is high, and the page keeps its height.
                             .wrapContentSize(Alignment.TopStart, unbounded = true)
                             .size(with(density) { wide.toDp() }, with(density) { high.toDp() })
@@ -309,7 +311,7 @@ internal fun PhonePageStack(
                 }
             }
         }
-        PhoneSpine(cloth)
+        if (spine) PhoneSpine(cloth)
         val typed = book.editing?.let { id -> book.page.items.firstOrNull { it.id == id } }
         if (typed != null) PhoneTypedBox(book, typed, Modifier.offset {
             IntOffset(0, (run.tops[open] + typed.y * wide / book.page.width - scroll.offset.coerceIn(0f, scroll.limit)).roundToInt())

@@ -62,15 +62,21 @@ import org.jetbrains.compose.resources.stringResource
  * A notebook alone on a phone: its pages one under the other, bound in its own cloth, and one bar
  * with everything the page needs, along the foot or, with the phone on its side, down the edge.
  * The bar makes way for whatever is in hand: the pen's own bar, the keyboard's, or what can be done
- * with the piece that was picked.
+ * with the piece that was picked. Beside a book on a phone that is opened out it is the same page in
+ * its half of the screen: the reader draws the one pen and the notebook's menu there, across both.
  */
 @Composable
 internal fun PhoneNotebookPage(
     host: NotebookHost, state: UiState, placement: String, frame: NotebookFrameState, notebook: StudyNotebookView?, template: String,
     fingerWrites: Boolean, choosing: Boolean, onChoosing: (Boolean) -> Unit, openMenu: (String) -> Unit, modifier: Modifier,
     dispatch: (String) -> Unit, canOpenWindow: Boolean,
+    /** Whether the pages are bound down their left edge; false where a band beside them holds them already. */
+    spine: Boolean = true,
 ) {
     val book = host.scrapbook
+    val beside = placement == "split"
+    // The book's own menu over the two takes the pen and the touch off this page too.
+    val held = frame.menu || (beside && state.b("r.menu"))
     val cloth = notebookCloth(notebook?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
     val scroll = remember(book.notebookId) { PhonePageScroll() }
     val side = phoneOnSide()
@@ -81,7 +87,8 @@ internal fun PhoneNotebookPage(
     CompositionLocalProvider(LocalCloth provides cloth) {
         BoxWithConstraints(modifier.background(Paper).consumeBackgroundTaps().clipToBounds().testTag("scrapbook")) {
             val roomy = maxWidth >= 560.dp
-            if (frame.highlights && !roomy) {
+            val highlights = frame.highlights && !beside
+            if (highlights && !roomy) {
                 ScrapbookHighlights(host, state, Modifier.fillMaxSize(), allowDrag = false, onClose = { frame.highlights = false },
                     onPick = { frame.highlights = false })
                 return@BoxWithConstraints
@@ -93,11 +100,11 @@ internal fun PhoneNotebookPage(
             val covered = maxOf(if (writing) penBar else 0f, if (writing && !typing) 0f else foot.toFloat())
             var view by remember { mutableStateOf(0) }
             Row(Modifier.fillMaxSize()) {
-                if (frame.highlights) ScrapbookHighlights(host, state, Modifier.weight(.42f).fillMaxHeight(), allowDrag = true,
+                if (highlights) ScrapbookHighlights(host, state, Modifier.weight(.42f).fillMaxHeight(), allowDrag = true,
                     onClose = { frame.highlights = false }, onPick = {})
                 Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { place = it.boundsInRoot() }.onSizeChanged { view = it.height }) {
-                    if (book.loaded) PhonePageStack(book, state, template, cloth, scroll, covered, fingerWrites, frame.menu, dispatch, Modifier.fillMaxSize()) {
-                        ScrapSheet(book, book.page.template ?: template, dispatch, state, frame = false, held = frame.menu, fingerWrites = fingerWrites,
+                    if (book.loaded) PhonePageStack(book, state, template, cloth, scroll, covered, fingerWrites, held, dispatch, Modifier.fillMaxSize(), spine) {
+                        ScrapSheet(book, book.page.template ?: template, dispatch, state, frame = false, held = held, fingerWrites = fingerWrites,
                             onMenu = { if (frame.menu) frame.close() }, stacked = true)
                     } else Text(stringResource(Res.string.scrap_loading), Modifier.padding(24.dp), color = Ink, fontSize = 15.sp, fontFamily = UiFont)
                 }
@@ -112,18 +119,18 @@ internal fun PhoneNotebookPage(
                     picked -> PhoneNotebookFoot { Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                         pickedDeeds(book, dispatch).forEach { deed -> PhoneFootDeed(deed.icon, deed.label, deed.tag, onClick = deed.act) }
                     } }
-                    else -> PhonePageFoot(host, placement, frame, notebook?.title ?: stringResource(Res.string.scrap_notebook), choosing, onChoosing,
+                    else -> PhonePageFoot(host, state, placement, frame, notebook?.title ?: stringResource(Res.string.scrap_notebook), choosing, onChoosing,
                         openMenu, { type(book, scroll, view - foot) }, dispatch)
                 }
             }
             if (typing) PlatformBackHandler { endTyping(book) } else if (picked) PlatformBackHandler { book.selection = emptySet() }
-            if (writing) NotebookPagePen(host, state, Modifier.fillMaxSize(), dispatch, beside = false)
+            if (writing && !beside) NotebookPagePen(host, state, Modifier.fillMaxSize(), dispatch, beside = false)
             if (choosing) PhoneNotebookChooser(host, state, frame, book.notebookId, dispatch, onNew = {
                 book.finishEditing()
                 onChoosing(false)
                 frame.asked = "new"
             }) { onChoosing(false) }
-            if (frame.menu) {
+            if (frame.menu && !beside) {
                 Box(Modifier.fillMaxSize().phoneTap { frame.close() })
                 NotebookMenu(host, state, frame, placement, top = true, Modifier.align(Alignment.TopCenter), dispatch, canOpenWindow)
                 NotebookMenu(host, state, frame, placement, top = false, Modifier.align(Alignment.BottomCenter), dispatch, canOpenWindow)
@@ -190,7 +197,7 @@ private fun pickedDeeds(book: ScrapbookController, dispatch: (String) -> Unit): 
 /** The bar under the pages of an upright phone. */
 @Composable
 private fun PhonePageFoot(
-    host: NotebookHost, placement: String, frame: NotebookFrameState, title: String, choosing: Boolean, onChoosing: (Boolean) -> Unit,
+    host: NotebookHost, state: UiState, placement: String, frame: NotebookFrameState, title: String, choosing: Boolean, onChoosing: (Boolean) -> Unit,
     openMenu: (String) -> Unit, onType: () -> Unit, dispatch: (String) -> Unit,
 ) {
     val book = host.scrapbook
@@ -200,10 +207,16 @@ private fun PhonePageFoot(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (placement != "window") {
-                val back = stringResource(if (placement == "overlay") Res.string.scrap_back_to_book else Res.string.scrap_back_to_notebooks)
+                val beside = placement == "split"
+                val back = stringResource(when {
+                    beside -> Res.string.reader_split_close_notebook
+                    placement == "overlay" -> Res.string.scrap_back_to_book
+                    else -> Res.string.scrap_back_to_notebooks
+                })
                 Box(Modifier.size(44.dp, 48.dp).testTag("notebook-back").semantics { contentDescription = back }.phoneTap {
                     book.finishEditing()
-                    dispatch(notebookLeaveAction(placement))
+                    // Beside a book the way back leaves the book alone on the screen.
+                    dispatch(if (beside) sideCloseAction(state) else notebookLeaveAction(placement))
                 }, contentAlignment = Alignment.Center) { Icon("back", Modifier.size(21.dp), Ink) }
             }
             val chooses = placement != "window"

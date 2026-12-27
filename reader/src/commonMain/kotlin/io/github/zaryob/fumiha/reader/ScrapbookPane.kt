@@ -292,6 +292,15 @@ fun ScrapbookPane(
     // Alone on a phone the page has a frame of its own; the pane below is every other notebook's.
     if (phone && !besideBook && !paired) return PhoneNotebookPage(host, state, placement, frame, active, notebookTemplate,
         fingerWrites, choosing, { choosing = it }, openMenu, modifier, dispatch, canOpenWindow)
+    // Beside a book on a phone that is opened out each half has the room of a phone, and the notebook its own page there.
+    if (besideBook && phoneOpened()) {
+        DisposableEffect(penLink) { onDispose { penLink?.besidePane = null } }
+        val afterBook = LocalWindowLayout.current.threePanels || !state.b("r.splitSwap")
+        val stacked = state.s("r.splitStyle") != "h" || pagesStackOnly()
+        return PhoneNotebookPage(host, state, placement, frame, active, notebookTemplate, fingerWrites, choosing, { choosing = it }, openMenu,
+            modifier.registerOverlayBounds("splitPane").onGloballyPositioned { penLink?.besidePane = it.boundsInRoot() },
+            dispatch, canOpenWindow, spine = afterBook || stacked)
+    }
     var topBarHeight by remember { mutableStateOf(0) }
     var menuHeight by remember(frame.menu) { mutableStateOf(0) }
     val band = sheetBand(
@@ -728,8 +737,10 @@ internal fun NotebookPagePen(
         // On a phone the bar lies along the foot of the screen and takes the button's place. Beside a
         // book the sheet stands bare there, and the pen is taken from the menu or from the bar of a
         // phone on its side; an upright one keeps the button for a pen in hand whose bar is folded.
-        val bare = beside && phoneSplit()
-        if (!(phone && book.penBarOpen) && !(bare && (book.mode != "pen" || phoneOnSide()))) {
+        // On an opened phone the notebook's own foot has the pen.
+        val opened = phoneOpened()
+        val bare = beside && (phoneSplit() || opened)
+        if (!(phone && book.penBarOpen) && !(bare && (book.mode != "pen" || opened || phoneOnSide()))) {
             PenRoundButton(
                 stringResource(Res.string.reader_pen_sphere),
                 Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset(y = buttonTop)
