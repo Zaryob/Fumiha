@@ -29,6 +29,13 @@ fun colourTablet(): Boolean = isColourTablet(currentLook, LocalEInk.current, Loc
 internal fun isColourTablet(look: Look, eInk: Boolean, window: WindowLayout): Boolean =
     look.shadows && !eInk && window.isSpecified && !window.isSmallScreen
 
+/**
+ * Whether a screen's main button is filled with ink. E-ink frames it instead, and a colour tablet
+ * lays it on the grey plane of the other buttons unless the button [inkOnTablet] asks for ink.
+ */
+internal fun mainButtonIsInk(eInk: Boolean, colourTablet: Boolean, inkOnTablet: Boolean): Boolean =
+    !eInk && (!colourTablet || inkOnTablet)
+
 /** How thick the line under what is chosen is, where it lies on the pale cloth. */
 val ChosenClothLine = 4.dp
 

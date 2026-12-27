@@ -207,10 +207,13 @@ fun T(
     wrapLabel: Boolean = false,
     outlined: Boolean = true,
     /**
-     * The one thing a screen is there to do. On a phone and a colour tablet it is the only filled
-     * button; on e-ink it has the heavy frame it always had. It is not read out as "selected".
+     * The one thing a screen is there to do. On a phone it is the only filled button, on a colour
+     * tablet a grey plane like the others with its words in bold; on e-ink it has the heavy frame it
+     * always had. It is not read out as "selected".
      */
     primary: Boolean = false,
+    /** A main button that is filled with ink on a colour tablet too: the way on from an empty library or a tour step. */
+    inkOnTablet: Boolean = false,
 ) {
     TextControl(
         label = label,
@@ -224,6 +227,7 @@ fun T(
         outerBorder = outlined,
         wrapLabel = wrapLabel,
         primary = primary,
+        inkOnTablet = inkOnTablet,
     )
 }
 
@@ -240,6 +244,7 @@ private fun TextControl(
     outerBorder: Boolean,
     wrapLabel: Boolean = false,
     primary: Boolean = false,
+    inkOnTablet: Boolean = false,
     /** One of a colour tablet's choices, which lie side by side on a grey plane drawn under all of them. */
     onPlane: Boolean = false,
 ) {
@@ -247,14 +252,15 @@ private fun TextControl(
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val active = (selected || primary || pressed) && !disabled
-    val filled = primary && !disabled && !LocalEInk.current
+    val tablet = colourTablet()
+    val filled = primary && !disabled && mainButtonIsInk(LocalEInk.current, tablet, inkOnTablet)
     val foreground = if (disabled) DisabledInk else if (filled) Paper else Ink
     // What is chosen is marked in the book's colour; what is only pressed, and the main button, in ink.
     val mark = if (selected && !primary) Accent else Ink
     val markHeight = if (selected && !primary) chosenLine(2.5.dp) else 2.5.dp
     val borderColor = if (disabled) DisabledInk else mark
-    // The main button stays filled with ink; every other one is a grey plane on a colour tablet.
-    val grey = outerBorder && !filled && colourTablet()
+    // On a colour tablet a button is a grey plane, the main one too unless it asks for ink.
+    val grey = outerBorder && !filled && tablet
     Row(
         modifier
             .widthIn(min = if (icon == null) 48.dp else 56.dp)

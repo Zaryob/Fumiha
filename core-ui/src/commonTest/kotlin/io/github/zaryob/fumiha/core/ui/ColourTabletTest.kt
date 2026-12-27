@@ -34,4 +34,18 @@ class ColourTabletTest {
     fun aWindowNotYetMeasuredIsNot() {
         assertFalse(isColourTablet(ClothLook, eInk = false, window = WindowLayout()))
     }
+
+    @Test
+    fun theMainButtonIsGreyOnAColourTabletUnlessItAsksForInk() {
+        assertFalse(mainButtonIsInk(eInk = false, colourTablet = true, inkOnTablet = false))
+        assertTrue(mainButtonIsInk(eInk = false, colourTablet = true, inkOnTablet = true))
+    }
+
+    @Test
+    fun theMainButtonStaysInkOnAPhoneAndFramedOnEInk() {
+        for (ink in listOf(false, true)) {
+            assertTrue(mainButtonIsInk(eInk = false, colourTablet = false, inkOnTablet = ink))
+            assertFalse(mainButtonIsInk(eInk = true, colourTablet = false, inkOnTablet = ink))
+        }
+    }
 }

@@ -670,7 +670,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    T(stringResource(Res.string.catalog_add_folder), "catalog:import", primary = true)
+                                    T(stringResource(Res.string.catalog_add_folder), "catalog:import", primary = true, inkOnTablet = true)
                                     T(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
                                     // A quiet way in for a new reader; it starts nothing by itself.
                                     T(stringResource(Res.string.catalog_tour_button), "tour", outlined = false)
@@ -684,7 +684,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         LibraryText(stringResource(Res.string.lib_shelves_empty), size = 16, bold = true, align = TextAlign.Center)
-                        T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", primary = true)
+                        T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", primary = true, inkOnTablet = true)
                     }
                     tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
                     folderSubfolders.isNotEmpty() || items.isNotEmpty() -> Column(Modifier.fillMaxSize()) {

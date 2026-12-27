@@ -498,6 +498,7 @@ private fun TourCard(
                 "tour:next",
                 Modifier.weight(1f).testTag("tour-next"),
                 primary = true,
+                inkOnTablet = true,
                 fontSize = 15,
                 wrapLabel = true,
             )
@@ -538,6 +539,7 @@ private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Mo
                 "tour:addbook",
                 Modifier.weight(1.5f).testTag("tour-add"),
                 primary = true,
+                inkOnTablet = true,
                 fontSize = 15,
                 wrapLabel = true,
             )
