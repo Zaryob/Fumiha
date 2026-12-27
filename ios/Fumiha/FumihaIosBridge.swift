@@ -4941,6 +4941,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         updates["opt.sleep"] = Self.defaultSleepMinutes
         // Where the menu is, said on the foot line until the menu has been opened once.
         updates["r.menuHint"] = true
+        // One who has never had settings here starts as every phone does; whoever has keeps the page as it was.
+        if saved["r.f.margin"] == nil { updates.merge(Self.startingMargins) { $1 } }
         for (key, value) in saved {
             if key.hasPrefix("r.customThemes."), let rawJson = value as? String,
                let data = rawJson.data(using: .utf8),
@@ -5287,18 +5289,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         defaults.set(profile.merging(TextLayoutChoice(state: state).fields) { $1 }, forKey: Self.globalDefaultsKey)
     }
 
+    /// The margins a flowing page starts with. A phone's are the same as on Android: narrow at the
+    /// sides, and none over and under the page, which already stands clear of the clock.
+    private static var startingMargins: [String: Any] {
+        UIDevice.current.userInterfaceIdiom == .phone
+            ? ["r.f.margin": 24.0, "r.f.marginTop": 0.0, "r.f.marginBottom": 0.0]
+            : ["r.f.margin": 56.0, "r.f.marginTop": 28.0, "r.f.marginBottom": 28.0]
+    }
+
     private func defaultAppearanceFields() -> [String: Any] {
         defaults.dictionary(forKey: Self.globalDefaultsKey) ?? [
             "r.f.size": 19.0,
             "r.f.family": "serif",
             "r.f.weight": 400.0,
             "r.f.line": 1.55,
-            "r.f.margin": 56.0,
-            "r.f.marginTop": 28.0,
-            "r.f.marginBottom": 28.0,
             "r.bg": "doc",
             "r.night": false,
-        ].merging(TextLayoutChoice.standard.fields) { $1 }
+        ].merging(Self.startingMargins) { $1 }.merging(TextLayoutChoice.standard.fields) { $1 }
     }
 
     private func rememberBookAppearanceIfScoped() {
