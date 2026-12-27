@@ -562,7 +562,7 @@ private fun ReadingScreen(
     // On a phone the pen's bar is one of its own: down the edge of a phone on its side, in the bar's place.
     val phonePen = phoneMenu && pen && state.penExpanded() && penSupported && state.i("r.pdf.grid") <= 1 && !toolOpen && !fullNotebook
     val sidePen = sidePhone && phonePen && !menu && !state.liveNoteOpen() && !(notebook != null && notebookBesideBook(split, window.threePanels))
-    val topBarShown = !sideBar && ((menu && !phoneMenu) || notebookMenu) && !fullNotebook && !(contents && indexStandsInPanel)
+    val topBarShown = !sideBar && ((menu && !phoneMenu) || (notebookMenu && !phoneNotebook)) && !fullNotebook && !(contents && indexStandsInPanel)
     val pageShift = if (topBarShown) topBarHeight else 0
     // A touch on either of two pages shuts the menu, whichever page or notebook it was opened for.
     val menuUp = menu || notebookMenu
@@ -908,13 +908,27 @@ private fun ReadingScreen(
                 // The pen is a touch away here too. Over the list a second book is chosen from it would hide a row.
                 val penNear = live && split != "other" && !sideBar && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty() &&
                     state.i("r.pdf.grid") <= 1 && (notebookInView || penSupported)
-                // A phone's menu has the pen as one of its words; beside a notebook the pen is the notebook's own button.
-                val penWord = penNear && phoneMenu && !notebookInView
+                // A phone's menu has the pen as one of its words; beside a notebook it takes the notebook's, which writes on both.
+                val notebookPen = LocalNotebookPen.current?.takePen
+                val penWord = penNear && phoneMenu && (!notebookInView || notebookPen != null)
                 if (notebookMenu) notebook?.invoke(measured, "menu")
-                else if (phoneMenu) PhoneReaderMenu(state, book, flow, viewportHeight, measured, penShown = penWord)
+                else if (phoneMenu) {
+                    val asked = LocalDispatch.current
+                    val ask: (String) -> Unit = if (notebookInView && notebookPen != null) remember(asked, notebookPen) {
+                        { action ->
+                            if (action == "penStart") {
+                                asked("zact:menu")
+                                notebookPen()
+                            } else asked(action)
+                        }
+                    } else asked
+                    CompositionLocalProvider(LocalDispatch provides ask) {
+                        PhoneReaderMenu(state, book, flow, viewportHeight, measured, penShown = penWord)
+                    }
+                }
                 else ReadingPanel(state, book, flow, viewportHeight, measured)
                 // Elsewhere its button stands clear of the menu, puts it away and opens the pen bar.
-                if (penNear && !penWord) {
+                if (penNear && !phoneMenu) {
                     PenButtonOverMenu(state, pageShift, menuHeight, footerHeight) { place ->
                         if (notebookInView) notebook?.invoke(place, "menuPen")
                         else PenRoundButton(stringResource(Res.string.reader_pen_sphere), place, active = pen) { dispatch("penStart") }

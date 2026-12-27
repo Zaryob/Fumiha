@@ -72,11 +72,12 @@ internal fun NotebookFrameState.phoneAlone(): Boolean = (panel == "pages" || pan
 
 /**
  * What is used seldom, as a sheet over the notebook's page on a phone. The rows ask for the same
- * things the menu's own do. [linked] is the notebook's book, none where it is open already.
+ * things the menu's own do. [linked] is the notebook's book, none where it is open already, and
+ * [pages] the open page and how many there are, empty where the notebook's page says so itself.
  */
 @Composable
 internal fun PhoneNotebookMore(
-    title: String, linked: DemoBook?, paper: String, renaming: Boolean, beside: Boolean, window: Boolean, closes: Boolean, modifier: Modifier,
+    title: String, linked: DemoBook?, paper: String, renaming: Boolean, pages: String, beside: Boolean, window: Boolean, closes: Boolean, modifier: Modifier,
     rename: (String) -> Unit, close: () -> Unit,
 ) {
     val ask = LocalDispatch.current
@@ -95,6 +96,9 @@ internal fun PhoneNotebookMore(
             return@Column
         }
         PhoneSheetHead(title, close)
+        if (pages.isNotEmpty()) PhoneNotebookRow(stringResource(Res.string.scrap_menu_pages), Modifier.testTag("notebook-menu-pages"), icon = "grid", value = pages, leads = true) {
+            ask("nb:panel:pages")
+        }
         if (linked != null) PhoneNotebookRow(stringResource(Res.string.scrap_open_linked), Modifier.testTag("notebook-linked-book"), icon = "books", note = linked.t, leads = true) {
             ask("nb:beside:${linked.id}")
         }

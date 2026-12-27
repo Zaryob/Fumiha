@@ -50,6 +50,9 @@ class NotebookPenLink {
     /** Where the notebook's page beside a book lies in the window; the bar along the foot is that page's. */
     var besidePane by mutableStateOf<Rect?>(null)
 
+    /** Takes the pen of the notebook beside the book, which writes on both; null while there is no sheet to write on. */
+    var takePen by mutableStateOf<(() -> Unit)?>(null)
+
     private var written by mutableStateOf(emptyList<String>())
     private var undone by mutableStateOf(emptyList<String>())
 

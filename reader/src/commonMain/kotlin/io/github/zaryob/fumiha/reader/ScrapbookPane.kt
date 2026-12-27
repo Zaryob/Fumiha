@@ -243,6 +243,11 @@ fun ScrapbookPane(
             }
         }
     }
+    // A phone's menu has the pen as one of its words, and beside a book it is this notebook's pen.
+    DisposableEffect(penLink, besideBook, book, book.loaded) {
+        if (besideBook && book.loaded) penLink?.takePen = { book.takePen() }
+        onDispose { if (besideBook) penLink?.takePen = null }
+    }
     // A quote waiting for its place is the one thing on the page until it has one.
     LaunchedEffect(book.pending != null) { if (book.pending != null) frame.close() }
     // Another notebook has neither the paper being chosen nor the page the menu was open on.
@@ -262,8 +267,10 @@ fun ScrapbookPane(
     )
     // A touch on the page, or beside it, is the menu's only while no tool is in hand: with the pen
     // bar open it belongs to the pen, to Select or to Text, and the menu waits on the status line.
+    // Beside a book on a phone that menu is the sheet the notebook's own page opens there.
+    val bareSheet = besideBook && phoneSplit()
     val pageTouch: () -> Unit = {
-        if (frame.menu) frame.close() else if (book.touchOpensMenu(fingerWrites)) openMenu("")
+        if (frame.menu) frame.close() else if (book.touchOpensMenu(fingerWrites)) openMenu(if (bareSheet) "more" else "")
     }
     val touchPage by rememberUpdatedState(pageTouch)
     val notebookTemplate = active?.template ?: state.noteTemplate()
@@ -281,7 +288,6 @@ fun ScrapbookPane(
         return
     }
     val phone = phoneReader()
-    val bareSheet = besideBook && phoneSplit()
     val corner = roundCornerRoom()
     // Alone on a phone the page has a frame of its own; the pane below is every other notebook's.
     if (phone && !besideBook && !paired) return PhoneNotebookPage(host, state, placement, frame, active, notebookTemplate,

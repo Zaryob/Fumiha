@@ -252,6 +252,29 @@ class MenuOverPagesComposeTest {
     }
 
     @Test
+    fun aTouchOnTheNotebookBesideABookOnAPhoneOpensTheSheetOfItsOwnPage() = screen(reading("r.split" to "text"), phone) { s ->
+        with(s) { showReader() }
+        waitForIdle()
+        touch(.5f, .75f)
+        assertTrue(shown("notebook-more") && shown("notebook-menu-pages"))
+        for (old in listOf("notebook-menu", "notebook-top-bar", "reader-pen", "notebook-menu-split")) assertFalse(shown(old), old)
+        onNodeWithTag("notebook-menu-pages", useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertTrue(shown("notebook-pages"))
+    }
+
+    @Test
+    fun thePenOfAPhonesMenuBesideANotebookIsTheNotebooks() = screen(reading("r.split" to "text", "r.menu" to true), phone) { s ->
+        with(s) { showReader() }
+        waitForIdle()
+        assertFalse(shown("reader-pen"))
+        onNodeWithTag("reader-menu-pen", useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertFalse(s.state.b("r.menu") || s.state.b("r.pen.on"))
+        assertTrue(s.host.scrapbook.penBarOpen)
+    }
+
+    @Test
     fun theSheetStaysOnTheSamePixelsWhenTheMenuOpens() {
         for (window in listOf(tablet, phone)) {
             screen(reading("screen" to "notes"), window) { s ->

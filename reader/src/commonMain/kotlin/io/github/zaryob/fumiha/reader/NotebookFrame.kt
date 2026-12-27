@@ -228,7 +228,9 @@ internal fun NotebookMenu(
         else CompositionLocalProvider(LocalDispatch provides ask) {
             PhoneNotebookMore(
                 title, linked.takeIf { placement == "full" }, templateName(host, book.page.template ?: notebookTemplate), renaming = sub == "rename",
-                beside = placement != "window", window = canOpenWindow && placement != "window", closes = placement != "window", modifier = place,
+                // The sheet beside a book has no line of its own to say its pages; what stands beside what is in the book's menu.
+                pages = if (placement == "split" && book.loaded) "${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}" else "",
+                beside = placement != "window" && placement != "split", window = canOpenWindow && placement != "window", closes = placement != "window", modifier = place,
                 rename = { name ->
                     if (name.isNotEmpty() && active != null && name != title) dispatch("noteRename:${active.id}:$name")
                     frame.sub = ""
