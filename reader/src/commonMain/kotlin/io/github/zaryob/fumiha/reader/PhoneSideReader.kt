@@ -80,7 +80,7 @@ internal fun phoneOnSide(): Boolean = phoneReader() && LocalWindowLayout.current
 internal fun readFraction(page: Int, pages: Int): Float = if (pages <= 0) 0f else (page.toFloat() / pages).coerceIn(0f, 1f)
 
 /** The bar's edge against the page: a hairline and a soft shadow that falls on the page beside it. */
-private fun Modifier.sideEdge(onLeft: Boolean): Modifier = drawBehind {
+internal fun Modifier.sideEdge(onLeft: Boolean): Modifier = drawBehind {
     val reach = 24.dp.toPx()
     val hair = 1.dp.toPx()
     val shade = listOf(Color.Transparent, Color(0x0515171C), Color(0x1215171C))

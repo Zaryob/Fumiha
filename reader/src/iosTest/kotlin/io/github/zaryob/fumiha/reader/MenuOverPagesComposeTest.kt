@@ -332,4 +332,54 @@ class MenuOverPagesComposeTest {
             assertFalse(shown("notebook-menu"))
         }
     }
+
+    @Test
+    fun twoFingersMoveAPhonesPagesAndOneWritesOnWhicheverIsUnderIt() = screen(reading("screen" to "notes", "r.pen.tool" to "pen"), phone) { s ->
+        with(s) { show { ScrapbookPane(host, state, "full", Modifier.fillMaxSize(), dispatch) } }
+        val book = s.host.scrapbook
+        book.addPage()
+        book.goTo(0)
+        book.takePen()
+        waitForIdle()
+        val stack = onNodeWithTag("notebook-page-stack")
+        val before = checkNotNull(book.sheetBounds).top
+        fun written() = book.pages.map { it.strokes.size }
+        // One finger writes, with a hand resting still beside it.
+        stack.performTouchInput {
+            down(0, Offset(width * .3f, height * .2f))
+            down(1, Offset(width * .8f, height * .4f))
+            repeat(8) { moveBy(0, Offset(12f, 6f)) }
+            up(0)
+            up(1)
+        }
+        waitForIdle()
+        assertEquals(listOf(1, 0), written())
+        assertEquals(before, checkNotNull(book.sheetBounds).top)
+        // The next page is written on where it shows, and becomes the open one without moving.
+        stack.performTouchInput {
+            down(Offset(width * .3f, height * .8f))
+            repeat(8) { moveBy(Offset(12f, 1f)) }
+            up()
+        }
+        waitForIdle()
+        assertEquals(listOf(1, 1), written())
+        assertEquals(1, book.pageIndex)
+        val second = checkNotNull(book.sheetBounds).top
+        assertTrue(second > before)
+        // Two fingers going the same way move the pages and leave no line.
+        stack.performTouchInput {
+            down(0, Offset(width * .3f, height * .6f))
+            down(1, Offset(width * .6f, height * .6f))
+            repeat(8) {
+                updatePointerBy(0, Offset(0f, -20f))
+                updatePointerBy(1, Offset(0f, -20f))
+                move()
+            }
+            up(0)
+            up(1)
+        }
+        waitForIdle()
+        assertEquals(listOf(1, 1), written())
+        assertTrue(checkNotNull(book.sheetBounds).top < second)
+    }
 }

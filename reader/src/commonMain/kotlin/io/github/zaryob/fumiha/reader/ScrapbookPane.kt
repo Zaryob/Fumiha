@@ -83,6 +83,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -113,6 +114,7 @@ import io.github.zaryob.fumiha.core.ui.ControlShape
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
@@ -281,6 +283,9 @@ fun ScrapbookPane(
     val phone = phoneReader()
     val bareSheet = besideBook && phoneSplit()
     val corner = roundCornerRoom()
+    // Alone on a phone the page has a frame of its own; the pane below is every other notebook's.
+    if (phone && !besideBook && !paired) return PhoneNotebookPage(host, state, placement, frame, active, notebookTemplate,
+        fingerWrites, choosing, { choosing = it }, openMenu, modifier, dispatch, canOpenWindow)
     var topBarHeight by remember { mutableStateOf(0) }
     var menuHeight by remember(frame.menu) { mutableStateOf(0) }
     val band = sheetBand(
@@ -680,7 +685,7 @@ private fun NotebookPenCell(host: NotebookHost, state: UiState, modifier: Modifi
  * pens after them write on the notebook and, where a book stands [beside] it, on the book alike.
  */
 @Composable
-private fun NotebookPagePen(
+internal fun NotebookPagePen(
     host: NotebookHost, state: UiState, modifier: Modifier, dispatch: (String) -> Unit, beside: Boolean,
     /** Beside another notebook the steps back and again reach both: whether either has one. */
     pairUndo: Boolean? = null,
@@ -818,7 +823,7 @@ private fun NotebookPagePen(
 }
 
 @Composable
-private fun ScrapbookHighlights(
+internal fun ScrapbookHighlights(
     host: NotebookHost, state: UiState, modifier: Modifier, allowDrag: Boolean, onClose: () -> Unit, onPick: () -> Unit,
 ) {
     val book = host.scrapbook
@@ -1087,7 +1092,7 @@ fun BarButton(
 
 /** The sheet itself, scaled to fit; everything on it is positioned in sheet units. */
 @Composable
-private fun ScrapSheet(
+internal fun ScrapSheet(
     book: ScrapbookController, template: String, dispatch: (String) -> Unit, state: UiState,
     /** The line around the sheet; beside a book the sheet is the page itself and has none. */
     frame: Boolean = true,
@@ -1099,6 +1104,8 @@ private fun ScrapSheet(
     fingerWrites: Boolean = false,
     /** A touch on the page that neither writes nor picks anything opens the menu, or shuts it. */
     onMenu: () -> Unit = {},
+    /** The sheet is one of a phone's pages lying one under the other: its place is given to it, and the pages move, not the sheet. */
+    stacked: Boolean = false,
 ) {
     // Read once here: the stroke callback below is not composable, and undo in the bar has to know
     // that the pen has just written in the notebook.
@@ -1140,7 +1147,7 @@ private fun ScrapSheet(
         val windowHeight = windowHeightPx()
         val editingItem = book.editing?.let { id -> page.items.firstOrNull { it.id == id } }
         val sheetTop = if (tall) 0f else with(density) { (maxHeight.toPx() - sheetUnitsHigh * scale) / 2f }
-        val lift = if (keyboard > 0 && editingItem != null && windowHeight > 0) {
+        val lift = if (!stacked && keyboard > 0 && editingItem != null && windowHeight > 0) {
             val itemBottom = boxTop + sheetTop + (editingItem.y + editingItem.h) * scale + with(density) { 24.dp.toPx() }
             // What is left of the sheet's own place ends above the keyboard, and where the page
             // has a line or another page under it, above that: the box is kept clear of both.
@@ -1158,14 +1165,15 @@ private fun ScrapSheet(
                 modifier = Modifier.graphicsLayer { translationY = -lift }.size(sheetWidth, sheetHeight)
                     .then(if (frame) Modifier.border(1.dp, Ink) else Modifier).clipToBounds()
                     .testTag("scrapbook-sheet").onGloballyPositioned {
-                        book.sheetBounds = it.boundsInRoot()
+                        // What is dropped on a page half out of sight is measured from the whole page.
+                        book.sheetBounds = if (stacked) it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) else it.boundsInRoot()
                         val canWrite = book.mode == "pen" && book.pending == null && book.editing == null && !heldNow
                         val bounds = if (canWrite) it.boundsInRoot() else null
                         if (book.penSheet != bounds) book.penSheet = bounds
                     }
                     // A page turned, or a new one added, slides in; measured before it, so the pen's
                     // place on the sheet is never thrown off by the motion.
-                    .pageTurn(book.pageIndex, "slide", rightToLeft = false)
+                    .then(if (stacked) Modifier else Modifier.pageTurn(book.pageIndex, "slide", rightToLeft = false))
                     .pointerInput(scale) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = true)
@@ -1339,8 +1347,8 @@ private fun ScrapSheet(
                                 } else Modifier)
                                 .testTag("scrapbook-item-${item.kind}"),
                         ) {
-                            if (item.isQuote) QuoteCard(item, selected, ::unit, ::font) { dispatch("scrapSource:${item.id}") }
-                            else TextBox(item, selected, book, ::unit, ::font)
+                            if (item.isQuote) QuoteCard(item, selected, ::unit, ::font, phone = stacked) { dispatch("scrapSource:${item.id}") }
+                            else TextBox(item, selected, book, ::unit, ::font, phone = stacked)
                         }
                     }
                 }
@@ -1376,7 +1384,7 @@ private fun ScrapSheet(
         }
         // Where the page's place is taller than the page, a line marks the sheet's head and its
         // foot; what lies beyond them is the plain ground the sheet rests on, not paper to write on.
-        if (!frame && !tall && (onGround || maxHeight - sheetHeight > 8.dp)) {
+        if (!stacked && !frame && !tall && (onGround || maxHeight - sheetHeight > 8.dp)) {
             val edge = Ink.copy(alpha = 0.35f)
             // On ground of its own the sheet can be narrower than its place: its sides are marked too.
             val sides = onGround && maxWidth - sheetWidth > 8.dp
@@ -1395,17 +1403,20 @@ private fun ScrapSheet(
 }
 
 @Composable
-private fun QuoteCard(
+internal fun QuoteCard(
     item: ScrapItem,
     selected: Boolean,
     unit: (Float) -> Dp,
     font: (Float) -> TextUnit,
+    /** On a phone what is picked stands in a square frame of the notebook's colour. */
+    phone: Boolean = false,
     openSource: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(unit(ScrapMeasures.CARD_CORNER))
+    val shape = if (phone && selected) RectangleShape else RoundedCornerShape(unit(ScrapMeasures.CARD_CORNER))
+    val mark = if (phone) Accent else Ink
     Row(
         Modifier.fillMaxWidth().clip(shape).background(PaperLift)
-            .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else HairlineStrong, shape)
+            .border(if (selected) 2.5.dp else 1.dp, if (selected) mark else HairlineStrong, shape)
             .padding(unit(ScrapMeasures.CARD_PADDING)),
         horizontalArrangement = Arrangement.spacedBy(unit(ScrapMeasures.CARD_COLUMN_GAP)),
     ) {
@@ -1415,7 +1426,8 @@ private fun QuoteCard(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Row(
                 Modifier.fillMaxWidth().clip(ControlShape).testTag("scrapbook-source")
-                    .clickable(role = Role.Button, onClick = openSource).padding(vertical = unit(ScrapMeasures.SOURCE_PADDING)),
+                    // Picked on a phone, the whole card is held to be moved; the bar below opens its book.
+                    .then(if (phone && selected) Modifier else Modifier.clickable(role = Role.Button, onClick = openSource)).padding(vertical = unit(ScrapMeasures.SOURCE_PADDING)),
                 horizontalArrangement = Arrangement.spacedBy(unit(ScrapMeasures.SOURCE_GAP)),
             ) {
                 Text(item.bookTitle.ifBlank { stringResource(Res.string.scrap_source) }, Modifier.weight(1f),
@@ -1431,22 +1443,25 @@ private fun QuoteCard(
 }
 
 @Composable
-private fun TextBox(
+internal fun TextBox(
     item: ScrapItem,
     selected: Boolean,
     book: ScrapbookController,
     unit: (Float) -> Dp,
     font: (Float) -> TextUnit,
+    /** On a phone a picked box has a frame of the notebook's colour, and typing is done over the page, in letters of a size to read. */
+    phone: Boolean = false,
 ) {
     val editing = book.editing == item.id
     val style = TextStyle(color = Ink, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
     val frame = when {
+        phone -> if (selected && !editing) Modifier.background(Paper).border(2.5.dp, Accent) else Modifier
         editing -> Modifier.border(1.5.dp, Ink, ControlShape)
         selected -> Modifier.border(2.5.dp, Ink, ControlShape)
         else -> Modifier
     }
     Box(Modifier.fillMaxWidth().then(frame).padding(unit(ScrapMeasures.BOX_PADDING))) {
-        if (editing) {
+        if (editing && !phone) {
             val focus = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current
             var focused by remember { mutableStateOf(false) }

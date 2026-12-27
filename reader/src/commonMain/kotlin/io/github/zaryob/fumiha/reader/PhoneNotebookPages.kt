@@ -209,7 +209,7 @@ private fun PhoneAddPage(book: ScrapbookController, modifier: Modifier) {
 
 /** One of the deeds along the foot: its sign over its word. */
 @Composable
-private fun RowScope.PhoneFootDeed(icon: String, label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun RowScope.PhoneFootDeed(icon: String, label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
         Modifier.weight(1f).heightIn(min = 60.dp).alpha(if (enabled) 1f else .35f).testTag(tag).phoneTap(enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),

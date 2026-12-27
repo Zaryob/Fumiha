@@ -159,4 +159,14 @@
     <string name="scrap_paper_change">用紙を変える</string>
     <string name="scrap_rotate">画面を回転</string>
     <string name="scrap_all_settings">すべての設定</string>
+    <string name="scrap_keyboard">キーボード</string>
+    <string name="scrap_write">書く</string>
+    <string name="scrap_open_in_book">本で開く</string>
+    <string name="scrap_done">完了</string>
+    <string name="scrap_edit_box">編集</string>
+    <string name="scrap_back_to_notebooks">ノート一覧に戻る</string>
+    <string name="scrap_choose_from">%1$s、ノートを選ぶ</string>
+    <string name="scrap_pages_at">ページ %1$d / %2$d</string>
+    <string name="scrap_delete_box">ボックスを削除</string>
+    <string name="scrap_notebook_menu">ノートのメニュー</string>
 </resources>
