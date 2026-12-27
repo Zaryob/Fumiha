@@ -157,6 +157,7 @@ import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.SheetTopShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.Toggle
+import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
@@ -422,7 +423,11 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, Modifier.size(24.dp), Ink)
+        // The look's own sign is two letters; a colour tablet sets them in the menu's heavy type, in the same box.
+        if (icon == "aa" && colourTablet()) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            Text("Aa", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, letterSpacing = (-0.2).sp,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        } else Icon(icon, Modifier.size(24.dp), Ink)
         // Four words share the width, so each stands whole on one line on the narrowest phone.
         Text(
             label,
