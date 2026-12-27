@@ -76,6 +76,11 @@
     <string name="reader_speech_ahead">進む</string>
     <string name="reader_translate_from">どの言語から？</string>
     <string name="reader_translate_to">どの言語へ？</string>
+    <string name="reader_note_page_title">メモ</string>
+    <string name="reader_note_done">完了</string>
+    <string name="reader_note_show">ページで見る</string>
+    <string name="reader_note_keyboard">キーボード</string>
+    <string name="reader_note_hand">手書き</string>
     <string name="reader_here_now">現在の位置</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>

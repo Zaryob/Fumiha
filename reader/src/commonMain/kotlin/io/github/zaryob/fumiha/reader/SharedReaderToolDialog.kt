@@ -1,5 +1,11 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.reader.resources.reader_note_hand
+import io.github.zaryob.fumiha.reader.resources.reader_note_keyboard
+import io.github.zaryob.fumiha.reader.resources.reader_note_show
+import io.github.zaryob.fumiha.reader.resources.reader_note_done
+import io.github.zaryob.fumiha.reader.resources.reader_note_page_title
+import androidx.compose.foundation.layout.IntrinsicSize
 import io.github.zaryob.fumiha.reader.resources.reader_translate_to
 import io.github.zaryob.fumiha.reader.resources.reader_translate_from
 import androidx.compose.ui.focus.focusRequester
@@ -338,6 +344,11 @@ fun SharedReaderToolCard(
     modifier: Modifier = Modifier,
 ) {
     CompositionLocalProvider(LocalDispatch provides dispatch) {
+        // On a phone a note is written on a page of its own, not on a card over the book.
+        if (selectionMenuIsSheet() && (tool == "selection" || tool == "annotation")) {
+            PhoneNotePage(state, tool, text, note, onNoteChange, dispatch, modifier)
+            return@CompositionLocalProvider
+        }
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // What is long scrolls between the title and the buttons: on a phone on its side the
             // way to save a note, and the way out, lay under the screen's edge.
@@ -1357,5 +1368,83 @@ private fun PhoneSpokenNameSheet(state: UiState, dispatch: (String) -> Unit) {
             }
         }
         if (state.b("r.tool.nameOwn")) SharedSelectionListRow(stringResource(Res.string.tools_name_forget), "ttsNameSave:", dispatch, lastRow = true)
+    }
+}
+
+/**
+ * A note to chosen words, on a phone: a whole page with the words at its head, a choice between
+ * the keyboard and the hand, and the note itself in all the room that is left.
+ */
+@Composable
+private fun PhoneNotePage(
+    state: UiState, tool: String, text: String, note: String, onNoteChange: (String) -> Unit, dispatch: (String) -> Unit, modifier: Modifier,
+) {
+    val face = io.github.zaryob.fumiha.core.ui.UiFont
+    val line = io.github.zaryob.fumiha.core.ui.Accent
+    val frame = io.github.zaryob.fumiha.core.ui.HairlineStrong
+    var byHand by remember(state.s("r.tool.id")) { mutableStateOf(false) }
+    val box = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(byHand) { if (!byHand) runCatching { box.requestFocus() } }
+    val written = note.isNotBlank() || state.noteCardInk().isNotEmpty()
+    Column(
+        modifier.fillMaxHeight().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
+            .testTag("note-page"),
+    ) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.reader_note_page_title), Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp,
+                fontWeight = FontWeight.Black, fontFamily = face, maxLines = 1)
+            Box(
+                Modifier.height(48.dp).testTag("note-done").clickable(role = Role.Button) {
+                    when {
+                        tool == "annotation" -> dispatch("annotationEdit:$note")
+                        written -> dispatch("saveMark:$note")
+                        else -> dispatch("dismissTool")
+                    }
+                }.padding(start = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(Res.string.reader_note_done), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
+        }
+        if (text.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(2.5.dp).fillMaxHeight().background(Ink))
+            Text(text.replace(Regex("\\s+"), " ").trim(), Modifier.weight(1f), color = Ink, fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 23.sp,
+                maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (tool == "annotation") Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.height(44.dp).clickable(role = Role.Button) { dispatch("annotationGo:${state.s("r.tool.id")}") }, contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.reader_note_show) + " ›", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = face)
+            }
+        } else Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, frame)) {
+            @Composable
+            fun way(label: String, chosen: Boolean, tag: String, pick: () -> Unit) = Box(
+                Modifier.weight(1f).fillMaxHeight().testTag(tag).semantics { selected = chosen }
+                    .then(if (chosen) Modifier.drawBehind {
+                        val thick = 4.dp.toPx()
+                        drawRect(line, Offset(0f, size.height - thick), androidx.compose.ui.geometry.Size(size.width, thick))
+                    } else Modifier)
+                    .clickable(role = Role.Tab, onClick = pick),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, color = Ink, fontSize = 15.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, fontFamily = face, maxLines = 1) }
+            way(stringResource(Res.string.reader_note_keyboard), !byHand, "note-by-keyboard") { byHand = false }
+            way(stringResource(Res.string.reader_note_hand), byHand, "note-by-hand") { byHand = true }
+        }
+        if (byHand) {
+            NoteInkPad(state, "note", state.noteCardInk(), Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp))
+        } else Box(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
+            if (note.isEmpty()) Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face)
+            BasicTextField(
+                note,
+                { onNoteChange(it.take(4_000)) },
+                Modifier.fillMaxSize().focusRequester(box).testTag("note-text"),
+                textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face),
+                cursorBrush = SolidColor(Ink),
+            )
+        }
+        if (tool == "annotation") Box(
+            Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag("selection-remove")
+                .clickable(role = Role.Button) { dispatch("annotationDelete:${state.s("r.tool.id")}") },
+            contentAlignment = Alignment.Center,
+        ) { Text(stringResource(Res.string.tools_sel_remove), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
     }
 }

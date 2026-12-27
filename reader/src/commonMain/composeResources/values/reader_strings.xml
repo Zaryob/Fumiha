@@ -77,6 +77,11 @@
     <string name="reader_speech_ahead">Ahead</string>
     <string name="reader_translate_from">From which language?</string>
     <string name="reader_translate_to">Into which language?</string>
+    <string name="reader_note_page_title">Note</string>
+    <string name="reader_note_done">Done</string>
+    <string name="reader_note_show">Show on the page</string>
+    <string name="reader_note_keyboard">Keyboard</string>
+    <string name="reader_note_hand">Handwriting</string>
     <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>
