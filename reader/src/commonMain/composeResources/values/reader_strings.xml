@@ -69,6 +69,12 @@
     <string name="reader_translation_title">Translation</string>
     <string name="reader_name_how">How is “%1$s” read?</string>
     <string name="reader_name_hint_short">Write it as it sounds. It is read this way in every book; the page does not change.</string>
+    <string name="reader_speech_title">Speed and voice</string>
+    <string name="reader_speech_stop_when">When to stop</string>
+    <string name="reader_speech_chapter_short">Chapter</string>
+    <string name="reader_speech_voice">Voice</string>
+    <string name="reader_speech_back">Back</string>
+    <string name="reader_speech_ahead">Ahead</string>
     <string name="reader_here_now">You are here</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>

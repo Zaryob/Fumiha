@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
+import androidx.compose.ui.draw.alpha
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1740,21 +1742,25 @@ internal fun TtsBar(state: UiState, modifier: Modifier, large: Boolean = false) 
             LocalDensity.current.fontScale > 1.3f -> 84.dp
             else -> 60.dp
         }
+        // On a phone the bar lies over the page under a soft edge, with its one main button filled.
+        val phoneBar = io.github.zaryob.fumiha.core.ui.currentLook.shadows && LocalWindowLayout.current.isSmallScreen && !large
         // The sentence itself is underlined on the page, so it is not repeated here.
         Column(
-            modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(ground).consumeBackgroundTaps()
-                .drawBehind { drawRect(ink, size = Size(size.width, 1.5.dp.toPx())) }.testTag("tts-bar")
+            modifier.fillMaxWidth().registerOverlayBounds("ttsBar")
+                .then(if (phoneBar) Modifier.risenEdge(1.dp) else Modifier).background(ground).consumeBackgroundTaps()
+                .then(if (phoneBar) Modifier else Modifier.drawBehind { drawRect(ink, size = Size(size.width, 1.5.dp.toPx())) }).testTag("tts-bar")
                 .padding(bottom = corner),
         ) {
-            if (options) SpeechOptions(state)
-            MirroredRow(Modifier.fillMaxWidth().padding(horizontal = corner / 2).height(rowHeight)) {
+            if (options) { if (phoneBar) PhoneSpeechOptions(state) else SpeechOptions(state) }
+            // The filled button is taller than a sign: a phone's row has room for it and its name under it.
+            MirroredRow(Modifier.fillMaxWidth().padding(horizontal = corner / 2).height(if (phoneBar && rowHeight < 72.dp) 72.dp else rowHeight)) {
                 val cell = Modifier.weight(1f)
                 SpeechButton("stop", stringResource(Res.string.tools_speech_finish), "tts", cell, ink = ink, large = large)
-                SpeechButton("prevch", stringResource(Res.string.tools_speech_previous), "ttsSkip:-1", cell, short = stringResource(Res.string.tools_speech_back), ink = ink, large = large)
+                SpeechButton("prevch", stringResource(Res.string.tools_speech_previous), "ttsSkip:-1", cell, short = stringResource(if (phoneBar) Res.string.reader_speech_back else Res.string.tools_speech_back), ink = ink, large = large)
                 SpeechButton(if (paused) "play" else "pause",
                     stringResource(if (paused) Res.string.tools_speech_resume else if (state.b("r.ttsWaiting")) Res.string.tools_speech_making else Res.string.tools_speech_pause),
-                    "ttsPause", cell.testTag("tts-play-pause"), main = true, ink = ink, large = large)
-                SpeechButton("nextch", stringResource(Res.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(Res.string.tools_speech_ahead), ink = ink, large = large)
+                    "ttsPause", cell.testTag("tts-play-pause"), main = true, ink = ink, large = large, filled = phoneBar, ground = ground)
+                SpeechButton("nextch", stringResource(Res.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(if (phoneBar) Res.string.reader_speech_ahead else Res.string.tools_speech_ahead), ink = ink, large = large)
                 // One sentence alone on the screen, or back to the page with it underlined.
                 val single = state.b("r.ttsSingle")
                 SpeechButton(if (single) "page" else "aa",
@@ -1794,6 +1800,9 @@ internal fun SpeechButton(
     ink: Color = Ink,
     /** On a tabletop's lower half: a taller button and a larger sign, still the same button. */
     large: Boolean = false,
+    /** A phone's main button: its sign stands on a filled square, in the colour of the [ground]. */
+    filled: Boolean = false,
+    ground: Color = Paper,
 ) {
     val shown = if (LocalWindowLayout.current.isPhoneWidth) short else label
     Column(
@@ -1807,7 +1816,7 @@ internal fun SpeechButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.height(if (large) 40.dp else 28.dp), contentAlignment = Alignment.Center) {
+        Box(if (filled) Modifier.size(width = 52.dp, height = 40.dp).background(ink) else Modifier.height(if (large) 40.dp else 28.dp), contentAlignment = Alignment.Center) {
             // Play and pause turn into each other: the old sign shrinks away as the new one grows.
             val moving = io.github.zaryob.fumiha.core.ui.LocalMotion.current
             androidx.compose.animation.AnimatedContent(
@@ -1820,7 +1829,10 @@ internal fun SpeechButton(
                 },
                 contentAlignment = Alignment.Center,
             ) { shown ->
-                if (shown != null) Icon(shown, Modifier.size(if (large) 34.dp else if (main) 28.dp else 24.dp), ink)
+                // The look's two letters are set in the menu's heavy type on a phone, as in the reader's menu.
+                if (shown == "aa" && io.github.zaryob.fumiha.core.ui.currentLook.shadows && LocalWindowLayout.current.isSmallScreen) Text("Aa", color = ink, fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
+                else if (shown != null) Icon(shown, Modifier.size(if (large) 34.dp else if (main) 28.dp else 24.dp), if (filled) ground else ink)
                 else Text(sign, color = ink, fontSize = if (large) 19.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
@@ -1870,6 +1882,58 @@ private fun SpeechOptions(state: UiState) {
             else -> stored
         }
         MenuListRow(label = stringResource(Res.string.tools_speech_voices), action = "ttsVoices", trailing = "$voice ›", lastRow = true)
+    }
+}
+
+/** How the book is read, on a phone: a page of the bar under its own name, with the speed as steps, when to stop, and whose voice. */
+@Composable
+private fun PhoneSpeechOptions(state: UiState) {
+    val speed = state.n("r.speed", 1.0)
+    val minutes = state.i("r.sleep")
+    val face = io.github.zaryob.fumiha.core.ui.UiFont
+    val rule = io.github.zaryob.fumiha.core.ui.Hairline
+    val shut = tr("Kapat")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("tts-options")) {
+        MirroredRow(Modifier.fillMaxWidth().height(52.dp)) {
+            Text(stringResource(Res.string.reader_speech_title), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
+                fontWeight = FontWeight.ExtraBold, fontFamily = face, maxLines = 1)
+            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.action("tog:r.ttsOptions", role = Role.Button), contentAlignment = Alignment.CenterEnd) {
+                Icon("close", Modifier.size(20.dp), Ink)
+            }
+        }
+        MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, rule), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(Res.string.tools_speech_speed), Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = face)
+            val slower = stringResource(Res.string.tools_speech_slower)
+            val faster = stringResource(Res.string.tools_speech_faster)
+            Box(Modifier.size(48.dp).alpha(if (speed <= .5) .35f else 1f).semantics { contentDescription = slower }
+                .action("ttsSpeed:${speed - .1}", enabled = speed > .5, role = Role.Button), contentAlignment = Alignment.Center) { Icon("minus", Modifier.size(20.dp), Ink) }
+            Text(speedText(speed).replace('.', currentDecimalSeparator()), Modifier.widthIn(min = 52.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                fontFamily = face, textAlign = TextAlign.Center, maxLines = 1)
+            Box(Modifier.size(48.dp).alpha(if (speed >= 3.0) .35f else 1f).semantics { contentDescription = faster }
+                .action("ttsSpeed:${speed + .1}", enabled = speed < 3.0, role = Role.Button), contentAlignment = Alignment.Center) { Icon("plus", Modifier.size(20.dp), Ink) }
+        }
+        Text(stringResource(Res.string.reader_speech_stop_when), Modifier.padding(top = 12.dp, bottom = 8.dp), color = Ink, fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold, fontFamily = face)
+        // Where the chapter ends, when the book has chapters to end.
+        val choices = listOf(0, 15, 30, 60) + if (state.document.chapters.isNotEmpty()) listOf(-1) else emptyList()
+        Segment(choices.map {
+            val label = when (it) {
+                0 -> tr("Kapalı")
+                -1 -> stringResource(Res.string.reader_speech_chapter_short)
+                else -> stringResource(Res.string.tools_sleep_minutes, it)
+            }
+            Choice(label, "ttsSleep:$it", it == minutes)
+        }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(rule))
+        // The device voice is stored as a marker; naming it here keeps it in the app's current language.
+        val stored = state.s("r.voice.name")
+        val voice = when {
+            stored == "device" -> tr("Cihaz sesi")
+            stored.isEmpty() -> tr("Otomatik")
+            else -> stored
+        }
+        MenuListRow(label = stringResource(Res.string.reader_speech_voice), action = "ttsVoices", trailing = "$voice ›", lastRow = true)
     }
 }
 
