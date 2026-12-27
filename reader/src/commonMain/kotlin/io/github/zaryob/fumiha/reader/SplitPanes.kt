@@ -81,6 +81,7 @@ fun splitDragCloses(bookShare: Float): SplitPage? = when {
  * has to stay clear of the hinge. [sideBinds] says the page beside the book is bound in a cloth of
  * its own down the edge it shares with the book, so no band is laid there. On a colour tablet the
  * divider is a band of [cloth]; without one it stays a thin line, grey there and [lineColor] elsewhere.
+ * [ring] is the colour round the handle of an upright one.
  */
 @Composable
 fun SplitPanes(
@@ -95,6 +96,7 @@ fun SplitPanes(
     lineColor: androidx.compose.ui.graphics.Color = Ink,
     sideBinds: Boolean = false,
     cloth: androidx.compose.ui.graphics.Color? = null,
+    ring: androidx.compose.ui.graphics.Color = Accent,
     content: @Composable BoxScope.(geometry: SplitGeometry, book: Modifier, notebook: Modifier) -> Unit,
 ) {
     val window = LocalWindowLayout.current
@@ -158,6 +160,7 @@ fun SplitPanes(
                 lineColor = lineColor,
                 bound = bound,
                 tablet = tablet,
+                ring = ring,
                 onDragShare = onDragShare,
                 onStop = onStop,
                 onClose = onClose,
@@ -226,6 +229,7 @@ private fun BoxScope.SplitDivider(
     bound: Boolean,
     /** The divider is a colour tablet's: its handle is painted in cloth. */
     tablet: Boolean,
+    ring: androidx.compose.ui.graphics.Color,
     onDragShare: (Float?) -> Unit,
     onStop: (SplitStop) -> Unit,
     onClose: (SplitPage) -> Unit,
@@ -290,7 +294,7 @@ private fun BoxScope.SplitDivider(
                     else Modifier.width(DividerHandleWidth).height(DividerHandleLength),
                 )
                 .then(
-                    if (tablet) Modifier.tabletHandle(stacked, Accent)
+                    if (tablet) Modifier.tabletHandle(stacked, ring)
                     else Modifier.background(Paper, RoundedCornerShape(5.dp)).border(DividerLine, lineColor, RoundedCornerShape(5.dp)),
                 ),
         )

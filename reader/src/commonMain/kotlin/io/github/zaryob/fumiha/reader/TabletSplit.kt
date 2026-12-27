@@ -18,6 +18,7 @@ import io.github.zaryob.fumiha.core.ui.ChosenClothLine
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.NightLook
 import io.github.zaryob.fumiha.core.ui.PaperLift
+import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.notebookCloth
@@ -33,13 +34,17 @@ private val TabletHandleLine = 3.75.dp
 
 /**
  * The colour of the band between the book and what stands beside it on a colour tablet: the open
- * notebook's own cloth when that is the page [besideNotebook], and otherwise the book's.
+ * notebook's own cloth when that is the page [besideNotebook], and otherwise the book's. Of two books
+ * it is the one that stands in the book's place, whichever of them was touched last.
  */
 @Composable
 internal fun splitCloth(state: UiState, besideNotebook: Boolean): Color {
-    if (!besideNotebook) return Accent
-    val open = state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") }
-    val cloth = notebookCloth(open?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
+    val cloth = if (besideNotebook) {
+        val open = state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") }
+        notebookCloth(open?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
+    } else {
+        bookCloth(state.i(if (state.readsBeside()) "r.compare.book" else "r.book"))
+    }
     return when {
         // A dark cloth would be lost on a dark ground, and a white one on the paper.
         currentLook === NightLook -> lerp(cloth.color, Color.White, 0.45f)

@@ -846,6 +846,7 @@ private fun ReadingScreen(
                     // On an opened phone the notebook's pages come with their own binding.
                     sideBinds = notebookSplit && phoneOpened(),
                     cloth = splitCloth(state, notebookSplit),
+                    ring = splitCloth(state, besideNotebook = false),
                 ) { _, bookPane, sidePane ->
                     val bookSurface = bookPane.shutsMenu(menuUp, shutMenus)
                     // A list or a translation has rows and buttons that work beside an open menu;
