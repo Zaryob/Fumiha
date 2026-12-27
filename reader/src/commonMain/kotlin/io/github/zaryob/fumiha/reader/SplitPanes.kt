@@ -39,9 +39,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_split_closes
 import io.github.zaryob.fumiha.reader.resources.reader_split_divider
@@ -77,7 +79,8 @@ fun splitDragCloses(bookShare: Float): SplitPage? = when {
  * go would close a page, that page is covered and says so. [content] receives the geometry and the
  * two pane modifiers, so the caller can place the page, the page beside it and anything else that
  * has to stay clear of the hinge. [sideBinds] says the page beside the book is bound in a cloth of
- * its own down the edge it shares with the book, so no band is laid there.
+ * its own down the edge it shares with the book, so no band is laid there. On a colour tablet the
+ * divider is a band of [cloth]; without one it stays a thin line, grey there and [lineColor] elsewhere.
  */
 @Composable
 fun SplitPanes(
@@ -91,6 +94,7 @@ fun SplitPanes(
     onClose: (SplitPage) -> Unit = {},
     lineColor: androidx.compose.ui.graphics.Color = Ink,
     sideBinds: Boolean = false,
+    cloth: androidx.compose.ui.graphics.Color? = null,
     content: @Composable BoxScope.(geometry: SplitGeometry, book: Modifier, notebook: Modifier) -> Unit,
 ) {
     val window = LocalWindowLayout.current
@@ -109,6 +113,8 @@ fun SplitPanes(
         val bound = geometry.hinge <= 0.dp && if (stacked) selectionMenuIsSheet() else phoneOpened() || !geometry.pinned && phoneOnSide()
         val ownBand = sideBinds && bound && !stacked && bookFirst
         val bandRoom = if (bound && !stacked && !ownBand) Modifier.padding(start = PhoneBindingUpright) else Modifier
+        val tablet = colourTablet() && !bound
+        val line = if (tablet) Hairline else lineColor
         fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
         content(
             geometry,
@@ -136,8 +142,9 @@ fun SplitPanes(
                 for (at in setOf(rests, moves)) {
                     if (ownBand && at == rests) continue
                     if (bound) { if (stacked) stackedBinding(at) else uprightBinding(at) }
-                    else if (stacked) drawLine(lineColor, Offset(0f, at), Offset(size.width, at), linePx)
-                    else drawLine(lineColor, Offset(at, 0f), Offset(at, size.height), linePx)
+                    else if (tablet && cloth != null) tabletBinding(at, stacked, cloth)
+                    else if (stacked) drawLine(line, Offset(0f, at), Offset(size.width, at), linePx)
+                    else drawLine(line, Offset(at, 0f), Offset(at, size.height), linePx)
                 }
             })
         }
@@ -150,6 +157,7 @@ fun SplitPanes(
                 stacked = stacked,
                 lineColor = lineColor,
                 bound = bound,
+                tablet = tablet,
                 onDragShare = onDragShare,
                 onStop = onStop,
                 onClose = onClose,
@@ -216,6 +224,8 @@ private fun BoxScope.SplitDivider(
     lineColor: androidx.compose.ui.graphics.Color,
     /** The divider is a phone's band of cloth: across the page it has a rounder and larger handle, down the page the band itself is the handle. */
     bound: Boolean,
+    /** The divider is a colour tablet's: its handle is painted in cloth. */
+    tablet: Boolean,
     onDragShare: (Float?) -> Unit,
     onStop: (SplitStop) -> Unit,
     onClose: (SplitPage) -> Unit,
@@ -279,8 +289,10 @@ private fun BoxScope.SplitDivider(
                     if (stacked) Modifier.width(DividerHandleLength).height(DividerHandleWidth)
                     else Modifier.width(DividerHandleWidth).height(DividerHandleLength),
                 )
-                .background(Paper, RoundedCornerShape(5.dp))
-                .border(DividerLine, lineColor, RoundedCornerShape(5.dp)),
+                .then(
+                    if (tablet) Modifier.tabletHandle(stacked, Accent)
+                    else Modifier.background(Paper, RoundedCornerShape(5.dp)).border(DividerLine, lineColor, RoundedCornerShape(5.dp)),
+                ),
         )
     }
 }

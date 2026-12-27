@@ -2,7 +2,6 @@ package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -61,6 +59,7 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
@@ -275,7 +274,7 @@ internal fun PaneStatus(
             .fillMaxWidth()
             .height(PaneStatusHeight + corner)
             .background(ground)
-            .drawBehind { paneStatusRule(marked, ink) }
+            .paneStatusHead(marked, ink)
             .absolutePadding(left = clearLeft, right = clearRight)
             .padding(start = sidePadding, end = sidePadding, bottom = corner)
             .semantics { if (marked) selected = true },
@@ -608,7 +607,7 @@ private fun androidx.compose.foundation.layout.BoxScope.TranslationStatus(state:
         }
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = PaneStatusHeight + corner).fillMaxWidth()
-                .heightIn(max = 560.dp).background(Paper).border(1.5.dp, Ink).consumeBackgroundTaps()
+                .heightIn(max = 560.dp).raisedBox(1.5.dp).consumeBackgroundTaps()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp).testTag("side-translate-languages"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
