@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.DisabledInk
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -151,7 +152,7 @@ private fun DockChoice(dock: String) {
             ).forEach { (key, name) ->
                 val chosen = dock == key
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)) else Modifier).chosenLine(chosen, line)
+                    Modifier.weight(1f).fillMaxHeight().then(if (chosen) Modifier.background(paleCloth(line)) else Modifier).chosenLine(chosen, line)
                         .testTag("phone-pen-dock-$key").semantics { selected = chosen }.pressed(true) {
                             if (key == "left" || key == "right") {
                                 dispatch(if (key == "left") "fab:0" else "fab:1")
@@ -408,7 +409,7 @@ internal fun PhonePenEraser(pen: PhonePen) {
 private fun EraserRow(label: String, note: String, chosen: Boolean, mode: String) {
     val line = Accent
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 58.dp).background(if (chosen) line.copy(alpha = 0.15f) else Paper).bottomRule(1.dp, Hairline)
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).background(if (chosen) paleCloth(line) else Paper).bottomRule(1.dp, Hairline)
             .then(if (chosen) Modifier.drawBehind { drawRect(line, size = Size(5.dp.toPx(), size.height)) } else Modifier)
             .semantics(mergeDescendants = true) { selected = chosen }.action("set:r.pen.erase:$mode", role = Role.RadioButton).padding(horizontal = 20.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,

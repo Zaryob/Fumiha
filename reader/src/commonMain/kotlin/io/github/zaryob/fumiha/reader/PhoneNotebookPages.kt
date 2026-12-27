@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
@@ -243,7 +244,7 @@ internal fun PhoneNotebookChooser(
             val pages = if (current && host.scrapbook.loaded) host.scrapbook.pages.size else preview?.pageCount
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 74.dp)
-                    .then(if (current) Modifier.background(accent.copy(alpha = 0.15f)).drawBehind { drawRect(accent, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
+                    .then(if (current) Modifier.background(paleCloth(accent)).drawBehind { drawRect(accent, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
                     .bottomRule(1.dp, Hairline).semantics { selected = current }
                     .phoneTap { dispatch("noteSelect:${notebook.id}"); close() }.padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),

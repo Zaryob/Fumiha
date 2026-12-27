@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import io.github.zaryob.fumiha.core.ui.paleCloth
+import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.EdgeReach
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -66,7 +68,6 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -75,7 +76,6 @@ import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
-import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.pressTone
@@ -88,14 +88,11 @@ import kotlin.math.ceil
  */
 
 /**
- * A phone that is not e-ink, held either way. The library has screens of its own there; a tablet
- * and an e-ink screen of any size keep the ones they have. [phoneLibraryOnSide] tells it lying down.
+ * A phone, e-ink or not, held either way. The library has screens of its own there; a tablet keeps
+ * the ones it has. [phoneLibraryOnSide] tells it lying down.
  */
 @Composable
-internal fun phoneLibrary(): Boolean {
-    val window = LocalWindowLayout.current
-    return currentLook.shadows && !LocalEInk.current && window.isSpecified && window.isSmallScreen
-}
+internal fun phoneLibrary(): Boolean = phoneLayout()
 
 /** Text in the app's own face, with its size and the height of its line. */
 @Composable
@@ -199,7 +196,7 @@ internal fun PhoneLibRow(
         modifier.fillMaxWidth().heightIn(min = height)
             .then(if (last) Modifier else Modifier.bottomRule(1.dp, Hairline))
             .then(if (chosen) Modifier.drawBehind {
-                drawRect(line.copy(alpha = 0.15f))
+                drawRect(paleCloth(line))
                 drawRect(line, size = Size(5.dp.toPx(), size.height))
             } else Modifier)
             .semantics { if (chosen || on == true) selected = true }

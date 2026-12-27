@@ -1,6 +1,9 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.core.ui.LIT_BLINKS_MS
+import androidx.compose.ui.graphics.toArgb
+import io.github.zaryob.fumiha.core.ui.highlightGrey
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.html.HtmlDecorationTemplate
 
@@ -119,7 +122,11 @@ internal fun ReaderAnnotation.epubStyle(color: Boolean, night: Boolean = false):
     "wavy" -> EpubWavyStyle()
     "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
     else -> EpubHighlightStyle(
-        if (color && colorIndex in 0..3) when (colorIndex) {
+        // On a night page the stylesheet darkens what is laid here, so the grey is made lighter by as much.
+        if (highlightsInGrey) highlightGrey(colorIndex, night).let { grey ->
+            if (night) (grey.red / .45f).let { androidx.compose.ui.graphics.Color(it, it, it) } else grey
+        }.toArgb()
+        else if (color && colorIndex in 0..3) when (colorIndex) {
             1 -> EpubHighlightStyle.BLUE
             3 -> EpubHighlightStyle.PINK
             2 -> EpubHighlightStyle.GREEN

@@ -62,6 +62,7 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.profileAccent
 import io.github.zaryob.fumiha.state.profileAccents
 import io.github.zaryob.fumiha.state.profileInitials
+import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.softRaise
 import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.bottomRule
@@ -480,7 +481,7 @@ internal fun accentColor(key: String): Color = when (profileAccent(key)) {
     "rose" -> HighlightRose
     "paper" -> PaperTint
     else -> HighlightAmber
-}
+}.onThisScreen()
 
 @Composable
 internal fun accentLabel(key: String): String = stringResource(

@@ -597,7 +597,6 @@ class ReadingActivity : FragmentActivity() {
             // A BOOX is e-ink, and so is a reader of another make whose owner says so: they keep their
             // own colours, and nothing moves on them, nor when the reader or Android asks for less motion.
             val eInkScreen = booxDisplay != null || state.b("r.epd") || state.b("opt.eink")
-            io.github.zaryob.fumiha.core.ui.useLook(eInk = eInkScreen)
             val motion = motionAllowed(eInk = eInkScreen, reduceMotion = state.b("opt.reduceMotion"))
             val windowFold = rememberWindowFold(this@ReadingActivity)
             ProvideWindowLayout(
@@ -608,6 +607,8 @@ class ReadingActivity : FragmentActivity() {
                 hasCoverScreen = true,
             ) {
             val window = LocalWindowLayout.current
+            // On e-ink only a phone's window has the app's own look so far; a tablet keeps the one it had.
+            io.github.zaryob.fumiha.core.ui.useLook(eInk = eInkScreen, colour = state.markColors, cloth = window.isSpecified && window.isSmallScreen)
             LaunchedEffect(window.widthDp, window.heightDp, window.threePanels) {
                 if (window.isSpecified) primary.noteWindowLayout(window.widthDp, window.heightDp, window.threePanels)
             }
@@ -2444,6 +2445,8 @@ class ReadingActivity : FragmentActivity() {
                 for (mark in marks) {
                     val markColor = if (mark.style != "highlight") {
                         line
+                    } else if (io.github.zaryob.fumiha.core.ui.highlightsInGrey) {
+                        io.github.zaryob.fumiha.core.ui.highlightVeil(mark.colorIndex, night)
                     } else if (state.markColors && mark.colorIndex in 0..3) {
                         when (mark.colorIndex) {
                             1 -> Color(0xFF2E5E8E).copy(alpha = if (night) .6f else .22f)
@@ -2899,7 +2902,7 @@ class ReadingActivity : FragmentActivity() {
         // While the page shows its own selection the reader's focus mark would draw it a second time.
         val focus = model.textFocus?.takeUnless { epubPageSelection }
         val night = state.readingBackground() == "night"
-        LaunchedEffect(navigator, marks, focus, night, state.markColors) {
+        LaunchedEffect(navigator, marks, focus, night, state.markColors, io.github.zaryob.fumiha.core.ui.highlightsInGrey) {
             navigator?.showMarks(document, marks, state.markColors, night)
             navigator?.showFocus(document.restore(focus?.locator), night)
             // A chapter not laid out yet has nothing to move: it settles its marks as it loads, in

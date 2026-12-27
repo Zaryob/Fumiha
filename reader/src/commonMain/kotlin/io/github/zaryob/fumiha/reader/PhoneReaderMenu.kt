@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.focus.focusRequester
+import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.FoldHalves
 import io.github.zaryob.fumiha.core.ui.Hairline
 import androidx.compose.ui.semantics.role
@@ -71,7 +72,6 @@ import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -105,14 +105,11 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A phone that is not e-ink. The reader gives it a menu and a foot line of its own; a tablet, an
- * e-ink screen of any size and a window whose size is not known yet keep the ones they have.
+ * A phone, e-ink or not. The reader gives it a menu and a foot line of its own; a tablet and a
+ * window whose size is not known yet keep the ones they have.
  */
 @Composable
-internal fun phoneReader(): Boolean {
-    val window = LocalWindowLayout.current
-    return !LocalEInk.current && window.isSpecified && window.isSmallScreen
-}
+internal fun phoneReader(): Boolean = phoneLayout()
 
 /**
  * How far the menu's row of words is cut down to fit the width it has: 0 leaves every word, 1 shows

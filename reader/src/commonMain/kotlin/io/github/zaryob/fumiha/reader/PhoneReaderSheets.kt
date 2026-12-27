@@ -37,13 +37,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -59,6 +57,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.InkTertiary
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.softRaise
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -293,7 +295,7 @@ private fun PhoneWordSegment(choices: List<Choice>, modifier: Modifier) {
         choices.forEach { choice ->
             Box(
                 Modifier.weight(choice.label.length + 5f).fillMaxHeight().heightIn(min = 46.dp)
-                    .then(if (choice.selected) Modifier.background(line.copy(alpha = 0.15f)).drawBehind {
+                    .then(if (choice.selected) Modifier.background(paleCloth(line)).drawBehind {
                         val thick = 4.dp.toPx()
                         drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
                     } else Modifier)
@@ -323,7 +325,7 @@ internal fun PhoneSheetRow(label: String, action: String, value: String = "", la
 @Composable
 internal fun PhoneSheetSwitch(label: String, note: String, on: Boolean, action: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
     // An empty switch is a darker grey than a rule: it has to be seen on white.
-    val fill = if (on) Accent else Color(0xFF8B909B)
+    val fill = if (on) Accent else if (castsShadow) Color(0xFF8B909B) else InkTertiary
     MirroredRow(
         modifier.fillMaxWidth().heightIn(min = if (note.isEmpty()) 54.dp else 58.dp).bottomRule(1.dp, Hairline)
             .semantics(mergeDescendants = true) { stateDescription = if (on) "on" else "off" }
@@ -395,8 +397,8 @@ internal fun PhoneNotice(text: String, modifier: Modifier = Modifier, vararg way
     val line = Accent
     Row(
         modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 56.dp)
-            .shadow(12.dp, RectangleShape, clip = false, ambientColor = Color(0xFF15171C), spotColor = Color(0xFF15171C))
-            .background(Paper).drawBehind { drawRect(line, size = Size(6.dp.toPx(), size.height)) }
+            .then(if (castsShadow) Modifier.softRaise().background(Paper) else Modifier.background(Paper).softRaise())
+            .drawBehind { drawRect(line, size = Size(6.dp.toPx(), size.height)) }
             .consumeBackgroundTaps().padding(start = 16.dp, end = 4.dp).testTag("phone-notice"),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -444,7 +446,7 @@ internal fun PhoneEncodingRows(state: UiState) {
         val chosen = current == name
         MirroredRow(
             Modifier.fillMaxWidth().heightIn(min = 58.dp)
-                .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, size = Size(5.dp.toPx(), size.height)) } else Modifier)
+                .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, size = Size(5.dp.toPx(), size.height)) } else Modifier)
                 .then(if (index == kinds.lastIndex) Modifier else Modifier.bottomRule(1.dp, Hairline))
                 .testTag("encoding-$name").semantics(mergeDescendants = true) { selected = chosen }.action("set:r.a.enc:$name", role = Role.RadioButton)
                 .padding(horizontal = 20.dp, vertical = 7.dp),

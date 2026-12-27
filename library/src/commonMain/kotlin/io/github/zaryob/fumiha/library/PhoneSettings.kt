@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.core.ui.pressTone
@@ -275,7 +276,7 @@ private fun PhoneSidePageRow(title: String, chosen: Boolean, high: Dp = 50.dp, o
     val line = Accent
     Box(
         Modifier.fillMaxWidth().heightIn(min = high)
-            .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, size = Size(5.dp.toPx(), size.height)) } else Modifier)
+            .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, size = Size(5.dp.toPx(), size.height)) } else Modifier)
             .bottomRule(1.dp, Hairline).semantics { selected = chosen }
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = onTouch).padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
@@ -380,8 +381,14 @@ private fun phoneScreenSettings(state: UiState): List<PhoneSetting> {
         state.choice(stringResource(Res.string.phone_buttons), "labels",
             "auto" to stringResource(Res.string.phone_icon_only), "all" to stringResource(Res.string.phone_icon_name)),
         row(tr("Hızlı çubuk"), action = "go:qbset", value = tr(if (state.b("r.quick")) "Açık" else "Kapalı")),
-        // Colour switched off is still offered back.
-        state.switch(tr("Renkli e-ink"), "color", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar")).takeIf { !state.color },
+        // Asked of an e-ink screen; colour switched off is still offered back on any other.
+        state.switch(tr("Renkli e-ink"), "color", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"))
+            .takeIf { !state.color || state.b("r.epd") || state.b("opt.eink") },
+        // How the panel redraws is asked only where the app can tell the panel.
+        state.choice(tr("Yenileme modu"), "r.rf.mode", "normal" to tr("Normal"), "regal" to tr("Kalite (Regal)"), "fast" to tr("Hızlı")).takeIf { state.b("r.epd") },
+        state.choice(tr("Tam yenileme sıklığı"), "r.rf.every", *listOf("0", "1", "5", "10", "20", "50")
+            .map { it to if (it == "0") stringResource(Res.string.catalog_device_refresh_default) else it }.toTypedArray(), note = tr("Kaç sayfada bir"))
+            .takeIf { state.b("r.epd") },
         // An e-ink reader of another make is not known by itself, so its owner says so here.
         state.switch(stringResource(Res.string.lib_eink_screen), "opt.eink", stringResource(Res.string.lib_eink_screen_note)).takeIf { !libraryOnIos },
     )

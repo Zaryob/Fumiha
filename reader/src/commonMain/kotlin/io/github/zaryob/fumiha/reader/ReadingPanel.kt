@@ -1,5 +1,11 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.core.ui.highlightGrey
+import io.github.zaryob.fumiha.core.ui.phoneLayout
+import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.zaryob.fumiha.reader.resources.*
@@ -143,7 +149,6 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
@@ -153,7 +158,6 @@ import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.Segment
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.SheetTopShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.Toggle
@@ -279,7 +283,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     val low = LocalWindowLayout.current.isShortWindow
     // Beside the reader's one bar there is no top bar over the page to keep clear of: the menu
     // may take the page's whole height, so a short list is whole and a long one shows the most of itself.
-    val topBar = if (LocalWindowLayout.current.usesSideBar && !LocalEInk.current) 0.dp else 56.dp
+    val topBar = if (LocalWindowLayout.current.usesSideBar && wearsCloth) 0.dp else 56.dp
     val bodyMax = (if (low) viewportHeight - topBar - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     // Over the keyboard a list has what is left under the top bar, and the menu's own buttons make
     // room for it: the search box slid under the bar with what was being typed in it.
@@ -456,7 +460,7 @@ internal fun MenuListRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             // A phone's and a colour tablet's rows are parted by a thin grey rule; an e-ink screen keeps the ink one.
-            .let { if (lastRow) it else it.bottomRule(1.dp, if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) Hairline else ruleColour()) }
+            .let { if (lastRow) it else it.bottomRule(1.dp, if (phoneLayout()) Hairline else ruleColour()) }
             .action(action)
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -464,7 +468,7 @@ internal fun MenuListRow(
         if (icon != null) Icon(icon, Modifier.padding(end = 14.dp).size(24.dp), Ink)
         // On a phone a row's name is a little heavier, as the rows of its other lists are.
         Text(label, Modifier.weight(1f).padding(end = 12.dp, top = 6.dp, bottom = 6.dp), color = Ink, fontSize = 15.sp,
-            fontWeight = if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) FontWeight.SemiBold
+            fontWeight = if (phoneLayout()) FontWeight.SemiBold
             else if (colourTablet()) FontWeight.Medium else null)
         Text(trailing, Modifier.widthIn(max = 180.dp), color = InkSecondary, fontSize = 14.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1006,7 +1010,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             dispatch(if (epub) "epubSeek:${target.roundToInt()}" else "set:r.page:${target.roundToInt()}")
         }
         // Beside the bar of a wide, low window the name and the rail share one line: the page keeps the rest.
-        val oneLine = LocalWindowLayout.current.usesSideBar && !LocalEInk.current
+        val oneLine = LocalWindowLayout.current.usesSideBar && wearsCloth
         if (!oneLine) MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             named(Modifier.weight(1f))
         }
@@ -1102,7 +1106,7 @@ internal fun ChapterProgressRail(
     val clamped = value.coerceIn(min, max)
     val fraction = ((clamped - min) / span).toFloat().coerceIn(0f, 1f)
     // On a phone and a colour tablet the part that is read is drawn over the line in the book's colour.
-    val readColor = Accent.takeIf { !io.github.zaryob.fumiha.core.ui.LocalEInk.current }
+    val readColor = Accent.takeIf { wearsCloth }
     // A colour tablet's line is grey under a thumb ringed in the book's colour, as its other sliders are.
     val tablet = !plain && colourTablet()
     Canvas(
@@ -1224,7 +1228,7 @@ internal fun ChapterProgressRail(
         }
         if (plain) {
             val centre = Offset(across(fraction), y)
-            drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centre.x, centre.y + 2.dp.toPx()))
+            if (castsShadow) drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centre.x, centre.y + 2.dp.toPx()))
             drawCircle(Color.White, radius, centre)
             drawCircle(readColor ?: ink, radius - 3.25.dp.toPx(), centre, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.5.dp.toPx()))
         } else if (tablet) drawSliderThumb(Offset(across(fraction), y), radius, readColor ?: ink, SliderClothRing)
@@ -1233,7 +1237,7 @@ internal fun ChapterProgressRail(
 }
 
 /** The colour of a highlight's mark on the book's line. */
-internal val RailHighlight = Color(0xFFE2B11B)
+internal val RailHighlight: Color get() = Color(0xFFE2B11B).onThisScreen()
 
 /** How far to either side of a mark on the book's line a touch still means the mark. */
 private val RAIL_MARK_REACH = 12.dp
@@ -1591,7 +1595,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     fontSize = 12,
                 )
             }
-            if (state.color) {
+            if (state.choosesHighlight()) {
                 listOf(
                     -2 to Res.string.reader_notes_color_all,
                     0 to Res.string.reader_notes_color_yellow,
@@ -1599,7 +1603,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     2 to Res.string.reader_notes_color_green,
                     3 to Res.string.reader_notes_color_pink,
                 ).forEach { (idx, res) ->
-                    T(stringResource(res), "set:r.notes.color:$idx", selected = notesColor == idx, horizontalPadding = 8.dp, fontSize = 12)
+                    if (idx >= 0 && highlightsInGrey) {
+                        // Without colours the four have no names: each is its own grey, as on the page.
+                        val spoken = highlightSpoken(idx, "")
+                        Box(
+                            Modifier.size(48.dp).semantics { contentDescription = spoken; selected = notesColor == idx }
+                                .action("set:r.notes.color:$idx"),
+                            contentAlignment = Alignment.Center,
+                        ) { Box(Modifier.size(32.dp, 24.dp).background(highlightGrey(idx)).border(if (notesColor == idx) 3.dp else 1.dp, Ink)) }
+                    } else T(stringResource(res), "set:r.notes.color:$idx", selected = notesColor == idx, horizontalPadding = 8.dp, fontSize = 12)
                 }
             }
             if (notesFiltersActive) {

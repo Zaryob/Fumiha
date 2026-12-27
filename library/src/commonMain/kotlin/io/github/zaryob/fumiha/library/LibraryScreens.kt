@@ -71,13 +71,13 @@ import io.github.zaryob.fumiha.state.CatalogNoteResult
 import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.ClothEdge
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.CardShape
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Control
@@ -629,7 +629,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         ))
         // What only an e-ink panel has is asked only of one. Colour switched off is still offered back.
         val eInk = state.b("r.epd")
-        if (eInk || !state.color) add(SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")))
+        if (eInk || state.b("opt.eink") || !state.color) add(SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")))
         if (eInk) add(SettingEntry("Yenileme modu", tr("Kalite ile hız arasında"), options("r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)", "fast" to "Hızlı")))
         if (eInk) add(SettingEntry(
             "Tam yenileme sıklığı",
@@ -639,7 +639,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         ))
         // A phone has one choice of three in the place of the switch and the timer: the two said
         // one thing between them, and the timer did nothing while the switch was off.
-        val phone = !LocalEInk.current && LocalWindowLayout.current.let { it.isSpecified && it.isSmallScreen }
+        val phone = phoneLayout()
         val oneChoice = phone && showsSleepTimer(state.catalog)
         if (oneChoice) {
             val stay = state.screenStay()
@@ -683,7 +683,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         }
         add(SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")))
         // A phone's status bar leaves the clock and the battery out until they are asked for.
-        if (!LocalEInk.current && LocalWindowLayout.current.let { it.isSpecified && it.isSmallScreen }) {
+        if (phoneLayout()) {
             add(SettingEntry("Saat ve pil", tr("Durum çubuğunda ve okuma menüsünde görünür"), toggle("r.statusClock")))
         }
         add(SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")))

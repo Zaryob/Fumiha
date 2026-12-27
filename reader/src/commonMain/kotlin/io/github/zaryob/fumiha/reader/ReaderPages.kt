@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.reader.resources.reader_highlight_tone
+import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.*
 
 import androidx.compose.foundation.Canvas
@@ -66,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.action
 import kotlin.math.roundToInt
 
@@ -75,6 +79,17 @@ internal val highlightColors = listOf(
     Triple("Mavi", Color(0xFFA9D3FF), Color(0xFF1F5FBF)),
     Triple("Pembe", Color(0xFFFFB3C7), Color(0xFFC0392B)),
 )
+/** Whether there are highlight colours to choose from: colours, or the four greys of black-and-white e-ink. */
+internal fun UiState.choosesHighlight(): Boolean = color || highlightsInGrey
+
+/** Highlight [index] as this screen shows it, its own [colour] or its grey. */
+internal fun highlightSwatch(index: Int, colour: Color): Color = if (highlightsInGrey) highlightGrey(index) else colour
+
+/** What a screen reader says of highlight [index]: the colour's [name], or which of the four greys it is. */
+@androidx.compose.runtime.Composable
+internal fun highlightSpoken(index: Int, name: String): String =
+    if (highlightsInGrey) org.jetbrains.compose.resources.stringResource(Res.string.reader_highlight_tone, index + 1) else name
+
 internal fun UiState.highlightColors() = highlightColors[i("r.hlc").coerceIn(highlightColors.indices)]
 internal fun UiState.flow(book: DemoBook) = !book.fixed || s("r.pdf.layout") == "reflow"
 internal fun UiState.zoom(): Float = when (s("r.pdf.zoom")) {
@@ -181,8 +196,8 @@ private fun CalloutParagraph(
     val (before, callout, after) = paragraph.split('|')
     val hl = state.s("r.hl")
     val selected = !preview && state.s("r.sel").isNotEmpty()
-    val fill = if (state.color) state.highlightColors().second else paperHighlight
-    val outline = if (state.color) state.highlightColors().third else Color.Black
+    val fill = if (highlightsInGrey) highlightGrey(state.i("r.hlc")) else if (state.color) state.highlightColors().second else paperHighlight
+    val outline = if (state.color && !highlightsInGrey) state.highlightColors().third else Color.Black
     val paragraphLayout = remember { ParagraphLayout() }
     val selectedStart = before.length
     val selectedEnd = selectedStart + callout.length

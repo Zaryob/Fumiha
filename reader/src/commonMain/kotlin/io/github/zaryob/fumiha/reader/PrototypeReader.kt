@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.phoneLayout
+import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.clipToPage
 import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
@@ -149,7 +151,6 @@ import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.core.ui.bottomRule
@@ -291,7 +292,7 @@ internal fun ReaderBookPane(
     // One rule for every page a pen is out on: there a finger writes, and turns nothing.
     val barOpen = if (sharedPen) notebookPen?.barOpen != false else state.penExpanded()
     // On a phone a book read on its night ground has its menus and sheets as dark as its page.
-    val nightAround = !LocalEInk.current && LocalWindowLayout.current.isSmallScreen && state.isNightMode()
+    val nightAround = phoneLayout() && state.isNightMode()
     androidx.compose.runtime.DisposableEffect(nightAround) {
         io.github.zaryob.fumiha.core.ui.useNight(nightAround)
         onDispose { io.github.zaryob.fumiha.core.ui.useNight(false) }
@@ -521,8 +522,8 @@ private fun ReadingScreen(
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     // Round corners lift the row, and the page with it, so the bars that take its place cover no line either.
     // Wide and low, the window gives the reader one bar down its right edge; the page keeps the
-    // whole height but for a thin status line. E-ink screens keep the bars they have.
-    val sideBar = window.usesSideBar && !LocalEInk.current
+    // whole height but for a thin status line. An e-ink tablet keeps the bars it has.
+    val sideBar = window.usesSideBar && wearsCloth
     // A phone has its own menu for a real book: one panel at the foot and no bar over the page. On
     // its side a bar of the phone's own stands down the edge beside it.
     val phoneMenu = live && phoneReader()
@@ -1923,7 +1924,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier, large: Boolean = false) 
             else -> 60.dp
         }
         // On a phone the bar lies over the page under a soft edge, with its one main button filled.
-        val phoneBar = io.github.zaryob.fumiha.core.ui.currentLook.shadows && LocalWindowLayout.current.isSmallScreen && !large
+        val phoneBar = phoneLayout() && !large
         val rule = speechRule(ink, night)
         // The sentence itself is underlined on the page, so it is not repeated here.
         Column(
@@ -2013,7 +2014,7 @@ internal fun SpeechButton(
                 contentAlignment = Alignment.Center,
             ) { shown ->
                 // The look's two letters are set in the menu's heavy type on a phone, as in the reader's menu.
-                if (shown == "aa" && io.github.zaryob.fumiha.core.ui.currentLook.shadows && LocalWindowLayout.current.isSmallScreen) Text("Aa", color = ink, fontSize = 16.sp,
+                if (shown == "aa" && phoneLayout()) Text("Aa", color = ink, fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
                 else if (shown == "aa" && tablet) LookLetters(ink, 24.dp)
                 else if (shown != null) Icon(shown, Modifier.size(if (large) 34.dp else if (main) 28.dp else 24.dp), if (filled) ground else ink)

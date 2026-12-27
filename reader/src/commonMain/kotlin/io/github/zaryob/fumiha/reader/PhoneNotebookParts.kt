@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
@@ -154,7 +155,7 @@ internal fun PhoneNotebookRow(
     val accent = Accent
     Row(
         modifier.fillMaxWidth().heightIn(min = 58.dp)
-            .then(if (chosen) Modifier.background(accent.copy(alpha = 0.15f)).drawBehind { drawRect(accent, size = Size(5.dp.toPx(), size.height)) } else Modifier)
+            .then(if (chosen) Modifier.background(paleCloth(accent)).drawBehind { drawRect(accent, size = Size(5.dp.toPx(), size.height)) } else Modifier)
             .then(if (last) Modifier else Modifier.bottomRule(1.dp, Hairline))
             .semantics { if (chosen) selected = true }
             .phoneTap(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -190,7 +191,7 @@ internal fun PhonePartRow(heading: String, parts: List<PhonePart>, last: Boolean
             parts.forEach { part ->
                 Box(
                     Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp)
-                        .then(if (part.chosen) Modifier.background(Paper).background(accent.copy(alpha = 0.15f)).drawBehind {
+                        .then(if (part.chosen) Modifier.background(Paper).background(paleCloth(accent)).drawBehind {
                             val thick = 4.dp.toPx()
                             drawRect(accent, Offset(0f, size.height - thick), Size(size.width, thick))
                         } else Modifier)

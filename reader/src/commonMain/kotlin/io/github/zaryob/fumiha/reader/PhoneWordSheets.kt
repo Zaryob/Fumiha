@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import io.github.zaryob.fumiha.core.ui.LocalMotion
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
@@ -129,11 +132,12 @@ internal fun PhoneNoDictionary(systemDictionary: Boolean, onTranslate: () -> Uni
     }
 }
 
-/** A download whose length is not known: slanting stripes in the book's colour that keep moving. */
+/** A download whose length is not known: slanting stripes in the book's colour that keep moving, or stand still where nothing may move. */
 @Composable
 internal fun PhoneStripes(modifier: Modifier = Modifier) {
     val line = Accent
-    val moved by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1_100, easing = LinearEasing)))
+    val moved = if (!LocalMotion.current) 0f
+        else rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1_100, easing = LinearEasing))).value
     Canvas(modifier.fillMaxWidth().height(10.dp).background(PaperTint).clipToBounds()) {
         val period = 22.dp.toPx()
         val wide = 11.dp.toPx()
@@ -320,7 +324,7 @@ internal fun PhoneLanguagePage(side: String, src: String, dst: String, onBack: (
                     val other = lang.code == (if (side == "src") dst else src)
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 62.dp).bottomRule(1.dp, Hairline)
-                            .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) }
+                            .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) }
                                 else Modifier)
                             .testTag("translate-lang-${lang.code}").semantics(mergeDescendants = true) { selected = chosen }
                             .clickable(role = Role.RadioButton) { onPick(lang.code) }.padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 7.dp),
@@ -339,8 +343,9 @@ internal fun PhoneLanguagePage(side: String, src: String, dst: String, onBack: (
     }
 }
 
-/** The shadow of a sheet at the head of the screen, under its lower edge, as risenEdge is over the upper one. */
+/** The shadow of a sheet at the head of the screen, under its lower edge, as risenEdge is over the upper one; a line of ink on e-ink. */
 internal fun Modifier.fallenEdge(): Modifier = drawBehind {
+    if (!castsShadow) return@drawBehind drawRect(Ink, Offset(0f, size.height), Size(size.width, 1.dp.toPx()))
     val reach = 30.dp.toPx()
     val shade = Color(0xFF15171C)
     drawRect(

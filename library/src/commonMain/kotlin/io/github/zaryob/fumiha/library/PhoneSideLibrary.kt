@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
@@ -85,6 +87,7 @@ internal fun PhoneSideHomeBar(chosen: String, modifier: Modifier = Modifier) {
         modifier.fillMaxHeight().width(PhoneSideHomeBarWidth).drawBehind {
             val reach = 24.dp.toPx()
             val hair = 1.dp.toPx()
+            if (!castsShadow) return@drawBehind drawRect(Ink, Offset(if (onLeft) size.width else -hair, 0f), Size(hair, size.height))
             val shade = listOf(Color.Transparent, Color(0x0515171C), Color(0x1215171C))
             if (onLeft) {
                 drawRect(Brush.horizontalGradient(shade.reversed(), startX = size.width, endX = size.width + reach), Offset(size.width, 0f), Size(reach, size.height))
@@ -103,7 +106,7 @@ private fun ColumnScope.PhoneSideHomeTab(way: PhoneHomeWay) {
     val chosen = way.chosen
     Column(
         Modifier.weight(1f).fillMaxWidth().semantics { selected = chosen }
-            .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, size = Size(4.dp.toPx(), size.height)) } else Modifier)
+            .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, size = Size(4.dp.toPx(), size.height)) } else Modifier)
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = way.onTouch),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),

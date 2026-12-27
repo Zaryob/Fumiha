@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.paleCloth
+import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
@@ -64,7 +66,6 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
-import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.prototypeBodyTextStyle
 import io.github.zaryob.fumiha.core.ui.risenEdge
@@ -74,10 +75,10 @@ import kotlin.math.roundToLong
 
 /**
  * Whether the settings, the profile, the statistics and the sync questions are drawn as a phone has
- * them. A tablet and an e-ink screen keep their own.
+ * them. A tablet keeps its own.
  */
 @Composable
-internal fun phonePages(): Boolean = currentLook.shadows && LocalWindowLayout.current.let { it.isSpecified && it.isSmallScreen }
+internal fun phonePages(): Boolean = phoneLayout()
 
 /** How low a row of a phone's page may be; the search's finds stand a little higher. */
 internal val LocalPhoneRowHeight = compositionLocalOf { 58.dp }
@@ -176,7 +177,7 @@ internal fun PhoneRow(
     val line = Accent
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = low)
-            .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
+            .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
             .bottomRule(1.dp, Hairline)
             .then(if (action != null) Modifier.semantics { if (chosen) selected = true }.action(action) else Modifier)
             .padding(horizontal = PhoneSide, vertical = 8.dp),
@@ -290,7 +291,7 @@ internal fun PhoneChoices(choices: List<PhoneChoice>, modifier: Modifier = Modif
         choices.forEachIndexed { index, choice ->
             Box(
                 Modifier.weight(parts[index]).fillMaxHeight().heightIn(min = 46.dp)
-                    .then(if (choice.chosen) Modifier.background(Paper).background(line.copy(alpha = 0.15f)).drawBehind {
+                    .then(if (choice.chosen) Modifier.background(Paper).background(paleCloth(line)).drawBehind {
                         val thick = 4.dp.toPx()
                         drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
                     } else Modifier)

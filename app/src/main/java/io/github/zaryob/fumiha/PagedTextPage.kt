@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.litStrength
 import io.github.zaryob.fumiha.pdf.TextTarget
 
@@ -238,7 +240,7 @@ internal fun PagedTextPage(
         val lit = litPlace?.takeIf { it.fresh }
         // In a few steps: each one sets the page's text anew.
         val litNow = (litStrength(lit) { lit?.let(onLitOver) } * 5).roundToInt() / 5f
-        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, lit, litNow, state.color, night, speaking) {
+        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, lit, litNow, state.color, highlightsInGrey, night, speaking) {
             buildPagedAnnotatedString(
                 document = document,
                 slice = slice,
@@ -417,7 +419,7 @@ private fun buildPagedAnnotatedString(
         } else if (mark.underline) {
             SpanStyle(textDecoration = TextDecoration.Underline)
         } else {
-            val bg = if (colorEnabled && mark.colorIndex in 0..3) {
+            val bg = if (highlightsInGrey) highlightGrey(mark.colorIndex) else if (colorEnabled && mark.colorIndex in 0..3) {
                 when (mark.colorIndex) {
                     1 -> Color(0xFFB8CFE6)
                     3 -> Color(0xFFE6BFD0)

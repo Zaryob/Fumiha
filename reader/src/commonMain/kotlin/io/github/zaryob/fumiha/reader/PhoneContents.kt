@@ -63,6 +63,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.core.ui.highlightGrey
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
@@ -290,7 +293,7 @@ private fun PhoneSideChapter(entry: Entry?, modifier: Modifier) {
     val line = Accent
     MirroredRow(
         modifier.heightIn(min = 64.dp).bottomRule(1.dp, Hairline)
-            .then(if (entry.selected) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
+            .then(if (entry.selected) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
             .semantics { selected = entry.selected }
             .action(entry.action ?: "jump:${entry.page}")
             .padding(start = 20.dp + 16.dp * entry.indent, end = 20.dp),
@@ -318,7 +321,7 @@ private fun PhoneChapterRow(
     val line = Accent
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = if (standing) 58.dp else 60.dp).bottomRule(1.dp, Hairline)
-            .then(if (standing && entry.selected) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
+            .then(if (standing && entry.selected) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
             .semantics { selected = entry.selected }
             .action(entry.action ?: "jump:${entry.page}")
             .padding(start = 20.dp + 16.dp * entry.indent, end = 20.dp),
@@ -367,6 +370,7 @@ private fun PhoneNoteRow(state: UiState, entry: Entry, choosing: Boolean) {
     val marked = remember(entry.label) { entry.label.replace(Regex("\\s+"), " ").trim() }
     val fill = when {
         entry.noteType != "highlight" || entry.icon == "notes" -> Color.Transparent
+        highlightsInGrey -> highlightGrey(entry.colorIndex)
         state.color && entry.colorIndex in highlightColors.indices -> highlightColors[entry.colorIndex].second
         else -> PaperDeep
     }
@@ -614,15 +618,16 @@ private fun ColumnScope.PhoneNoteFilter(state: UiState, lists: IndexLists) {
                 PhoneFilterChip(stringResource(name), "set:r.notes.type:$next", chosen)
             }
         }
-        if (state.color) {
+        if (state.choosesHighlight()) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
-            PhoneFilterHeading(stringResource(Res.string.reader_notes_filter_colour))
-            MirroredRow(Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 16.dp),
+            // Greys are not called a colour: the four stand alone.
+            if (!highlightsInGrey) PhoneFilterHeading(stringResource(Res.string.reader_notes_filter_colour))
+            MirroredRow(Modifier.fillMaxWidth().padding(start = 20.dp, top = if (highlightsInGrey) 16.dp else 4.dp, end = 20.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 highlightColors.forEachIndexed { index, (name, fill, _) ->
                     val chosen = filter.color == index
-                    val label = tr(name)
-                    Box(Modifier.weight(1f).height(44.dp).background(fill).border(if (chosen) 3.dp else 1.dp, if (chosen) Accent else HairlineStrong)
+                    val label = highlightSpoken(index, tr(name))
+                    Box(Modifier.weight(1f).height(44.dp).background(highlightSwatch(index, fill)).border(if (chosen) 3.dp else 1.dp, if (chosen) Accent else HairlineStrong)
                         .semantics { contentDescription = label; selected = chosen }
                         .action("set:r.notes.color:${if (chosen) -2 else index}", role = Role.Checkbox))
                 }
@@ -679,7 +684,7 @@ private fun PhoneFilterChapter(label: String, count: String, action: String, cho
     val line = Accent
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).bottomRule(1.dp, Hairline)
-            .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
+            .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
             .semantics { selected = chosen }.action(action, role = Role.RadioButton)
             .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),

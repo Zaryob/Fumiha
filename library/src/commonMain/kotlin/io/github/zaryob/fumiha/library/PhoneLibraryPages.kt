@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -231,7 +232,7 @@ private fun PhoneFilterWord(label: String, action: String, chosen: Boolean) {
     val line = Accent
     Box(
         Modifier.height(46.dp).background(PaperTint).then(if (chosen) Modifier.drawBehind {
-            drawRect(line.copy(alpha = 0.15f))
+            drawRect(paleCloth(line))
             drawRect(line, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()))
         } else Modifier).semantics { selected = chosen }.action(action).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,

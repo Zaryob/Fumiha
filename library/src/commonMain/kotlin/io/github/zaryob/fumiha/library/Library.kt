@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.library.resources.*
@@ -96,7 +98,6 @@ import io.github.zaryob.fumiha.core.ui.ClothEdge
 import io.github.zaryob.fumiha.core.ui.notebookCloth
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.LocalCloth
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.chosenLine
 import io.github.zaryob.fumiha.core.ui.coverDepth
@@ -779,7 +780,7 @@ private val HERO_COVER_COMPACT = 64.dp
 
 /** The line between the book being read and the last notebook. Two fields of cloth need none. */
 @Composable
-private fun heroRule(): Color = if (LocalEInk.current) Ink else Color.Transparent
+private fun heroRule(): Color = if (!wearsCloth) Ink else Color.Transparent
 
 /**
  * The field of cloth a book or a notebook lies on, on a phone and a colour tablet. It is drawn
@@ -801,7 +802,7 @@ private fun HeroContinueCard(
     val cover = if (compact) HERO_COVER_COMPACT else HERO_COVER
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
-    val cloth = if (LocalEInk.current) null else bookCloth(now.id)
+    val cloth = if (!wearsCloth) null else bookCloth(now.id)
     val words = cloth?.words ?: Ink
     MirroredRow(
         modifier.heroCloth(cloth, "waves", before, after).padding(vertical = 14.dp).testTag("home-continue").clickable(
@@ -840,7 +841,7 @@ private fun HeroContinueCard(
 private fun HeroNotebookCard(notebook: StudyNotebookView, modifier: Modifier, compact: Boolean = false, before: Dp = 0.dp, after: Dp = 0.dp) {
     val height = if (compact) HERO_COVER_COMPACT else HERO_COVER
     val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
-    val cloth = if (LocalEInk.current) null else notebookCloth(cover.color)
+    val cloth = if (!wearsCloth) null else notebookCloth(cover.color)
     val words = cloth?.words ?: Ink
     MirroredRow(
         modifier.heroCloth(cloth, cover.pattern, before, after).padding(vertical = 14.dp).testTag("home-last-notebook").action("noteOpen:${notebook.id}"),
@@ -1082,7 +1083,7 @@ private fun BookGrid(
 ) {
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
-    val eInk = LocalEInk.current
+    val eInk = !wearsCloth
     Column(
         Modifier.fillMaxWidth().padding(start = dimensions.pad, end = dimensions.pad, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(dimensions.gap),
@@ -1284,7 +1285,7 @@ private val monoCoverTones = listOf(
 @Composable
 internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp) {
     val covers = LocalCatalogCovers.current
-    val eInk = LocalEInk.current
+    val eInk = !wearsCloth
     val image = if (covers == null) null else key(book.id) {
         val cover by produceState<ImageBitmap?>(null, covers.revision, book.filename) {
             value = covers.load(book.id)
@@ -1307,7 +1308,7 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
     if (!eInk) {
         // A book without a cover is bound in plain dark cloth, with its name written on it.
         Column(
-            modifier.coverDepth().background(ClothCoal.color).clipToBounds().clearAndSetSemantics { }
+            modifier.coverDepth().background(ClothCoal.onThisScreen().color).clipToBounds().clearAndSetSemantics { }
                 .padding(start = if (tiny) padding else padding + 4.dp, end = padding, top = padding, bottom = padding),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

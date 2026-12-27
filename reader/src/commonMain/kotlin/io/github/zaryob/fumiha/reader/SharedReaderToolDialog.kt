@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.plane
@@ -712,7 +714,7 @@ fun SharedSelectionMenu(
     spokenNameLabel: String? = null,
     showClose: Boolean = false,
 ) {
-    val swatch = if (state.color) {
+    val swatch = if (highlightsInGrey) highlightGrey(state.i("r.hlc")) else if (state.color) {
         SHARED_HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(SHARED_HIGHLIGHT_SWATCHES.indices)].copy(alpha = .45f)
     } else Ink.copy(alpha = .18f)
     var more by remember(state.s("r.tool.mode"), state.s("r.tool.id")) { mutableStateOf(false) }
@@ -748,7 +750,7 @@ fun SharedSelectionMenu(
                 }
             }
         }
-        if (state.color) SharedSelectionColorRow(state, dispatch)
+        if (state.choosesHighlight()) SharedSelectionColorRow(state, dispatch)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -892,14 +894,17 @@ private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) 
         val chosen = if (state.s("r.tool.mode") == "annotation") state.i("r.tool.color", -1) else state.i("r.hlc")
         SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
             val active = chosen == index
-            val label = stringResource(colorLabels[index])
+            val label = highlightSpoken(index, stringResource(colorLabels[index]))
             if (index > 0) SharedStripDivider()
             Row(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .testTag("selection-color-$index")
-                    .semantics(mergeDescendants = true) { if (active) selected = true }
+                    .semantics(mergeDescendants = true) {
+                        if (active) selected = true
+                        if (highlightsInGrey) contentDescription = label
+                    }
                     .clickable(role = Role.Button) {
                         dispatch("set:r.hlc:$index")
                         dispatch("markSelection:highlight")
@@ -911,10 +916,10 @@ private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) 
                     Modifier
                         .then(if (active) Modifier.sampleInUse() else Modifier)
                         .size(width = 22.dp, height = 14.dp)
-                        .background(color)
+                        .background(highlightSwatch(index, color))
                         .sampleOutline(),
                 )
-                Text(
+                if (!highlightsInGrey) Text(
                     label,
                     color = Ink,
                     fontSize = 14.sp,
@@ -1136,7 +1141,7 @@ private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuLies() || colo
 @Composable
 fun selectionMenuIsSheet(): Boolean {
     val window = io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current
-    return io.github.zaryob.fumiha.core.ui.currentLook.shadows && (window.isOpenedPhone || window.isSmallScreen && window.heightDp > window.widthDp)
+    return io.github.zaryob.fumiha.core.ui.wearsCloth && (window.isOpenedPhone || window.isSmallScreen && window.heightDp > window.widthDp)
 }
 
 /** Whether the menu for chosen words lies across the foot of the screen: on any phone that is not an e-ink one, on its side too. */
@@ -1225,10 +1230,10 @@ private fun PhoneSelectionSheet(
                 horizontalArrangement = Arrangement.spacedBy(if (lying || opened) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
                     val active = chosen == index
-                    val label = stringResource(colorLabels[index])
+                    val label = highlightSpoken(index, stringResource(colorLabels[index]))
                     Box(
                         // Shown as the mark it leaves on the page: the colour laid thinly on the paper.
-                        Modifier.weight(1f).height(if (lying || opened) 34.dp else 36.dp).background(Paper).background(color.copy(alpha = .45f))
+                        Modifier.weight(1f).height(if (lying || opened) 34.dp else 36.dp).background(Paper).background(highlightSwatch(index, color.copy(alpha = .45f)))
                             .then(if (active) Modifier.border(3.dp, line) else Modifier)
                             .testTag("selection-color-$index")
                             .semantics { contentDescription = label; if (active) selected = true }
@@ -1246,20 +1251,20 @@ private fun PhoneSelectionSheet(
         }
         // On a phone on its side the marks and their colours share one low row, so the words stay in sight over it.
         if (lying) Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
-            marks(Modifier.weight(if (state.color) .46f else 1f).fillMaxHeight())
-            if (state.color) {
+            marks(Modifier.weight(if (state.choosesHighlight()) .46f else 1f).fillMaxHeight())
+            if (state.choosesHighlight()) {
                 Box(Modifier.width(1.dp).fillMaxHeight().background(rule))
                 colours(Modifier.weight(.54f))
             }
-        } else if (opened && state.color) io.github.zaryob.fumiha.core.ui.FoldHalves(
+        } else if (opened && state.choosesHighlight()) io.github.zaryob.fumiha.core.ui.FoldHalves(
             // On an opened phone the marks lie before the fold and their colours after it.
             align = Alignment.CenterVertically,
             first = { marks(Modifier.fillMaxWidth().height(58.dp)) },
             second = { colours(Modifier.fillMaxWidth()) },
         ) else {
             marks(Modifier.fillMaxWidth().height(52.dp))
-            if (state.color) {
-                if (!existing) Text(stringResource(Res.string.reader_sel_colour_hint), Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
+            if (state.choosesHighlight()) {
+                if (!existing && !highlightsInGrey) Text(stringResource(Res.string.reader_sel_colour_hint), Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
                     color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = face)
                 colours(Modifier.fillMaxWidth())
             }

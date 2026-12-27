@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.drawRisenLine
+import io.github.zaryob.fumiha.core.ui.wearsCloth
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
 import io.github.zaryob.fumiha.core.ui.drawRisen
@@ -56,7 +59,6 @@ import io.github.zaryob.fumiha.core.ui.ControlShape
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
@@ -107,8 +109,10 @@ internal val zoneActions = linkedMapOf(
 
 /** The upper edge of a menu, a panel or a card that rises over the page; see [drawRisen]. */
 internal fun Modifier.risenEdge(thickness: Dp = 1.dp): Modifier = drawIntoEdges { reach ->
-    if (currentLook.shadows) {
+    if (castsShadow) {
         drawRisen(reach)
+    } else if (wearsCloth) {
+        drawRisenLine(thickness)
     } else {
         val line = thickness.toPx()
         drawLine(Ink, Offset(0f, line / 2), Offset(size.width, line / 2), line)

@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -82,10 +84,11 @@ internal fun phoneOnSide(): Boolean = phoneReader() && LocalWindowLayout.current
 /** How much of the book lies behind the page being read, from 0 to 1. */
 internal fun readFraction(page: Int, pages: Int): Float = if (pages <= 0) 0f else (page.toFloat() / pages).coerceIn(0f, 1f)
 
-/** The bar's edge against the page: a hairline and a soft shadow that falls on the page beside it. */
+/** The bar's edge against the page: a hairline and a soft shadow that falls on the page beside it, or a line of ink on e-ink. */
 internal fun Modifier.sideEdge(onLeft: Boolean): Modifier = drawBehind {
     val reach = 24.dp.toPx()
     val hair = 1.dp.toPx()
+    if (!castsShadow) return@drawBehind drawRect(Ink, Offset(if (onLeft) size.width else -hair, 0f), Size(hair, size.height))
     val shade = listOf(Color.Transparent, Color(0x0515171C), Color(0x1215171C))
     if (onLeft) {
         drawRect(Brush.horizontalGradient(shade.reversed(), startX = size.width, endX = size.width + reach), Offset(size.width, 0f), Size(reach, size.height))
@@ -211,7 +214,7 @@ private fun CellBody(modifier: Modifier, label: String, active: Boolean, said: S
     Column(
         modifier
             .semantics { selected = active; contentDescription = said }
-            .then(if (active) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(4.dp.toPx(), size.height)) } else Modifier)
+            .then(if (active) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, Offset.Zero, Size(4.dp.toPx(), size.height)) } else Modifier)
             .then(touch),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),

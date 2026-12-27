@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.DisabledInk
 import io.github.zaryob.fumiha.core.ui.FoldHalves
@@ -175,7 +176,7 @@ private fun PenStripCell(
     val line = Accent
     val ink = if (enabled) Ink else DisabledInk
     CellFrame(
-        modifier.then(if (chosen && upright) Modifier.background(line.copy(alpha = 0.15f)) else Modifier).chosenLine(chosen, line, upright)
+        modifier.then(if (chosen && upright) Modifier.background(paleCloth(line)) else Modifier).chosenLine(chosen, line, upright)
             .semantics { selected = chosen; contentDescription = label },
         gap = 4.dp, enabled = enabled, onTouch = onTouch,
     ) {
@@ -280,7 +281,7 @@ private fun SavedPens(pen: PhonePen, upright: Boolean) {
         val detail = stringResource(Res.string.reader_pen_slot_state, penTipLabel(preset.tool), preset.width)
         Row(
             (if (upright) Modifier.fillMaxWidth().height(52.dp) else Modifier.width(62.dp).fillMaxHeight())
-                .then(if (chosen && upright) Modifier.background(line.copy(alpha = 0.15f)) else Modifier).chosenLine(chosen, line, upright, inset = 6.dp)
+                .then(if (chosen && upright) Modifier.background(paleCloth(line)) else Modifier).chosenLine(chosen, line, upright, inset = 6.dp)
                 .semantics { contentDescription = label; stateDescription = detail; selected = chosen }
                 .action("penPreset:$index", role = Role.Button),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,

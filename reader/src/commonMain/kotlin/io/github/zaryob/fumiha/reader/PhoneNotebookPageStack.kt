@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -430,7 +431,7 @@ private fun PhoneSpine(cloth: Cloth) {
         drawRect(cloth.color)
         weave(cloth.color)
     }
-    Box(Modifier.padding(start = PhoneSpineWidth).width(12.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0x3315171C), Color(0x0015171C)))))
+    if (castsShadow) Box(Modifier.padding(start = PhoneSpineWidth).width(12.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0x3315171C), Color(0x0015171C)))))
 }
 
 /** Rows of small waves, each lying over the one above it, in white thread. */

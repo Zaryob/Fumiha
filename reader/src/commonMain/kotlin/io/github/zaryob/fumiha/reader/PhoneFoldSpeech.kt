@@ -49,9 +49,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -62,7 +62,6 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.coverDepth
-import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.learnBookCloth
 import io.github.zaryob.fumiha.core.ui.motionSpec
 import io.github.zaryob.fumiha.core.ui.percent
@@ -81,9 +80,9 @@ import org.jetbrains.compose.resources.stringResource
  * the small screen on the outside of one that is shut.
  */
 
-/** Whether the folding phone's own forms are drawn; an e-ink screen keeps the plain ones. */
+/** Whether the folding phone's own forms are drawn. */
 @Composable
-internal fun foldSpeechForm(): Boolean = currentLook.shadows && !LocalEInk.current
+internal fun foldSpeechForm(): Boolean = wearsCloth
 
 /** The paper and the ink of what is drawn beside a page, dark with a night page. */
 private class SpeechTones(night: Boolean) {

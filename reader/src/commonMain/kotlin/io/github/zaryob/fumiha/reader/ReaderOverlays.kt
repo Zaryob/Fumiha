@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.unit.Dp
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.softRaise
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.risenEdge
@@ -167,11 +169,11 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     Box(Modifier.width(1.dp).height(48.dp).background(ruleColour()))
                 }
             }
-            if (state.color) {
+            if (state.choosesHighlight()) {
                 Box(Modifier.width(1.dp).height(48.dp).background(ruleColour()))
                 highlightColors.take(3).forEachIndexed { idx, (label, fill, _) ->
                     val active = state.i("r.hlc") == idx
-                    val swatchLabel = tr(label)
+                    val swatchLabel = highlightSpoken(idx, tr(label))
                     Box(
                         Modifier
                             .size(48.dp)
@@ -186,7 +188,7 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                             Modifier
                                 .then(if (active) Modifier.sampleInUse() else Modifier)
                                 .size(width = 24.dp, height = 14.dp)
-                                .background(fill)
+                                .background(highlightSwatch(idx, fill))
                                 .sampleOutline(),
                         )
                     }
@@ -217,29 +219,30 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     .fillMaxWidth()
                     .raisedBox(1.5.dp),
             ) {
-                if (state.color) {
+                if (state.choosesHighlight()) {
                     MirroredRow(Modifier.fillMaxWidth()) {
                         highlightColors.forEachIndexed { idx, (label, fill, _) ->
                             val selected = state.i("r.hlc") == idx
+                            val spoken = highlightSpoken(idx, tr(label))
                             MirroredRow(
                                 Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .background(Paper)
                                     .then(if (selected) Modifier.chosenPart(2.5.dp) else Modifier)
-                                    .semantics { this.selected = selected }
+                                    .semantics { this.selected = selected; if (highlightsInGrey) contentDescription = spoken }
                                     .action("set:r.hlc:$idx"),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             ) {
-                                Box(Modifier.size(width = 22.dp, height = 12.dp).background(fill).sampleOutline())
-                                Text(tr(label), color = Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                Box(Modifier.size(width = 22.dp, height = 12.dp).background(highlightSwatch(idx, fill)).sampleOutline())
+                                if (!highlightsInGrey) Text(tr(label), color = Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                             }
                         }
                     }
                 }
-                val color = if (state.color) state.highlightColors().third else Ink
-                val fill = if (state.color) state.highlightColors().second else paperHighlight
-                MirroredRow(Modifier.fillMaxWidth().let { if (state.color) it.topRule(1.dp) else it }) {
+                val color = if (state.color && !highlightsInGrey) state.highlightColors().third else Ink
+                val fill = if (highlightsInGrey) highlightGrey(state.i("r.hlc")) else if (state.color) state.highlightColors().second else paperHighlight
+                MirroredRow(Modifier.fillMaxWidth().let { if (state.choosesHighlight()) it.topRule(1.dp) else it }) {
                     val looks = listOf(
                         "fill" to if (state.color) "Dolgu" else "Gri dolgu",
                         "line" to "Düz çizgi",

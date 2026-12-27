@@ -5221,7 +5221,7 @@ internal class ReadingModel(
     private fun saveMark(note: String, style: String) {
         val book = readingBook ?: return
         val selected = draftSelection ?: return
-        val colorIdx = if (style == "highlight" && state.color) state.i("r.hlc") else -1
+        val colorIdx = if (style == "highlight" && (state.color || io.github.zaryob.fumiha.core.ui.highlightsInGrey)) state.i("r.hlc") else -1
         val mark = ReaderAnnotation(
             UUID.randomUUID().toString(),
             selected.copy(text = selected.text.take(4_000)),
@@ -5301,7 +5301,7 @@ internal class ReadingModel(
         val book = readingBook ?: return
         val id = state.s("r.tool.id")
         val before = annotations.firstOrNull { it.id == id } ?: return
-        val colorIdx = if (style == "highlight" && state.color) state.i("r.hlc") else -1
+        val colorIdx = if (style == "highlight" && (state.color || io.github.zaryob.fumiha.core.ui.highlightsInGrey)) state.i("r.hlc") else -1
         val mark = before.copy(underline = style != "highlight", colorIndex = colorIdx, style = style)
         updateAnnotations(annotations.map { if (it.id == id) mark else it })
         dismissTool()

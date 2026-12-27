@@ -350,6 +350,7 @@
     <string name="reader_notes_color_blue">Blue</string>
     <string name="reader_notes_color_green">Green</string>
     <string name="reader_notes_color_pink">Pink</string>
+    <string name="reader_highlight_tone">Shade %1$d of 4</string>
     <string name="reader_notes_bulk_select">Select</string>
     <string name="reader_notes_bulk_done">Done</string>
     <string name="reader_notes_select_all">Select all</string>

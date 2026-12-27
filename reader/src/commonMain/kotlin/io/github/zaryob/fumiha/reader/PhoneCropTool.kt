@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -133,8 +134,8 @@ internal fun PhoneCropTool(state: UiState, surface: Modifier) {
             val t = top * size.height
             val w = (right - left) * size.width
             val h = (bottom - top) * size.height
-            val shade = Color(0x6615171C)
-            // What the frame leaves out is dimmed, as four bands around it.
+            // What the frame leaves out is dimmed, as four bands around it. On e-ink a veil is a muddy dither: the frame tells it alone.
+            val shade = if (castsShadow) Color(0x6615171C) else Color.Transparent
             drawRect(shade, Offset.Zero, Size(size.width, t))
             drawRect(shade, Offset(0f, t + h), Size(size.width, size.height - t - h))
             drawRect(shade, Offset(0f, t), Size(l, h))

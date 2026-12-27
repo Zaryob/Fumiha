@@ -47,6 +47,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.ClothSea
@@ -345,7 +347,7 @@ internal fun PhoneNotebookCover(notebook: StudyNotebookView, width: Int, height:
 /** What the filter leaves and how many books that is, with the way back to all of them. */
 @Composable
 private fun PhoneOnlyStrip(only: String, count: Int) = MirroredRow(
-    Modifier.fillMaxWidth().height(52.dp).background(Accent.copy(alpha = 0.15f)).padding(start = 18.dp, end = 6.dp).testTag("home-filtered"),
+    Modifier.fillMaxWidth().height(52.dp).background(paleCloth(Accent)).padding(start = 18.dp, end = 6.dp).testTag("home-filtered"),
 ) {
     PhoneLibText(pluralStringResource(Res.plurals.phone_lib_only, count, only, count), 15, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
     val line = Accent
@@ -684,12 +686,12 @@ private val birds = listOf(
 /** Birds flying to a low sun over the sea, on woven cloth. */
 @Composable
 internal fun PhoneSunrise(modifier: Modifier) {
-    Canvas(modifier.wovenCloth(ClothSea.color, Color.White)) {
+    Canvas(modifier.wovenCloth(ClothSea.onThisScreen().color, Color.White)) {
         val unit = size.width / 360f
         // In a place taller than the picture it stands at the foot, with more sky over it.
         val sky = (size.height - 250f * unit).let { if (it > 2f) it else 0f }
         translate(top = sky) { scale(unit, unit, Offset.Zero) {
-            drawCircle(Color(0xFFF4B928), 60f, Offset(262f, 155f))
+            drawCircle(Color(0xFFF4B928).onThisScreen(), 60f, Offset(262f, 155f))
             fun wave(left: Float, crest: Float, middle: Float, right: Float, color: Color) = drawPath(Path().apply {
                 moveTo(0f, left)
                 quadraticTo(90f, crest, 180f, middle)
@@ -698,8 +700,8 @@ internal fun PhoneSunrise(modifier: Modifier) {
                 lineTo(0f, 251f)
                 close()
             }, color)
-            wave(195f, 170f, 195f, 190f, ClothSea.deep)
-            wave(225f, 207.5f, 225f, 220f, Color(0xFF063D44))
+            wave(195f, 170f, 195f, 190f, ClothSea.onThisScreen().deep)
+            wave(225f, 207.5f, 225f, 220f, Color(0xFF063D44).onThisScreen())
             for ((x, y, wing) in birds) drawPath(Path().apply {
                 moveTo(x - wing, y - wing * 0.35f)
                 quadraticTo(x - wing * 0.35f, y - wing * 0.55f, x, y)

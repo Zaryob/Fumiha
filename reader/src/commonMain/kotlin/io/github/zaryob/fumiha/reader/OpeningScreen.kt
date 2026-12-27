@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.draw.drawBehind
+import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import kotlin.math.sin
@@ -40,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.ClothLook
 import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
@@ -66,7 +66,7 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
     val author = book?.a.orEmpty()
     val opening = stringResource(Res.string.reader_opening)
     val giveUp = tr("Vazgeç")
-    if (book == null || LocalEInk.current) {
+    if (book == null || !wearsCloth) {
         Column(
             modifier.fillMaxSize().padding(24.dp).testTag("reader-opening"),
             horizontalAlignment = Alignment.CenterHorizontally,

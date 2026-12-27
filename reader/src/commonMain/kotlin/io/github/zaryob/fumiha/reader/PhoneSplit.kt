@@ -50,6 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.ClothBrick
 import io.github.zaryob.fumiha.core.ui.Icon
@@ -158,7 +161,7 @@ private fun BoxScope.SplitTabRow(names: Pair<String, String>, tabs: PhoneSplitTa
     @Composable
     fun tab(name: String, front: Boolean, tag: String, side: Boolean) = Row(
         Modifier.weight(1f).fillMaxHeight()
-            .then(if (front) Modifier.background(line.copy(alpha = 0.15f)).drawBehind {
+            .then(if (front) Modifier.background(paleCloth(line)).drawBehind {
                 drawRect(line, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()))
             } else Modifier),
     ) {
@@ -205,13 +208,13 @@ internal fun PhoneTranslationText(paragraphs: List<String>, ink: Color, modifier
 /** The band of cloth two pages are bound with, one above the other: its middle lies at [at]. */
 internal fun DrawScope.stackedBinding(at: Float) {
     val thick = PhoneBindingStacked.toPx()
-    drawRect(ClothBrick.color, Offset(0f, at - thick / 2f), Size(size.width, thick))
+    drawRect(ClothBrick.onThisScreen().color, Offset(0f, at - thick / 2f), Size(size.width, thick))
 }
 
 /** The band between two pages side by side, from [at] on: cloth woven in waves, and its shadow on the page after it. */
 internal fun DrawScope.uprightBinding(at: Float) {
     val wide = PhoneBindingUpright.toPx()
-    drawRect(ClothBrick.color, Offset(at, 0f), Size(wide, size.height))
+    drawRect(ClothBrick.onThisScreen().color, Offset(at, 0f), Size(wide, size.height))
     clipRect(at, 0f, at + wide, size.height) {
         // Rows of nested circles, each laid over the one above, so only the arcs stay in view.
         val radius = 8.dp.toPx()
@@ -220,11 +223,11 @@ internal fun DrawScope.uprightBinding(at: Float) {
             val shift = if (row % 2 == 0) 0f else radius
             for (column in 0..1) {
                 val center = Offset(at + column * radius * 2f - shift, row * radius / 2f)
-                drawCircle(ClothBrick.color, radius, center)
+                drawCircle(ClothBrick.onThisScreen().color, radius, center)
                 for (ring in listOf(1f, 0.68f, 0.36f)) drawCircle(Color.White.copy(alpha = 0.5f), radius * ring, center, style = Stroke(thread))
             }
         }
     }
-    drawRect(Brush.horizontalGradient(listOf(Color(0x3315171C), Color(0x0015171C)), startX = at + wide, endX = at + wide * 2f),
+    if (castsShadow) drawRect(Brush.horizontalGradient(listOf(Color(0x3315171C), Color(0x0015171C)), startX = at + wide, endX = at + wide * 2f),
         Offset(at + wide, 0f), Size(wide, size.height))
 }

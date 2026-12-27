@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.ClothSea
 import io.github.zaryob.fumiha.core.ui.Icon
@@ -175,7 +176,7 @@ internal fun PhoneTourScreen(
     var toolsHeight by remember { mutableIntStateOf(0) }
     CompositionLocalProvider(
         LocalDispatch provides dispatch,
-        LocalCloth provides ClothSea,
+        LocalCloth provides ClothSea.onThisScreen(),
         LocalMotion provides false,
         LocalNotebookPane provides { _, _ -> },
         LocalReaderCover provides null,

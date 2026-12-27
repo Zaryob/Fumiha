@@ -450,7 +450,7 @@ internal fun CoverChoices(
                 val chosen = hex == color
                 val label = tr(name)
                 // The cloth shown is the one the cover will be drawn in.
-                val cloth = if (io.github.zaryob.fumiha.core.ui.LocalEInk.current) parsePaperInkColor(hex) else io.github.zaryob.fumiha.core.ui.notebookCloth(hex).color
+                val cloth = if (!io.github.zaryob.fumiha.core.ui.wearsCloth) parsePaperInkColor(hex) else io.github.zaryob.fumiha.core.ui.notebookCloth(hex).color
                 Box(
                     Modifier.size(52.dp).testTag("cover-color-${hex.drop(1)}").semantics { selected = chosen; contentDescription = label }
                         .clickable(interactionSource = null, indication = null, role = Role.Button) { onColor(hex) }
