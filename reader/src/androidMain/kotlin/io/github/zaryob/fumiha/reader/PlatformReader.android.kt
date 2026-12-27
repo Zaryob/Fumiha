@@ -142,6 +142,8 @@ internal actual val flowUprightTwoColumnsMinDp: Int? = 960
 
 internal actual val pdfReflows: Boolean = true
 
+internal actual val sharesBookFile: Boolean = true
+
 @Composable
 internal actual fun windowHeightPx(): Int = LocalView.current.rootView.height
 

@@ -98,6 +98,9 @@ internal fun stepValueText(value: Double, step: Double, separator: Char = '.'): 
 /** Which of the three named line spacings [line] is, or none of them. */
 internal fun lineSpacingPreset(line: Double): Double? = LINE_SPACING_PRESETS.firstOrNull { abs(it - line) < 0.08 }
 
+/** The page under the type's settings on which a text file's encoding is chosen. */
+internal const val ENCODING_PAGE = "encoding"
+
 /** Narrow, the app's own, and wide: the same three the ready-made themes are set in. */
 internal val LINE_SPACING_PRESETS = listOf(1.3, 1.55, 1.8)
 
@@ -132,6 +135,10 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
             PhoneStepRow(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0)
             PhoneStepRow(state, "r.f.marginTop", stringResource(Res.string.reader_gap_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0)
             PhoneStepRow(state, "r.f.marginBottom", stringResource(Res.string.reader_gap_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, lastRow = true)
+        }
+        ENCODING_PAGE -> {
+            Box(Modifier.padding(horizontal = 20.dp)) { PhonePageHead(stringResource(Res.string.reader_enc_title), up, "") }
+            PhoneEncodingRows(state)
         }
         "typography" -> {
             PhonePageHead(stringResource(Res.string.reader_look_type_settings), up, scope)
@@ -578,8 +585,7 @@ private fun PhoneTypeRows(state: UiState) {
     PhoneSwitchRow(stringResource(Res.string.reader_type_ignore_publisher), "r.a.nopub", state.b("r.a.nopub"))
     // A Japanese text file is read as a book, whose letters were told apart without the reader's help.
     if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT" && !state.b("r.epub")) {
-        LabeledSegment(state, "Karakter kodlaması", "r.a.enc",
-            "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
+        MenuListRow(stringResource(Res.string.reader_enc_title), "set:r.more:typography/$ENCODING_PAGE", trailing = "${state.s("r.a.enc", "UTF-8")} ›")
     }
 }
 

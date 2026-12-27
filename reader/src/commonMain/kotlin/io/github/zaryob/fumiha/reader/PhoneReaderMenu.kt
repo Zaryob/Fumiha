@@ -188,26 +188,29 @@ internal fun PhoneReaderMenu(
                     PanelBody(state, book, flow, viewportHeight, panel, live = true)
                 }
             }
+        } else if (panel == "more" && moreSub in phoneMoreSheets && !onSide) {
+            PhoneMoreSheet(state, book, moreSub, penShown, tallest = if (low) bodyMax + 64.dp else viewportHeight * .72f)
         } else {
             // The typefaces and the spacing are lists too: their rows stand one on the other.
             val list = (panel == "more" && moreSub != PLACE_PAGE) || panel == "notebook" ||
-                (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone", "typography", "themes", "pdfTurn"))
+                (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone", "typography", "themes", "pdfTurn", ENCODING_PAGE))
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
                 panel == "toc" -> Modifier.weight(1f, fill = false).fillMaxWidth().height(tocHeight)
                 // A page of the look has the strip's room too, since the strip is not under it.
-                else -> Modifier.fillMaxWidth().heightIn(max = if ((panel in lookPanels || panel == "more" && moreSub in setOf("", PLACE_PAGE)) && !onSide) bodyMax + 64.dp else bodyMax)
+                else -> Modifier.fillMaxWidth().heightIn(max = if ((panel in lookPanels || panel == "more" && moreSub == PLACE_PAGE) && !onSide) bodyMax + 64.dp else bodyMax)
                     .verticalScroll(key(panel, moreSub) { rememberScrollState() })
             }
+            // The encodings are rows from edge to edge; they keep the page's margin themselves.
+            val wide = panel == "look" && moreSub.substringAfterLast('/') == ENCODING_PAGE
             Column(
                 panelBox
-                    .padding(horizontal = 20.dp, vertical = if (list) 6.dp else 12.dp)
+                    .padding(horizontal = if (wide) 0.dp else 20.dp, vertical = if (list) 6.dp else 12.dp)
                     .clipToBounds()
                     .testTag("reader-menu-panel"),
                 verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 10.dp),
             ) {
                 when {
-                    panel == "more" && moreSub.isEmpty() -> PhoneMoreList(state, book, penShown)
                     panel == "more" && moreSub == PLACE_PAGE -> PhonePlacePage(state)
                     panel == "split" -> {
                         // What stands beside the book is reached from the list of the rest, and goes back to it.
@@ -220,7 +223,7 @@ internal fun PhoneReaderMenu(
         }
         val corner = roundCornerRoom()
         // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
-        if (!typing && ((panel !in lookPanels && !(panel == "more" && moreSub in setOf("", PLACE_PAGE))) || onSide)) MirroredRow(
+        if (!typing && ((panel !in lookPanels && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets))) || onSide)) MirroredRow(
             Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
                 .padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),
@@ -439,7 +442,7 @@ private fun PhoneAction(
     ) {
         if (icon != null) Icon(icon, Modifier.size(if (action == "bm") 18.dp else 20.dp), ink)
         if (word) Text(label, color = ink, fontSize = type, lineHeight = 18.sp, fontFamily = UiFont,
-            fontWeight = if (chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            fontWeight = if (chosen || action == "lib") FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -480,51 +483,41 @@ private fun PhoneStripButton(icon: String, label: String, action: String, active
  * strip's "side by side" are here on a phone, since the menu has neither.
  */
 @Composable
-private fun PhoneMoreList(state: UiState, book: DemoBook, penShown: Boolean) {
-    val title = stringResource(Res.string.reader_menu_more)
-    val shut = tr("Kapat")
-    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Text(title, Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Box(
-            Modifier.size(48.dp).testTag("reader-menu-more-close").semantics { contentDescription = shut }
-                .action("panel:more", role = Role.Button),
-            contentAlignment = Alignment.Center,
-        ) { Icon("close", Modifier.size(20.dp), Ink) }
-    }
+internal fun PhoneMoreList(state: UiState, book: DemoBook, penShown: Boolean) {
     val open = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
     val beside = state.sideKind().isNotEmpty()
-    if (penShown) MenuListRow(label = stringResource(Res.string.reader_more_write), action = "penStart", trailing = "", icon = "edit",
+    if (penShown) PhoneMenuRow(label = stringResource(Res.string.reader_more_write), action = "penStart", leadsOn = false, icon = "pen", first = true,
         modifier = Modifier.testTag("reader-menu-write"))
     // The contents are a plain page on a phone; the map of the book's chapters and marks is reached from here.
-    MenuListRow(label = stringResource(Res.string.reader_more_place), action = "set:r.more:$PLACE_PAGE", icon = "goto",
-        trailing = "${state.screenPage} / ${state.screenPages.coerceAtLeast(1)} ›", modifier = Modifier.testTag("reader-menu-map"))
-    MenuListRow(
+    PhoneMenuRow(label = stringResource(Res.string.reader_more_place), action = "set:r.more:$PLACE_PAGE", icon = "goto", first = !penShown,
+        value = "${state.screenPage} / ${state.screenPages.coerceAtLeast(1)}", modifier = Modifier.testTag("reader-menu-map"))
+    PhoneMenuRow(
         label = stringResource(Res.string.reader_more_side), action = "panel:split", icon = "split",
-        trailing = if (beside) "${tr("Açık")} ›" else "›", modifier = Modifier.testTag("reader-menu-split"),
+        value = if (beside) tr("Açık") else "", modifier = Modifier.testTag("reader-menu-split"),
     )
     if (open.size > 1) {
-        MenuListRow(label = stringResource(Res.string.reader_frame_open_books), action = "set:r.more:books", trailing = "${open.size} ›", icon = "books")
+        PhoneMenuRow(label = stringResource(Res.string.reader_frame_open_books), action = "set:r.more:books", value = "${open.size}", icon = "books")
     }
-    MenuListRow(label = stringResource(Res.string.reader_more_share), action = "set:r.more:export", icon = "share")
+    PhoneMenuRow(label = stringResource(Res.string.reader_more_share), action = "set:r.more:export", icon = "share")
     if (state.b("r.ttsSupported") && state.b("r.prep.offered")) {
         val making = state.b("r.prep.running")
         val minutes = state.i("r.prep.minutes")
-        MenuListRow(
+        PhoneMenuRow(
             label = stringResource(if (making) Res.string.tools_prepare_stop else Res.string.tools_prepare_chapter), action = "ttsPrepare", icon = "speak",
-            trailing = when {
-                !making -> "›"
+            leadsOn = !making,
+            value = when {
+                !making -> ""
                 minutes > 0 -> "${percent(state.i("r.prep.percent"))} · ${stringResource(Res.string.tools_prepare_left, minutes)}"
                 else -> percent(state.i("r.prep.percent"))
             },
         )
     }
     if (book.f == "PDF") {
-        MenuListRow(label = stringResource(Res.string.tools_pdf_text_view), action = "pdfText", icon = "reflow")
-        MenuListRow(label = stringResource(Res.string.tools_pdf_ocr), action = "pdfOcr", icon = "search")
+        PhoneMenuRow(label = stringResource(Res.string.tools_pdf_text_view), action = "pdfText", icon = "reflow")
+        PhoneMenuRow(label = stringResource(Res.string.reader_scan_title), action = "pdfOcr", icon = "search")
     }
-    MenuListRow(label = stringResource(Res.string.reader_more_settings), action = "set:r.more:settings", icon = "settings")
-    MenuListRow(label = stringResource(Res.string.reader_frame_close_book), action = "tabclose:${book.id}", trailing = "", lastRow = true, icon = "close")
+    PhoneMenuRow(label = stringResource(Res.string.reader_more_settings), action = "set:r.more:settings", icon = "settings")
+    PhoneMenuRow(label = stringResource(Res.string.reader_frame_close_book), action = "tabclose:${book.id}", leadsOn = false, icon = "close")
 }
 
 /** The page of the menu's rest on which the place in the book is seen and changed. */

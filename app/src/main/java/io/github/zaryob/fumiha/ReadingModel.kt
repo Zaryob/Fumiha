@@ -3552,6 +3552,8 @@ internal class ReadingModel(
                     }
                     state = state.update(
                         "r.loading" to false, "r.err" to true,
+                        // Nothing more is known than that it would not open: the page then says what may be tried.
+                        "r.errPlain" to (errorRes == R.string.document_open_error),
                         "msg" to getApplication<Application>().getString(errorRes),
                     )
                 }

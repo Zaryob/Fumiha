@@ -149,6 +149,7 @@ import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.formatOneDecimal
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -850,7 +851,8 @@ private fun ReadingScreen(
             if (contents && indexInPanel) {
                 // Beside a notebook the three-panel layout already stands the index in its left panel,
                 // so the menu never draws a second list over the page.
-            } else if (menuUp) {
+            } else if (menuUp && !(phoneMenu && state.b("r.exitConfirm"))) {
+                // On a phone the question whether to leave takes the menu's place at the foot.
                 val measured = menuPlace.onSizeChanged { menuHeight = it.height }
                 // The pen is a touch away here too. Over the list a second book is chosen from it would hide a row.
                 val penNear = live && split != "other" && !sideBar && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty() &&
@@ -969,10 +971,22 @@ private fun ReadingScreen(
                         viewportWidth = viewportWidth, viewportHeight = viewportHeight, onBar = { penBarBounds = it })
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
+                val phoneNotices = live && phoneReader()
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
                     val toastTitle = state.s("r.scrapToast.noteTitle").ifEmpty { stringResource(Res.string.reader_menu_notebook) }
                     val toastPage = state.i("r.scrapToast.page") + 1
-                    MirroredRow(
+                    if (phoneNotices) {
+                        val dispatch = LocalDispatch.current
+                        LaunchedEffect(toastNoteId, state.s("r.scrapToast.itemId")) {
+                            kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                            dispatch("scrapToastDismiss")
+                        }
+                        PhoneNotice(
+                            stringResource(Res.string.reader_added_to, toastTitle, toastPage),
+                            Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp),
+                            tr("Geri al") to { dispatch("scrapToastUndo") }, tr("Aç") to { dispatch("scrapToastOpen") },
+                        )
+                    } else MirroredRow(
                         Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
@@ -1005,7 +1019,11 @@ private fun ReadingScreen(
                         kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
                         dismiss("removedDismiss")
                     }
-                    RemovedRow(
+                    if (phoneNotices) PhoneNotice(
+                        if (state.i("r.removed.marks") == 1) stringResource(Res.string.reader_removed_mark) else removedText,
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp),
+                        tr("Geri al") to { dismiss("removedRestore") },
+                    ) else RemovedRow(
                         removedText,
                         Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
@@ -1015,11 +1033,27 @@ private fun ReadingScreen(
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }
+                // While a chapter's voice is being made, the page says so for a while each time the menu is
+                // left; after that the menu keeps the count, and the words under the strip are free again.
+                val making = state.b("r.prep.running") && phoneNotices && !state.b("r.menu")
+                var makingSaid by remember(making) { mutableStateOf(false) }
+                if (making) LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                    makingSaid = true
+                }
+                if (making && !makingSaid && !toolOpen && !tts && removedText == null && toastNoteId.isEmpty() && !fullNotebook) {
+                    val dispatch = LocalDispatch.current
+                    PhoneNotice(
+                        stringResource(Res.string.reader_voice_making, percent(state.i("r.prep.percent"))),
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp),
+                        stringResource(Res.string.reader_scan_stop) to { dispatch("ttsPrepare") },
+                    )
+                }
                 if (state.b("r.pen.textDraft.open")) {
                     InkTextBoxDialog(state, Modifier.align(Alignment.Center))
                 }
                 if (state.b("r.exitConfirm")) {
-                    Box(
+                    if (live && phoneReader()) PhoneLeaveSheet() else Box(
                         Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.25f))
@@ -1074,7 +1108,11 @@ private fun ReadingScreen(
                 } else {
                     Modifier.align(Alignment.TopCenter).then(underTopBar).padding(top = if (toast) 124.dp else 12.dp)
                 }
-                Box(position.padding(horizontal = 16.dp)
+                // On a phone what has just happened is said over the foot of the page, as the offers to take it back are.
+                val hint = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select")
+                if (live && phoneReader() && !hint) PhoneNotice(message, (if (menuUp) Modifier.align(Alignment.TopCenter).then(underTopBar).padding(top = 12.dp)
+                    else Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + if (toast) 72.dp else 8.dp)).testTag("reader-message"))
+                else Box(position.padding(horizontal = 16.dp)
                     .widthIn(max = 560.dp)
                     .heightIn(min = 48.dp)
                     .background(Paper).border(1.5.dp, Ink).padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1494,7 +1532,10 @@ private fun ReadingStatus(
     // The whole line on a phone names the menu at its near end, and keeps the clock for those who ask for it.
     val phoneLine = !thin && phoneReader()
     // Where the reader is inside the chapter, as the device's own reader shows it.
-    val guess = state.b("r.paceGuess")
+    // With the clock on a phone's line, the clock, the time left and the page stand together at its far end.
+    val clockLine = phoneLine && state.b("r.statusClock") && !state.b("r.menuHint")
+    // The line is short: it gives the time left and leaves out that it is a guess, which the menu's own pages say.
+    val guess = state.b("r.paceGuess") && !phoneLine
     val chapterProgress = if (chapters.isEmpty()) {
         // A book without contents still says how long it has to go.
         state.minutesLeftInBook()?.let { stringResource(Res.string.reader_book_time_left, readingTimeText(it, guess)) }.orEmpty()
@@ -1544,14 +1585,20 @@ private fun ReadingStatus(
         return
     }
     val corner = roundCornerRoom()
+    val accent = io.github.zaryob.fumiha.core.ui.Accent
+    val leftHand = io.github.zaryob.fumiha.core.ui.LocalLeftHand.current
     MirroredRow(
         modifier
             .fillMaxWidth()
             .height(STATUS_ROW_HEIGHT + corner)
             .background(statusBg)
             .action("zact:menu")
-            .padding(start = 22.dp, end = 22.dp, bottom = corner),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .then(if (phoneLine && !clockLine && state.returnOfferPage == null) Modifier.drawBehind {
+                // A short bar in the book's colour at the very foot: here the menu comes up from.
+                drawRect(accent, Offset(if (leftHand) size.width - 30.dp.toPx() else 0f, size.height - 4.dp.toPx()), Size(30.dp.toPx(), 4.dp.toPx()))
+            } else Modifier)
+            .padding(start = if (phoneLine) 14.dp else 22.dp, end = if (phoneLine) 18.dp else 22.dp, bottom = corner),
+        horizontalArrangement = Arrangement.spacedBy(if (clockLine) 10.dp else 12.dp),
     ) {
         // On a phone the middle takes what the two ends leave, on two lines: cut short, it lost the time left.
         val phone = !LocalWindowLayout.current.isWideWidth
@@ -1562,34 +1609,44 @@ private fun ReadingStatus(
             overflow = TextOverflow.Ellipsis)
         else {
             // Once the hint has gone, a small mark stays where the menu opens.
-            if (!hint) Row(Modifier.testTag("reader-menu-mark"), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // The two ends share the line's room alike, so what is said between them stands in its middle.
+            if (!hint) Row((if (clockLine) Modifier else Modifier.weight(1f)).testTag("reader-menu-mark"), horizontalArrangement = Arrangement.spacedBy(9.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon("menu", Modifier.size(18.dp), statusInk)
-                Text(tr("Menü"), color = statusInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                Canvas(Modifier.size(18.dp, 14.dp)) {
+                    for (y in listOf(2f, 7f, 12f)) drawLine(statusInk, Offset(1.dp.toPx(), y.dp.toPx()), Offset(17.dp.toPx(), y.dp.toPx()), 1.7.dp.toPx(),
+                        androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                Text(tr("Menü"), color = statusInk, fontSize = stripTextSize(14), lineHeight = stripTextSize(18), fontWeight = FontWeight.Bold,
+                    fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1, softWrap = false)
             }
-            if (state.b("r.statusClock")) Text(deviceStatusText(), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            if (state.b("r.statusClock") && !(clockLine && state.returnOfferPage == null)) Text(deviceStatusText(), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
         // After a jump the middle is the way back to the page left, until three pages are turned.
         val back = state.returnOfferPage.takeIf { phoneLine && !hint }
         if (back != null) {
             val label = if (back > 0) stringResource(Res.string.reader_trail_back_page, back) else stringResource(Res.string.reader_trail_back)
             Row(
-                Modifier.weight(1f).fillMaxHeight().testTag("reader-status-return").semantics { contentDescription = label }
+                Modifier.fillMaxHeight().testTag("reader-status-return").semantics { contentDescription = label }
                     .action("backpos", role = Role.Button),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon("back", Modifier.size(16.dp), statusInk)
-                Text(label, color = statusInk, fontSize = stripTextSize(13), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                Text("‹ $label", color = statusInk, fontSize = stripTextSize(15), fontWeight = FontWeight.Bold, maxLines = 1,
+                    fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
                     overflow = TextOverflow.Ellipsis)
             }
-        } else Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else chapterProgress, Modifier.weight(1f).testTag("reader-status-middle"),
+        } else if (clockLine) {
+            Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
+            Text(chapterProgress, Modifier.widthIn(max = 150.dp).testTag("reader-status-middle"), color = statusInk, fontSize = stripTextSize(13),
+                lineHeight = stripTextSize(16), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+        } else Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else chapterProgress,
+            (if (phoneLine && !hint) Modifier.widthIn(max = 170.dp) else Modifier.weight(1f)).testTag("reader-status-middle"),
             // A phone's two lines stand in the row's height in large type too.
             color = statusInk, fontSize = if (phoneLine) stripTextSize(13) else 13.sp, lineHeight = if (phoneLine) stripTextSize(16) else 16.sp,
             maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(
             "$displayed / $total",
-            end.testTag("reader-page-indicator"),
+            (if (phoneLine && !hint && !(clockLine && state.returnOfferPage == null)) Modifier.weight(1f) else end).testTag("reader-page-indicator"),
             color = statusInk,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,
@@ -1716,6 +1773,10 @@ private fun ZoneSemantics(state: UiState, modifier: Modifier) {
 @Composable
 private fun ReaderError(state: UiState, modifier: Modifier) {
     val live = state.catalog != null
+    if (live && phoneReader()) {
+        PhoneReaderError(state.s("r.filename"), if (state.b("r.errPlain")) "" else state.s("msg"), state.i("r.book"), modifier)
+        return
+    }
     Column(modifier.fillMaxSize().background(Paper).testTag("reader-error")) {
         ReaderHeading(if (live) state.s("r.filename") else "bozuk-dosya.epub")
         Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),

@@ -67,6 +67,9 @@ internal expect val flowUprightTwoColumnsMinDp: Int?
 /** Whether the words of a PDF page can be set anew here; where they cannot, the choice is not offered. */
 internal expect val pdfReflows: Boolean
 
+/** Whether the file of a book can be handed to another app from the reader. */
+internal expect val sharesBookFile: Boolean
+
 @Composable
 internal expect fun PlatformBackHandler(onBack: () -> Unit)
 

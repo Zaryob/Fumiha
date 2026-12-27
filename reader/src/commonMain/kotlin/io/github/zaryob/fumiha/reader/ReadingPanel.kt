@@ -685,7 +685,9 @@ private fun LookPage(state: UiState, book: DemoBook, flow: Boolean) {
 internal fun ScreenSection(state: UiState) {
     val epd = state.b("r.epd")
     val light = hasFrontLight(state)
-    if (!epd && !light && !readerSleepTimer) return
+    // A phone has the time its screen goes dark among the settings of reading, not in the book's look.
+    val sleep = readerSleepTimer && !phoneReader()
+    if (!epd && !light && !sleep) return
     Text(
         stringResource(Res.string.reader_display),
         Modifier.fillMaxWidth().padding(top = 6.dp).testTag("reader-look-screen"),
@@ -700,8 +702,8 @@ internal fun ScreenSection(state: UiState) {
         )
         MenuListRow(stringResource(Res.string.reader_refresh_every), "set:r.more:refresh")
     }
-    if (light) MenuListRow(stringResource(Res.string.reader_menu_light), "set:r.more:light", lastRow = !readerSleepTimer)
-    if (readerSleepTimer) SleepControls(state)
+    if (light) MenuListRow(stringResource(Res.string.reader_menu_light), "set:r.more:light", lastRow = !sleep)
+    if (sleep) SleepControls(state)
 }
 
 @Composable
@@ -717,26 +719,6 @@ internal fun DisplayControls(state: UiState) {
 /** At bedtime, from the book itself: how long the reader may be left untouched before the screen sleeps. */
 @Composable
 private fun SleepControls(state: UiState) {
-    // A phone has one choice of three, as its settings have; the times stand under it once it is a time.
-    if (phoneReader()) {
-        val stay = state.screenStay()
-        val minutes = state.screenStayMinutes()
-        LabeledChoices(tr("Okurken ekran ne zaman kapansın")) { modifier ->
-            Segment(
-                listOf(
-                    Choice(tr("Telefonun süresi"), "screenStay:device", stay == "device"),
-                    Choice(tr("Hep açık"), "screenStay:always", stay == "always"),
-                    Choice(tr("$minutes dk"), "screenStay:$minutes", stay == "$minutes"),
-                ),
-                modifier.testTag("reader-screen-stay"),
-            )
-        }
-        if (stay != "device" && stay != "always") Segment(
-            screenSleepMinutes.filter { it > 0 }.map { Choice(tr("$it dk"), "screenStay:$it", it == minutes) },
-            Modifier.fillMaxWidth().testTag("reader-screen-minutes"),
-        )
-        return
-    }
     LabeledSegment(
         state, tr("Uyku zamanlayıcısı"), "opt.sleep",
         *screenSleepMinutes.map { "$it" to tr(if (it == 0) "Kapalı" else "$it dk") }.toTypedArray(),
