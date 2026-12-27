@@ -110,6 +110,10 @@ fun SharedCalibreCatalogDialog(
     onClose: () -> Unit,
 ) {
     if (!state.visible) return
+    if (phoneLibrary()) {
+        PhoneCalibre(state, onAddressChange, onUsernameChange, onPasswordChange, onConnect, onSearch, onLoad, onDownload, onBack, onClose)
+        return
+    }
     val feed = state.feed
     var search by remember(feed?.url) { mutableStateOf("") }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {

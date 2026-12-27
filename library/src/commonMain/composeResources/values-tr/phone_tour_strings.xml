@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_calibre_title">Calibre’den indir</string>
+    <string name="phone_calibre_intro">Bilgisayarında Calibre’nin içerik sunucusu açık olsun.</string>
+    <string name="phone_calibre_username">Kullanıcı adı, varsa</string>
+    <string name="phone_calibre_password">Parola, varsa</string>
+    <string name="phone_calibre_connect">Bağlan</string>
+    <string name="phone_calibre_connecting">Bağlanılıyor…</string>
+    <string name="phone_calibre_unreachable">Bu adrese ulaşılamadı. Aynı Wi-Fi’de misin?</string>
+    <string name="phone_calibre_auth">Sunucu bu kullanıcı adını ya da parolayı kabul etmedi.</string>
+    <string name="phone_calibre_search">Kitap ara</string>
+    <string name="phone_calibre_change">Sunucuyu değiştir</string>
+    <string name="phone_calibre_more_before">Önceki sayfa</string>
+    <string name="phone_calibre_more_next">Sonraki sayfa</string>
+    <string name="phone_calibre_empty">Burada kitap yok.</string>
+    <string name="phone_calibre_download">İndir</string>
+    <string name="phone_calibre_downloading">İniyor…</string>
+    <string name="phone_calibre_added">Eklendi</string>
+    <string name="phone_calibre_choose_format">Hangi biçim?</string>
+    <string name="phone_calibre_download_failed">Calibre’den alınamadı. Yeniden dene.</string>
+    <string name="phone_calibre_folders_title">Klasörlerini yeniden seç</string>
+    <string name="phone_calibre_folders_body">Android izinleri değişti, her klasörü bir kez daha göstermen gerek. Notların ve kaldığın yerler duruyor.</string>
+    <string name="phone_calibre_folders_chosen">Seçildi</string>
+    <string name="phone_calibre_folders_choose">Seç</string>
+    <string name="phone_calibre_folders_later">Sonra</string>
+    <string name="phone_calibre_folders_done">Bitti</string>
+</resources>

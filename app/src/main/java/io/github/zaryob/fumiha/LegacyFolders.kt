@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,8 +27,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import io.github.zaryob.fumiha.library.PhoneFolderAgain
+import io.github.zaryob.fumiha.library.PhoneFoldersAgain
+import io.github.zaryob.fumiha.reader.selectionMenuIsSheet
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.LocalCloth
+import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.Paper
 
@@ -72,6 +78,17 @@ internal fun legacyFolderPickerStart(sourceUri: String): Uri? = legacyDocumentUr
 internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
     if (state.s("screen") == "reader" || state.b("lib.legacyLater")) return
     val folders = state.catalog?.sources.orEmpty().filter { isLegacyFolder(it.uri) }
+    if (selectionMenuIsSheet()) {
+        // What is chosen is marked in the colour the library behind it has, that of the last book.
+        CompositionLocalProvider(LocalCloth provides state.recent.firstOrNull()?.let { bookCloth(it.id) }) {
+            PhoneFoldersAgain(
+                folders.map { PhoneFolderAgain(it.uri, it.name) },
+                onChoose = { dispatch("catalog:relinkFolder:$it") },
+                onClose = { dispatch("set:lib.legacyLater:true") },
+            )
+        }
+        return
+    }
     if (folders.isEmpty()) return
     Dialog(onDismissRequest = { dispatch("set:lib.legacyLater:true") }) {
         Column(

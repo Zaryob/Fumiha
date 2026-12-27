@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_calibre_title">Download from Calibre</string>
+    <string name="phone_calibre_intro">Have Calibre’s content server running on your computer.</string>
+    <string name="phone_calibre_username">User name, if any</string>
+    <string name="phone_calibre_password">Password, if any</string>
+    <string name="phone_calibre_connect">Connect</string>
+    <string name="phone_calibre_connecting">Connecting…</string>
+    <string name="phone_calibre_unreachable">This address could not be reached. Are you on the same Wi-Fi?</string>
+    <string name="phone_calibre_auth">The server did not accept this user name or password.</string>
+    <string name="phone_calibre_search">Search books</string>
+    <string name="phone_calibre_change">Change server</string>
+    <string name="phone_calibre_more_before">Previous page</string>
+    <string name="phone_calibre_more_next">Next page</string>
+    <string name="phone_calibre_empty">There are no books here.</string>
+    <string name="phone_calibre_download">Download</string>
+    <string name="phone_calibre_downloading">Downloading…</string>
+    <string name="phone_calibre_added">Added</string>
+    <string name="phone_calibre_choose_format">Which format?</string>
+    <string name="phone_calibre_download_failed">This could not be fetched from Calibre. Try again.</string>
+    <string name="phone_calibre_folders_title">Choose your folders again</string>
+    <string name="phone_calibre_folders_body">Android’s permissions have changed, so each folder has to be shown once more. Your notes and the places you stopped at are kept.</string>
+    <string name="phone_calibre_folders_chosen">Chosen</string>
+    <string name="phone_calibre_folders_choose">Choose</string>
+    <string name="phone_calibre_folders_later">Later</string>
+    <string name="phone_calibre_folders_done">Done</string>
+</resources>

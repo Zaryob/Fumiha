@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_calibre_title">Calibre からダウンロード</string>
+    <string name="phone_calibre_intro">パソコンで Calibre のコンテンツサーバーを起動しておいてください。</string>
+    <string name="phone_calibre_username">ユーザー名（あれば）</string>
+    <string name="phone_calibre_password">パスワード（あれば）</string>
+    <string name="phone_calibre_connect">接続</string>
+    <string name="phone_calibre_connecting">接続しています…</string>
+    <string name="phone_calibre_unreachable">このアドレスに接続できませんでした。同じ Wi-Fi につながっていますか？</string>
+    <string name="phone_calibre_auth">ユーザー名またはパスワードがサーバーに受け付けられませんでした。</string>
+    <string name="phone_calibre_search">本を検索</string>
+    <string name="phone_calibre_change">サーバーを変更</string>
+    <string name="phone_calibre_more_before">前のページ</string>
+    <string name="phone_calibre_more_next">次のページ</string>
+    <string name="phone_calibre_empty">ここには本がありません。</string>
+    <string name="phone_calibre_download">ダウンロード</string>
+    <string name="phone_calibre_downloading">ダウンロード中…</string>
+    <string name="phone_calibre_added">追加しました</string>
+    <string name="phone_calibre_choose_format">どの形式にしますか？</string>
+    <string name="phone_calibre_download_failed">Calibre から取得できませんでした。もう一度お試しください。</string>
+    <string name="phone_calibre_folders_title">フォルダーを選び直してください</string>
+    <string name="phone_calibre_folders_body">Android の権限が変わったため、各フォルダーをもう一度指定する必要があります。メモと読みかけの位置はそのまま残っています。</string>
+    <string name="phone_calibre_folders_chosen">選択済み</string>
+    <string name="phone_calibre_folders_choose">選ぶ</string>
+    <string name="phone_calibre_folders_later">あとで</string>
+    <string name="phone_calibre_folders_done">完了</string>
+</resources>
