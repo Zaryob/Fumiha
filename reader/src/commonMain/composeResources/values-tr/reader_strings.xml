@@ -317,6 +317,7 @@
     <string name="reader_quick_customize">Çubuktaki düğmeler</string>
     <string name="reader_quick_reset">Sıfırla</string>
     <string name="reader_quick_remove_hint">Çıkarmak için dokun · sıralamak için basılı tutup sürükle</string>
+    <string name="reader_quick_remove_note">Çıkarmak için dokun, yer değiştirmek için basılı tutup sürükle.</string>
     <string name="reader_quick_add_hint">Eklemek için dokun</string>
     <string name="reader_quick_full">Çubuk dolu: en çok %1$d düğme</string>
     <string name="reader_menu_split">Yan Yana</string>

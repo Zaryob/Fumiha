@@ -318,6 +318,7 @@
     <string name="reader_quick_customize">Buttons on the toolbar</string>
     <string name="reader_quick_reset">Reset</string>
     <string name="reader_quick_remove_hint">Tap to remove · hold and drag to reorder</string>
+    <string name="reader_quick_remove_note">Touch one to take it off, hold and drag to move it.</string>
     <string name="reader_quick_add_hint">Tap to add</string>
     <string name="reader_quick_full">The toolbar is full: at most %1$d buttons</string>
     <string name="reader_menu_split">Side by side</string>

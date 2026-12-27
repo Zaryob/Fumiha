@@ -69,6 +69,7 @@ private val CellMinWidth = 96.dp
  */
 @Composable
 internal fun FloatingToolbarSettings(state: UiState, modifier: Modifier) {
+    if (phoneReader()) return PhoneQuickBarPage(state, modifier)
     val selected = state.strings("r.qb").filter { it in liveReaderQuickTools }
     val byId = remember { quickTools.associateBy { it.key } }
     val full = selected.size >= QUICK_TOOL_LIMIT
