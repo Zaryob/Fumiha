@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.8 — 2026-12-27
+
+On a phone lying on its side:
+
+- The library shows the book being read on the left with "Continue", the books beside it, and a bar down the right edge for library, notebooks, search and "More".
+- A book's page, the shelves, the notebook list, search and the questions follow the same layout.
+- Settings show their list and the chosen page side by side, and one press of Back leaves them.
+- Search inside a book lists its results in the sideways layout.
+
 ## v1.2.7 — 2026-12-27
 
 On a phone:
