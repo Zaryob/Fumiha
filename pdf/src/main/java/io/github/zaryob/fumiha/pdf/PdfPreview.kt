@@ -60,7 +60,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.core.ui.Hairline
+import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -141,11 +145,14 @@ private fun PageBrowserSearch(pages: Int, onJump: (Int) -> Unit) {
         input = ""
         focus.clearFocus()
     }
+    // A field and a button are grey planes on a colour tablet, as they are on its other screens.
+    val tablet = colourTablet()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicTextField(
             value = input,
             onValueChange = { text -> if (text.length <= pages.toString().length && text.all(Char::isDigit)) input = text },
-            modifier = Modifier.widthIn(min = 62.dp, max = 85.dp).border(1.dp, Color.Black).padding(8.dp)
+            modifier = Modifier.widthIn(min = 62.dp, max = 85.dp)
+                .then(if (tablet) Modifier.background(PaperTint) else Modifier.border(1.dp, Color.Black)).padding(8.dp)
                 .semantics { contentDescription = label },
             singleLine = true,
             textStyle = TextStyle(color = Color.Black, fontSize = 16.sp),
@@ -161,7 +168,8 @@ private fun PageBrowserSearch(pages: Int, onJump: (Int) -> Unit) {
         )
         val enabled = input.toIntOrNull() in 1..pages
         Box(
-            Modifier.heightIn(min = 48.dp).border(1.dp, if (enabled) Color.Black else Color.Gray)
+            Modifier.heightIn(min = 48.dp)
+                .then(if (tablet && enabled) Modifier.background(PaperTint) else Modifier.border(1.dp, if (enabled) Color.Black else Color.Gray))
                 .clickable(enabled = enabled, role = Role.Button, onClick = ::submit).padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -194,8 +202,10 @@ private fun PdfThumbnail(document: FixedPageDocument, page: Int, visible: Boolea
         current -> 2.dp
         else -> 1.dp
     }
+    // A page's frame is grey on a colour tablet, a shade darker round the page being read; the page looked for keeps its black one.
+    val frame = if (target || !colourTablet()) Color.Black else if (current) HairlineStrong else Hairline
     Column(
-        Modifier.fillMaxWidth().border(border, Color.Black).clickable(role = Role.Button, onClick = onOpen)
+        Modifier.fillMaxWidth().border(border, frame).clickable(role = Role.Button, onClick = onOpen)
             .semantics {
                 if (target) selected = true
                 if (positionLabel != null) stateDescription = positionLabel
