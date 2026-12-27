@@ -1,5 +1,14 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.BlackSlider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -200,7 +210,19 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
 
 @Composable
 private fun OcrPageField(value: String, change: (String) -> Unit, label: String, enabled: Boolean, modifier: Modifier) {
+    // On a colour tablet the box is a grey plane, and its name at the edge lies on a strip of the page.
+    val plane = enabled && colourTablet()
+    val touches = remember { MutableInteractionSource() }
+    val named = plane && (value.isNotEmpty() || touches.collectIsFocusedAsState().value)
     OutlinedTextField(value, { updated -> if (updated.all(Char::isDigit)) change(updated) }, modifier,
-        enabled = enabled, label = { Text(label) }, singleLine = true,
+        enabled = enabled, singleLine = true, interactionSource = touches,
+        label = { Text(label, if (named) Modifier.drawBehind {
+            val room = 4.dp.toPx()
+            drawRect(Color.White, Offset(-room, 0f), Size(size.width + 2 * room, size.height))
+        } else Modifier) },
+        colors = if (plane) OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = PaperTint, unfocusedContainerColor = PaperTint,
+            focusedBorderColor = Accent, unfocusedBorderColor = Color.Transparent,
+        ) else OutlinedTextFieldDefaults.colors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
 }

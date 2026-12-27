@@ -1,11 +1,11 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import androidx.compose.foundation.layout.navigationBarsPadding
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.reader.SharedSpokenNameCard
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,7 +35,6 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.reader.SharedReaderToolCard
 import io.github.zaryob.fumiha.reader.SharedRelinkDialog
-import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.Paper
 
 @Composable
@@ -100,7 +99,7 @@ internal fun ReaderToolDialog(
                     note = "",
                     onNoteChange = {},
                     dispatch = dispatch,
-                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp),
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().raisedBox(1.5.dp).padding(20.dp),
                 )
             }
         }
@@ -158,8 +157,7 @@ internal fun ReaderToolDialog(
                     .widthIn(max = 580.dp)
                     .fillMaxWidth()
                     .onGloballyPositioned { layout[1] = it }
-                    .background(Paper)
-                    .border(1.5.dp, Ink)
+                    .raisedBox(1.5.dp)
                     .clickable(interactionSource = interactionSource, indication = null) {}
                     .padding(horizontal = 20.dp, vertical = 16.dp),
             )

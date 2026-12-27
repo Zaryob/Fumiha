@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.pdf.TextTarget
 import io.github.zaryob.fumiha.pdf.R as PdfR
@@ -153,7 +155,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                     if (coverage.isNotEmpty()) MapLegend("━", stringResource(R.string.tools_map_visited))
                 }
             }
-            HorizontalDivider(color = Color.Black)
+            HorizontalDivider(color = if (colourTablet()) Hairline else Color.Black)
             val list = rememberLazyListState(initialFirstVisibleItemIndex = activeIndex)
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
                 itemsIndexed(snapshot.entries) { index, entry ->
@@ -180,7 +182,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                             Text(stringResource(kind) + " · " + location, color = Color.Black, fontSize = 14.sp)
                         }
                     }
-                    HorizontalDivider(color = Color.Black)
+                    HorizontalDivider(color = if (colourTablet()) Hairline else Color.Black)
                 }
             }
         }

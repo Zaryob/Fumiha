@@ -795,7 +795,7 @@ class ReadingActivity : FragmentActivity() {
                                         document.renderFigure(snapshot.page, figure)
                                     }
                                 }
-                                model.pdfOcr?.let { PdfOcrView(it, ::dispatch) }
+                                model.pdfOcr?.let { io.github.zaryob.fumiha.reader.TabletBookCloth(state) { PdfOcrView(it, ::dispatch) } }
                             }
                             else -> {
                                 // The library is idle: let the first book opened find its engine ready.
@@ -839,8 +839,10 @@ class ReadingActivity : FragmentActivity() {
                                     .padding(start = 16.dp, end = 16.dp, bottom = 108.dp)
                                     .widthIn(max = 520.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(io.github.zaryob.fumiha.core.ui.PaperLift)
-                                    .border(1.5.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(10.dp))
+                                    // A grey plane on a colour tablet, a framed one elsewhere.
+                                    .then(if (io.github.zaryob.fumiha.core.ui.colourTablet()) Modifier.background(io.github.zaryob.fumiha.core.ui.PaperTint)
+                                    else Modifier.background(io.github.zaryob.fumiha.core.ui.PaperLift)
+                                        .border(1.5.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(10.dp)))
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -857,7 +859,8 @@ class ReadingActivity : FragmentActivity() {
                                 )
                                 Box(
                                     Modifier.heightIn(min = io.github.zaryob.fumiha.core.ui.touchSize(40.dp)).clip(RoundedCornerShape(6.dp))
-                                        .border(1.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(6.dp))
+                                        .then(if (io.github.zaryob.fumiha.core.ui.colourTablet()) Modifier
+                                        else Modifier.border(1.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(6.dp)))
                                         .clickable(role = Role.Button) { dispatch("openExportedFile") }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center,

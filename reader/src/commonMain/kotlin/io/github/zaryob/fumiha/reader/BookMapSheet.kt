@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -184,7 +187,7 @@ fun SharedBookMap(snapshot: SharedBookMapSnapshot, dispatch: (String) -> Unit) {
                     if (coverage.isNotEmpty()) MapLegend("━", stringResource(Res.string.tools_map_visited))
                 }
             }
-            HorizontalDivider(color = Ink)
+            HorizontalDivider(color = ruleColour())
             val list = rememberLazyListState(initialFirstVisibleItemIndex = activeIndex)
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
                 itemsIndexed(snapshot.entries) { index, entry ->
@@ -214,7 +217,7 @@ fun SharedBookMap(snapshot: SharedBookMapSnapshot, dispatch: (String) -> Unit) {
                             Text(stringResource(kind) + " · " + location, color = Ink, fontSize = 14.sp)
                         }
                     }
-                    HorizontalDivider(color = Ink)
+                    HorizontalDivider(color = ruleColour())
                 }
             }
         }
@@ -249,8 +252,7 @@ fun SharedExportedFileBanner(
             .padding(start = 16.dp, end = 16.dp, bottom = 108.dp)
             .widthIn(max = 520.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(Paper)
-            .border(1.5.dp, Ink, RoundedCornerShape(10.dp))
+            .then(if (colourTablet()) Modifier.background(PaperTint) else Modifier.background(Paper).border(1.5.dp, Ink, RoundedCornerShape(10.dp)))
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -268,7 +270,7 @@ fun SharedExportedFileBanner(
             Modifier
                 .heightIn(min = touchSize(40.dp))
                 .clip(RoundedCornerShape(6.dp))
-                .border(1.dp, Ink, RoundedCornerShape(6.dp))
+                .then(if (colourTablet()) Modifier else Modifier.border(1.dp, Ink, RoundedCornerShape(6.dp)))
                 .clickable(role = Role.Button, onClick = onOpen)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,

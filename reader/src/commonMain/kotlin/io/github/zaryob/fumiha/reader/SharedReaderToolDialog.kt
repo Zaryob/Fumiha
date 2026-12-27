@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.plane
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import androidx.compose.ui.layout.onSizeChanged
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
@@ -169,7 +173,6 @@ import io.github.zaryob.fumiha.reader.resources.tools_translate_working
 import io.github.zaryob.fumiha.reader.resources.tools_underline
 import io.github.zaryob.fumiha.reader.resources.tools_voice_sampling
 import io.github.zaryob.fumiha.core.ui.CardShape
-import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.HighlightAmber
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -311,8 +314,7 @@ fun SharedReaderToolDialog(
             else Modifier
                 .widthIn(max = 580.dp)
                 .fillMaxWidth()
-                .background(Paper)
-                .border(1.5.dp, Ink)
+                .raisedBox(1.5.dp)
                 .clickable(interactionSource = interactionSource, indication = null) {}
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         )
@@ -398,10 +400,10 @@ fun SharedReaderToolCard(
                     title,
                     Modifier.weight(1f),
                     color = Ink,
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = if (colourTablet()) TitleFont else FontFamily.Serif,
                     fontSize = 18.sp,
                     lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = if (colourTablet()) FontWeight.ExtraBold else FontWeight.Bold,
                 )
                 if (text.isNotBlank() && tool != "licenses") {
                     T(
@@ -463,26 +465,24 @@ fun SharedReaderToolCard(
                 ) {
                     Box(
                         Modifier
-                            .border(if (pickingSide == "src") 1.5.dp else 1.dp, Ink, CardShape)
-                            .background(if (pickingSide == "src") Ink else Paper, CardShape)
+                            .languageChip(chosen = pickingSide == "src")
                             .clickable(role = Role.Button) { pickingSide = if (pickingSide == "src") null else "src" }
                             .heightIn(min = touchSize(0.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("${src.uppercase()} ▾", color = if (pickingSide == "src") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${src.uppercase()} ▾", color = languageChipInk(pickingSide == "src"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     T("⇄", "translateSwap", horizontalPadding = 10.dp, fontSize = 13)
                     Box(
                         Modifier
-                            .border(if (pickingSide == "dst") 1.5.dp else 1.dp, Ink, CardShape)
-                            .background(if (pickingSide == "dst") Ink else Paper, CardShape)
+                            .languageChip(chosen = pickingSide == "dst")
                             .clickable(role = Role.Button) { pickingSide = if (pickingSide == "dst") null else "dst" }
                             .heightIn(min = touchSize(0.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("${dst.uppercase()} ▾", color = if (pickingSide == "dst") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${dst.uppercase()} ▾", color = languageChipInk(pickingSide == "dst"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (pickingSide != null) {
@@ -498,8 +498,7 @@ fun SharedReaderToolCard(
                         TRANSLATION_LANGUAGES.forEach { lang ->
                             Box(
                                 Modifier
-                                    .border(if (activeCode == lang.code) 1.5.dp else 1.dp, Ink, CardShape)
-                                    .background(if (activeCode == lang.code) Ink else Paper, CardShape)
+                                    .languageChip(chosen = activeCode == lang.code)
                                     .clickable(role = Role.Button) {
                                         pickingSide = null
                                         dispatch("translateLang:$side:${lang.code}")
@@ -508,7 +507,7 @@ fun SharedReaderToolCard(
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(lang.label, color = if (activeCode == lang.code) Paper else Ink,
+                                Text(lang.label, color = languageChipInk(activeCode == lang.code),
                                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -588,8 +587,7 @@ fun SharedReaderToolCard(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(Paper)
-                        .border(1.dp, Ink)
+                        .plane()
                         .padding(10.dp),
                 ) {
                     BasicTextField(
@@ -623,8 +621,7 @@ fun SharedReaderToolCard(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = 520.dp)
-                            .background(Paper)
-                            .border(1.dp, Ink)
+                            .plane()
                             .verticalScroll(rememberScrollState())
                             .padding(12.dp),
                         color = InkSecondary,
@@ -726,12 +723,12 @@ fun SharedSelectionMenu(
         return
     }
 
+    val line = partLine()
     Column(
         modifier
             .widthIn(max = 460.dp)
             .fillMaxWidth()
-            .background(Paper)
-            .border(1.dp, Ink)
+            .raisedBox(1.dp)
             .consumeBackgroundTaps()
             // The words the tools act on, announced with them; the menu itself shows no excerpt.
             .semantics { stateDescription = state.s("r.tool.text").take(200) }
@@ -758,7 +755,7 @@ fun SharedSelectionMenu(
                 .height(48.dp)
                 .drawBehind {
                     val s = 1.dp.toPx()
-                    drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                    drawLine(line, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -804,7 +801,7 @@ fun SharedSelectionMenu(
                     .height(48.dp)
                     .drawBehind {
                         val s = 1.dp.toPx()
-                        drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                        drawLine(line, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
                     }
                     .testTag("selection-listen")
                     .semantics { contentDescription = listen }
@@ -822,7 +819,7 @@ fun SharedSelectionMenu(
                     .fillMaxWidth()
                     .drawBehind {
                         val s = 1.dp.toPx()
-                        drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                        drawLine(line, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
                     }
                     .padding(horizontal = 16.dp),
             ) {
@@ -844,7 +841,7 @@ fun SharedSelectionMenu(
 
 @Composable
 private fun SharedStripDivider() {
-    Box(Modifier.width(1.dp).fillMaxHeight().background(HairlineStrong))
+    Box(Modifier.width(1.dp).fillMaxHeight().background(partLine()))
 }
 
 @Composable
@@ -880,13 +877,14 @@ private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) 
         Res.string.tools_sel_green,
         Res.string.tools_sel_pink,
     )
+    val line = partLine()
     Row(
         Modifier
             .fillMaxWidth()
             .height(48.dp)
             .drawBehind {
                 val s = 1.dp.toPx()
-                drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                drawLine(line, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -911,10 +909,10 @@ private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) 
             ) {
                 Box(
                     Modifier
-                        .then(if (active) Modifier.border(2.dp, Ink).padding(3.dp) else Modifier)
+                        .then(if (active) Modifier.sampleInUse() else Modifier)
                         .size(width = 22.dp, height = 14.dp)
                         .background(color)
-                        .border(1.dp, Ink),
+                        .sampleOutline(),
                 )
                 Text(
                     label,
@@ -1004,7 +1002,7 @@ private fun Modifier.sharedMarkSample(style: String, swatch: Color): Modifier = 
 private fun SharedSelectionListRow(label: String, action: String, dispatch: (String) -> Unit, lastRow: Boolean = false) {
     // On a phone's sheet a row is a little taller and heavier, under a thin grey rule, with a mark that it leads on.
     val sheet = selectionMenuIsSheet()
-    val rule = if (sheet) io.github.zaryob.fumiha.core.ui.Hairline else Ink
+    val rule = if (sheet) io.github.zaryob.fumiha.core.ui.Hairline else ruleColour()
     Row(
         Modifier
             .fillMaxWidth()
@@ -1041,7 +1039,7 @@ fun SharedSpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
     var reading by remember(name) { mutableStateOf(state.s("r.tool.reading")) }
     val label = stringResource(Res.string.tools_name_reading)
     Column(
-        Modifier.fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("spoken-name"),
+        Modifier.fillMaxWidth().raisedBox(1.5.dp).padding(20.dp).testTag("spoken-name"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
@@ -1055,7 +1053,7 @@ fun SharedSpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
         Text(name, color = Ink, fontSize = 22.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
         Text(stringResource(Res.string.tools_name_hint), color = InkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
         Box(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.5.dp, Ink).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).plane(1.5.dp).padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
@@ -1092,8 +1090,7 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Paper)
-            .border(1.5.dp, Ink)
+            .raisedBox(1.5.dp)
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
             .testTag("relink-dialog"),
@@ -1131,9 +1128,9 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
     }
 }
 
-/** The cloth of the book a phone's sheet stands over: these sheets are drawn beside the reader, not in it. Elsewhere it stays as it is. */
+/** The cloth of the book a phone's sheet or a colour tablet's card stands over: they are drawn beside the reader, not in it. Elsewhere it stays as it is. */
 @Composable
-private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuLies()) bookCloth(state.i("r.book")) else LocalCloth.current
+private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuLies() || colourTablet()) bookCloth(state.i("r.book")) else LocalCloth.current
 
 /** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone that is not an e-ink one, and on one that is opened out, however it is held. */
 @Composable

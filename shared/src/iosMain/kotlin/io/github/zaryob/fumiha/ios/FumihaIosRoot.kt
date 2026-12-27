@@ -1962,7 +1962,7 @@ private fun FumihaIosAppRoot(
                     )
                 }
                 front.bookMap?.let { SharedBookMap(it, front::dispatch) }
-                front.ocr?.let { PdfOcrView(it, front::dispatch) }
+                front.ocr?.let { io.github.zaryob.fumiha.reader.TabletBookCloth(front.state) { PdfOcrView(it, front::dispatch) } }
                 front.pageText?.let { pageText ->
                     val hasFigures = pageText.blocks.any { it.isFigure }
                     PdfTextDialog(

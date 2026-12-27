@@ -1,5 +1,14 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.unit.Dp
+import io.github.zaryob.fumiha.core.ui.softRaise
+import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.plane
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.chosenCloth
+import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.reader.resources.*
 
 import androidx.compose.foundation.Canvas
@@ -78,7 +87,6 @@ import io.github.zaryob.fumiha.state.liveReaderQuickTools
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.CardShape
 import io.github.zaryob.fumiha.core.ui.ControlShape
-import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.HighlightAmber
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
@@ -127,8 +135,7 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
         MirroredRow(
             Modifier
                 .heightIn(min = 48.dp)
-                .background(Paper)
-                .border(1.5.dp, Ink)
+                .raisedBox(1.5.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
@@ -139,7 +146,7 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     Modifier
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
-                        .then(if (isSelected) Modifier.bottomRule(2.dp) else Modifier)
+                        .then(if (isSelected) Modifier.chosenPart(2.dp) else Modifier)
                         .semantics {
                             contentDescription = display
                             if (isSelected) this.selected = true
@@ -157,11 +164,11 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     )
                 }
                 if (idx < 3) {
-                    Box(Modifier.width(1.dp).height(48.dp).background(Ink))
+                    Box(Modifier.width(1.dp).height(48.dp).background(ruleColour()))
                 }
             }
             if (state.color) {
-                Box(Modifier.width(1.dp).height(48.dp).background(Ink))
+                Box(Modifier.width(1.dp).height(48.dp).background(ruleColour()))
                 highlightColors.take(3).forEachIndexed { idx, (label, fill, _) ->
                     val active = state.i("r.hlc") == idx
                     val swatchLabel = tr(label)
@@ -177,15 +184,15 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     ) {
                         Box(
                             Modifier
-                                .then(if (active) Modifier.border(2.dp, Ink).padding(3.dp) else Modifier)
+                                .then(if (active) Modifier.sampleInUse() else Modifier)
                                 .size(width = 24.dp, height = 14.dp)
                                 .background(fill)
-                                .border(1.dp, Ink),
+                                .sampleOutline(),
                         )
                     }
                 }
             }
-            Box(Modifier.width(1.dp).height(48.dp).background(Ink))
+            Box(Modifier.width(1.dp).height(48.dp).background(ruleColour()))
             actions.drop(4).forEachIndexed { idx, t ->
                 val display = tr(t.label)
                 Box(
@@ -200,7 +207,7 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     Text(display, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
                 if (idx < actions.size - 5) {
-                    Box(Modifier.width(1.dp).height(48.dp).background(Ink))
+                    Box(Modifier.width(1.dp).height(48.dp).background(ruleColour()))
                 }
             }
         }
@@ -208,8 +215,7 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Paper)
-                    .border(1.5.dp, Ink),
+                    .raisedBox(1.5.dp),
             ) {
                 if (state.color) {
                     MirroredRow(Modifier.fillMaxWidth()) {
@@ -220,12 +226,12 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .background(Paper)
-                                    .then(if (selected) Modifier.bottomRule(2.5.dp) else Modifier)
+                                    .then(if (selected) Modifier.chosenPart(2.5.dp) else Modifier)
                                     .semantics { this.selected = selected }
                                     .action("set:r.hlc:$idx"),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             ) {
-                                Box(Modifier.size(width = 22.dp, height = 12.dp).background(fill).border(1.dp, Ink))
+                                Box(Modifier.size(width = 22.dp, height = 12.dp).background(fill).sampleOutline())
                                 Text(tr(label), color = Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                             }
                         }
@@ -277,6 +283,11 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
         }
     }
 }
+
+/** What marks a chosen part of the bar over chosen words: the book's cloth on a colour tablet, a line [thickness] thick elsewhere. */
+@Composable
+private fun Modifier.chosenPart(thickness: Dp): Modifier =
+    if (colourTablet()) chosenCloth(Accent) else bottomRule(thickness)
 
 @Composable
 internal fun SelectionCard(state: UiState, modifier: Modifier) {
@@ -340,8 +351,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .registerOverlayBounds("liveCard")
             .imePadding()
-            .background(Paper)
-            .border(1.5.dp, Ink)
+            .raisedBox(1.5.dp)
             .consumeBackgroundTaps()
             .padding(horizontal = 20.dp, vertical = 14.dp)
             .testTag("reader-live-note"),
@@ -411,7 +421,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .background(Paper)
-                .border(1.dp, Ink)
+                .border(1.dp, if (colourTablet()) partLine() else Ink)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -472,7 +482,8 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LIVE_NOTE_PAD_HEIGHT)
-                .border(1.dp, Ink)
+                // A sheet of paper lying on the card, where a colour tablet has shadows.
+                .then(if (colourTablet()) Modifier.softRaise() else Modifier.border(1.dp, Ink))
                 // The device's pen engine writes straight into the pad once it knows where it is.
                 .onGloballyPositioned { padBounds = it.boundsInWindow() },
         ) {
@@ -546,8 +557,8 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
                                     Size(size.width - w, size.height - w),
                                     style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
                             }
-                            Text(localLabel, Modifier.background(Paper)
-                                .border(if (active) 2.dp else 1.dp, Ink).padding(horizontal = 10.dp, vertical = 6.dp),
+                            Text(localLabel, (if (active && colourTablet()) Modifier.chosenCloth(Accent) else Modifier.plane(if (active) 2.dp else 1.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                                 fontSize = 17.sp, color = Ink, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                                 textAlign = TextAlign.Center)
                         }
@@ -558,7 +569,8 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
         ReaderHeading(tr("Dokunma bölgeleri"), Modifier.align(Alignment.TopCenter))
         Column((if (beside) Modifier.align(Alignment.BottomEnd).padding(top = 64.dp).width(sideWidth).fillMaxHeight()
             else Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight))
-            .background(PaperLift).topRule().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            .then(if (colourTablet()) Modifier.risenEdge().background(PaperLift) else Modifier.background(PaperLift).topRule())
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Strong("Hazır mod")
@@ -626,7 +638,7 @@ internal fun QuickSettings(state: UiState, modifier: Modifier) {
 
 @Composable
 private fun QuickToolSet(label: String, tools: List<Tool>, columns: Int, disabled: Boolean) {
-    Column(Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().background(Paper).border(1.dp, ruleColour()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallHeading(label)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             tools.chunked(columns).forEach { row ->
