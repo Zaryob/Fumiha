@@ -1,5 +1,14 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.pressTone
+import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.Accent
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,21 +106,38 @@ internal fun PhoneSettingsScreen(state: UiState, modifier: Modifier) {
     val query = state.s("set.q")
     val pages = phoneSettingsPages(state)
     val message = tr(state.s("msg"))
+    val dispatch = LocalDispatch.current
     BoxWithConstraints(modifier.fillMaxSize().background(Paper).imePadding()) {
         val page = pages.firstOrNull { it.key == open.substringBefore('/') }
-        if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
-            val shown = page ?: pages.first()
-            Column(Modifier.width(280.dp).fillMaxHeight()) {
-                PhoneHead(tr("Ayarlar"))
-                PhoneSettingsSearch(query)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    pages.forEach { PhoneRow(it.title, action = "set:set.page:${it.key}", arrow = false, chosen = it.key == shown.key && query.isBlank()) }
-                }
+        if (maxWidth >= 600.dp) {
+            // The list and the open page stand side by side, so nothing was opened that Back would shut:
+            // which page is shown is kept apart from `set.page`, and only a list under a page stays there.
+            LaunchedEffect(open) {
+                if (page == null || '/' in open) return@LaunchedEffect
+                dispatch("set:set.side:$open")
+                dispatch("set:set.page:")
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (message.isNotEmpty()) PhoneSettingsMessage(message)
-                if (query.isNotBlank()) PhoneSettingsFinds(pages, query) else PhoneSettingsBody(state, shown, open)
+            val shown = page ?: pages.firstOrNull { it.key == state.s("set.side") } ?: pages.first()
+            Column(Modifier.fillMaxSize()) {
+                MirroredRow(Modifier.fillMaxWidth().height(58.dp).bottomRule(1.dp, Hairline).padding(start = 6.dp, end = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PhoneIconButton("back", tr("Geri"), "back")
+                    PhoneText(tr("Ayarlar"), 22f, 28f, Modifier.weight(1f).semantics { heading() }, FontWeight.Black, font = TitleFont, maxLines = 1, spacing = -0.3f)
+                    Box(Modifier.width(300.dp)) { PhoneSettingsField(query, 44.dp) }
+                }
+                MirroredRow(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.width(249.dp).fillMaxHeight().verticalScroll(rememberScrollState()).testTag("settings-pages")) {
+                        pages.forEach { PhoneSidePageRow(it.title, chosen = it.key == shown.key && query.isBlank()) {
+                            if (query.isNotEmpty()) dispatch("set:set.q:")
+                            dispatch("set:set.page:${it.key}")
+                        } }
+                    }
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (message.isNotEmpty()) PhoneSettingsMessage(message)
+                        if (query.isNotBlank()) PhoneSettingsFinds(pages, query) else PhoneSettingsBody(state, shown, if (page == null) shown.key else open)
+                    }
+                }
             }
         } else if (page == null) Column(Modifier.fillMaxSize()) {
             PhoneHead(tr("Ayarlar"))
@@ -173,46 +199,62 @@ private fun ColumnScope.PhoneSettingsFinds(pages: List<PhoneSettingsPage>, query
 
 /** Where a setting is looked for by its name; the rule under it is the first row's upper edge. */
 @Composable
-private fun PhoneSettingsSearch(query: String) {
+private fun PhoneSettingsSearch(query: String) =
+    Box(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, bottom = 13.dp)) { PhoneSettingsField(query, 52.dp) }
+
+/** The box itself, as high as the place it stands in lets it be. */
+@Composable
+private fun PhoneSettingsField(query: String, high: Dp) {
     val dispatch = LocalDispatch.current
     val hint = tr("Ayarlarda ara")
     val clear = tr("Temizle")
     // The field keeps its own text so the cursor stays put while the state is written on each key.
     var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
     LaunchedEffect(query) { if (query != input.text) input = TextFieldValue(query, TextRange(query.length)) }
-    Box(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, bottom = 13.dp)) {
-        BasicTextField(
-            input,
-            {
-                val changed = it.text != input.text
-                input = it
-                if (changed) dispatch("set:set.q:${it.text}")
-            },
-            Modifier.fillMaxWidth().background(PaperTint).semantics { contentDescription = hint },
-            singleLine = true,
-            textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont),
-            cursorBrush = SolidColor(Ink),
-            decorationBox = { field ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon("search", Modifier.size(20.dp), Ink)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (input.text.isEmpty()) PhoneText(hint, 17f, 24f, color = InkSecondary, maxLines = 1)
-                        field()
-                    }
-                    if (input.text.isNotEmpty()) Box(
-                        Modifier.size(48.dp).semantics { contentDescription = clear }.testTag("query-clear").clickable(role = Role.Button) {
-                            input = TextFieldValue("")
-                            dispatch("set:set.q:")
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon("close", Modifier.size(20.dp), Ink) }
+    BasicTextField(
+        input,
+        {
+            val changed = it.text != input.text
+            input = it
+            if (changed) dispatch("set:set.q:${it.text}")
+        },
+        Modifier.fillMaxWidth().background(PaperTint).semantics { contentDescription = hint },
+        singleLine = true,
+        textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont),
+        cursorBrush = SolidColor(Ink),
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = high).padding(start = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon("search", Modifier.size(20.dp), Ink)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (input.text.isEmpty()) PhoneText(hint, 17f, 24f, color = InkSecondary, maxLines = 1)
+                    field()
                 }
-            },
-        )
-    }
+                if (input.text.isNotEmpty()) Box(
+                    Modifier.size(48.dp, minOf(high, 48.dp)).semantics { contentDescription = clear }.testTag("query-clear").clickable(role = Role.Button) {
+                        input = TextFieldValue("")
+                        dispatch("set:set.q:")
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Icon("close", Modifier.size(20.dp), Ink) }
+            }
+        },
+    )
+}
+
+/** One of the pages' names in the list beside the open one. */
+@Composable
+private fun PhoneSidePageRow(title: String, chosen: Boolean, onTouch: () -> Unit) {
+    val line = Accent
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, size = Size(5.dp.toPx(), size.height)) } else Modifier)
+            .bottomRule(1.dp, Hairline).semantics { selected = chosen }
+            .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = onTouch).padding(horizontal = 18.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { PhoneText(title, 16f, 18f, weight = if (chosen) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 2) }
 }
 
 @Composable
