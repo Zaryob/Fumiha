@@ -4,6 +4,20 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.6 — 2026-12-27
+
+On a phone held upright:
+
+- The library opens with the book being read and a "Continue" button, the last notebook under it, and the books below. A bar at the foot leads to the library, the notebooks, search and "More".
+- A book's own page holds favourite, finished, shelf, send to a nearby device, share and remove. Shelves, sorting, what is shown, adding a book and the folder questions are pages and sheets of the same kind.
+- Search looks through books, notes and notebooks together.
+- The notebook list, a notebook's actions, sorting, the new notebook's name, cover and paper, the deleted notebooks and a notebook's pages follow the same look.
+- Settings are a list of short pages with a search box. The profile, the reading statistics, the licences, the quick bar's page and the sheets about sync and nearby books are redrawn.
+- The reading page's foot line has a plain menu sign and says "Chapter: 2 min".
+- In the reader, the open books, sharing and export, reading settings, the question on leaving, a mark's sheet, the book's source, scanning for text, the book map and the text encoding are sheets or whole pages.
+- "When the screen turns off" moved from the look page to the reading settings.
+- Short notices appear in a strip at the foot of the page and leave after ten seconds.
+
 ## v1.2.5 — 2026-12-27
 
 On a phone:
