@@ -829,7 +829,10 @@ class ReadingActivity : FragmentActivity() {
                                 dispatch("set:exportedFileUri:")
                             }
                             val exportedName = state.s("exportedFileName").ifEmpty { exportedUri }
-                            Row(
+                            if (io.github.zaryob.fumiha.reader.selectionMenuIsSheet()) io.github.zaryob.fumiha.reader.SharedExportedFileBanner(
+                        fileName = exportedName, onOpen = { dispatch("openExportedFile") }, onDismiss = { dispatch("set:exportedFileUri:") },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) else Row(
                                 Modifier
                                     .align(Alignment.BottomCenter)
                                     // Above the menu's strip and the pages' status lines, never over their words.

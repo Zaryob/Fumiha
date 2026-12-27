@@ -39,6 +39,10 @@ import io.github.zaryob.fumiha.core.ui.BlackSlider
 import io.github.zaryob.fumiha.core.ui.SliderMarker
 import io.github.zaryob.fumiha.core.ui.SliderMarkerShape
 import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.reader.SharedBookMap
+import io.github.zaryob.fumiha.reader.SharedBookMapEntry
+import io.github.zaryob.fumiha.reader.SharedBookMapSnapshot
+import io.github.zaryob.fumiha.reader.SharedMapMark
 import kotlin.math.roundToInt
 
 internal enum class MapMark { SECTION, PAGES, BOOKMARK, HIGHLIGHT, NOTE, INK }
@@ -67,6 +71,16 @@ internal data class BookMapSnapshot(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
+    // On a phone the map is the shared page, set out as the reader's other pages are.
+    if (io.github.zaryob.fumiha.reader.selectionMenuIsSheet()) {
+        SharedBookMap(
+            SharedBookMapSnapshot(snapshot.title, snapshot.progress, snapshot.page, snapshot.pages, snapshot.epub, snapshot.canReturn,
+                snapshot.entries.map { SharedBookMapEntry(SharedMapMark.valueOf(it.kind.name), it.progress, it.page, it.label, it.endPage) },
+                snapshot.visited),
+            dispatch,
+        )
+        return
+    }
     val value = if (snapshot.epub) snapshot.progress else snapshot.page
     val start = if (snapshot.epub) 0 else 1
     val end = if (snapshot.epub) 100 else snapshot.pages

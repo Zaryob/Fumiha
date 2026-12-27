@@ -214,7 +214,9 @@ fun SharedReaderToolDialog(
         return
     }
     if (tool == "relink") {
-        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+        // On a phone the books to choose from are a page of the whole screen.
+        Dialog(onDismissRequest = { dispatch("dismissTool") },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !selectionMenuIsSheet())) {
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
         }
         return
@@ -1111,6 +1113,10 @@ fun SharedSpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit) {
+    if (selectionMenuIsSheet()) {
+        PhoneRelinkPage(state, text, dispatch)
+        return
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1239,16 +1245,25 @@ private fun PhoneSelectionSheet(
                 }
             }
         }
-        val deeds = buildList {
+        val deeds = if (existing) buildList {
+            // On a mark that is there already, what is done with the mark itself comes first.
+            add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
+            add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), if (landscape) "scrapAdd:split" else "scrapAdd:full"))
+            add(Triple("copy", stringResource(Res.string.tools_copy_selection), "copySelection"))
+            add(Triple("trash", stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}"))
+            add(Triple("dict", stringResource(Res.string.tools_dictionary), "dictionary"))
+            add(Triple("translate", stringResource(Res.string.tools_translate), "translateSelection"))
+            if (state.b("r.searchSupported")) add(Triple("search", stringResource(Res.string.tools_search_selection), "findSelection"))
+            add(Triple("share", stringResource(Res.string.tools_share_selection), "shareSelection"))
+        } else buildList {
             add(Triple("dict", stringResource(Res.string.tools_dictionary), "dictionary"))
             add(Triple("translate", stringResource(Res.string.tools_translate), "translateSelection"))
             add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
             add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), if (landscape) "scrapAdd:split" else "scrapAdd:full"))
             add(Triple("copy", stringResource(Res.string.tools_copy_selection), "copySelection"))
-            if (!existing && state.b("r.ttsHere")) add(Triple("speak", stringResource(Res.string.tools_listen), "ttsHere"))
+            if (state.b("r.ttsHere")) add(Triple("speak", stringResource(Res.string.tools_listen), "ttsHere"))
             if (state.b("r.searchSupported")) add(Triple("search", stringResource(Res.string.tools_search_selection), "findSelection"))
             add(Triple("share", stringResource(Res.string.tools_share_selection), "shareSelection"))
-            if (existing) add(Triple("trash", stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}"))
         }
         val tags = mapOf("noteTool" to "selection-action-noteTool", "copySelection" to "selection-action-copySelection", "ttsHere" to "selection-listen")
         Column(Modifier.fillMaxWidth().background(io.github.zaryob.fumiha.core.ui.PaperTint).padding(vertical = 4.dp)) {

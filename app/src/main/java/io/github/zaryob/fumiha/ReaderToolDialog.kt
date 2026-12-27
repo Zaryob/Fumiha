@@ -80,7 +80,9 @@ internal fun ReaderToolDialog(
             androidx.compose.runtime.SideEffect { window?.setDimAmount(0f) }
         }
     } else if (tool == "relink") {
-        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+        // On a phone the books to choose from are a page of the whole screen.
+        Dialog(onDismissRequest = { dispatch("dismissTool") },
+            properties = DialogProperties(usePlatformDefaultWidth = !io.github.zaryob.fumiha.reader.selectionMenuIsSheet())) {
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
         }
     } else if (tool == "licenses" && io.github.zaryob.fumiha.reader.selectionMenuIsSheet()) {

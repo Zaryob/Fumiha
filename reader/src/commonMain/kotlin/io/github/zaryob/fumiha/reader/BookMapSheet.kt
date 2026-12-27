@@ -121,6 +121,10 @@ fun SharedBookMap(snapshot: SharedBookMapSnapshot, dispatch: (String) -> Unit) {
     }
 
     Dialog(onDismissRequest = { dispatch("closeBookMap") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (selectionMenuIsSheet()) {
+            PhoneBookMap(snapshot, dispatch)
+            return@Dialog
+        }
         Column(
             Modifier.fillMaxSize().background(Paper).padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -229,6 +233,16 @@ fun SharedExportedFileBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (selectionMenuIsSheet()) {
+        // The strip goes away by itself; the file stays where it was saved.
+        androidx.compose.runtime.LaunchedEffect(fileName) {
+            kotlinx.coroutines.delay(10_000)
+            onDismiss()
+        }
+        PhoneNotice(stringResource(Res.string.tools_export_saved_named, fileName), modifier.padding(bottom = 56.dp),
+            io.github.zaryob.fumiha.core.ui.tr("Aç") to onOpen)
+        return
+    }
     Row(
         modifier
             // Above the menu's strip and the pages' status lines, never over their words.

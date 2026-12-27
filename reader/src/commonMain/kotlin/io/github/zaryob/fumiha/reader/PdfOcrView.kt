@@ -80,6 +80,10 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
     val run = snapshot.run
     val running = run?.running == true
     Dialog(onDismissRequest = { dispatch("closePdfOcr") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (selectionMenuIsSheet()) {
+            PhoneScanPage(snapshot, dispatch)
+            return@Dialog
+        }
         val focus = LocalFocusManager.current
         Box(Modifier.fillMaxSize().background(Color.White).imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(16.dp),
