@@ -93,7 +93,7 @@ internal fun phoneLibrary(): Boolean {
 
 /** Text in the app's own face, with its size and the height of its line. */
 @Composable
-internal fun PhoneText(
+internal fun PhoneLibText(
     text: String,
     size: Number,
     line: Int,
@@ -114,7 +114,7 @@ internal fun PhoneText(
 
 /** A picture alone that can be touched, with what it does said for those who hear the screen. */
 @Composable
-internal fun PhoneIconButton(icon: String, label: String, action: String, size: Dp = 22.dp, tag: String = "") {
+internal fun PhoneLibIconButton(icon: String, label: String, action: String, size: Dp = 22.dp, tag: String = "") {
     Box(
         Modifier.size(48.dp).then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).semantics { contentDescription = label }
             .action(action, role = Role.Button),
@@ -124,9 +124,9 @@ internal fun PhoneIconButton(icon: String, label: String, action: String, size: 
 
 /** A word in a page's head that does one thing. */
 @Composable
-internal fun PhoneHeadWord(label: String, action: String) {
+internal fun PhoneLibHeadWord(label: String, action: String) {
     Box(Modifier.height(48.dp).action(action, role = Role.Button).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        PhoneText(label, 15, 18, FontWeight.Bold, maxLines = 1)
+        PhoneLibText(label, 15, 18, FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -134,9 +134,9 @@ internal fun PhoneHeadWord(label: String, action: String) {
 @Composable
 internal fun PhoneCloseHead(title: String, close: String, actions: @Composable () -> Unit = {}) {
     MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        PhoneText(title, 24, 30, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.4)
+        PhoneLibText(title, 24, 30, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.4)
         actions()
-        PhoneIconButton("close", tr("Kapat"), close, tag = "phone-close")
+        PhoneLibIconButton("close", tr("Kapat"), close, tag = "phone-close")
     }
 }
 
@@ -147,10 +147,10 @@ internal fun PhoneBackHead(title: String, back: String, heavy: Boolean = false, 
         Modifier.fillMaxWidth().height(60.dp).then(if (ruled) Modifier.bottomRule(1.dp, Hairline) else Modifier).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        PhoneIconButton("back", tr("Geri"), back, tag = "phone-back")
-        PhoneText(title, size, 30, if (heavy) FontWeight.Black else FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1,
+        PhoneLibIconButton("back", tr("Geri"), back, tag = "phone-back")
+        PhoneLibText(title, size, 30, if (heavy) FontWeight.Black else FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1,
             spacing = if (heavy) -0.4 else 0.0)
-        if (note.isNotEmpty()) PhoneText(note, 15, 18, FontWeight.Normal, Modifier.padding(end = 12.dp), maxLines = 1)
+        if (note.isNotEmpty()) PhoneLibText(note, 15, 18, FontWeight.Normal, Modifier.padding(end = 12.dp), maxLines = 1)
     }
 }
 
@@ -169,7 +169,7 @@ internal fun PhoneSwitch(on: Boolean) {
  * holds and the mark that it leads on. The chosen one lies on the book's colour.
  */
 @Composable
-internal fun PhoneRow(
+internal fun PhoneLibRow(
     label: String,
     action: String,
     modifier: Modifier = Modifier,
@@ -203,14 +203,14 @@ internal fun PhoneRow(
     ) {
         if (lead != null) lead() else if (icon != null) Icon(icon, Modifier.size(23.dp), Ink)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            PhoneText(label, 16, 21, if (chosen) FontWeight.Bold else weight, maxLines = 2)
-            if (note.isNotEmpty()) PhoneText(note, 13, 18, FontWeight.Normal, maxLines = 3)
+            PhoneLibText(label, 16, 21, if (chosen) FontWeight.Bold else weight, maxLines = 2)
+            if (note.isNotEmpty()) PhoneLibText(note, 13, 18, FontWeight.Normal, maxLines = 3)
         }
-        if (value.isNotEmpty()) PhoneText(value, 15, 18, FontWeight.Normal, maxLines = 1)
+        if (value.isNotEmpty()) PhoneLibText(value, 15, 18, FontWeight.Normal, maxLines = 1)
         when {
             on != null -> PhoneSwitch(on)
             chosen -> Icon("done", Modifier.size(22.dp), Ink)
-            leads -> PhoneText("›", 18, 18, FontWeight.Medium)
+            leads -> PhoneLibText("›", 18, 18, FontWeight.Medium)
         }
     }
 }
@@ -229,7 +229,7 @@ internal fun PhoneButton(
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) Icon(icon, Modifier.size(20.dp), ink)
-        PhoneText(label, 16, 18, if (filled) FontWeight.ExtraBold else FontWeight.Bold, color = ink, maxLines = 1)
+        PhoneLibText(label, 16, 18, if (filled) FontWeight.ExtraBold else FontWeight.Bold, color = ink, maxLines = 1)
     }
 }
 
@@ -255,8 +255,8 @@ internal fun PhoneSaying(
     more: @Composable () -> Unit = {},
 ) {
     Column(modifier.padding(start = 32.dp, end = 32.dp, bottom = lift), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-        PhoneText(title, 21, 27, FontWeight.Bold)
-        if (hint.isNotEmpty()) PhoneText(hint, 15, 22, FontWeight.Normal)
+        PhoneLibText(title, 21, 27, FontWeight.Bold)
+        if (hint.isNotEmpty()) PhoneLibText(hint, 15, 22, FontWeight.Normal)
         more()
     }
 }
@@ -304,7 +304,7 @@ internal fun PhoneField(
             MirroredRow(Modifier.fillMaxSize().padding(start = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (icon != null) Icon(icon, Modifier.size(20.dp), Ink)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (input.text.isEmpty()) PhoneText(label, 17, 24, FontWeight.Normal, color = InkSecondary, maxLines = 1)
+                    if (input.text.isEmpty()) PhoneLibText(label, 17, 24, FontWeight.Normal, color = InkSecondary, maxLines = 1)
                     inner()
                 }
                 if (input.text.isNotEmpty()) Box(
@@ -391,6 +391,6 @@ private fun RowScope.PhoneHomeTab(icon: String, label: String, chosen: Boolean, 
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, Modifier.size(24.dp), Ink)
-        PhoneText(label, 13, 16, if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        PhoneLibText(label, 13, 16, if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }

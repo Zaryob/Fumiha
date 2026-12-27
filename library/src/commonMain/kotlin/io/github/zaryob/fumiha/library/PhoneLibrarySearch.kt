@@ -57,7 +57,7 @@ internal fun PhoneSearch(state: UiState, modifier: Modifier) {
     val looking = state.s("q.notesStatus") == "busy"
     PhonePage(modifier.imePadding()) {
         Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
-            PhoneText(tr("Ara"), 26, 32, FontWeight.ExtraBold, maxLines = 1)
+            PhoneLibText(tr("Ara"), 26, 32, FontWeight.ExtraBold, maxLines = 1)
         }
         PhoneField(query, { dispatch("set:q.text:$it") }, stringResource(Res.string.phone_lib_search_hint),
             Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp), focused = query.isEmpty())
@@ -79,7 +79,7 @@ internal fun PhoneSearch(state: UiState, modifier: Modifier) {
                 }
                 if (notebooks.isNotEmpty() || written.isNotEmpty()) item("notebooks") { PhoneFoundName(tr("Defterler")) }
                 items(notebooks, key = { "notebook-${it.id}" }) { notebook ->
-                    PhoneRow(notebook.title, "noteOpen:${notebook.id}", height = 62.dp, leads = false,
+                    PhoneLibRow(notebook.title, "noteOpen:${notebook.id}", height = 62.dp, leads = false,
                         note = pluralStringResource(Res.plurals.lib_home_notebook_items, notebook.count, notebook.count)) { PhoneNotebookCover(notebook, 36, 48) }
                 }
                 items(written, key = { "written-${it["noteId"]}-${it["scrapPage"]}-${it["itemId"]}" }) { hit ->
@@ -98,7 +98,7 @@ internal fun PhoneSearch(state: UiState, modifier: Modifier) {
 @Composable
 private fun PhoneFoundName(name: String) {
     MirroredRow(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 4.dp)) {
-        PhoneText(name, 14, 18, FontWeight.ExtraBold, color = Accent, maxLines = 1)
+        PhoneLibText(name, 14, 18, FontWeight.ExtraBold, color = Accent, maxLines = 1)
     }
 }
 
@@ -109,7 +109,7 @@ private fun PhoneFoundWords(words: String, place: String, action: String, quote:
         Modifier.fillMaxWidth().heightIn(min = 62.dp).bottomRule(1.dp, Hairline).action(action).padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 7.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        PhoneText(words.trim(), 16, 21, if (quote) FontWeight.Normal else FontWeight.SemiBold, maxLines = 2, quote = quote)
-        if (place.isNotEmpty()) PhoneText(place, 13, 18, FontWeight.Normal, maxLines = 2)
+        PhoneLibText(words.trim(), 16, 21, if (quote) FontWeight.Normal else FontWeight.SemiBold, maxLines = 2, quote = quote)
+        if (place.isNotEmpty()) PhoneLibText(place, 13, 18, FontWeight.Normal, maxLines = 2)
     }
 }

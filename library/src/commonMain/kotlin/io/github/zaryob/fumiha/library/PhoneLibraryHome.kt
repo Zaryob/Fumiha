@@ -143,7 +143,7 @@ internal fun PhoneMessage(message: String) {
         Modifier.fillMaxWidth().padding(horizontal = 10.dp).risenEdge().background(Paper).border(1.dp, Hairline)
             .drawBehind { drawRect(line, size = Size(6.dp.toPx(), size.height)) }
             .padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 17.dp).testTag("library-message"),
-    ) { PhoneText(tr(message), 15, 20, FontWeight.Medium, Modifier.weight(1f)) }
+    ) { PhoneLibText(tr(message), 15, 20, FontWeight.Medium, Modifier.weight(1f)) }
 }
 
 /** The library's first page: the book being read, the last notebook, and all the other books. */
@@ -162,13 +162,13 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     val shown = if (now == null) books else books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar")) {
-            PhoneText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
+            PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
             if (!first && !loading) MirroredRow(
                 Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon("plus", Modifier.size(20.dp), Ink)
-                PhoneText(stringResource(Res.string.phone_lib_add_book), 15, 18, FontWeight.Bold, maxLines = 1)
+                PhoneLibText(stringResource(Res.string.phone_lib_add_book), 15, 18, FontWeight.Bold, maxLines = 1)
             }
         }
         when {
@@ -187,7 +187,7 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                     item("heading") { PhoneShelfHeading(state, filtered, if (covers) 50 else 52) }
                     if (!covers) item("rule") { Spacer(Modifier.fillMaxWidth().height(1.dp).background(Hairline)) }
                     if (books.isEmpty()) item("none") {
-                        PhoneText(stringResource(Res.string.lib_empty), 15, 22, FontWeight.Normal, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                        PhoneLibText(stringResource(Res.string.lib_empty), 15, 22, FontWeight.Normal, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
                     }
                     if (covers) items(shown.chunked(across), key = { "row-${it.first().id}" }) { row ->
                         PhoneCoverRow(row, across, 16) { PhoneCoverCell(it, state.color, Modifier.weight(1f)) }
@@ -240,21 +240,21 @@ internal fun PhoneNow(book: DemoBook, color: Boolean, place: String, open: Strin
             MirroredRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Three lines of a long name and the author under them just stand over the button.
-                    PhoneText(book.t, 22, 25, FontWeight.ExtraBold, color = cloth.words, maxLines = if (book.a.isBlank()) 3 else 2, spacing = -0.3)
-                    if (book.a.isNotBlank()) PhoneText(book.a, 14, 18, FontWeight.Medium, color = cloth.words, maxLines = 1)
+                    PhoneLibText(book.t, 22, 25, FontWeight.ExtraBold, color = cloth.words, maxLines = if (book.a.isBlank()) 3 else 2, spacing = -0.3)
+                    if (book.a.isNotBlank()) PhoneLibText(book.a, 14, 18, FontWeight.Medium, color = cloth.words, maxLines = 1)
                 }
                 if (menu) Box(
                     Modifier.offset(y = (-10).dp).size(44.dp).semantics { contentDescription = about }.action("info:${book.id}", role = Role.Button),
                     contentAlignment = Alignment.Center,
-                ) { PhoneText("···", 20, 22, FontWeight.Bold, color = cloth.words) }
+                ) { PhoneLibText("···", 20, 22, FontWeight.Bold, color = cloth.words) }
             }
             Column(Modifier.fillMaxWidth().padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                PhoneText(place, 14, 18, FontWeight.Bold, color = cloth.words, maxLines = 1)
+                PhoneLibText(place, 14, 18, FontWeight.Bold, color = cloth.words, maxLines = 1)
                 Box(
                     Modifier.fillMaxWidth().height(48.dp).background(Color.White).testTag("phone-open")
                         .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = start),
                     contentAlignment = Alignment.Center,
-                ) { PhoneText(open, if (menu) 17 else 16, 18, FontWeight.ExtraBold, color = cloth.buttonInk(), maxLines = 1) }
+                ) { PhoneLibText(open, if (menu) 17 else 16, 18, FontWeight.ExtraBold, color = cloth.buttonInk(), maxLines = 1) }
             }
         }
     }
@@ -277,8 +277,8 @@ internal fun PhoneNotebookRow(notebook: StudyNotebookView, what: String, tag: St
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         PhoneNotebookCover(notebook, 26, 35)
-        PhoneText(notebook.title, 15, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
-        PhoneText("$what ›", 14, 18, FontWeight.Normal, maxLines = 1)
+        PhoneLibText(notebook.title, 15, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
+        PhoneLibText("$what ›", 14, 18, FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -293,21 +293,21 @@ internal fun PhoneNotebookCover(notebook: StudyNotebookView, width: Int, height:
 private fun PhoneShelfHeading(state: UiState, filtered: String, height: Int) {
     val all = stringResource(Res.string.lib_tab_all)
     MirroredRow(Modifier.fillMaxWidth().height(height.dp).padding(start = 18.dp, end = 8.dp)) {
-        PhoneText(stringResource(Res.string.lib_tab_books), 16, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
+        PhoneLibText(stringResource(Res.string.lib_tab_books), 16, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
         Box(
             Modifier.height(48.dp).testTag("home-source").semantics { contentDescription = all }.action("sheet:source", role = Role.Button)
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
-        ) { PhoneText("$all ⌄", 15, 18, FontWeight.SemiBold, maxLines = 1) }
+        ) { PhoneLibText("$all ⌄", 15, 18, FontWeight.SemiBold, maxLines = 1) }
     }
     // A library being read again and a voice being fetched are told of here, where they are seen without opening anything.
     val doing = listOf(
         if (state.catalog?.loading == true) stringResource(Res.string.phone_lib_loading) else "", state.s("lib.voiceStatus"),
     ).filter { it.isNotEmpty() }.joinToString(" · ")
-    if (doing.isNotEmpty()) PhoneText(doing, 13, 18, FontWeight.Normal, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
+    if (doing.isNotEmpty()) PhoneLibText(doing, 13, 18, FontWeight.Normal, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
     if (filtered.isNotEmpty()) MirroredRow(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp)) {
-        PhoneText(filtered, 14, 18, FontWeight.Medium, Modifier.weight(1f), maxLines = 2)
-        PhoneHeadWord(stringResource(Res.string.phone_lib_filter_off), "clearf")
+        PhoneLibText(filtered, 14, 18, FontWeight.Medium, Modifier.weight(1f), maxLines = 2)
+        PhoneLibHeadWord(stringResource(Res.string.phone_lib_filter_off), "clearf")
     }
 }
 
@@ -357,15 +357,15 @@ private fun PhoneCoverCell(book: DemoBook, color: Boolean, modifier: Modifier, p
                     drawRect(cloth, size = Size((size.width * read / 100f).coerceAtLeast(3.dp.toPx()), size.height))
                 } else Modifier))
             }
-            PhoneText(book.t, 14, 18, if (plain) FontWeight.SemiBold else FontWeight.Bold, Modifier.fillMaxWidth(), maxLines = 2, minLines = 2)
-            if (!plain) PhoneText(book.a.ifBlank { book.f }, 13, 16, FontWeight.Normal, Modifier.fillMaxWidth().padding(top = 3.dp), maxLines = 1)
+            PhoneLibText(book.t, 14, 18, if (plain) FontWeight.SemiBold else FontWeight.Bold, Modifier.fillMaxWidth(), maxLines = 2, minLines = 2)
+            if (!plain) PhoneLibText(book.a.ifBlank { book.f }, 13, 16, FontWeight.Normal, Modifier.fillMaxWidth().padding(top = 3.dp), maxLines = 1)
         }
         MirroredRow(Modifier.fillMaxWidth().height(if (plain) 34.dp else 31.dp)) {
-            PhoneText(book.positionLabel.ifBlank { bookProgress(book) }, 13, 16, FontWeight.SemiBold, Modifier.weight(1f), maxLines = 1)
+            PhoneLibText(book.positionLabel.ifBlank { bookProgress(book) }, 13, 16, FontWeight.SemiBold, Modifier.weight(1f), maxLines = 1)
             Box(
                 Modifier.offset(x = 8.dp).requiredSize(44.dp).semantics { contentDescription = about }.action(more, role = Role.Button),
                 contentAlignment = Alignment.Center,
-            ) { PhoneText("···", 20, 22, FontWeight.Bold) }
+            ) { PhoneLibText("···", 20, 22, FontWeight.Bold) }
         }
     }
 }
@@ -393,10 +393,10 @@ internal fun PhoneBookRow(book: DemoBook, color: Boolean, found: Boolean = false
         val size = if (found) Modifier.size(36.dp, 50.dp) else Modifier.size(38.dp, 53.dp)
         BookCover(book, color, with(BookOpening) { size.coverPlace(book.id).fadedIf(book.elsewhere) }, tiny = true, padding = 3.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            PhoneText(book.t, 16, 21, FontWeight.ExtraBold, maxLines = 1, spacing = -0.19)
-            PhoneText(if (book.elsewhere) stringResource(Res.string.lib_elsewhere_tag) else book.a.ifBlank { book.f }, 13, 18, FontWeight.Normal, maxLines = 1)
+            PhoneLibText(book.t, 16, 21, FontWeight.ExtraBold, maxLines = 1, spacing = -0.19)
+            PhoneLibText(if (book.elsewhere) stringResource(Res.string.lib_elsewhere_tag) else book.a.ifBlank { book.f }, 13, 18, FontWeight.Normal, maxLines = 1)
         }
-        PhoneText(book.positionLabel.ifBlank { stringResource(Res.string.lib_percent, book.p) }, 15, 18, FontWeight.Normal, maxLines = 1)
+        PhoneLibText(book.positionLabel.ifBlank { stringResource(Res.string.lib_percent, book.p) }, 15, 18, FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -438,7 +438,7 @@ private fun PhonePart(state: UiState) {
                 val across = coversAcross(maxWidth.value)
                 LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of("$source/${state.s("lib.dir")}/${shelf?.catalogId}"),
                     contentPadding = PaddingValues(bottom = 8.dp)) {
-                    items(inside, key = { "folder-${it.id}" }) { PhoneRow(it.name, "dir:${it.id}", icon = "folder", value = "${it.bookCount}") }
+                    items(inside, key = { "folder-${it.id}" }) { PhoneLibRow(it.name, "dir:${it.id}", icon = "folder", value = "${it.bookCount}") }
                     if (covers) {
                         item("air") { Spacer(Modifier.height(if (inside.isEmpty()) 8.dp else 16.dp)) }
                         items(books.chunked(across), key = { "row-${it.first().id}" }) { row ->
@@ -471,12 +471,12 @@ private fun PhoneChoosing(state: UiState) {
     val picked = state.books.filter { it.id in chosen }
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 6.dp)) {
-            PhoneText(
+            PhoneLibText(
                 if (chosen.isEmpty()) stringResource(Res.string.lib_select_first) else pluralStringResource(Res.plurals.lib_selected_count, chosen.size, chosen.size),
                 if (chosen.isEmpty()) 18 else 24, 30, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1,
             )
-            PhoneHeadWord(tr("Tümünü seç"), "selall")
-            PhoneIconButton("close", stringResource(Res.string.phone_lib_stop_choosing), "select")
+            PhoneLibHeadWord(tr("Tümünü seç"), "selall")
+            PhoneLibIconButton("close", stringResource(Res.string.phone_lib_stop_choosing), "select")
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val across = coversAcross(maxWidth.value)
@@ -497,7 +497,7 @@ private fun PhoneChoosing(state: UiState) {
                                 }
                                 PhoneChosenBox(on, Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp))
                             }
-                            PhoneText(book.t, 14, 18, FontWeight.SemiBold, maxLines = 2, minLines = 2)
+                            PhoneLibText(book.t, 14, 18, FontWeight.SemiBold, maxLines = 2, minLines = 2)
                         }
                     }
                 }
@@ -532,7 +532,7 @@ private fun androidx.compose.foundation.layout.RowScope.PhoneDeed(icon: String, 
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, Modifier.size(22.dp), ink)
-        PhoneText(label, 13, 16, FontWeight.SemiBold, color = ink, maxLines = 1)
+        PhoneLibText(label, 13, 16, FontWeight.SemiBold, color = ink, maxLines = 1)
     }
 }
 
@@ -541,7 +541,7 @@ private fun androidx.compose.foundation.layout.RowScope.PhoneDeed(icon: String, 
 private fun PhoneLoading() {
     val line = Hairline
     MirroredRow(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 18.dp)) {
-        PhoneText(stringResource(Res.string.phone_lib_loading), 16, 18, FontWeight.SemiBold)
+        PhoneLibText(stringResource(Res.string.phone_lib_loading), 16, 18, FontWeight.SemiBold)
     }
     LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) {
         items(4) {
@@ -563,15 +563,15 @@ private fun PhoneLoading() {
 private fun androidx.compose.foundation.layout.ColumnScope.PhoneFirstBook(supportedFormats: String) {
     PhoneSunrise(Modifier.fillMaxWidth().aspectRatio(360f / 250f))
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-        PhoneText(stringResource(Res.string.phone_lib_first_title), 21, 27, FontWeight.Bold)
-        PhoneText(stringResource(Res.string.phone_lib_first_body, supportedFormats), 15, 22, FontWeight.Normal)
+        PhoneLibText(stringResource(Res.string.phone_lib_first_title), 21, 27, FontWeight.Bold)
+        PhoneLibText(stringResource(Res.string.phone_lib_first_body, supportedFormats), 15, 22, FontWeight.Normal)
     }
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PhoneButton(stringResource(Res.string.catalog_add_folder), "catalog:import", Modifier.weight(1f), icon = "folder")
             PhoneButton(stringResource(Res.string.phone_lib_pick_book), "catalog:openFile", Modifier.weight(1f), filled = true)
         }
-        if (!libraryOnIos) PhoneText(stringResource(Res.string.phone_lib_first_downloads), 13, 18, FontWeight.Normal, Modifier.padding(top = 4.dp, bottom = 6.dp))
+        if (!libraryOnIos) PhoneLibText(stringResource(Res.string.phone_lib_first_downloads), 13, 18, FontWeight.Normal, Modifier.padding(top = 4.dp, bottom = 6.dp))
         // A quiet way in for a new reader; it starts nothing by itself.
         PhoneButton(stringResource(Res.string.phone_lib_first_tour), "tour", Modifier.fillMaxWidth())
     }

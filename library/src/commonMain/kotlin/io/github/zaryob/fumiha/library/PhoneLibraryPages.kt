@@ -64,20 +64,20 @@ internal fun PhoneMorePage(state: UiState) {
     val dispatch = LocalDispatch.current
     PhonePage {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).bottomRule(1.dp, Hairline).padding(horizontal = 18.dp)) {
-            PhoneText(tr("Diğer"), 26, 32, FontWeight.ExtraBold, maxLines = 1)
+            PhoneLibText(tr("Diğer"), 26, 32, FontWeight.ExtraBold, maxLines = 1)
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            PhoneRow(
+            PhoneLibRow(
                 state.s("profile.name").ifBlank { stringResource(Res.string.lib_profile_reader) }, "go:profile", Modifier.testTag("more-profile"),
                 note = stringResource(Res.string.lib_profile_settings_help), height = 76.dp,
             ) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ProfileAvatarButton(state) } }
-            PhoneRow(stringResource(Res.string.phone_lib_stats), "go:stats", icon = "stats", height = 58.dp)
-            if (state.catalog != null) PhoneRow(stringResource(Res.string.phone_lib_rescan), "", icon = "refresh", height = 58.dp, leads = false, onClick = {
+            PhoneLibRow(stringResource(Res.string.phone_lib_stats), "go:stats", icon = "stats", height = 58.dp)
+            if (state.catalog != null) PhoneLibRow(stringResource(Res.string.phone_lib_rescan), "", icon = "refresh", height = 58.dp, leads = false, onClick = {
                 // What the scan finds is told of on the shelf, so the reader is taken there.
                 dispatch("sheet:home")
                 dispatch("catalog:refresh")
             })
-            if (state.b("sync.available") || state.b("sync.icloud.available")) PhoneRow(
+            if (state.b("sync.available") || state.b("sync.icloud.available")) PhoneLibRow(
                 stringResource(Res.string.catalog_sync_category), "", icon = "swap", height = 58.dp,
                 value = stringResource(if (state.b("sync.connected") || state.b("sync.icloud.on")) Res.string.catalog_sync_status_connected
                 else Res.string.catalog_sync_status_disconnected),
@@ -86,7 +86,7 @@ internal fun PhoneMorePage(state: UiState) {
                     dispatch("set:set.page:sync")
                 },
             )
-            PhoneRow(tr("Ayarlar"), "go:settings", icon = "settings", height = 58.dp)
+            PhoneLibRow(tr("Ayarlar"), "go:settings", icon = "settings", height = 58.dp)
         }
     }
 }
@@ -102,21 +102,21 @@ internal fun PhoneBookPage(state: UiState, book: DemoBook) {
             PhoneNow(book, state.color, "$read · ${book.f} · ${book.fileSize()}", tr(if (book.p in 1..99) "Okumaya devam et" else "Aç"))
             // The notebook kept with this book, a tap away from the book itself.
             state.notebookOfBook(book.id)?.let { PhoneNotebookRow(it, stringResource(Res.string.lib_book_notebook), "book-notebook", side = 20) }
-            PhoneRow(stringResource(Res.string.catalog_favorite), "catalog:favorite:${book.id}", icon = "bookmark", on = book.favorite)
-            PhoneRow(stringResource(Res.string.phone_lib_finished), "finish:${book.id}", icon = "done", on = book.p == 100)
-            PhoneRow(tr("Rafa ekle"), "sheet:shelfpick", icon = "shelf", value = state.shelves.firstOrNull { book.id in it.ids }?.n.orEmpty())
-            PhoneRow(stringResource(Res.string.phone_lib_nearby), "catalog:nearby:${book.id}", icon = "share")
-            PhoneRow(stringResource(Res.string.phone_lib_open_with), "catalog:external:${book.id}", icon = "open")
-            PhoneRow(stringResource(Res.string.phone_lib_share), "catalog:share:${book.id}", icon = "share")
-            PhoneRow(stringResource(if (kept) Res.string.phone_lib_remove else Res.string.phone_lib_delete), "sheet:del", icon = "trash", leads = false)
+            PhoneLibRow(stringResource(Res.string.catalog_favorite), "catalog:favorite:${book.id}", icon = "bookmark", on = book.favorite)
+            PhoneLibRow(stringResource(Res.string.phone_lib_finished), "finish:${book.id}", icon = "done", on = book.p == 100)
+            PhoneLibRow(tr("Rafa ekle"), "sheet:shelfpick", icon = "shelf", value = state.shelves.firstOrNull { book.id in it.ids }?.n.orEmpty())
+            PhoneLibRow(stringResource(Res.string.phone_lib_nearby), "catalog:nearby:${book.id}", icon = "share")
+            PhoneLibRow(stringResource(Res.string.phone_lib_open_with), "catalog:external:${book.id}", icon = "open")
+            PhoneLibRow(stringResource(Res.string.phone_lib_share), "catalog:share:${book.id}", icon = "share")
+            PhoneLibRow(stringResource(if (kept) Res.string.phone_lib_remove else Res.string.phone_lib_delete), "sheet:del", icon = "trash", leads = false)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                PhoneText(stringResource(Res.string.lib_file_row, book.filename), 13, 18, FontWeight.Normal)
+                PhoneLibText(stringResource(Res.string.lib_file_row, book.filename), 13, 18, FontWeight.Normal)
                 val about = buildList {
                     if (book.series.isNotEmpty()) add("${book.series} ${book.sn}")
                     if (book.pages > 0) add(pluralStringResource(Res.plurals.lib_page_count, book.pages, book.pages))
                     if (book.tags.isNotEmpty()) add(book.tags.joinToString(", "))
                 }
-                if (about.isNotEmpty()) PhoneText(about.joinToString(" · "), 13, 18, FontWeight.Normal)
+                if (about.isNotEmpty()) PhoneLibText(about.joinToString(" · "), 13, 18, FontWeight.Normal)
             }
         }
     }
@@ -127,7 +127,7 @@ internal fun PhoneBookPage(state: UiState, book: DemoBook) {
 private fun PhoneChoicePart(label: String, choices: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PhoneText(label, 16, 18, FontWeight.SemiBold)
+        PhoneLibText(label, 16, 18, FontWeight.SemiBold)
         choices()
     }
 }
@@ -166,9 +166,9 @@ private fun PhoneSeveralOf(state: UiState, group: String, values: List<String>) 
 internal fun PhoneFilterPage(state: UiState) {
     val books = state.books + state.elsewhereShown
     PhonePage {
-        PhoneCloseHead(stringResource(Res.string.phone_lib_sort_filter), "sheet:filter") { PhoneHeadWord(tr("Temizle"), "clearf") }
+        PhoneCloseHead(stringResource(Res.string.phone_lib_sort_filter), "sheet:filter") { PhoneLibHeadWord(tr("Temizle"), "clearf") }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            PhoneRow(stringResource(Res.string.phone_lib_order), "sheet:sort", Modifier.testTag("filter-sort"), height = 58.dp,
+            PhoneLibRow(stringResource(Res.string.phone_lib_order), "sheet:sort", Modifier.testTag("filter-sort"), height = 58.dp,
                 value = tr(sortLabels[state.s("lib.sort")].orEmpty()))
             PhoneChoicePart(tr("Yön")) {
                 Segment(listOf(
@@ -180,7 +180,7 @@ internal fun PhoneFilterPage(state: UiState) {
             val formats = remember(books) { books.map { it.f }.distinct().sorted() }
             if (formats.size > 1) PhoneChoicePart(tr("Biçim")) { PhoneOneOf(state, "fmt", formats.map { it to it }) }
             val authors = state.strings("lib.f.author")
-            PhoneRow(tr("Yazar"), "sheet:authors", Modifier.testTag("filter-author"), height = 58.dp, value = when (authors.size) {
+            PhoneLibRow(tr("Yazar"), "sheet:authors", Modifier.testTag("filter-author"), height = 58.dp, value = when (authors.size) {
                 0 -> stringResource(Res.string.phone_lib_any)
                 1 -> authors.first().let { if (it.length > 24) it.take(23) + "…" else it }
                 else -> "${authors.size}"
@@ -189,7 +189,7 @@ internal fun PhoneFilterPage(state: UiState) {
             if (tags.isNotEmpty()) PhoneChoicePart(tr("Etiket")) { PhoneSeveralOf(state, "tag", tags) }
             val series = remember(books) { books.map { it.series }.filter { it.isNotEmpty() }.distinct() }
             if (series.isNotEmpty()) PhoneChoicePart(tr("Seri")) { PhoneSeveralOf(state, "series", series) }
-            PhoneRow(stringResource(Res.string.phone_lib_keep), "tog:lib.pinned", height = 58.dp, on = state.b("lib.pinned"))
+            PhoneLibRow(stringResource(Res.string.phone_lib_keep), "tog:lib.pinned", height = 58.dp, on = state.b("lib.pinned"))
         }
         val count = remember(state) {
             if (state.s("lib.source") == "folders" && state.s("lib.dir").isNotEmpty()) state.folderBooks(state.s("lib.dir")).second.size
@@ -211,7 +211,7 @@ private fun PhoneFilterWord(label: String, action: String, chosen: Boolean) {
             drawRect(line, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()))
         } else Modifier).semantics { selected = chosen }.action(action).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { PhoneText(label, 15, 18, if (chosen) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1) }
+    ) { PhoneLibText(label, 15, 18, if (chosen) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1) }
 }
 
 /** What the books are ordered by. */
@@ -223,7 +223,7 @@ internal fun PhoneSortPage(state: UiState) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             sortLabels.forEach { (value, label) ->
                 val chosen = value == state.s("lib.sort")
-                PhoneRow(tr(label), "", height = 58.dp, chosen = chosen, leads = false, weight = FontWeight.Medium, onClick = {
+                PhoneLibRow(tr(label), "", height = 58.dp, chosen = chosen, leads = false, weight = FontWeight.Medium, onClick = {
                     // The same order asked for again would turn it round, which has its own choice on the page before.
                     if (!chosen) dispatch("sort:$value")
                     dispatch("sheet:filter")
@@ -251,7 +251,7 @@ internal fun PhoneAuthorsPage(state: UiState) {
         if (found.isEmpty()) PhoneSaying(stringResource(Res.string.lib_no_matching_authors), "", Modifier.weight(1f).fillMaxWidth(), lift = 90.dp)
         else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(found, key = { it.first }) { (author, count) ->
-                PhoneRow(author, "filt:author:$author", height = 56.dp, value = bookCount(count), chosen = author in active, leads = false)
+                PhoneLibRow(author, "filt:author:$author", height = 56.dp, value = bookCount(count), chosen = author in active, leads = false)
             }
         }
     }
@@ -262,8 +262,8 @@ internal fun PhoneAuthorsPage(state: UiState) {
 private fun PhoneSheet(title: String, close: String, modifier: Modifier, foot: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().risenEdge().background(Paper).testTag("phone-sheet")) {
         MirroredRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp)) {
-            PhoneText(title, 20, 25, FontWeight.ExtraBold, Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 2, spacing = -0.2)
-            Box(Modifier.height(52.dp), contentAlignment = Alignment.Center) { PhoneIconButton("close", tr("Kapat"), close, tag = "phone-close") }
+            PhoneLibText(title, 20, 25, FontWeight.ExtraBold, Modifier.weight(1f).padding(vertical = 6.dp), maxLines = 2, spacing = -0.2)
+            Box(Modifier.height(52.dp), contentAlignment = Alignment.Center) { PhoneLibIconButton("close", tr("Kapat"), close, tag = "phone-close") }
         }
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
         foot?.invoke()
@@ -272,12 +272,12 @@ private fun PhoneSheet(title: String, close: String, modifier: Modifier, foot: (
 
 /** A question from a phone's foot: what is asked, what follows from it, and its two answers. */
 @Composable
-private fun PhoneQuestion(title: String, body: String, modifier: Modifier, answers: @Composable RowScope.() -> Unit) {
+private fun PhoneLibQuestion(title: String, body: String, modifier: Modifier, answers: @Composable RowScope.() -> Unit) {
     Column(modifier.fillMaxWidth().risenEdge().background(Paper).testTag("phone-question")) {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PhoneText(title, 21, 26, FontWeight.ExtraBold)
-            PhoneText(body, 15, 22, FontWeight.Normal)
+            PhoneLibText(title, 21, 26, FontWeight.ExtraBold)
+            PhoneLibText(body, 15, 22, FontWeight.Normal)
         }
         PhoneButtonRow(buttons = answers)
     }
@@ -292,11 +292,11 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
     val book = state.books.firstOrNull { it.id == state.i("lib.book") }
     when (sheet) {
         "add" -> PhoneSheet(stringResource(Res.string.phone_lib_add_book), close, modifier) {
-            PhoneRow(stringResource(Res.string.phone_lib_pick_book), "catalog:openFile", icon = "page", height = 66.dp,
+            PhoneLibRow(stringResource(Res.string.phone_lib_pick_book), "catalog:openFile", icon = "page", height = 66.dp,
                 note = stringResource(Res.string.phone_lib_pick_book_note))
-            PhoneRow(stringResource(Res.string.catalog_add_folder), "catalog:import", icon = "folder", height = 66.dp,
+            PhoneLibRow(stringResource(Res.string.catalog_add_folder), "catalog:import", icon = "folder", height = 66.dp,
                 note = stringResource(if (libraryOnIos) Res.string.phone_lib_folder_note_ios else Res.string.phone_lib_folder_note))
-            PhoneRow(stringResource(Res.string.phone_lib_calibre), "openCalibre", icon = "books", height = 66.dp,
+            PhoneLibRow(stringResource(Res.string.phone_lib_calibre), "openCalibre", icon = "books", height = 66.dp,
                 note = stringResource(Res.string.phone_lib_calibre_note), last = true)
         }
         "source" -> PhoneShowSheet(state, close, modifier)
@@ -307,8 +307,8 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
                 }
             }) {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PhoneText(listOf(away.a, away.filename).filter { it.isNotBlank() }.joinToString(" · "), 14, 18, FontWeight.Normal)
-                    PhoneText(stringResource(Res.string.lib_elsewhere_body), 15, 22, FontWeight.Normal)
+                    PhoneLibText(listOf(away.a, away.filename).filter { it.isNotBlank() }.joinToString(" · "), 14, 18, FontWeight.Normal)
+                    PhoneLibText(stringResource(Res.string.lib_elsewhere_body), 15, 22, FontWeight.Normal)
                 }
             }
         }
@@ -322,7 +322,7 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
         }
         "deleteShelf" -> state.shelves.getOrNull(state.i("lib.shelf", -1))?.let { shelf ->
             shelf.catalogId?.let { id ->
-                PhoneQuestion(stringResource(Res.string.phone_lib_delete_shelf_ask, shelf.n),
+                PhoneLibQuestion(stringResource(Res.string.phone_lib_delete_shelf_ask, shelf.n),
                     pluralStringResource(Res.plurals.phone_lib_shelf_books_stay, shelf.ids.size, shelf.ids.size), modifier) {
                     PhoneButton(tr("Vazgeç"), close, Modifier.weight(1f))
                     PhoneButton(stringResource(Res.string.phone_lib_delete_shelf), "catalog:deleteShelf:$id", Modifier.weight(1f), filled = true)
@@ -344,11 +344,11 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
             }) {
                 state.shelves.forEach { shelf ->
                     val lit = shelf.catalogId == wanted && wanted != null
-                    PhoneRow(shelf.n, "", height = 58.dp, value = bookCount(shelf.ids.size), chosen = lit, leads = false, onClick = {
+                    PhoneLibRow(shelf.n, "", height = 58.dp, value = bookCount(shelf.ids.size), chosen = lit, leads = false, onClick = {
                         wanted = if (lit) null else shelf.catalogId
                     })
                 }
-                PhoneRow(tr("Yeni raf"), "sheet:newShelfWith", icon = "plus", height = 58.dp, last = true)
+                PhoneLibRow(tr("Yeni raf"), "sheet:newShelfWith", icon = "plus", height = 58.dp, last = true)
             }
         }
         "del" -> {
@@ -356,7 +356,7 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
             val deletes = state.catalog?.removeDeletesBook == true
             val count = if (state.b("lib.select")) state.ints("lib.sel").size else 1
             val one = if (state.b("lib.select")) state.books.firstOrNull { it.id == state.ints("lib.sel").firstOrNull() } else book
-            PhoneQuestion(
+            PhoneLibQuestion(
                 when {
                     deletes && count > 1 -> pluralStringResource(Res.plurals.lib_delete_books, count, count)
                     deletes -> stringResource(Res.string.lib_delete_one, one?.t.orEmpty())
@@ -378,29 +378,29 @@ private fun PhoneShowSheet(state: UiState, close: String, modifier: Modifier) {
     val dispatch = LocalDispatch.current
     val tall = 50.dp
     PhoneSheet(stringResource(Res.string.phone_lib_show_what), close, modifier) {
-        PhoneRow(stringResource(Res.string.phone_lib_all_books), "set:lib.source:all", height = tall, value = "${state.books.size + state.elsewhereShown.size}",
+        PhoneLibRow(stringResource(Res.string.phone_lib_all_books), "set:lib.source:all", height = tall, value = "${state.books.size + state.elsewhereShown.size}",
             chosen = state.s("lib.source", "all") == "all")
-        PhoneRow(stringResource(Res.string.lib_source_favorites), "set:lib.source:favorites", height = tall, icon = "bookmark",
+        PhoneLibRow(stringResource(Res.string.lib_source_favorites), "set:lib.source:favorites", height = tall, icon = "bookmark",
             value = "${state.books.count { it.favorite }}")
         state.shelves.forEachIndexed { index, shelf ->
-            PhoneRow(shelf.n, "", height = tall, icon = "shelf", value = "${shelf.ids.size}", onClick = {
+            PhoneLibRow(shelf.n, "", height = tall, icon = "shelf", value = "${shelf.ids.size}", onClick = {
                 dispatch("set:lib.source:shelves")
                 dispatch("shelf:$index")
             })
         }
-        PhoneRow(tr("Yeni raf"), "sheet:newShelf", height = tall, icon = "plus")
+        PhoneLibRow(tr("Yeni raf"), "sheet:newShelf", height = tall, icon = "plus")
         state.catalog?.folders.orEmpty().filter { it.parent == null }.forEach { folder ->
-            PhoneRow(stringResource(Res.string.phone_lib_folder_name, folder.name), "", height = tall, icon = "folder", value = "${folder.bookCount}", onClick = {
+            PhoneLibRow(stringResource(Res.string.phone_lib_folder_name, folder.name), "", height = tall, icon = "folder", value = "${folder.bookCount}", onClick = {
                 dispatch("set:lib.source:folders")
                 dispatch("dir:${folder.id}")
             })
         }
-        PhoneRow(stringResource(Res.string.catalog_add_folder), "catalog:import", height = tall, icon = "plus")
-        PhoneRow(stringResource(Res.string.phone_lib_choose_books), "select", height = tall, icon = "select")
-        PhoneRow(stringResource(Res.string.phone_lib_sort_filter), "sheet:filter", height = tall, icon = "sort")
+        PhoneLibRow(stringResource(Res.string.catalog_add_folder), "catalog:import", height = tall, icon = "plus")
+        PhoneLibRow(stringResource(Res.string.phone_lib_choose_books), "select", height = tall, icon = "select")
+        PhoneLibRow(stringResource(Res.string.phone_lib_sort_filter), "sheet:filter", height = tall, icon = "sort")
         val away = state.elsewhere.isNotEmpty()
-        PhoneRow(stringResource(Res.string.phone_lib_list_view), "view", height = tall, icon = "list", on = state.s("lib.view", "cover") != "cover", last = !away)
-        if (away) PhoneRow(stringResource(Res.string.phone_lib_elsewhere_too), "tog:lib.elsewhereHidden", height = tall, icon = "swap",
+        PhoneLibRow(stringResource(Res.string.phone_lib_list_view), "view", height = tall, icon = "list", on = state.s("lib.view", "cover") != "cover", last = !away)
+        if (away) PhoneLibRow(stringResource(Res.string.phone_lib_elsewhere_too), "tog:lib.elsewhereHidden", height = tall, icon = "swap",
             on = !state.b("lib.elsewhereHidden"), last = true)
     }
 }
@@ -417,7 +417,7 @@ private fun PhoneNameSheet(title: String, close: String, before: String, taken: 
     PhoneSheet(title, close, modifier.imePadding()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PhoneField(name, { name = it.take(80) }, stringResource(Res.string.catalog_shelf_name), icon = null, focused = true, ime = ImeAction.Done, onDone = keep)
-            if (used && clean.isNotEmpty()) PhoneText(stringResource(Res.string.catalog_shelf_name_used), 14, 18, FontWeight.Medium)
+            if (used && clean.isNotEmpty()) PhoneLibText(stringResource(Res.string.catalog_shelf_name_used), 14, 18, FontWeight.Medium)
         }
         PhoneButtonRow { PhoneButton(stringResource(Res.string.catalog_save), "", Modifier.weight(1f), filled = true, disabled = !ready, onClick = keep) }
     }
@@ -431,7 +431,7 @@ internal fun PhoneFolderQuestion(state: UiState) {
     // A touch beside the question is its "no": the folder is not watched unless that is asked for.
     Box(Modifier.fillMaxSize().testTag("folder-scan-offer")) {
         Box(Modifier.fillMaxSize().outsideTap { dispatch("set:folders.askScan:false") })
-        PhoneQuestion(stringResource(Res.string.catalog_folder_scan_title), stringResource(Res.string.catalog_folder_scan_help),
+        PhoneLibQuestion(stringResource(Res.string.catalog_folder_scan_title), stringResource(Res.string.catalog_folder_scan_help),
             Modifier.align(Alignment.BottomCenter).consumeBackgroundTaps()) {
             PhoneButton(stringResource(Res.string.catalog_folder_scan_no), "set:folders.askScan:false", Modifier.weight(1f))
             PhoneButton(stringResource(Res.string.catalog_folder_scan_yes), "", Modifier.weight(1f), filled = true, onClick = {
