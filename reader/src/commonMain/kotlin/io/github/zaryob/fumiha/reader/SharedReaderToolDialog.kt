@@ -209,6 +209,10 @@ fun SharedReaderToolDialog(
         SharedSpokenNameHost(state, dispatch)
         return
     }
+    if (tool == "licenses" && phoneReader()) {
+        PhoneLicencePage(state, dispatch)
+        return
+    }
     if (tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)

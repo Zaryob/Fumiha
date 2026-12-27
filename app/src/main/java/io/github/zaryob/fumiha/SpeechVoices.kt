@@ -2,7 +2,7 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.reader.R as ReaderR
-import io.github.zaryob.fumiha.reader.SheetRow
+import io.github.zaryob.fumiha.reader.VoiceRow
 import io.github.zaryob.fumiha.reader.DeviceVoice
 import io.github.zaryob.fumiha.reader.DeviceVoicesPage
 import io.github.zaryob.fumiha.reader.SharedOwnNamesSection
@@ -98,7 +98,7 @@ internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
 }
 
 @Composable
-private fun Heading(text: String) = Text(text, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+private fun Heading(text: String) = io.github.zaryob.fumiha.reader.VoicesHeading(text)
 
 @Composable
 private fun Words(text: String, strong: Boolean = false) =
@@ -118,7 +118,7 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     neuralVoices.filter { it.startsWith(group) }.forEach { id ->
                         val (label, number) = naturalVoiceName(id)
-                        SheetRow(stringResource(label, number), chosen = installed && selected == NEURAL_VOICE + id, tag = "voice-$id", enabled = installed) {
+                        VoiceRow(stringResource(label, number), chosen = installed && selected == NEURAL_VOICE + id, tag = "voice-$id", enabled = installed) {
                             dispatch("ttsVoice:$NEURAL_VOICE$id")
                         }
                     }
@@ -139,7 +139,7 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                         ratio < 1 -> stringResource(R.string.voice_speed_slow, "%.1f".format(ratio))
                         else -> stringResource(R.string.voice_speed, "%.1f".format(ratio))
                     })
-                    SheetRow(stringResource(R.string.tools_voice_soft), chosen = state.b("r.voice.soft"), tag = "voice-soft") { dispatch("ttsSoft") }
+                    VoiceRow(stringResource(R.string.tools_voice_soft), chosen = state.b("r.voice.soft"), tag = "voice-soft") { dispatch("ttsSoft") }
                     // A voice an earlier version fetched, while the faster networks are not here yet.
                     if (state.b("r.voice.upgrade")) {
                         if (state.b("r.voice.fetching")) {
@@ -217,9 +217,9 @@ private fun DeviceEngines(state: UiState, dispatch: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp).testTag("device-engines"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (engines.size > 1) {
             Words(stringResource(R.string.tools_voice_engine))
-            engines.forEach { engine -> SheetRow(engine.name, chosen = engine.id == state.s("r.voice.engine")) { dispatch("ttsEngine:${engine.id}") } }
+            engines.forEach { engine -> VoiceRow(engine.name, chosen = engine.id == state.s("r.voice.engine")) { dispatch("ttsEngine:${engine.id}") } }
         } else Words(stringResource(R.string.tools_voice_engine_one, engines.firstOrNull()?.name ?: "–"))
-        SheetRow(stringResource(R.string.tools_voice_settings) + "  ›", last = true) {
+        VoiceRow(stringResource(R.string.tools_voice_settings) + "  ›", last = true) {
             runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
     }

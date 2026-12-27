@@ -34,9 +34,9 @@ data class DeviceVoice(val id: String, val label: String, val preferred: Boolean
 fun SharedOwnNamesSection(state: UiState, dispatch: (String) -> Unit) {
     val names = (state.value("r.voice.names") as? List<*>)?.filterIsInstance<Pair<*, *>>().orEmpty()
     Column(Modifier.fillMaxWidth().padding(bottom = 26.dp).testTag("spoken-names"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.tools_names), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        VoicesHeading(stringResource(Res.string.tools_names))
         Text(stringResource(Res.string.tools_names_hint), color = InkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
-        names.forEach { (name, reading) -> SheetRow("$name → $reading") { dispatch("ttsName:$name") } }
+        names.forEach { (name, reading) -> VoiceRow("$name → $reading") { dispatch("ttsName:$name") } }
     }
 }
 
@@ -47,7 +47,9 @@ fun DeviceVoicesPage(
 ) {
     var everyLanguage by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Paper).consumeBackgroundTaps().testTag("voices-page")) {
-        Row(
+        val phone = phoneReader()
+        if (phone) PhoneCoverHead(stringResource(Res.string.tools_offline_voices)) { dispatch("dismissTool") }
+        else Row(
             Modifier.fillMaxWidth().heightIn(min = 60.dp)
                 .drawBehind { drawRect(Ink, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }
                 .padding(horizontal = 8.dp),
@@ -62,38 +64,53 @@ fun DeviceVoicesPage(
                 fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = if (phone) 20.dp else 24.dp, vertical = if (phone) 14.dp else 18.dp)) {
             beforeVoices()
-            item { Text(stringResource(Res.string.tools_voices_device), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            item { VoicesHeading(stringResource(Res.string.tools_voices_device)) }
             deviceSettings()
             if (voices.isEmpty()) return@LazyColumn
             val (near, other) = voices.partition { it.preferred || it.id == selected }
-            item { SheetRow(stringResource(Res.string.tools_voice_auto), chosen = selected == "device") { dispatch("ttsVoice:device") } }
+            item { VoiceRow(stringResource(Res.string.tools_voice_auto), chosen = selected == "device") { dispatch("ttsVoice:device") } }
             items(if (everyLanguage) near + other else near) { voice ->
-                SheetRow(voice.label, chosen = voice.id == selected) { dispatch("ttsVoice:${voice.id}") }
+                VoiceRow(voice.label, chosen = voice.id == selected) { dispatch("ttsVoice:${voice.id}") }
             }
             if (!everyLanguage && other.isNotEmpty()) item {
-                SheetRow(stringResource(Res.string.tools_voice_other_languages, other.size) + "  ›", last = true) { everyLanguage = true }
+                VoiceRow(stringResource(Res.string.tools_voice_other_languages, other.size) + "  ›", last = true) { everyLanguage = true }
             }
         }
     }
 }
 
+/** The name over one part of the voices' page; on a phone it is small and in the book's colour, as on the settings' pages. */
 @Composable
-fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, onClick: () -> Unit) {
+fun VoicesHeading(text: String) =
+    if (phoneReader()) Text(text, color = Accent, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold)
+    else Text(text, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+
+/** A row of the voices' page. */
+@Composable
+fun VoiceRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, onClick: () -> Unit) =
+    SheetRow(label, last, chosen, tag, enabled, voices = true, onClick = onClick)
+
+@Composable
+fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, voices: Boolean = false, onClick: () -> Unit) {
+    // A phone's rows are a little higher, parted by a thin grey rule, with a drawn tick.
+    val phone = voices && phoneReader()
+    val rule = if (phone) Hairline else Ink
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        Modifier.fillMaxWidth().heightIn(min = if (phone) 54.dp else 52.dp)
             .then(if (last) Modifier else Modifier.drawBehind {
                 val line = 1.dp.toPx()
-                drawRect(Ink, Offset(0f, size.height - line), Size(size.width, line))
+                drawRect(rule, Offset(0f, size.height - line), Size(size.width, line))
             })
             .then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
             .semantics { if (chosen) selected = true }
             .clickable(interactionSource = null, indication = io.github.zaryob.fumiha.core.ui.pressTone(), enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), color = if (enabled) Ink else InkTertiary, fontSize = 16.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        Text(label, Modifier.weight(1f), color = if (enabled) Ink else InkTertiary, fontSize = 16.sp, fontWeight = if (chosen) FontWeight.Bold else if (phone) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
         // The choice in force is marked by a tick as well as by weight.
-        if (chosen) Text("✓", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (chosen && phone) Icon("done", Modifier.size(20.dp), Ink)
+        else if (chosen) Text("✓", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }

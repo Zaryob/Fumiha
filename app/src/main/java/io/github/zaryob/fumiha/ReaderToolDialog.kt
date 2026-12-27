@@ -83,6 +83,10 @@ internal fun ReaderToolDialog(
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
         }
+    } else if (tool == "licenses" && io.github.zaryob.fumiha.reader.selectionMenuIsSheet()) {
+        // On a phone a licence is a page of its own, in the app's window as the voices are.
+        androidx.activity.compose.BackHandler { dispatch("dismissTool") }
+        io.github.zaryob.fumiha.reader.PhoneLicencePage(state, dispatch)
     } else if (tool == "licenses") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.padding(20.dp)) {
