@@ -66,6 +66,7 @@ import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.SheetTopShape
 import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
+import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.uppercaseLocalized
 
@@ -114,12 +115,16 @@ internal fun Modifier.risenEdge(thickness: Dp = 1.dp): Modifier = drawIntoEdges 
     }
 }
 
-internal fun Modifier.topRule(thickness: Dp = 1.dp): Modifier = drawBehind {
+/** The rule at the head of a part of the reader: thin grey on a colour tablet, ink elsewhere. */
+@Composable
+internal fun Modifier.topRule(thickness: Dp = 1.dp, color: Color = ruleColour()): Modifier = drawBehind {
     val line = thickness.toPx()
-    drawLine(Ink, Offset(0f, line / 2), Offset(size.width, line / 2), line)
+    drawLine(color, Offset(0f, line / 2), Offset(size.width, line / 2), line)
 }
 
-internal fun Modifier.bottomRule(thickness: Dp = 1.dp, color: Color = Ink): Modifier = drawWithContent {
+/** The rule at the foot of a part of the reader: thin grey on a colour tablet, ink elsewhere. */
+@Composable
+internal fun Modifier.bottomRule(thickness: Dp = 1.dp, color: Color = ruleColour()): Modifier = drawWithContent {
     drawContent()
     val line = thickness.toPx()
     drawLine(color, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)

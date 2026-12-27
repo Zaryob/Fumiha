@@ -126,7 +126,13 @@ import io.github.zaryob.fumiha.state.screenPages
 import io.github.zaryob.fumiha.state.shownPage
 import io.github.zaryob.fumiha.state.shownPageOf
 import io.github.zaryob.fumiha.state.shownPages
+import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.B
+import io.github.zaryob.fumiha.core.ui.SliderClothRing
+import io.github.zaryob.fumiha.core.ui.SliderLine
+import io.github.zaryob.fumiha.core.ui.chosenCloth
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.BlackSlider
 import io.github.zaryob.fumiha.core.ui.CardShape
 import io.github.zaryob.fumiha.core.ui.Choice
@@ -401,8 +407,9 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
             .testTag(tag)
             .semantics { selected = active; contentDescription = label }
             .action(action)
-            // The open page's button is framed, so which one is open does not rest on a bolder word.
-            .then(if (active) Modifier.drawBehind {
+            // The open page's button is framed, so which one is open does not rest on a bolder word. On a
+            // colour tablet it lies on the book's pale cloth, under the rule that runs over all four.
+            .then(if (active && colourTablet()) Modifier.chosenCloth(Accent).topRule(1.dp) else if (active) Modifier.drawBehind {
                 val stroke = 2.dp.toPx()
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(Ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
@@ -439,8 +446,8 @@ internal fun MenuListRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            // A phone's rows are parted by a thin grey rule; a tablet and an e-ink screen keep the ink one.
-            .let { if (lastRow) it else it.bottomRule(1.dp, if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) Hairline else Ink) }
+            // A phone's and a colour tablet's rows are parted by a thin grey rule; an e-ink screen keeps the ink one.
+            .let { if (lastRow) it else it.bottomRule(1.dp, if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) Hairline else ruleColour()) }
             .action(action)
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -461,7 +468,7 @@ internal fun SubListBackRow(title: String, action: String = "set:r.more:null") {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .bottomRule(1.dp, Ink)
+            .bottomRule(1.dp)
             .action(action)
             .semantics { contentDescription = backLabel },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1085,7 +1092,9 @@ internal fun ChapterProgressRail(
     val clamped = value.coerceIn(min, max)
     val fraction = ((clamped - min) / span).toFloat().coerceIn(0f, 1f)
     // On a phone and a colour tablet the part that is read is drawn over the line in the book's colour.
-    val readColor = io.github.zaryob.fumiha.core.ui.Accent.takeIf { !io.github.zaryob.fumiha.core.ui.LocalEInk.current }
+    val readColor = Accent.takeIf { !io.github.zaryob.fumiha.core.ui.LocalEInk.current }
+    // A colour tablet's line is grey under a thumb ringed in the book's colour, as its other sliders are.
+    val tablet = !plain && colourTablet()
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -1151,7 +1160,7 @@ internal fun ChapterProgressRail(
         val tickHeight = 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
         // The plain rail is grey under a white page's menu, and a faint ink under a night page's.
-        drawRect(if (plain) ink.copy(alpha = 0.16f) else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
+        drawRect(if (plain) ink.copy(alpha = 0.16f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         if (readColor != null) {
             val thick = if (plain) 6.dp.toPx() else 4.dp.toPx()
             val read = travel * fraction
@@ -1159,7 +1168,7 @@ internal fun ChapterProgressRail(
         }
         if (!plain) ticks.forEach { tick ->
             val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
-            drawRect(ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
+            drawRect(if (tablet) InkSecondary else ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
         }
         if (marks.isNotEmpty()) {
             // Over the line, clear of the chapters' ticks: a bar for a highlight, a dot for a note, a ribbon for a bookmark.
@@ -1208,7 +1217,8 @@ internal fun ChapterProgressRail(
             drawCircle(Color(0x2615171C), radius + 2.dp.toPx(), Offset(centre.x, centre.y + 2.dp.toPx()))
             drawCircle(Color.White, radius, centre)
             drawCircle(readColor ?: ink, radius - 3.25.dp.toPx(), centre, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.5.dp.toPx()))
-        } else drawSliderThumb(Offset(across(fraction), y), radius)
+        } else if (tablet) drawSliderThumb(Offset(across(fraction), y), radius, readColor ?: ink, SliderClothRing)
+        else drawSliderThumb(Offset(across(fraction), y), radius)
     }
 }
 

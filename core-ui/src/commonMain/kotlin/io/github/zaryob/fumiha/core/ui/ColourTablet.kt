@@ -39,7 +39,7 @@ val ChosenRowLine = 3.dp
 internal val PressedTone = Color(0x1415171C)
 
 /** The thin line a slider's ring runs on. */
-internal val SliderLine: Color get() = if (currentLook === NightLook) HairlineStrong else Color(0xFFC9CDD5)
+val SliderLine: Color get() = if (currentLook === NightLook) HairlineStrong else Color(0xFFC9CDD5)
 
 /** The pale tint of a cloth that what is chosen lies on, for the cloth's own colour [line]. */
 fun paleCloth(line: Color): Color = line.copy(alpha = 0.15f)
