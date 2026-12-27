@@ -2099,6 +2099,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                state.b(path: "profile.edit", default: false) {
                 discardProfilePhotoDraft()
             }
+            // Back from a notebook opened on the shelf leads to the shelf.
+            if state.s(path: "screen", default: "") == "notes",
+               !state.b(path: "notes.browse", default: true), state.b(path: "notes.fromShelf", default: false),
+               ["sheet", "notes.view", "notes.menu", "share.link"].allSatisfy({ state.s(path: $0, default: "").isEmpty }) {
+                controller.dispatch(action: "notesIndex")
+                return true
+            }
             return false
 
         case "share":
