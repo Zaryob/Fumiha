@@ -100,7 +100,7 @@ internal fun UiState.phoneTab(): String? = when (s("screen")) {
 private object ShelfPlaces {
     private val places = mutableMapOf<String, LazyListState>()
     fun of(list: String): LazyListState = places.getOrPut(list) { LazyListState() }
-    fun toTop() = listOf("all", "list").forEach { places[it]?.requestScrollToItem(0) }
+    fun toTop() = listOf("all", "only", "list").forEach { places[it]?.requestScrollToItem(0) }
 }
 
 /** Takes the library's own list back to the book being read. */
@@ -164,6 +164,8 @@ internal class PhoneShelfContents(
     val first: Boolean,
     /** What the filter leaves, in words; empty while none is set. */
     val filtered: String,
+    /** The same without the names of the groups, as it is said on the strip over the books that are left. */
+    val only: String,
 ) {
     val nothingLeft: Boolean get() = books.isEmpty() && filtered.isNotEmpty()
 }
@@ -172,13 +174,14 @@ internal class PhoneShelfContents(
 internal fun phoneShelf(state: UiState): PhoneShelfContents {
     val catalog = state.catalog
     val filters = filterGroups.flatMap { (group, label) -> state.strings("lib.f.$group").map { Triple(group, label, it) } }
-    val filtered = filters.map { (group, label, value) -> "${tr(label)}: ${if (group == "status") tr(statuses.getValue(value)) else value}" }.joinToString(" · ")
+    val named = filters.map { (group, label, value) -> tr(label) to if (group == "status") tr(statuses.getValue(value)) else value }
+    val filtered = named.joinToString(" · ") { (label, value) -> "$label: $value" }
     val held = state.books.isNotEmpty() || state.elsewhereShown.isNotEmpty()
     val loading = catalog?.loading == true && !held
     val first = catalog != null && !catalog.hasSources && !held && !loading
     val covers = state.s("lib.view", "cover") == "cover"
     val books = remember(state) { state.filteredBooks() }
-    return PhoneShelfContents(books, covers, loading, first, filtered)
+    return PhoneShelfContents(books, covers, loading, first, filtered, named.joinToString(", ") { it.second })
 }
 
 /** The library's first page: the book being read, the last notebook, and all the other books. */
@@ -189,12 +192,14 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     val covers = shelf.covers
     val filtered = shelf.filtered
     // The book being read stands over the covers and is not shown a second time among them.
-    val now = state.recent.firstOrNull().takeIf { covers }
+    // While a filter is set the page is the books it leaves and nothing else, that one among them.
+    val narrowed = filtered.isNotEmpty() && !shelf.nothingLeft && !shelf.loading && !shelf.first
+    val now = state.recent.firstOrNull().takeIf { covers && !narrowed }
     val shown = if (now == null) books else books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar")) {
             PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
-            if (!shelf.first && !shelf.loading) MirroredRow(
+            if (!shelf.first && !shelf.loading && !narrowed) MirroredRow(
                 Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -202,18 +207,23 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                 PhoneLibText(stringResource(Res.string.phone_lib_add_book), 15, 18, FontWeight.Bold, maxLines = 1)
             }
         }
+        if (narrowed) PhoneOnlyStrip(shelf.only, books.size)
         when {
             shelf.loading -> PhoneLoading()
             shelf.first -> PhoneFirstBook(supportedFormats)
             shelf.nothingLeft -> PhoneNoMatch(filtered, Modifier.fillMaxSize())
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = coversAcross(maxWidth.value)
-                LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of(if (covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (now != null) item("now") {
                         PhoneNow(now, state.color, continueWords(state, now), stringResource(Res.string.phone_lib_continue), menu = true)
                     }
-                    if (covers) item("notebook") { PhoneLastNotebook(state) }
-                    item("heading") { PhoneShelfHeading(state, filtered, if (covers) 50 else 52) }
+                    if (narrowed) item("heading") {
+                        Column(Modifier.padding(top = 14.dp)) { PhoneShelfNotes(state, "") }
+                    } else {
+                        if (covers) item("notebook") { PhoneLastNotebook(state) }
+                        item("heading") { PhoneShelfHeading(state, filtered, if (covers) 50 else 52) }
+                    }
                     if (!covers) item("rule") { Spacer(Modifier.fillMaxWidth().height(1.dp).background(Hairline)) }
                     if (books.isEmpty()) item("none") {
                         PhoneLibText(stringResource(Res.string.lib_empty), 15, 22, FontWeight.Normal, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
@@ -328,6 +338,19 @@ internal fun PhoneNotebookRow(notebook: StudyNotebookView, what: String, tag: St
 internal fun PhoneNotebookCover(notebook: StudyNotebookView, width: Int, height: Int) {
     val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
     NotebookCoverArt("", cover.pattern, cover.color, Modifier.size(width.dp, height.dp))
+}
+
+/** What the filter leaves and how many books that is, with the way back to all of them. */
+@Composable
+private fun PhoneOnlyStrip(only: String, count: Int) = MirroredRow(
+    Modifier.fillMaxWidth().height(52.dp).background(Accent.copy(alpha = 0.15f)).padding(start = 18.dp, end = 6.dp).testTag("home-filtered"),
+) {
+    PhoneLibText(pluralStringResource(Res.plurals.phone_lib_only, count, only, count), 15, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
+    val line = Accent
+    MirroredRow(Modifier.height(48.dp).action("clearf", role = Role.Button).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PhoneLibText(stringResource(Res.string.phone_lib_show_all), 15, 18, FontWeight.Bold, maxLines = 1, color = line)
+        Icon("close", Modifier.size(18.dp), Ink)
+    }
 }
 
 /** Over the books: what they are, the choice of what is shown, and what the filter leaves while it is set. */

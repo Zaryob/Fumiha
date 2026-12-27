@@ -63,4 +63,8 @@
     <plurals name="phone_lib_shelf_books_stay">
         <item quantity="other">中の%1$d冊はライブラリに残ります。</item>
     </plurals>
+    <plurals name="phone_lib_only">
+        <item quantity="other">%1$s のみ · %2$d冊</item>
+    </plurals>
+    <string name="phone_lib_show_all">すべて表示</string>
 </resources>

@@ -65,4 +65,9 @@
         <item quantity="one">İçindeki %1$d kitap kitaplığında kalır.</item>
         <item quantity="other">İçindeki %1$d kitap kitaplığında kalır.</item>
     </plurals>
+    <plurals name="phone_lib_only">
+        <item quantity="one">Yalnız %1$s · %2$d kitap</item>
+        <item quantity="other">Yalnız %1$s · %2$d kitap</item>
+    </plurals>
+    <string name="phone_lib_show_all">Hepsini göster</string>
 </resources>
