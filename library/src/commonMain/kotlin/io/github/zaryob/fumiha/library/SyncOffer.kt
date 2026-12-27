@@ -96,6 +96,7 @@ fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
     // Only over the library: a book or a notebook that is open is not interrupted by it.
     if (state.s("screen") != "library") return
     val (drive, icloud) = gate.libraryShown() ?: return
+    if (phonePages()) return PhoneSyncOffer(drive, icloud)
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // On a phone on its side the choices are taller than the screen: they scroll there.
     val scrolls = if (LocalWindowLayout.current.isShortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier

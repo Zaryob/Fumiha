@@ -48,6 +48,7 @@ fun NearbyShareDialog(state: UiState) {
     val link = state.s("share.link")
     if (link.isEmpty()) return
     val qr = remember(link) { QrCode.encode(link) } ?: return
+    if (phonePages()) return PhoneNearbyShare(state, qr)
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // On a phone on its side the code and its words are taller than the screen: they scroll there,
     // so "Bitti" can be reached.
@@ -94,6 +95,7 @@ fun NearbyShareDialog(state: UiState) {
 fun NearbyReceiveDialog(state: UiState) {
     val host = state.s("receive.host")
     if (host.isEmpty()) return
+    if (phonePages()) return PhoneNearbyReceive(host)
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     Box(
         // A touch beside the question refuses the book: nothing is taken without being told to.
