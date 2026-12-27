@@ -29,7 +29,7 @@ import kotlin.math.sin
 /**
  * A cloth a book is bound in: its [color], and the [deep] one of its spine. A book takes the cloth
  * nearest to the strongest colour of its cover, and that colour marks the book wherever it is shown
- * on a phone or a colour tablet. On black-and-white e-ink a grey stands for it, see
+ * on a phone or a tablet. On black-and-white e-ink a grey stands for it, see
  * [greyFor]; an e-ink tablet shows none of it.
  */
 data class Cloth(val color: Color, val deep: Color) {
@@ -196,7 +196,7 @@ private fun DrawScope.softShadow(x: Dp, y: Dp, blur: Dp, alpha: Float) {
 }
 
 /**
- * What makes a cover a thing with thickness on a phone and a colour tablet: the edge of the pages
+ * What makes a cover a thing with thickness on a phone and a tablet: the edge of the pages
  * under it, its shadow on the page, and the light along its spine. It is drawn around and over the
  * cover and takes no room. On e-ink it stands in a thin frame instead. With a [corner], a share of the width, the pages are round at their
  * outer corners, and the spine has no light on it: a notebook's binding is a cloth of its own.
@@ -204,7 +204,7 @@ private fun DrawScope.softShadow(x: Dp, y: Dp, blur: Dp, alpha: Float) {
 fun Modifier.coverDepth(corner: Float = 0f): Modifier = drawWithContent {
     if (!castsShadow) {
         drawContent()
-        return@drawWithContent if (wearsCloth) coverFrame(corner) else Unit
+        return@drawWithContent coverFrame(corner)
     }
     // A cover in a row of a list is too small for the shadow of one on the shelf.
     val small = size.width < 60.dp.toPx()

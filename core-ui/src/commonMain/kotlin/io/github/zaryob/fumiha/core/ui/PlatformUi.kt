@@ -61,3 +61,10 @@ fun formatOneDecimal(value: Double): String {
     val absTenths = abs(tenths)
     return "$sign${absTenths / 10L}.${absTenths % 10L}"
 }
+
+/**
+ * Called first in a window of its own: on e-ink it takes off the darkening the system lays over
+ * everything behind the window. A whole panel would be drawn twice for it, and the window stands in a frame there.
+ */
+@Composable
+expect fun UndimmedOnEInk()

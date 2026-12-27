@@ -26,16 +26,17 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.NightLook
 import io.github.zaryob.fumiha.core.ui.UiFont
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.ruleColour
 
 /** The room the reader's top bar leaves over and under what stands in it. */
 internal val TopBarPadding = 4.dp
 
-/** The cloth the open book's tab lies on, on a colour tablet; null on every other screen, where a line marks the tab. */
+/** The cloth the open book's tab lies on, on a tablet; null on every other screen, where a line marks the tab. */
 @Composable
-internal fun openTabCloth(): Cloth? = if (colourTablet()) LocalCloth.current ?: Cloth(Ink, Ink) else null
+internal fun openTabCloth(): Cloth? = if (tabletLayout()) LocalCloth.current ?: Cloth(Ink, Ink) else null
 
 /** The open book's tab filled with its [cloth], from the head of the bar down to the foot of the tab. It takes no room. */
 internal fun Modifier.clothTab(cloth: Cloth): Modifier = drawBehind {
@@ -48,12 +49,12 @@ internal fun Modifier.clipToSides(): Modifier = drawWithContent {
     clipRect(top = -TopBarPadding.toPx(), bottom = size.height) { this@drawWithContent.drawContent() }
 }
 
-/** The line over the speech bar: grey on a colour tablet, under a night page as dark a grey as the bar's, and the bar's [ink] elsewhere. */
+/** The line over the speech bar: grey on a tablet, under a night page as dark a grey as the bar's, and the bar's [ink] elsewhere. */
 @Composable
 internal fun speechRule(ink: Color, night: Boolean): Color =
-    if (!colourTablet()) ink else if (night) NightLook.hairlineStrong else ruleColour()
+    if (!tabletLayout()) ink else if (night) NightLook.hairlineStrong else ruleColour()
 
-/** The open page's button in the speech bar, on a colour tablet: pale cloth hanging from a line of the cloth. */
+/** The open page's button in the speech bar, on a tablet: pale cloth hanging from a line of the cloth. */
 internal fun Modifier.clothButton(line: Color): Modifier = drawBehind {
     drawRect(paleCloth(line))
     drawRect(line, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
@@ -65,9 +66,9 @@ internal fun LookLetters(ink: Color, room: Dp) = Box(Modifier.size(room), conten
     Text("Aa", color = ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, maxLines = 1, softWrap = false)
 }
 
-/** The shadow of the round pen button resting over a book in the book's own [cloth], on a colour tablet; none elsewhere. */
+/** The shadow of the round pen button resting over a book in the book's own [cloth], on a tablet that is not e-ink; none elsewhere. */
 @Composable
-internal fun Modifier.penButtonShadow(cloth: Cloth?): Modifier = if (cloth != null && colourTablet()) drawBehind {
+internal fun Modifier.penButtonShadow(cloth: Cloth?): Modifier = if (cloth != null && castsShadow && tabletLayout()) drawBehind {
     castRound(7.dp, 17.dp, 0.25f)
     castRound(2.dp, 5.dp, 0.3f)
 } else this
@@ -81,7 +82,7 @@ private fun DrawScope.castRound(down: Dp, blur: Dp, alpha: Float) {
     drawCircle(Brush.radialGradient(stop(-1f, 1f), stop(-.5f, .84f), stop(0f, .5f), stop(.5f, .16f), stop(1f, 0f), center = at, radius = reach), reach, at)
 }
 
-/** The ring round the pen button: a colour tablet's button in its [cloth] has a shadow in its place. */
+/** The ring round the pen button; where a tablet's button in its [cloth] has a shadow, that stands in its place. */
 @Composable
 internal fun Modifier.penButtonRing(cloth: Cloth?, line: Dp, colour: Color): Modifier =
-    if (cloth != null && colourTablet()) this else border(line, colour, CircleShape)
+    if (cloth != null && castsShadow && tabletLayout()) this else border(line, colour, CircleShape)

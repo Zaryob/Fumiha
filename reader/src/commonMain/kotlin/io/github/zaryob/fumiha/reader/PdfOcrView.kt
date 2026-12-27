@@ -6,7 +6,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.BlackSlider
@@ -210,8 +210,8 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
 
 @Composable
 private fun OcrPageField(value: String, change: (String) -> Unit, label: String, enabled: Boolean, modifier: Modifier) {
-    // On a colour tablet the box is a grey plane, and its name at the edge lies on a strip of the page.
-    val plane = enabled && colourTablet()
+    // On a tablet the box is a grey plane, and its name at the edge lies on a strip of the page.
+    val plane = enabled && tabletLayout()
     val touches = remember { MutableInteractionSource() }
     val named = plane && (value.isNotEmpty() || touches.collectIsFocusedAsState().value)
     OutlinedTextField(value, { updated -> if (updated.all(Char::isDigit)) change(updated) }, modifier,

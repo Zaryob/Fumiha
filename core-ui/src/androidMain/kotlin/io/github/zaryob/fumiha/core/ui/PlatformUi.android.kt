@@ -7,6 +7,7 @@ import android.view.RoundedCorner
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 import io.github.zaryob.fumiha.engine.CalendarDate
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import io.github.zaryob.fumiha.engine.toLocalDate
@@ -184,4 +186,10 @@ actual fun systemReducesMotion(): Boolean {
     return remember(resolver) {
         android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
+}
+
+@Composable
+actual fun UndimmedOnEInk() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    if (!castsShadow) SideEffect { window.setDimAmount(0f) }
 }

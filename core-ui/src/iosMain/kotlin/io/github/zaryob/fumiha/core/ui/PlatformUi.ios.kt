@@ -234,3 +234,7 @@ actual fun logWarning(message: String) {
 
 @Composable
 actual fun systemReducesMotion(): Boolean = platform.UIKit.UIAccessibilityIsReduceMotionEnabled()
+
+// No iPhone or iPad has an e-ink screen.
+@Composable
+actual fun UndimmedOnEInk() = Unit

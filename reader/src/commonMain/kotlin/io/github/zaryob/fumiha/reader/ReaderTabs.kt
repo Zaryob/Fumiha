@@ -150,7 +150,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
     var whole by remember { mutableStateOf(false) }
     val line = io.github.zaryob.fumiha.core.ui.chosenLine(2.dp)
     val lineColor = io.github.zaryob.fumiha.core.ui.Accent
-    // On a colour tablet the open book's tab lies on its cloth, and thin lines of the cloth part the others.
+    // On a tablet the open book's tab lies on its cloth, and thin lines of the cloth part the others.
     val cloth = openTabCloth()
     val ink = if (selected && cloth != null) cloth.words else Ink
     val parting = if (cloth != null) lineColor else Ink

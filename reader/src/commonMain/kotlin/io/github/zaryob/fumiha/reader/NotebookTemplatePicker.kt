@@ -75,7 +75,7 @@ import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.core.ui.BuiltInPaperTemplateCatalog
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Accent
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -86,7 +86,9 @@ import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTemplateCategory
 import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.core.ui.UndimmedOnEInk
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.paperTemplateName
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -167,7 +169,7 @@ internal fun NewNotebookCreatorPane(
             ScopeButton(stringResource(Res.string.scrap_orientation_landscape), landscape, "notebook-orientation-landscape") {
                 landscape = true
             }
-            Box(Modifier.width(1.dp).height(32.dp).background(if (colourTablet()) Accent else Ink))
+            Box(Modifier.width(1.dp).height(32.dp).background(if (tabletLayout()) Accent else Ink))
             Text(stringResource(Res.string.scrap_dated_heading), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             ScopeButton(stringResource(Res.string.scrap_dated_none), dated == null, "notebook-dated-none") { dated = null }
             ScopeButton(stringResource(Res.string.scrap_dated_daily, PLANNER_DAYS), dated == DatedPlanner.DAY, "notebook-dated-day") {
@@ -383,8 +385,9 @@ private fun TemplateCatalog(
     host.pendingPdfTemplate?.let { PdfPageDialog(host, it, onNotebookMade) }
     host.pdfNotebookProgress?.let { (done, total) ->
         Dialog(onDismissRequest = {}) {
+            UndimmedOnEInk()
             Text(stringResource(Res.string.scrap_pdf_notebook_progress, (done + 1).coerceAtMost(total), total),
-                Modifier.plane(1.5.dp).padding(20.dp).testTag("template-pdf-notebook-progress"),
+                Modifier.plane(1.5.dp).eInkFrame(1.5.dp).padding(20.dp).testTag("template-pdf-notebook-progress"),
                 color = Ink, fontSize = 16.sp)
         }
     }
@@ -412,7 +415,7 @@ private fun TemplateCard(
     landscape: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     val mark = if (tablet) Accent else Ink
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
@@ -519,6 +522,7 @@ private fun PdfPageDialog(host: NotebookHost, pending: PendingPdfTemplate, onNot
 @Composable
 private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
+        UndimmedOnEInk()
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth().raisedWindow(1.5.dp).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

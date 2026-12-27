@@ -82,6 +82,7 @@ internal fun ReaderToolDialog(
         // On a phone the books to choose from are a page of the whole screen.
         Dialog(onDismissRequest = { dispatch("dismissTool") },
             properties = DialogProperties(usePlatformDefaultWidth = !io.github.zaryob.fumiha.reader.selectionMenuIsSheet())) {
+            io.github.zaryob.fumiha.core.ui.UndimmedOnEInk()
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
         }
     } else if (tool == "licenses" && io.github.zaryob.fumiha.reader.selectionMenuIsSheet()) {
@@ -90,6 +91,7 @@ internal fun ReaderToolDialog(
         io.github.zaryob.fumiha.reader.PhoneLicencePage(state, dispatch)
     } else if (tool == "licenses") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            io.github.zaryob.fumiha.core.ui.UndimmedOnEInk()
             Box(Modifier.padding(20.dp)) {
                 SharedReaderToolCard(
                     state = state,

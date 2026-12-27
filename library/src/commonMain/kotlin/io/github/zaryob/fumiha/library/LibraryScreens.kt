@@ -73,7 +73,7 @@ import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DictionarySource
 import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.ClothEdge
@@ -965,8 +965,8 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
 @Composable
 private fun SettingsTab(label: String, action: String, selected: Boolean) {
     val chosen = io.github.zaryob.fumiha.core.ui.Accent
-    // A colour tablet lays the open one on pale cloth beside the same rule.
-    val tablet = colourTablet()
+    // A tablet lays the open one on pale cloth beside the same rule.
+    val tablet = tabletLayout()
     Box(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { this.selected = selected }.action(action)
             .then(when {

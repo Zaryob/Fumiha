@@ -43,17 +43,17 @@ private const val ROUND = 0.05f
  * A notebook closed: cloth in [color] printed with [pattern], sewn along the spine in four
  * stitches, with the [title] on a paper slip. Flat fills and full lines only, so it comes out on
  * E Ink as drawn. The caller gives the size, at [NOTEBOOK_COVER_RATIO]. [soft] is the cover of a
- * phone's own shelf, and every cover on a colour tablet: round at its outer corners, with short
+ * phone's own shelf, and every cover on a tablet: round at its outer corners, with short
  * stitches and a slip without a frame.
  */
 @Composable
 fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Modifier = Modifier, soft: Boolean = false) {
-    // On a phone and a colour tablet the cover is bound in the cloth of its colour's name, has a
+    // On a phone and a tablet the cover is bound in the cloth of its colour's name, has a
     // darker spine and an elastic band, and casts a shadow instead of standing in a frame.
-    val bound = if (!wearsCloth) null else notebookCloth(color)
+    val bound = notebookCloth(color)
     val cloth = bound?.color ?: parsePaperInkColor(color)
     val thread = if (bound != null) bound.words else if (cloth.luminance() > 0.5f) Ink else Paper
-    val round = bound != null && (soft || colourTablet())
+    val round = bound != null && (soft || tabletLayout())
     BoxWithConstraints(
         modifier.then(if (round) Modifier.coverDepth(ROUND).clip(RoundedCornerShape(topEndPercent = 5, bottomEndPercent = 5)).background(cloth) else if (bound == null) Modifier.background(cloth).border(1.5.dp, Ink) else Modifier.coverDepth().background(cloth))
             .clipToBounds().clearAndSetSemantics { },

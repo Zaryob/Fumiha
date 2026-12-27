@@ -274,9 +274,9 @@ internal fun BoxScope.FloatingTools(
     val penOn = state.b("r.pen.on")
     val tool = state.s("r.pen.tool")
     val sphereLabel = stringResource(Res.string.reader_pen_sphere)
-    // At rest over a book, on a phone and a colour tablet, the button is in the book's own colour;
+    // At rest over a book, on a phone and a tablet, the button is in the book's own colour;
     // with the pen in hand it shows the tool, as it always did.
-    val restCloth = if (penOn || open || !io.github.zaryob.fumiha.core.ui.wearsCloth) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
+    val restCloth = if (penOn || open) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
     val fillModeLabel = if (penOn && tool == "fill") stringResource(Res.string.reader_pen_fill) else null
     val compact = LocalWindowLayout.current.isNarrowScreen
     val upper = savedY < .5f
@@ -990,8 +990,8 @@ fun PenRoundButton(
     onClick: () -> Unit,
 ) {
     val compact = LocalWindowLayout.current.isNarrowScreen
-    // Over a book, on a phone and a colour tablet, the button is in the book's own colour.
-    val cloth = if (!io.github.zaryob.fumiha.core.ui.wearsCloth) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
+    // Over a book, on a phone and a tablet, the button is in the book's own colour.
+    val cloth = io.github.zaryob.fumiha.core.ui.LocalCloth.current
     Box(
         modifier
             .registerOverlayBounds("penButton", settled)

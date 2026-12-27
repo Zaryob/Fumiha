@@ -17,43 +17,43 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.SliderLine
 import io.github.zaryob.fumiha.core.ui.bookCloth
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.state.UiState
 
 /**
- * The cloth of the open book for what a colour tablet draws beside the reader and not in it, as the
+ * The cloth of the open book for what a tablet draws beside the reader and not in it, as the
  * page for scanning a PDF is. Everywhere else [content] keeps the cloth it already has.
  */
 @Composable
 fun TabletBookCloth(state: UiState, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalCloth provides if (colourTablet()) bookCloth(state.i("r.book")) else LocalCloth.current, content = content)
+    CompositionLocalProvider(LocalCloth provides if (tabletLayout()) bookCloth(state.i("r.book")) else LocalCloth.current, content = content)
 }
 
 /**
- * The ground of a language in the translation's card: on a colour tablet a grey plane, pale cloth
+ * The ground of a language in the translation's card: on a tablet a grey plane, pale cloth
  * once it is [chosen]; elsewhere a frame, filled with ink once it is chosen.
  */
 @Composable
 internal fun Modifier.languageChip(chosen: Boolean): Modifier = when {
-    !colourTablet() -> border(if (chosen) 1.5.dp else 1.dp, Ink, CardShape).background(if (chosen) Ink else Paper, CardShape)
+    !tabletLayout() -> border(if (chosen) 1.5.dp else 1.dp, Ink, CardShape).background(if (chosen) Ink else Paper, CardShape)
     chosen -> background(Paper, CardShape).background(paleCloth(Accent), CardShape)
     else -> background(PaperTint, CardShape)
 }
 
 /** The colour of the words on a [languageChip]. */
 @Composable
-internal fun languageChipInk(chosen: Boolean): Color = if (chosen && !colourTablet()) Paper else Ink
+internal fun languageChipInk(chosen: Boolean): Color = if (chosen && !tabletLayout()) Paper else Ink
 
-/** What marks the colour in use around its sample: a grey ring on a colour tablet, an ink one elsewhere. Both take the same room. */
+/** What marks the colour in use around its sample: a grey ring on a tablet, an ink one elsewhere. Both take the same room. */
 @Composable
 internal fun Modifier.sampleInUse(): Modifier =
-    if (colourTablet()) background(PaperTint).padding(3.dp) else border(2.dp, Ink).padding(3.dp)
+    if (tabletLayout()) background(PaperTint).padding(3.dp) else border(2.dp, Ink).padding(3.dp)
 
-/** The thin outline of a colour's sample, which a colour tablet leaves out. */
+/** The thin outline of a colour's sample, which a tablet leaves out. */
 @Composable
-internal fun Modifier.sampleOutline(): Modifier = if (colourTablet()) this else border(1.dp, Ink)
+internal fun Modifier.sampleOutline(): Modifier = if (tabletLayout()) this else border(1.dp, Ink)
 
-/** The line between the parts of the menu over chosen words: a little paler on a colour tablet. */
+/** The line between the parts of the menu over chosen words: a little paler on a tablet. */
 @Composable
-internal fun partLine(): Color = if (colourTablet()) SliderLine else HairlineStrong
+internal fun partLine(): Color = if (tabletLayout()) SliderLine else HairlineStrong

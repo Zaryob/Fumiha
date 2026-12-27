@@ -68,7 +68,7 @@ import io.github.zaryob.fumiha.state.sortedAs
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.PaperTint
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
@@ -79,7 +79,6 @@ import io.github.zaryob.fumiha.core.ui.NotebookCoverBlank
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
-import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.core.ui.tr
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -176,7 +175,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                                             Modifier.weight(1f).testTag("notebook-index-new").semantics { contentDescription = label }
                                                 .clickable(interactionSource = null, indication = null, role = Role.Button) { dispatch("set:notes.view:new") },
                                             contentAlignment = Alignment.TopStart,
-                                        ) { NotebookCoverBlank(label, Modifier.width(coverWidth).height(cover), frameColour(), if (colourTablet()) Accent else Ink) }
+                                        ) { NotebookCoverBlank(label, Modifier.width(coverWidth).height(cover), frameColour(), if (tabletLayout()) Accent else Ink) }
                                         return@forEach
                                     }
                                     val preview = previews[notebook.id]
@@ -299,7 +298,7 @@ internal fun WordAction(label: String, modifier: Modifier = Modifier, strong: Bo
 /** A sheet along the bottom edge, as the library's are; a touch anywhere else puts it away. */
 @Composable
 private fun ShelfSheet(title: String, tag: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = close))
         Column(
@@ -353,7 +352,7 @@ internal fun NotebookNameField(
     name: String, onName: (String) -> Unit, modifier: Modifier, tag: String, focused: Boolean = false, onDone: () -> Unit = {},
 ) {
     val label = stringResource(Res.string.scrap_notebook_name)
-    Box(Modifier.heightIn(min = 48.dp).then(modifier).then(if (colourTablet()) Modifier.background(PaperTint) else Modifier.border(1.5.dp, Ink)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.heightIn(min = 48.dp).then(modifier).then(if (tabletLayout()) Modifier.background(PaperTint) else Modifier.border(1.5.dp, Ink)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
         NameInput(name, { onName(it.take(NOTEBOOK_NAME_LENGTH)) }, label, tag, focused, onDone, Modifier.fillMaxWidth())
     }
 }
@@ -450,13 +449,13 @@ internal fun CoverChoices(
                 val chosen = hex == color
                 val label = tr(name)
                 // The cloth shown is the one the cover will be drawn in.
-                val cloth = if (!io.github.zaryob.fumiha.core.ui.wearsCloth) parsePaperInkColor(hex) else io.github.zaryob.fumiha.core.ui.notebookCloth(hex).color
+                val cloth = io.github.zaryob.fumiha.core.ui.notebookCloth(hex).color
                 Box(
                     Modifier.size(52.dp).testTag("cover-color-${hex.drop(1)}").semantics { selected = chosen; contentDescription = label }
                         .clickable(interactionSource = null, indication = null, role = Role.Button) { onColor(hex) }
                         .chosenFrame(chosen, 2.dp).padding(5.dp)
-                        // On a colour tablet the cloths stand bare; only one as light as the paper keeps a line.
-                        .background(cloth).then(if (!colourTablet()) Modifier.border(1.dp, Ink) else if (cloth.luminance() > 0.7f) Modifier.border(1.dp, ruleColour()) else Modifier),
+                        // On a tablet the cloths stand bare; only one as light as the paper keeps a line.
+                        .background(cloth).then(if (!tabletLayout()) Modifier.border(1.dp, Ink) else if (cloth.luminance() > 0.7f) Modifier.border(1.dp, ruleColour()) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) { if (chosen) Icon("done", Modifier.size(20.dp), if (cloth.luminance() > 0.4f) Ink else Paper) }
             }

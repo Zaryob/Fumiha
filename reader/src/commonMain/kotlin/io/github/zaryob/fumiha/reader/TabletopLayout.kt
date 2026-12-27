@@ -106,13 +106,8 @@ fun TabletopReader(
             }
             Spacer(Modifier.fillMaxWidth().height(split.hinge.height).testTag("tabletop-hinge"))
             Box(Modifier.fillMaxWidth().weight(1f).testTag("tabletop-lower")) {
-                if (tabletopCentresSpeech(split.lower.height) && foldSpeechForm()) {
+                if (tabletopCentresSpeech(split.lower.height)) {
                     PhoneFoldSpeechKeys(state, Modifier)
-                } else if (tabletopCentresSpeech(split.lower.height)) {
-                    // The whole lower half is the controls' room now: they stand larger, in its middle.
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        TtsBar(state, Modifier.fillMaxWidth(), large = true)
-                    }
                 } else {
                     TtsBar(state, Modifier.align(Alignment.TopCenter))
                 }

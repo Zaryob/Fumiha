@@ -6,7 +6,7 @@ import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.plane
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import androidx.compose.ui.layout.onSizeChanged
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
@@ -229,6 +229,7 @@ fun SharedReaderToolDialog(
         // On a phone the books to choose from are a page of the whole screen.
         Dialog(onDismissRequest = { dispatch("dismissTool") },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !selectionMenuIsSheet())) {
+            io.github.zaryob.fumiha.core.ui.UndimmedOnEInk()
             SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
         }
         return
@@ -403,10 +404,10 @@ fun SharedReaderToolCard(
                     title,
                     Modifier.weight(1f),
                     color = Ink,
-                    fontFamily = if (colourTablet()) TitleFont else FontFamily.Serif,
+                    fontFamily = if (tabletLayout()) TitleFont else FontFamily.Serif,
                     fontSize = 18.sp,
                     lineHeight = 24.sp,
-                    fontWeight = if (colourTablet()) FontWeight.ExtraBold else FontWeight.Bold,
+                    fontWeight = if (tabletLayout()) FontWeight.ExtraBold else FontWeight.Bold,
                 )
                 if (text.isNotBlank() && tool != "licenses") {
                     T(
@@ -1134,18 +1135,18 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
     }
 }
 
-/** The cloth of the book a phone's sheet or a colour tablet's card stands over: they are drawn beside the reader, not in it. Elsewhere it stays as it is. */
+/** The cloth of the book a phone's sheet or a tablet's card stands over: they are drawn beside the reader, not in it. Elsewhere it stays as it is. */
 @Composable
-private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuLies() || colourTablet()) bookCloth(state.i("r.book")) else LocalCloth.current
+private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuLies() || tabletLayout()) bookCloth(state.i("r.book")) else LocalCloth.current
 
-/** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone that is not an e-ink one, and on one that is opened out, however it is held. */
+/** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone, and on one that is opened out, however it is held. */
 @Composable
 fun selectionMenuIsSheet(): Boolean {
     val window = io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current
-    return io.github.zaryob.fumiha.core.ui.wearsCloth && (window.isOpenedPhone || window.isSmallScreen && window.heightDp > window.widthDp)
+    return window.isOpenedPhone || window.isSmallScreen && window.heightDp > window.widthDp
 }
 
-/** Whether the menu for chosen words lies across the foot of the screen: on any phone that is not an e-ink one, on its side too. */
+/** Whether the menu for chosen words lies across the foot of the screen: on any phone, on its side too. */
 @Composable
 fun selectionMenuLies(): Boolean = selectionMenuIsSheet() || phoneOnSide()
 
@@ -1331,7 +1332,10 @@ fun SharedSpokenNameHost(
     inWindow: @Composable () -> Unit = {},
 ) {
     if (!selectionMenuIsSheet()) {
-        Dialog(onDismissRequest = { dispatch("dismissTool") }) { SharedSpokenNameCard(state, dispatch) }
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+            io.github.zaryob.fumiha.core.ui.UndimmedOnEInk()
+            SharedSpokenNameCard(state, dispatch)
+        }
         return
     }
     Dialog(onDismissRequest = { dispatch("dismissTool") }, properties = sheetWindow()) {

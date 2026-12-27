@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Icon
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
@@ -240,7 +240,7 @@ internal fun NotebookMenu(
         }
         return
     }
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     CompositionLocalProvider(LocalDispatch provides ask) {
         Column(
             modifier
@@ -248,7 +248,7 @@ internal fun NotebookMenu(
                 // A page number or a name typed here stays in sight above the keyboard.
                 .imePadding()
                 .registerOverlayBounds("notebookMenu")
-                // On a colour tablet the panel casts a soft shadow on the page; elsewhere it is ruled off.
+                // On a tablet the panel casts a soft shadow on the page; elsewhere it is ruled off.
                 .then(if (tablet) Modifier.risenEdge() else Modifier)
                 .background(Paper)
                 .then(if (tablet) Modifier else Modifier.topRule(1.dp))

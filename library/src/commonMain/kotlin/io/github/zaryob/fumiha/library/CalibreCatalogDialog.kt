@@ -60,6 +60,7 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.UndimmedOnEInk
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import org.jetbrains.compose.resources.stringResource
 
@@ -117,6 +118,7 @@ fun SharedCalibreCatalogDialog(
     val feed = state.feed
     var search by remember(feed?.url) { mutableStateOf("") }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        UndimmedOnEInk()
         Box(Modifier.imePadding().padding(18.dp)) {
             Column(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth()

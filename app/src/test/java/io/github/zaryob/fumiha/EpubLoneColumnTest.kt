@@ -15,12 +15,12 @@ class EpubLoneColumnTest {
     private val tablet = WindowLayout(widthDp = 1240, heightDp = 930)
 
     private fun moves(
-        colourTablet: Boolean = true, landscape: Boolean = true, twoColumns: Boolean = true, window: WindowLayout = tablet,
-    ) = loneColumnMoves(colourTablet, landscape, twoColumns, window)
+        onTablet: Boolean = true, landscape: Boolean = true, twoColumns: Boolean = true, window: WindowLayout = tablet,
+    ) = loneColumnMoves(onTablet, landscape, twoColumns, window)
 
     @Test fun aColourTabletOnItsSideMovesTheColumn() = assertTrue(moves())
 
-    @Test fun eInkAndPhonesKeepTheirPage() = assertFalse(moves(colourTablet = false))
+    @Test fun eInkAndPhonesKeepTheirPage() = assertFalse(moves(onTablet = false))
 
     @Test fun anUprightPageAndAPageOfOneColumnStayAsTheyAre() {
         assertFalse(moves(landscape = false))

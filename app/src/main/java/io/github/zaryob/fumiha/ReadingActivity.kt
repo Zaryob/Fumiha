@@ -607,8 +607,7 @@ class ReadingActivity : FragmentActivity() {
                 hasCoverScreen = true,
             ) {
             val window = LocalWindowLayout.current
-            // On e-ink only a phone's window has the app's own look so far; a tablet keeps the one it had.
-            io.github.zaryob.fumiha.core.ui.useLook(eInk = eInkScreen, colour = state.markColors, cloth = window.isSpecified && window.isSmallScreen)
+            io.github.zaryob.fumiha.core.ui.useLook(eInk = eInkScreen, colour = state.markColors)
             LaunchedEffect(window.widthDp, window.heightDp, window.threePanels) {
                 if (window.isSpecified) primary.noteWindowLayout(window.widthDp, window.heightDp, window.threePanels)
             }
@@ -840,8 +839,8 @@ class ReadingActivity : FragmentActivity() {
                                     .padding(start = 16.dp, end = 16.dp, bottom = 108.dp)
                                     .widthIn(max = 520.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    // A grey plane on a colour tablet, a framed one elsewhere.
-                                    .then(if (io.github.zaryob.fumiha.core.ui.colourTablet()) Modifier.background(io.github.zaryob.fumiha.core.ui.PaperTint)
+                                    // A grey plane on a tablet, a framed one elsewhere.
+                                    .then(if (io.github.zaryob.fumiha.core.ui.tabletLayout()) Modifier.background(io.github.zaryob.fumiha.core.ui.PaperTint)
                                     else Modifier.background(io.github.zaryob.fumiha.core.ui.PaperLift)
                                         .border(1.5.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(10.dp)))
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -860,7 +859,7 @@ class ReadingActivity : FragmentActivity() {
                                 )
                                 Box(
                                     Modifier.heightIn(min = io.github.zaryob.fumiha.core.ui.touchSize(40.dp)).clip(RoundedCornerShape(6.dp))
-                                        .then(if (io.github.zaryob.fumiha.core.ui.colourTablet()) Modifier
+                                        .then(if (io.github.zaryob.fumiha.core.ui.tabletLayout()) Modifier
                                         else Modifier.border(1.dp, io.github.zaryob.fumiha.core.ui.Ink, RoundedCornerShape(6.dp)))
                                         .clickable(role = Role.Button) { dispatch("openExportedFile") }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2659,7 +2658,7 @@ class ReadingActivity : FragmentActivity() {
         }
         val layoutKey = preferences.toString()
         val loneMoves by androidx.compose.runtime.rememberUpdatedState(
-            loneColumnMoves(io.github.zaryob.fumiha.core.ui.colourTablet(), landscape, twoColumns, window),
+            loneColumnMoves(io.github.zaryob.fumiha.core.ui.castsShadow && io.github.zaryob.fumiha.core.ui.tabletLayout(), landscape, twoColumns, window),
         )
         val columns = remember(document, container) {
             EpubColumnPlacer { answer, screen, width -> if (loneMoves) model.epubColumnShift(answer, screen, width) else 0 }

@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.core.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.test.AfterTest
@@ -26,52 +27,56 @@ class ScreenKindTest {
         (max(a.luminance(), b.luminance()) + 0.05f) / (min(a.luminance(), b.luminance()) + 0.05f)
 
     @Test
-    fun aPhoneIsLaidOutAsOneOnEveryKindOfScreen() {
-        for (kind in ScreenKind.entries) for (night in listOf(false, true)) {
-            val look = lookFor(kind, cloth = true, night = night)
-            assertTrue(isPhoneLayout(look, phone), "$kind")
-            assertTrue(isPhoneLayout(look, WindowLayout(widthDp = 914, heightDp = 411)), "$kind on its side")
-            assertFalse(isPhoneLayout(look, tablet), "$kind tablet")
-            assertFalse(isPhoneLayout(look, WindowLayout()), "$kind not measured")
+    fun aWindowIsAPhonesOrATabletsByItsSizeAlone() {
+        for (window in listOf(phone, WindowLayout(widthDp = 914, heightDp = 411))) {
+            assertTrue(isPhoneLayout(window))
+            assertFalse(isTabletLayout(window))
         }
+        for (window in listOf(tablet, WindowLayout(widthDp = 1240, heightDp = 930))) {
+            assertTrue(isTabletLayout(window))
+            assertFalse(isPhoneLayout(window))
+        }
+        assertFalse(isPhoneLayout(WindowLayout()), "not measured")
+        assertFalse(isTabletLayout(WindowLayout()), "not measured")
+    }
+
+    @Test
+    fun anOpenedPhoneIsNoTablet() {
+        val fold = FoldLine(position = 400.dp, orientation = FoldOrientation.Vertical, separatesWindow = true)
+        val opened = WindowLayout(widthDp = 800, heightDp = 900, fold = fold)
+        assertTrue(isPhoneLayout(opened))
+        assertFalse(isTabletLayout(opened))
     }
 
     @Test
     fun onlyBlackAndWhiteEInkDrawsNoColour() {
-        assertTrue(lookFor(ScreenKind.Colour, cloth = true, night = false).colours)
-        assertTrue(lookFor(ScreenKind.ColourEInk, cloth = true, night = false).colours)
-        assertTrue(lookFor(ScreenKind.ColourEInk, cloth = true, night = true).colours)
-        assertFalse(lookFor(ScreenKind.MonoEInk, cloth = true, night = false).colours)
-        assertFalse(lookFor(ScreenKind.MonoEInk, cloth = true, night = true).colours)
+        assertTrue(lookFor(ScreenKind.Colour, night = false).colours)
+        assertTrue(lookFor(ScreenKind.ColourEInk, night = false).colours)
+        assertTrue(lookFor(ScreenKind.ColourEInk, night = true).colours)
+        assertFalse(lookFor(ScreenKind.MonoEInk, night = false).colours)
+        assertFalse(lookFor(ScreenKind.MonoEInk, night = true).colours)
     }
 
     @Test
-    fun nothingCastsAShadowOrMovesOnEInk() {
-        for (kind in ScreenKind.entries) for (cloth in listOf(false, true)) for (night in listOf(false, true)) {
-            assertEquals(kind == ScreenKind.Colour, lookFor(kind, cloth, night).shadows, "$kind $cloth $night")
+    fun nothingCastsAShadowOnEInk() {
+        for (kind in ScreenKind.entries) for (night in listOf(false, true)) {
+            assertEquals(kind == ScreenKind.Colour, lookFor(kind, night).shadows, "$kind $night")
         }
     }
 
     @Test
-    fun aColourScreenIsNotAskedWhatItsWindowWears() {
-        assertEquals(ClothLook, lookFor(ScreenKind.Colour, cloth = false, night = false))
-        assertEquals(NightLook, lookFor(ScreenKind.Colour, cloth = false, night = true))
+    fun aColourScreenHasTheWhiteLookOrTheNightOne() {
+        assertEquals(ClothLook, lookFor(ScreenKind.Colour, night = false))
+        assertEquals(NightLook, lookFor(ScreenKind.Colour, night = true))
         assertEquals(ScreenKind.Colour, screenKind(eInk = false, colour = false))
     }
 
     @Test
-    fun anEInkTabletKeepsItsOwnLook() {
-        for (kind in listOf(ScreenKind.ColourEInk, ScreenKind.MonoEInk)) for (night in listOf(false, true)) {
-            assertEquals(EInkLook, lookFor(kind, cloth = false, night = night))
-        }
-    }
-
-    @Test
     fun colourEInkKeepsTheClothsAndBlackAndWhiteTakesTheirGreys() {
-        useLook(eInk = true, colour = true, cloth = true)
+        useLook(eInk = true, colour = true)
         assertEquals(ClothBrick, ClothBrick.onThisScreen())
         assertEquals(ClothTile, notebookCloth("#2E5E8E"))
-        useLook(eInk = true, colour = false, cloth = true)
+        useLook(eInk = true, colour = false)
         assertEquals(greyFor(ClothBrick), ClothBrick.onThisScreen())
         assertEquals(greyFor(ClothTile), notebookCloth("#2E5E8E"))
         useLook(eInk = false)
@@ -116,17 +121,15 @@ class ScreenKindTest {
     fun whatIsChosenIsMarkedWithinSightOnColourEInk() {
         useLook(eInk = false)
         assertEquals(ClothSea.color.copy(alpha = 0.15f), paleCloth(ClothSea.color))
-        useLook(eInk = true, colour = true, cloth = true)
+        useLook(eInk = true, colour = true)
         assertEquals(ClothSea.color.copy(alpha = 0.28f), paleCloth(ClothSea.color))
     }
 
     @Test
     fun theFourHighlightsAreGreysOnlyWhereThereIsNoColour() {
         useLook(eInk = true, colour = false)
-        assertTrue(highlightsInGrey, "a tablet too")
-        useLook(eInk = true, colour = false, cloth = true)
         assertTrue(highlightsInGrey)
-        useLook(eInk = true, colour = true, cloth = true)
+        useLook(eInk = true, colour = true)
         assertFalse(highlightsInGrey)
         useLook(eInk = false, colour = false)
         assertFalse(highlightsInGrey)

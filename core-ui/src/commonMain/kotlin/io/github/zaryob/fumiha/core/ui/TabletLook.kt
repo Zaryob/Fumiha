@@ -16,25 +16,27 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Whether this part of the screen is on a colour tablet: a screen that is not e-ink, in a window
- * that is not a phone's. Such a tablet has the layout an e-ink tablet has, painted in the colours,
- * planes and shadows of the phone. An opened folding phone is a phone. What is drawn behind this
- * gate may change colour and shadow, never its place or size.
+/*
+ * What a tablet draws where a phone has its own page. A place and a size are the same on every
+ * tablet. What lies on top casts a shadow on a colour screen and stands in a thin frame of ink on
+ * e-ink, and there the main button has a frame too, for a grey plane alone would not single it out.
  */
-@Composable
-fun colourTablet(): Boolean = isColourTablet(currentLook, LocalEInk.current, LocalWindowLayout.current)
 
-/** The rule behind [colourTablet]. A window that has not been measured yet is not a tablet. */
-internal fun isColourTablet(look: Look, eInk: Boolean, window: WindowLayout): Boolean =
-    look.shadows && !eInk && window.isSpecified && !window.isSmallScreen
+/** How a screen's main button is drawn. */
+internal enum class MainButton { Ink, FramedPlane, Plane }
 
 /**
- * Whether a screen's main button is filled with ink. E-ink frames it instead, and a colour tablet
- * lays it on the grey plane of the other buttons unless the button [inkOnTablet] asks for ink.
+ * Which of them a main button is. A phone fills it with ink. A tablet lays it on the grey plane of
+ * the other buttons, on e-ink in a frame of ink, unless the button [inkOnTablet] asks for the ink.
  */
-internal fun mainButtonIsInk(eInk: Boolean, colourTablet: Boolean, inkOnTablet: Boolean): Boolean =
-    !eInk && (!colourTablet || inkOnTablet)
+internal fun mainButton(tablet: Boolean, inkOnTablet: Boolean, shadows: Boolean): MainButton = when {
+    !tablet || inkOnTablet -> MainButton.Ink
+    shadows -> MainButton.Plane
+    else -> MainButton.FramedPlane
+}
+
+/** A frame of ink on e-ink alone, for what neither its colour nor a shadow sets apart there: a main button, a notice over the page. */
+fun Modifier.eInkFrame(line: Dp = 2.dp, colour: Color = Ink): Modifier = if (castsShadow) this else border(line, colour)
 
 /** How thick the line under what is chosen is, where it lies on the pale cloth. */
 val ChosenClothLine = 4.dp
@@ -48,6 +50,9 @@ internal val PressedTone = Color(0x1415171C)
 /** The thin line a slider's ring runs on. */
 val SliderLine: Color get() = if (currentLook.dark || !castsShadow) HairlineStrong else Color(0xFFC9CDD5)
 
+/** What a line that fills up runs on. On e-ink it is lighter than a rule: an empty one must not look full. */
+val TrackColour: Color get() = if (castsShadow) Hairline else PaperDeep
+
 /** The pale tint of a cloth that what is chosen lies on, for the cloth's own colour [line]. Colour e-ink is pale itself, and has more of it. */
 fun paleCloth(line: Color): Color = line.copy(alpha = if (drawsColour && !castsShadow) 0.28f else 0.15f)
 
@@ -55,7 +60,7 @@ fun paleCloth(line: Color): Color = line.copy(alpha = if (drawsColour && !castsS
 enum class ClothEdge { Under, Beside }
 
 /**
- * The ground of what is chosen on a colour tablet: pale cloth with a line of the cloth, usually
+ * The ground of what is chosen on a tablet: pale cloth with a line of the cloth, usually
  * [Accent], along its [edge]. The line of a button that stands alone keeps [inset] from its edges.
  * It takes no room.
  */
@@ -73,28 +78,28 @@ fun Modifier.chosenCloth(line: Color, edge: ClothEdge = ClothEdge.Under, inset: 
 }
 
 /**
- * The ground of a field, a tile or a box that holds something: a grey plane on a colour tablet,
+ * The ground of a field, a tile or a box that holds something: a grey plane on a tablet,
  * and elsewhere the paper in the black frame of [line] it always had.
  */
 @Composable
 fun Modifier.plane(line: Dp = 1.dp): Modifier =
-    if (colourTablet()) background(PaperTint) else background(Paper).border(line, Ink)
+    if (tabletLayout()) background(PaperTint) else background(Paper).border(line, Ink)
 
 /**
- * The ground of what floats over the page, a card or a small window: on a colour tablet it casts a
- * soft shadow, and elsewhere it stands in the black frame of [line] it always had.
+ * The ground of what floats over the page, a card or a small window: on a tablet it is
+ * raised as [softRaise] does it, and elsewhere it stands in the black frame of [line] it always had.
  */
 @Composable
 fun Modifier.raisedBox(line: Dp = 1.5.dp, shape: Shape = RectangleShape): Modifier =
-    if (colourTablet()) softRaise(shape).background(PaperLift, shape) else background(Paper, shape).border(line, Ink, shape)
+    if (tabletLayout()) softRaise(shape).background(PaperLift, shape) else background(Paper, shape).border(line, Ink, shape)
 
 /** The soft shadow of what floats over the page, without a ground of its own; a thin frame on e-ink. */
 fun Modifier.softRaise(shape: Shape = RectangleShape): Modifier =
     if (!castsShadow) border(1.5.dp, Ink, shape) else shadow(12.dp, shape, clip = false, ambientColor = ClothLook.ink, spotColor = ClothLook.ink)
 
-/** The colour of a rule between two things: thin grey on a colour tablet, ink elsewhere. */
+/** The colour of a rule between two things: thin grey on a tablet, ink elsewhere. */
 @Composable
-fun ruleColour(): Color = if (colourTablet()) Hairline else Ink
+fun ruleColour(): Color = if (tabletLayout()) Hairline else Ink
 
 /**
  * A field of [cloth] with the [pattern] of a notebook's cover printed on it, "waves" for a book:

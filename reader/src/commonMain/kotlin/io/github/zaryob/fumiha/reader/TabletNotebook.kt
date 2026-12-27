@@ -18,23 +18,25 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.SliderLine
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.chosenCloth
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
+import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.notebookCloth
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.notebookCover
 
-/** The line round a page or a cover shown small, and round the one that is open: grey on a colour tablet, ink elsewhere. */
+/** The line round a page or a cover shown small, and round the one that is open: grey on a tablet, ink elsewhere. */
 @Composable
-internal fun frameColour(): Color = if (colourTablet()) SliderLine else Ink
+internal fun frameColour(): Color = if (tabletLayout()) SliderLine else Ink
 
 /**
- * The cloth the parts of a notebook's page are marked in on a colour tablet: its own cover's. Beside
- * a book, and wherever the screen is no colour tablet, it stays the one already in force.
+ * The cloth the parts of a notebook's page are marked in on a tablet: its own cover's. Beside
+ * a book, and wherever the screen is no tablet, it stays the one already in force.
  */
 @Composable
 internal fun notebookPageCloth(host: NotebookHost, state: UiState, own: Boolean): Cloth? {
-    if (!own || !colourTablet()) return LocalCloth.current
+    if (!own || !tabletLayout()) return LocalCloth.current
     val notebooks = state.studyNotebooks()
     val open = notebooks.firstOrNull { it.id == host.scrapbook.notebookId } ?: notebooks.firstOrNull { it.id == state.s("notes.active") }
     val cloth = notebookCloth(open?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
@@ -45,15 +47,15 @@ internal fun notebookPageCloth(host: NotebookHost, state: UiState, own: Boolean)
 /** What is written on a small field of [Accent]: white, or ink where the cloth is light. */
 internal fun onAccent(accent: Color): Color = Cloth(accent, accent).words
 
-/** The ground of a word that is a button of weight: a grey plane on a colour tablet, a frame of [tint] elsewhere. */
+/** The ground of a word that is a button of weight: a grey plane on a tablet, on e-ink in a frame too, and a frame of [tint] alone elsewhere. */
 @Composable
 internal fun Modifier.strongWord(tint: Color = Ink): Modifier =
-    if (colourTablet()) background(PaperTint) else border(1.5.dp, tint)
+    if (tabletLayout()) background(PaperTint).eInkFrame(1.5.dp) else border(1.5.dp, tint)
 
-/** The ground of one of several choices in a row: on a colour tablet a grey plane, and pale cloth under the [chosen] one. */
+/** The ground of one of several choices in a row: on a tablet a grey plane, and pale cloth under the [chosen] one. */
 @Composable
 internal fun Modifier.choiceGround(chosen: Boolean): Modifier = when {
-    !colourTablet() -> background(Paper).border(if (chosen) 2.dp else 1.dp, Ink)
+    !tabletLayout() -> background(Paper).border(if (chosen) 2.dp else 1.dp, Ink)
     chosen -> chosenCloth(Accent)
     else -> background(PaperTint)
 }
@@ -64,10 +66,10 @@ internal fun Modifier.chosenFrame(chosen: Boolean, line: Dp): Modifier = if (cho
 
 /**
  * The ground of a small window of its own, a list over the page or a question: the frame of [line] it
- * always had, and on a colour tablet a shadow. The system cuts off what is drawn far outside such a
+ * always had, and on a tablet that is not e-ink a shadow. The system cuts off what is drawn far outside such a
  * window, so the shadow is a low one that ends before the cut.
  */
 @Composable
 internal fun Modifier.raisedWindow(line: Dp): Modifier =
-    if (colourTablet()) shadow(5.dp, clip = false, ambientColor = ClothLook.ink, spotColor = ClothLook.ink).background(PaperLift)
+    if (castsShadow && tabletLayout()) shadow(5.dp, clip = false, ambientColor = ClothLook.ink, spotColor = ClothLook.ink).background(PaperLift)
     else background(Paper).border(line, Ink)

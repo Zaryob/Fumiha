@@ -194,7 +194,7 @@ fun BlackSlider(
 ) {
     val fillColour = Accent
     val railColour = Hairline
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
     val description = tr(label)
@@ -326,12 +326,12 @@ fun BlackSlider(
 /** How far a slider's thumb reaches from its centre, the same on every slider in the app. */
 val SliderThumbRadius = 8.5.dp
 
-/** How thick the ring of a slider's thumb is on a colour tablet, where it is of the book's cloth. */
+/** How thick the ring of a slider's thumb is on a tablet, where it is of the book's cloth. */
 val SliderClothRing = 3.75.dp
 
 /**
  * The one thumb every slider draws: an open ring on the paper, so all of them look alike. On a
- * colour tablet [ring] is the book's cloth and [thick] is [SliderClothRing]; a thicker ring grows
+ * tablet [ring] is the book's cloth and [thick] is [SliderClothRing]; a thicker ring grows
  * inwards, and the thumb stays as large as it was.
  */
 fun DrawScope.drawSliderThumb(center: Offset, radius: Float = SliderThumbRadius.toPx(), ring: Color = Ink, thick: Dp = 2.dp) {

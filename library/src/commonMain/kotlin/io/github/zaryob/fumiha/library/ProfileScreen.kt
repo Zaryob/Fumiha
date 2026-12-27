@@ -62,10 +62,9 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.profileAccent
 import io.github.zaryob.fumiha.state.profileAccents
 import io.github.zaryob.fumiha.state.profileInitials
-import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.drawsColour
 import io.github.zaryob.fumiha.core.ui.softRaise
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.Chip
 import io.github.zaryob.fumiha.core.ui.Choice
@@ -165,8 +164,8 @@ internal fun ProfileAvatarButton(state: UiState, modifier: Modifier = Modifier) 
 
 @Composable
 private fun ProfileBand(name: String, bio: String, accent: String, photo: String, photoRevision: Int) {
-    // On a colour tablet the band is a field of its colour without a frame, and the picture stands off it.
-    val tablet = colourTablet()
+    // On a tablet the band is a field of its colour without a frame, and the picture stands off it.
+    val tablet = tabletLayout()
     Column(
         Modifier.fillMaxWidth().background(accentColor(accent)).then(if (tablet) Modifier else Modifier.border(1.5.dp, Ink)).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -191,8 +190,8 @@ internal fun ProfileAvatar(
     fill: Color? = null,
     photo: String = "",
     photoRevision: Int = 0,
-    /** Whether a line of ink runs around it; on a colour tablet none does. */
-    ring: Boolean = !colourTablet(),
+    /** Whether a line of ink runs around it; on a tablet none does. */
+    ring: Boolean = !tabletLayout(),
     modifier: Modifier = Modifier,
 ) {
     val initials = profileInitials(name)
@@ -477,7 +476,7 @@ private fun ProfileStat(label: String, value: String, modifier: Modifier = Modif
 
 /** The accent colours are the design system's highlight tones; on black-and-white e-ink, where those are one grey, five greys apart. */
 internal fun accentColor(key: String): Color {
-    val greys = wearsCloth && !drawsColour
+    val greys = !drawsColour
     return when (profileAccent(key)) {
         "sage" -> if (greys) Color(0xFFBBBBBB) else HighlightSage
         "slate" -> if (greys) Color(0xFF999999) else HighlightSlate

@@ -63,7 +63,7 @@ import io.github.zaryob.fumiha.core.ui.tr
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.rememberUpdatedState
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.outsideTap
 import io.github.zaryob.fumiha.core.ui.plane
@@ -460,7 +460,7 @@ private fun BookInfoSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f).height(8.dp).progressTrack()) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(if (colourTablet()) Accent else Ink))
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(if (tabletLayout()) Accent else Ink))
                     }
                     LibraryText("${stringResource(Res.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)
                 }
@@ -514,7 +514,6 @@ private fun BookInfoSheet(
             // What the measure says just fits is still now and then wrapped by a rounding.
             val slack = with(density) { 4.dp.toPx() }
             val style = androidx.compose.material3.LocalTextStyle.current.copy(
-                textGeometricTransform = io.github.zaryob.fumiha.core.ui.ControlTextMetrics,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
             val size = remember(words, room) {

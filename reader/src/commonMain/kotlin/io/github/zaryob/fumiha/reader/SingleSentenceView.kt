@@ -65,7 +65,7 @@ fun SingleSentenceView(state: UiState, modifier: Modifier) {
     val on = stringResource(Res.string.reader_single_next)
     Column(modifier.fillMaxSize().background(ground).testTag("single-sentence")) {
         // Lines from top to bottom keep the page they have; a phone sets the others as a paragraph of the book.
-        if (foldSpeechForm() && LocalWindowLayout.current.posture == WindowPosture.Tabletop && !state.b("r.ttsVertical"))
+        if (LocalWindowLayout.current.posture == WindowPosture.Tabletop && !state.b("r.ttsVertical"))
             PhoneFoldSentence(state, TabletopSentence, Modifier.fillMaxSize().padding(horizontal = 70.dp, vertical = 34.dp))
         else if (phoneReader() && !state.b("r.ttsVertical")) PhoneSpokenSentence(state, Modifier.fillMaxSize())
         else SpokenSentence(state, Modifier.fillMaxSize())

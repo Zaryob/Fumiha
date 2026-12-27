@@ -64,7 +64,7 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.T
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -145,8 +145,8 @@ private fun PageBrowserSearch(pages: Int, onJump: (Int) -> Unit) {
         input = ""
         focus.clearFocus()
     }
-    // A field and a button are grey planes on a colour tablet, as they are on its other screens.
-    val tablet = colourTablet()
+    // A field and a button are grey planes on a tablet, as they are on its other screens.
+    val tablet = tabletLayout()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicTextField(
             value = input,
@@ -202,8 +202,8 @@ private fun PdfThumbnail(document: FixedPageDocument, page: Int, visible: Boolea
         current -> 2.dp
         else -> 1.dp
     }
-    // A page's frame is grey on a colour tablet, a shade darker round the page being read; the page looked for keeps its black one.
-    val frame = if (target || !colourTablet()) Color.Black else if (current) HairlineStrong else Hairline
+    // A page's frame is grey on a tablet, a shade darker round the page being read; the page looked for keeps its black one.
+    val frame = if (target || !tabletLayout()) Color.Black else if (current) HairlineStrong else Hairline
     Column(
         Modifier.fillMaxWidth().border(border, frame).clickable(role = Role.Button, onClick = onOpen)
             .semantics {

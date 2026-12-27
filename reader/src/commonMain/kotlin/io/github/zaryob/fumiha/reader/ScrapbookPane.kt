@@ -119,7 +119,7 @@ import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.plane
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
@@ -1009,7 +1009,7 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
     var renameText by remember { mutableStateOf("") }
     var deletingId by remember { mutableStateOf<String?>(null) }
     val notebooks = state.studyNotebooks()
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     val rule = ruleColour()
     val mark = if (tablet) Accent else Ink
     Column(
@@ -1497,7 +1497,7 @@ internal fun TextBox(
     val style = TextStyle(color = Ink, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
     val frame = when {
         phone -> if (selected && !editing) Modifier.background(Paper).border(2.5.dp, Accent) else Modifier
-        editing -> if (colourTablet()) Modifier.raisedBox(shape = ControlShape) else Modifier.border(1.5.dp, Ink, ControlShape)
+        editing -> if (tabletLayout()) Modifier.raisedBox(shape = ControlShape) else Modifier.border(1.5.dp, Ink, ControlShape)
         selected -> Modifier.border(2.5.dp, Ink, ControlShape)
         else -> Modifier
     }

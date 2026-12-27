@@ -90,6 +90,7 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
     }
     if (folders.isEmpty()) return
     Dialog(onDismissRequest = { dispatch("set:lib.legacyLater:true") }) {
+        io.github.zaryob.fumiha.core.ui.UndimmedOnEInk()
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().raisedBox(1.5.dp).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

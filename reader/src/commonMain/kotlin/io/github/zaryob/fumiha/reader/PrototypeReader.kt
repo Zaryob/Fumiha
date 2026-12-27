@@ -1,9 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.phoneLayout
-import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.clipToPage
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
 import androidx.compose.ui.draw.alpha
 import io.github.zaryob.fumiha.core.ui.TitleFont
@@ -155,6 +154,7 @@ import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.formatOneDecimal
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
@@ -522,8 +522,8 @@ private fun ReadingScreen(
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     // Round corners lift the row, and the page with it, so the bars that take its place cover no line either.
     // Wide and low, the window gives the reader one bar down its right edge; the page keeps the
-    // whole height but for a thin status line. An e-ink tablet keeps the bars it has.
-    val sideBar = window.usesSideBar && wearsCloth
+    // whole height but for a thin status line.
+    val sideBar = window.usesSideBar
     // A phone has its own menu for a real book: one panel at the foot and no bar over the page. On
     // its side a bar of the phone's own stands down the edge beside it.
     val phoneMenu = live && phoneReader()
@@ -1097,7 +1097,7 @@ private fun ReadingScreen(
                         Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
-                            .plane(1.5.dp)
+                            .plane(1.5.dp).eInkFrame(1.5.dp)
                             .consumeBackgroundTaps()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1135,7 +1135,7 @@ private fun ReadingScreen(
                         Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
-                            .plane(1.5.dp)
+                            .plane(1.5.dp).eInkFrame(1.5.dp)
                             .consumeBackgroundTaps()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
@@ -1223,7 +1223,7 @@ private fun ReadingScreen(
                 else Box(position.padding(horizontal = 16.dp)
                     .widthIn(max = 560.dp)
                     .heightIn(min = 48.dp)
-                    .plane(1.5.dp).padding(horizontal = 14.dp, vertical = 8.dp)
+                    .plane(1.5.dp).eInkFrame(1.5.dp).padding(horizontal = 14.dp, vertical = 8.dp)
                     .testTag("reader-message"),
                     contentAlignment = Alignment.Center) {
                     Text(message, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -1793,7 +1793,7 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .background(Paper)
             // Narrower than a tablet's page, it has a grey rule there and casts no shadow across it.
-            .then(if (colourTablet()) Modifier.topRule(1.5.dp) else Modifier.risenEdge(1.5.dp))
+            .then(if (tabletLayout()) Modifier.topRule(1.5.dp) else Modifier.risenEdge(1.5.dp))
             .consumeBackgroundTaps()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("reader-goto-bar"),
@@ -1810,8 +1810,8 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .focusRequester(focusRequester)
-                    // A number the book does not have is still framed, on a colour tablet's grey field too.
-                    .then(if (colourTablet() && !invalid) Modifier.plane() else Modifier.background(Paper).border(if (invalid) 2.dp else 1.5.dp, Ink))
+                    // A number the book does not have is still framed, on a tablet's grey field too.
+                    .then(if (tabletLayout() && !invalid) Modifier.plane() else Modifier.background(Paper).border(if (invalid) 2.dp else 1.5.dp, Ink))
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .testTag("reader-goto-input"),
                 singleLine = true,
@@ -1987,7 +1987,7 @@ internal fun SpeechButton(
     ground: Color = Paper,
 ) {
     val shown = if (LocalWindowLayout.current.isPhoneWidth) short else label
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     val accent = io.github.zaryob.fumiha.core.ui.Accent
     Column(
         modifier.fillMaxHeight()

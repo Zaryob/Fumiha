@@ -195,13 +195,12 @@ fun PrototypeTheme(
             LocalRippleConfiguration provides null,
             LocalIndication provides NoIndication,
         ) {
-            // An e-ink tablet keeps the system's sans and its serif headings; the white look has its own face.
-            val own = if (look.clothed) ownFontFamily() else null
+            val own = ownFontFamily()
             CompositionLocalProvider(
                 LocalUiFont provides (own ?: FontFamily.SansSerif),
                 // Where the app's own face has no letters for the language, headings take the system's
-                // sans with the rest: only an e-ink tablet sets them in a serif.
-                LocalTitleFont provides (own ?: if (look.clothed) FontFamily.SansSerif else FontFamily.Serif),
+                // sans with the rest.
+                LocalTitleFont provides (own ?: FontFamily.SansSerif),
             ) {
                 ProvideTextStyle(
                     if (own != null) prototypeBodyTextStyle().copy(fontFamily = own) else prototypeBodyTextStyle(),
@@ -262,7 +261,7 @@ fun Modifier.risenEdge(width: Dp = 1.dp): Modifier = drawIntoEdges { reach ->
  */
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRisenLine(width: Dp) {
     val thick = width.toPx()
-    drawRect(Ink, androidx.compose.ui.geometry.Offset(0f, if (wearsCloth) -thick else 0f), Size(size.width, thick))
+    drawRect(Ink, androidx.compose.ui.geometry.Offset(0f, -thick), Size(size.width, thick))
 }
 
 /** The shadow over what has risen, and its paper on into the strips of the screen it [reach]es. */

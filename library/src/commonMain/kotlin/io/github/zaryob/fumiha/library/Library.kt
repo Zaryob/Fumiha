@@ -1,12 +1,11 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.onThisScreen
-import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.library.resources.*
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +56,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -103,7 +101,6 @@ import io.github.zaryob.fumiha.core.ui.chosenLine
 import io.github.zaryob.fumiha.core.ui.coverDepth
 import io.github.zaryob.fumiha.core.ui.learnBookCloth
 import io.github.zaryob.fumiha.core.ui.ControlShape
-import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -135,8 +132,10 @@ import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import io.github.zaryob.fumiha.core.ui.TrackColour
 import io.github.zaryob.fumiha.core.ui.chosenCloth
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.eInkFrame
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.ruleColour
@@ -780,10 +779,10 @@ private val HERO_COVER_COMPACT = 64.dp
 
 /** The line between the book being read and the last notebook. Two fields of cloth need none. */
 @Composable
-private fun heroRule(): Color = if (!wearsCloth) Ink else Color.Transparent
+private fun heroRule(): Color = if (castsShadow) Color.Transparent else Paper
 
 /**
- * The field of cloth a book or a notebook lies on, on a phone and a colour tablet. It is drawn
+ * The field of cloth a book or a notebook lies on, on a phone and a tablet. It is drawn
  * [before] and [after] the card's own sides, into the room around it, so that nothing is moved.
  */
 internal fun Modifier.clothField(cloth: Cloth?, before: Dp, after: Dp): Modifier = if (cloth == null) this else drawBehind {
@@ -792,7 +791,7 @@ internal fun Modifier.clothField(cloth: Cloth?, before: Dp, after: Dp): Modifier
 
 /**
  * The book being read: its cover, how far it is, and how long the rest takes. On a phone and a
- * colour tablet it lies on the book's own cloth.
+ * tablet it lies on the book's own cloth.
  */
 @Composable
 private fun HeroContinueCard(
@@ -802,8 +801,8 @@ private fun HeroContinueCard(
     val cover = if (compact) HERO_COVER_COMPACT else HERO_COVER
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
-    val cloth = if (!wearsCloth) null else bookCloth(now.id)
-    val words = cloth?.words ?: Ink
+    val cloth = bookCloth(now.id)
+    val words = cloth.words
     MirroredRow(
         modifier.heroCloth(cloth, "waves", before, after).padding(vertical = 14.dp).testTag("home-continue").clickable(
             interactionSource = null, indication = pressTone(), role = Role.Button,
@@ -818,7 +817,7 @@ private fun HeroContinueCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             LibraryText(tr("Okumaya devam et"), size = 13, color = words, maxLines = 1)
             LibraryText(now.t, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = words)
-            Box(Modifier.fillMaxWidth().height(6.dp).then(if (cloth == null) Modifier.border(1.dp, Ink) else Modifier.background(words.copy(alpha = 0.3f)))) {
+            Box(Modifier.fillMaxWidth().height(6.dp).background(words.copy(alpha = 0.3f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(now.p.coerceIn(0, 100) / 100f).background(words))
             }
             val position = now.positionLabel.ifBlank { bookProgress(now) }
@@ -841,8 +840,8 @@ private fun HeroContinueCard(
 private fun HeroNotebookCard(notebook: StudyNotebookView, modifier: Modifier, compact: Boolean = false, before: Dp = 0.dp, after: Dp = 0.dp) {
     val height = if (compact) HERO_COVER_COMPACT else HERO_COVER
     val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
-    val cloth = if (!wearsCloth) null else notebookCloth(cover.color)
-    val words = cloth?.words ?: Ink
+    val cloth = notebookCloth(cover.color)
+    val words = cloth.words
     MirroredRow(
         modifier.heroCloth(cloth, cover.pattern, before, after).padding(vertical = 14.dp).testTag("home-last-notebook").action("noteOpen:${notebook.id}"),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -950,7 +949,7 @@ private fun HomeMoreAction(
 ) {
     val display = tr(label)
     val visibleText = if (LocalLabels.current) display else "···"
-    val line = if (colourTablet()) Accent else Ink
+    val line = if (tabletLayout()) Accent else Ink
     Box(
         Modifier
             .widthIn(min = 48.dp)
@@ -1083,7 +1082,6 @@ private fun BookGrid(
 ) {
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
-    val eInk = !wearsCloth
     Column(
         Modifier.fillMaxWidth().padding(start = dimensions.pad, end = dimensions.pad, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(dimensions.gap),
@@ -1121,7 +1119,7 @@ private fun BookGrid(
                             if (selecting) {
                                 Box(
                                     Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
-                                        .plane(if (isSelected) 2.dp else 1.dp),
+                                        .plane(if (isSelected) 2.dp else 1.dp).eInkFrame(1.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (isSelected) Icon("done", color = Ink)
@@ -1130,9 +1128,9 @@ private fun BookGrid(
                         }
                         // How far the book is read, as a line in its own colour in the gap under the cover.
                         // A book not begun has none.
-                        val read = if (eInk || book.elsewhere) 0 else book.p.coerceIn(0, 100)
+                        val read = if (book.elsewhere) 0 else book.p.coerceIn(0, 100)
                         val cloth = bookCloth(book.id).color
-                        val track = Hairline
+                        val track = TrackColour
                         Column(
                             Modifier.fillMaxWidth().height(dimensions.captionHeight)
                                 .then(if (read > 0) Modifier.drawBehind {
@@ -1197,7 +1195,7 @@ internal fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
     // A small tag held in the cover's corner, as on the device's own shelf: it takes no more of the
     // cover than it must, so a small cover's own title stays readable.
     Box(modifier, contentAlignment = Alignment.TopStart) {
-        Box(Modifier.appearSoftly().background(Ink).padding(horizontal = 5.dp, vertical = 1.dp)) {
+        Box(Modifier.appearSoftly().background(Ink).eInkFrame(1.dp, Paper).padding(horizontal = 5.dp, vertical = 1.dp)) {
             LibraryText(uppercaseLocalized(label), size = 10, bold = true, color = Paper, maxLines = 1, softWrap = false)
         }
     }
@@ -1219,7 +1217,7 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
         },
     ).semantics { if (selected) this.selected = true }
     val chosen = Accent
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     MirroredRow(
         Modifier
             .appearSoftly(rise = 8.dp)
@@ -1271,33 +1269,21 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
 /** A cover that stands for a book kept on another device, paler than those that open. */
 internal fun Modifier.fadedIf(elsewhere: Boolean): Modifier = if (elsewhere) alpha(0.5f) else this
 
-private val coverColors = listOf(
-    Color(0xFFF0D9A8), Color(0xFFDFE6D6), Color(0xFFCFD9E4),
-    Color(0xFFECD5CF), Color(0xFFDCD8C0), Color(0xFFEFE6C8),
-)
-
-private val monoCoverTones = listOf(
-    PaperLift,
-    Paper,
-    Color(0xFFE6E1D6),
-)
-
 @Composable
 internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp) {
     val covers = LocalCatalogCovers.current
-    val eInk = !wearsCloth
     val image = if (covers == null) null else key(book.id) {
         val cover by produceState<ImageBitmap?>(null, covers.revision, book.filename) {
             value = covers.load(book.id)
             // The book's colour is taken from its cover as soon as the cover is there.
-            if (!eInk) learnBookCloth(book.id, value)
+            learnBookCloth(book.id, value)
         }
         cover
     }
     image?.let { img ->
         Box(
             modifier
-                .then(if (eInk) Modifier.background(PaperLift).border(if (tiny) 1.dp else 1.5.dp, Ink) else Modifier.coverDepth().background(PaperLift))
+                .coverDepth().background(PaperLift)
                 .clipToBounds()
                 .clearAndSetSemantics { },
         ) {
@@ -1305,116 +1291,15 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
         }
         return
     }
-    if (!eInk) {
-        // A book without a cover is bound in plain dark cloth, with its name written on it.
-        Column(
-            modifier.coverDepth().background(ClothCoal.onThisScreen().color).clipToBounds().clearAndSetSemantics { }
-                .padding(start = if (tiny) padding else padding + 4.dp, end = padding, top = padding, bottom = padding),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (!tiny) LibraryText(book.f, Modifier.fillMaxWidth(), size = 10, bold = true, color = ClothCoal.words.copy(alpha = 0.72f), maxLines = 1)
-            LibraryText(book.t, Modifier.fillMaxWidth(), size = if (tiny) 9 else 14, bold = true, color = ClothCoal.words, maxLines = if (tiny) 3 else 4)
-            if (!tiny) LibraryText(book.a, Modifier.fillMaxWidth(), size = 11, maxLines = 1, color = ClothCoal.words.copy(alpha = 0.8f))
-        }
-        return
-    }
-    val paper = if (color) coverColors[book.id % coverColors.size] else monoCoverTones[book.id % monoCoverTones.size]
-    val ink = Ink
-    Box(
-        modifier
-            .background(paper)
-            .border(if (tiny) 1.dp else 1.5.dp, Ink)
-            .clipToBounds()
-            .clearAndSetSemantics { },
+    // A book without a cover is bound in plain dark cloth, with its name written on it.
+    Column(
+        modifier.coverDepth().background(ClothCoal.onThisScreen().color).clipToBounds().clearAndSetSemantics { }
+            .padding(start = if (tiny) padding else padding + 4.dp, end = padding, top = padding, bottom = padding),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Subtle physical book spine fold on left edge.
-        if (!tiny) {
-            Box(Modifier.width(3.dp).fillMaxHeight().background(Ink.copy(alpha = 0.08f)))
-        }
-        // Geometric e-ink editorial motif matching 01-kutuphane concept covers.
-        if (!tiny) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 1.2.dp.toPx()
-                val motifColor = Ink.copy(alpha = 0.24f)
-                val w = size.width
-                val h = size.height
-                when (book.id % 6) {
-                    0 -> {
-                        val y1 = h * 0.77f
-                        val y2 = h * 0.85f
-                        drawPath(Path().apply {
-                            moveTo(w * 0.08f, y1)
-                            quadraticTo(w * 0.35f, y1 - h * 0.04f, w * 0.62f, y1)
-                            quadraticTo(w * 0.80f, y1 + h * 0.03f, w * 0.94f, y1 - h * 0.01f)
-                        }, motifColor, style = Stroke(stroke))
-                        drawPath(Path().apply {
-                            moveTo(w * 0.08f, y2)
-                            quadraticTo(w * 0.35f, y2 - h * 0.03f, w * 0.62f, y2)
-                            quadraticTo(w * 0.80f, y2 + h * 0.03f, w * 0.94f, y2)
-                        }, motifColor, style = Stroke(stroke))
-                        drawCircle(motifColor, radius = w * 0.07f, center = Offset(w * 0.74f, h * 0.69f), style = Stroke(stroke))
-                    }
-                    1 -> {
-                        drawRect(motifColor, Offset(w * 0.14f, h * 0.64f), Size(w * 0.72f, h * 0.25f), style = Stroke(stroke * 0.8f))
-                        drawCircle(motifColor, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.765f), style = Stroke(stroke))
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.675f), Offset(w * 0.5f, h * 0.855f), strokeWidth = stroke)
-                    }
-                    2 -> {
-                        drawOval(motifColor, Offset(w * 0.22f, h * 0.68f), Size(w * 0.56f, h * 0.17f), style = Stroke(stroke))
-                        drawCircle(motifColor, radius = 3.dp.toPx(), center = Offset(w * 0.5f, h * 0.765f))
-                        drawCircle(motifColor, radius = 2.dp.toPx(), center = Offset(w * 0.71f, h * 0.70f))
-                    }
-                    3 -> {
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.88f), Offset(w * 0.5f, h * 0.69f), strokeWidth = stroke)
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.78f), Offset(w * 0.34f, h * 0.68f), strokeWidth = stroke)
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.78f), Offset(w * 0.66f, h * 0.68f), strokeWidth = stroke)
-                        drawOval(motifColor, Offset(w * 0.27f, h * 0.64f), Size(w * 0.12f, h * 0.045f), style = Stroke(stroke))
-                        drawOval(motifColor, Offset(w * 0.61f, h * 0.64f), Size(w * 0.12f, h * 0.045f), style = Stroke(stroke))
-                    }
-                    4 -> {
-                        val boxW = w * 0.14f
-                        val startX = w * 0.22f
-                        val y = h * 0.72f
-                        repeat(4) { i ->
-                            drawRect(motifColor, Offset(startX + i * boxW, y), Size(boxW, boxW), style = Stroke(stroke))
-                        }
-                        drawLine(motifColor, Offset(w * 0.64f, y - 10.dp.toPx()), Offset(w * 0.64f, y - 2.dp.toPx()), strokeWidth = stroke)
-                    }
-                    else -> {
-                        drawPath(Path().apply {
-                            moveTo(w * 0.2f, h * 0.71f)
-                            quadraticTo(w * 0.5f, h * 0.82f, w * 0.8f, h * 0.71f)
-                        }, motifColor, style = Stroke(stroke))
-                        drawCircle(motifColor, radius = w * 0.065f, center = Offset(w * 0.5f, h * 0.69f))
-                    }
-                }
-            }
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(if (tiny) 1f else 0.58f)
-                .clipToBounds()
-                .padding(start = if (!tiny) padding + 4.dp else padding, end = padding, top = padding, bottom = if (tiny) padding else 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (!tiny) {
-                LibraryText(book.f, Modifier.fillMaxWidth(), size = 10, bold = true, color = ink.copy(alpha = 0.65f), maxLines = 1)
-            }
-            LibraryText(
-                book.t,
-                Modifier.fillMaxWidth(),
-                size = if (tiny) 9 else 14,
-                bold = true,
-                serif = true,
-                color = ink,
-                maxLines = if (tiny) 3 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!tiny) {
-                LibraryText(book.a, Modifier.fillMaxWidth(), size = 11, bold = false, maxLines = 1, color = ink.copy(alpha = 0.72f))
-            }
-        }
+        if (!tiny) LibraryText(book.f, Modifier.fillMaxWidth(), size = 10, bold = true, color = ClothCoal.words.copy(alpha = 0.72f), maxLines = 1)
+        LibraryText(book.t, Modifier.fillMaxWidth(), size = if (tiny) 9 else 14, bold = true, color = ClothCoal.words, maxLines = if (tiny) 3 else 4)
+        if (!tiny) LibraryText(book.a, Modifier.fillMaxWidth(), size = 11, maxLines = 1, color = ClothCoal.words.copy(alpha = 0.8f))
     }
 }
 
@@ -1465,14 +1350,14 @@ internal fun LibraryText(
     )
 }
 
-/** A rule along the upper edge: ink, and thin grey on a colour tablet. */
+/** A rule along the upper edge: ink, and thin grey on a tablet. */
 @Composable
 internal fun Modifier.topLine(width: Dp, color: Color = ruleColour()): Modifier = drawBehind {
     val stroke = width.toPx()
     drawRect(color, size = Size(size.width, stroke))
 }
 
-/** A rule along the lower edge: ink, and thin grey on a colour tablet. */
+/** A rule along the lower edge: ink, and thin grey on a tablet. */
 @Composable
 internal fun Modifier.bottomLine(width: Dp, color: Color = ruleColour()): Modifier = drawBehind {
     val stroke = width.toPx()

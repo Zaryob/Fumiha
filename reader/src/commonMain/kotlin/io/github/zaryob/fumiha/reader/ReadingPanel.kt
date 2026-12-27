@@ -5,7 +5,6 @@ import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.phoneLayout
-import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.zaryob.fumiha.reader.resources.*
@@ -140,7 +139,7 @@ import io.github.zaryob.fumiha.core.ui.ChosenClothLine
 import io.github.zaryob.fumiha.core.ui.SliderClothRing
 import io.github.zaryob.fumiha.core.ui.SliderLine
 import io.github.zaryob.fumiha.core.ui.chosenCloth
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.BlackSlider
 import io.github.zaryob.fumiha.core.ui.CardShape
@@ -284,7 +283,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     val low = LocalWindowLayout.current.isShortWindow
     // Beside the reader's one bar there is no top bar over the page to keep clear of: the menu
     // may take the page's whole height, so a short list is whole and a long one shows the most of itself.
-    val topBar = if (LocalWindowLayout.current.usesSideBar && wearsCloth) 0.dp else 56.dp
+    val topBar = if (LocalWindowLayout.current.usesSideBar) 0.dp else 56.dp
     val bodyMax = (if (low) viewportHeight - topBar - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     // Over the keyboard a list has what is left under the top bar, and the menu's own buttons make
     // room for it: the search box slid under the bar with what was being typed in it.
@@ -331,8 +330,8 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
         val corner = roundCornerRoom()
         if (!typing) MirroredRow(
             // The rule belongs to the strip: drawn under the panel it scrolled out of sight with a long one.
-            // On a colour tablet the strip lies over the page above it, and casts a soft shadow on it.
-            Modifier.fillMaxWidth().then(if (colourTablet()) Modifier.risenEdge(1.dp) else Modifier.topRule(1.dp)).padding(start = corner / 2, end = corner / 2, bottom = corner)
+            // On a tablet the strip lies over the page above it, and casts a soft shadow on it.
+            Modifier.fillMaxWidth().then(if (tabletLayout()) Modifier.risenEdge(1.dp) else Modifier.topRule(1.dp)).padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (fontScale > 1.3f) 84.dp else 66.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -419,7 +418,7 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
             .action(action)
             // The open page's button is framed, so which one is open does not rest on a bolder word. On a
             // colour tablet it lies on the book's pale cloth.
-            .then(if (active && colourTablet()) Modifier.chosenCloth(Accent) else if (active) Modifier.drawBehind {
+            .then(if (active && tabletLayout()) Modifier.chosenCloth(Accent) else if (active) Modifier.drawBehind {
                 val stroke = 2.dp.toPx()
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(Ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
@@ -428,8 +427,8 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
-        // The look's own sign is two letters; a colour tablet sets them in the menu's heavy type, in the same box.
-        if (icon == "aa" && colourTablet()) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        // The look's own sign is two letters; a tablet sets them in the menu's heavy type, in the same box.
+        if (icon == "aa" && tabletLayout()) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             Text("Aa", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, letterSpacing = (-0.2).sp,
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
         } else Icon(icon, Modifier.size(24.dp), Ink)
@@ -460,8 +459,8 @@ internal fun MenuListRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            // A phone's and a colour tablet's rows are parted by a thin grey rule; an e-ink screen keeps the ink one.
-            .let { if (lastRow) it else it.bottomRule(1.dp, if (phoneLayout()) Hairline else ruleColour()) }
+            // The rows are parted by a thin grey rule.
+            .let { if (lastRow) it else it.bottomRule(1.dp, Hairline) }
             .action(action)
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -470,7 +469,7 @@ internal fun MenuListRow(
         // On a phone a row's name is a little heavier, as the rows of its other lists are.
         Text(label, Modifier.weight(1f).padding(end = 12.dp, top = 6.dp, bottom = 6.dp), color = Ink, fontSize = 15.sp,
             fontWeight = if (phoneLayout()) FontWeight.SemiBold
-            else if (colourTablet()) FontWeight.Medium else null)
+            else if (tabletLayout()) FontWeight.Medium else null)
         Text(trailing, Modifier.widthIn(max = 180.dp), color = InkSecondary, fontSize = 14.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -850,7 +849,7 @@ private fun FrontLightSlider(state: UiState, channel: String, label: String) {
                 pending = null
                 if (it != null) dispatch("boox:setLight:$channel:${it.toInt()}")
             })
-        Box(Modifier.width(76.dp).height(48.dp).then(if (colourTablet()) Modifier.plane() else Modifier.border(1.dp, Ink)), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(76.dp).height(48.dp).then(if (tabletLayout()) Modifier.plane() else Modifier.border(1.dp, Ink)), contentAlignment = Alignment.Center) {
             Text(percent((shown * 100 / max).roundToInt()), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         T("+", "boox:setLight:$channel:${(value + 1).coerceAtMost(max)}", Modifier.width(52.dp), horizontalPadding = 0.dp,
@@ -1011,7 +1010,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             dispatch(if (epub) "epubSeek:${target.roundToInt()}" else "set:r.page:${target.roundToInt()}")
         }
         // Beside the bar of a wide, low window the name and the rail share one line: the page keeps the rest.
-        val oneLine = LocalWindowLayout.current.usesSideBar && wearsCloth
+        val oneLine = LocalWindowLayout.current.usesSideBar
         if (!oneLine) MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             named(Modifier.weight(1f))
         }
@@ -1106,10 +1105,10 @@ internal fun ChapterProgressRail(
     val span = (max - min).coerceAtLeast(1.0)
     val clamped = value.coerceIn(min, max)
     val fraction = ((clamped - min) / span).toFloat().coerceIn(0f, 1f)
-    // On a phone and a colour tablet the part that is read is drawn over the line in the book's colour.
-    val readColor = Accent.takeIf { wearsCloth }
-    // A colour tablet's line is grey under a thumb ringed in the book's colour, as its other sliders are.
-    val tablet = !plain && colourTablet()
+    // On a phone and a tablet the part that is read is drawn over the line in the book's colour.
+    val readColor = Accent
+    // A tablet's line is grey under a thumb ringed in the book's colour, as its other sliders are.
+    val tablet = !plain && tabletLayout()
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -1190,7 +1189,7 @@ internal fun ChapterProgressRail(
             val top = y - 16.dp.toPx()
             marks.forEach { mark ->
                 val x = across(((mark.at - min) / span).coerceIn(0.0, 1.0).toFloat())
-                // On a phone and a colour tablet the marks are the drawn ones: a yellow dot for a highlight, an open square for a note, a diamond for a bookmark.
+                // On a phone and a tablet the marks are the drawn ones: a yellow dot for a highlight, an open square for a note, a diamond for a bookmark.
                 if (readColor != null) {
                     val middle = Offset(x, top + 4.5.dp.toPx())
                     val half = 4.dp.toPx()
@@ -1793,7 +1792,7 @@ internal fun EntryRow(
             .then(if (match.isEmpty()) Modifier.heightIn(min = 50.dp) else Modifier.height(50.dp))
             .background(Paper)
             .then(
-                if (selected && colourTablet()) Modifier.chosenCloth(Accent, ClothEdge.Beside) else if (selected) Modifier.drawBehind {
+                if (selected && tabletLayout()) Modifier.chosenCloth(Accent, ClothEdge.Beside) else if (selected) Modifier.drawBehind {
                     drawRect(Ink, Offset.Zero, Size(3.dp.toPx(), size.height))
                 } else Modifier
             )
@@ -1904,8 +1903,8 @@ internal fun ThemePresetSection(state: UiState, presets: List<Pair<String, Strin
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             presets.forEach { (key, label) ->
-                // Without frames of their own, the chosen theme of a colour tablet still lies on the pale cloth.
-                val onCloth = active == key && !showHeading && colourTablet()
+                // Without frames of their own, the chosen theme of a tablet still lies on the pale cloth.
+                val onCloth = active == key && !showHeading && tabletLayout()
                 T(label, "theme:$key", if (onCloth) Modifier.chosenCloth(Accent) else Modifier, selected = active == key,
                     horizontalPadding = 10.dp, fontSize = 13, outlined = showHeading)
             }
@@ -2176,9 +2175,9 @@ private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
                                 Modifier
                                     .weight(1f)
                                     .heightIn(min = 62.dp)
-                                    // The chosen face is told by a line of the book's cloth on a colour tablet.
+                                    // The chosen face is told by a line of the book's cloth on a tablet.
                                     .then(
-                                        if (selected && colourTablet()) Modifier.bottomRule(ChosenClothLine, Accent)
+                                        if (selected && tabletLayout()) Modifier.bottomRule(ChosenClothLine, Accent)
                                         else Modifier.bottomRule(if (selected) 2.dp else 1.dp),
                                     )
                                     .semantics { this.selected = selected }
@@ -2657,7 +2656,7 @@ private fun RowScope.IndexTab(
 @Composable
 private fun RowScope.ContentsTab(icon: String, label: String, key: String, current: String) {
     val active = key == current
-    val mark = if (colourTablet()) Accent else Ink
+    val mark = if (tabletLayout()) Accent else Ink
     Box(
         Modifier
             .weight(1f)

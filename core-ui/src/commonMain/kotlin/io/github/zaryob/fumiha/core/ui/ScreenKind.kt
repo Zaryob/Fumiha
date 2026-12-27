@@ -6,8 +6,8 @@ import androidx.compose.ui.graphics.Color
 /*
  * What a screen asks before it draws. There are three questions, and each has its own answer:
  *
- *  - which arrangement is drawn: [phoneLayout] for a phone's, whatever its screen is made of, and
- *    [wearsCloth] for the parts that do not ask how large the window is;
+ *  - which arrangement is drawn: [phoneLayout] for a phone's and [tabletLayout] for a tablet's,
+ *    whatever the screen is made of;
  *  - whether a colour is drawn as that colour, [drawsColour], or as what stands for it on black and
  *    white: [onThisScreen] and [greyFor] give that, so no screen makes up its own;
  *  - whether things cast a shadow, [castsShadow], and move, [LocalMotion]: never on e-ink, where a
@@ -26,13 +26,17 @@ fun screenKind(eInk: Boolean, colour: Boolean): ScreenKind = when {
 
 /** Whether this part of the screen is laid out as a phone's: any phone, e-ink or not, held either way or opened out. */
 @Composable
-fun phoneLayout(): Boolean = isPhoneLayout(currentLook, LocalWindowLayout.current)
+fun phoneLayout(): Boolean = isPhoneLayout(LocalWindowLayout.current)
 
 /** The rule behind [phoneLayout]. A window that has not been measured yet is not a phone's. */
-internal fun isPhoneLayout(look: Look, window: WindowLayout): Boolean = look.clothed && window.isSpecified && window.isSmallScreen
+internal fun isPhoneLayout(window: WindowLayout): Boolean = window.isSpecified && window.isSmallScreen
 
-/** Whether the app wears its own face, covers and cloths here; an e-ink tablet does not yet. */
-val wearsCloth: Boolean get() = currentLook.clothed
+/** Whether this part of the screen is laid out as a tablet's, e-ink or not. An opened folding phone is a phone. */
+@Composable
+fun tabletLayout(): Boolean = isTabletLayout(LocalWindowLayout.current)
+
+/** The rule behind [tabletLayout]. A window that has not been measured yet is not a tablet's. */
+internal fun isTabletLayout(window: WindowLayout): Boolean = window.isSpecified && !window.isSmallScreen
 
 /** Whether a colour is drawn as it is; on black-and-white e-ink something stands for it. */
 val drawsColour: Boolean get() = currentLook.colours
@@ -63,18 +67,14 @@ fun greyFor(color: Color): Color = (0.299f * color.red + 0.587f * color.green + 
 /** The grey that stands for this cloth on black-and-white e-ink. */
 fun greyFor(cloth: Cloth): Cloth = greyCloths[cloth] ?: Cloth(greyFor(cloth.color), greyFor(cloth.deep))
 
-/** Whether greys stand for the colours here. An e-ink tablet, which does not wear the cloths yet, draws what it always did. */
-private val takesGreys: Boolean get() = !drawsColour && wearsCloth
-
 /** This colour as the screen in use shows it. */
-fun Color.onThisScreen(): Color = if (!takesGreys) this else greyFor(this)
+fun Color.onThisScreen(): Color = if (drawsColour) this else greyFor(this)
 
 /** This cloth as the screen in use shows it. */
-fun Cloth.onThisScreen(): Cloth = if (!takesGreys) this else greyFor(this)
+fun Cloth.onThisScreen(): Cloth = if (drawsColour) this else greyFor(this)
 
 /**
- * Whether the four highlight colours are four greys here: on every black-and-white e-ink screen, a
- * tablet's too. They have no names there, only their order from the lightest to the darkest.
+ * Whether the four highlight colours are four greys here: on every black-and-white e-ink screen. They have no names there, only their order from the lightest to the darkest.
  */
 val highlightsInGrey: Boolean get() = screenKindNow == ScreenKind.MonoEInk
 

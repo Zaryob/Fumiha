@@ -64,7 +64,7 @@ import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.T
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DEMO_TOUR_END
@@ -554,10 +554,10 @@ private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Mo
     }
 }
 
-/** The ground of the tour's card: a colour tablet's casts a soft shadow, an e-ink screen's stands in its frame. */
+/** The ground of the tour's card. */
 @Composable
 private fun Modifier.tourCardBox(): Modifier =
-    if (colourTablet()) raisedBox(1.5.dp, CardShape) else background(PaperLift, CardShape).border(1.5.dp, Ink, CardShape)
+    if (tabletLayout()) raisedBox(1.5.dp, CardShape) else background(PaperLift, CardShape).border(1.5.dp, Ink, CardShape)
 
 /** The words the one-sentence view shows while the tour's page is being read. */
 private fun UiState.speak(sentence: String): UiState =

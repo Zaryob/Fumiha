@@ -15,7 +15,7 @@ val LocalUiFont = staticCompositionLocalOf<FontFamily> { FontFamily.SansSerif }
 
 /**
  * The face of a screen's headings and of names set large. On e-ink it is the serif they always had;
- * on a phone and a colour tablet it is the app's own face, heavier.
+ * on a phone and a tablet it is the app's own face, heavier.
  */
 val LocalTitleFont = staticCompositionLocalOf<FontFamily> { FontFamily.Serif }
 

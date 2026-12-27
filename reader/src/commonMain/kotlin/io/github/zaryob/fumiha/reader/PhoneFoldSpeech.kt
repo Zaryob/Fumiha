@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.MirroredRow
@@ -79,10 +78,6 @@ import org.jetbrains.compose.resources.stringResource
  * Reading aloud on a phone that folds: the two halves of one that lies half folded on a table, and
  * the small screen on the outside of one that is shut.
  */
-
-/** Whether the folding phone's own forms are drawn. */
-@Composable
-internal fun foldSpeechForm(): Boolean = wearsCloth
 
 /** The paper and the ink of what is drawn beside a page, dark with a night page. */
 private class SpeechTones(night: Boolean) {

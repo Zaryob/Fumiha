@@ -1,7 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.drawRisenLine
-import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
@@ -109,24 +108,17 @@ internal val zoneActions = linkedMapOf(
 
 /** The upper edge of a menu, a panel or a card that rises over the page; see [drawRisen]. */
 internal fun Modifier.risenEdge(thickness: Dp = 1.dp): Modifier = drawIntoEdges { reach ->
-    if (castsShadow) {
-        drawRisen(reach)
-    } else if (wearsCloth) {
-        drawRisenLine(thickness)
-    } else {
-        val line = thickness.toPx()
-        drawLine(Ink, Offset(0f, line / 2), Offset(size.width, line / 2), line)
-    }
+    if (castsShadow) drawRisen(reach) else drawRisenLine(thickness)
 }
 
-/** The rule at the head of a part of the reader: thin grey on a colour tablet, ink elsewhere. */
+/** The rule at the head of a part of the reader: thin grey on a tablet, ink elsewhere. */
 @Composable
 internal fun Modifier.topRule(thickness: Dp = 1.dp, color: Color = ruleColour()): Modifier = drawBehind {
     val line = thickness.toPx()
     drawLine(color, Offset(0f, line / 2), Offset(size.width, line / 2), line)
 }
 
-/** The rule at the foot of a part of the reader: thin grey on a colour tablet, ink elsewhere. */
+/** The rule at the foot of a part of the reader: thin grey on a tablet, ink elsewhere. */
 @Composable
 internal fun Modifier.bottomRule(thickness: Dp = 1.dp, color: Color = ruleColour()): Modifier = drawWithContent {
     drawContent()

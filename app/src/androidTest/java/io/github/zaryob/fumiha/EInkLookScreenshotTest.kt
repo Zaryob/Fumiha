@@ -39,8 +39,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Ten screens as an e-ink tablet shows them, kept as pictures. They are taken before and after a
- * change to the app's look and compared pixel by pixel: on e-ink nothing may differ. The density is
+ * Ten screens as a black-and-white e-ink tablet shows them, kept as pictures. They are taken before
+ * and after a change and compared: what differs must be meant. The density is
  * fixed at 1, so the 930 by 1240 dp scene of a 10 inch tablet fits any emulator's screen whole.
  */
 @RunWith(AndroidJUnit4::class)

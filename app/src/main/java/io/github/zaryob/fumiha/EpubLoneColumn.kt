@@ -10,18 +10,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
- * A chapter often ends in the first of the two columns of a page. On a colour tablet that column is
- * then shown in the middle of the page. The page is not laid out again: its chapter's view is drawn
+ * A chapter often ends in the first of the two columns of a page. On a tablet that column is then
+ * shown in the middle of the page; on e-ink it stays where the page has it. The page is not laid out again: its chapter's view is drawn
  * to the side as it is, and the handwriting's paper with it (see ReadingModel.epubPaper), so every
  * line keeps its breaks, and marks, selection and handwriting stay on their words.
  */
 
 /**
- * Whether a lone column may be moved at all: on a colour tablet lying across, in two columns. A
- * screen that folds keeps its text to one side, where no line lies on the fold.
+ * Whether a lone column may be moved at all: on a [tablet] lying across, in two columns. A screen
+ * that folds keeps its text to one side, where no line lies on the fold.
  */
-internal fun loneColumnMoves(colourTablet: Boolean, landscape: Boolean, twoColumns: Boolean, window: WindowLayout): Boolean =
-    colourTablet && landscape && twoColumns && window.fold == null && window.folds.isEmpty()
+internal fun loneColumnMoves(tablet: Boolean, landscape: Boolean, twoColumns: Boolean, window: WindowLayout): Boolean =
+    tablet && landscape && twoColumns && window.fold == null && window.folds.isEmpty()
 
 /**
  * How far, in pixels, the first column of a page [width] wide lies from the middle. The two columns

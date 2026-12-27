@@ -4,8 +4,7 @@ import androidx.compose.ui.draw.drawBehind
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.castsShadow
-import io.github.zaryob.fumiha.core.ui.wearsCloth
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import kotlin.math.sin
 import kotlin.math.cos
@@ -59,8 +58,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * What stands on the screen while a book is being opened: which book it is, and the way to give it
- * up, which leads back to the library without asking. On a phone and a colour tablet the book's
- * cover lies on its own cloth, and on paper on e-ink; an e-ink tablet has the words alone.
+ * up, which leads back to the library without asking. The book's cover lies on its own
+ * cloth, and on paper on e-ink.
  */
 @Composable
 fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
@@ -69,7 +68,7 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
     val author = book?.a.orEmpty()
     val opening = stringResource(Res.string.reader_opening)
     val giveUp = tr("Vazgeç")
-    if (book == null || !wearsCloth) {
+    if (book == null) {
         Column(
             modifier.fillMaxSize().padding(24.dp).testTag("reader-opening"),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -114,7 +113,7 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
         }
         return
     }
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).then(if (tablet) Modifier.clothWaves(cloth.words) else Modifier).testTag("reader-opening")) {
         // The cover keeps the smaller share of a short window, so the name and the way out stay in view.
         val artHeight = (maxHeight * 0.4f).coerceAtMost(238.dp)

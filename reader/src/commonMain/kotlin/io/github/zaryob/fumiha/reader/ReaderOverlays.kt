@@ -9,7 +9,7 @@ import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.plane
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.reader.resources.*
@@ -288,10 +288,10 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
     }
 }
 
-/** What marks a chosen part of the bar over chosen words: the book's cloth on a colour tablet, a line [thickness] thick elsewhere. */
+/** What marks a chosen part of the bar over chosen words: the book's cloth on a tablet, a line [thickness] thick elsewhere. */
 @Composable
 private fun Modifier.chosenPart(thickness: Dp): Modifier =
-    if (colourTablet()) chosenCloth(Accent) else bottomRule(thickness)
+    if (tabletLayout()) chosenCloth(Accent) else bottomRule(thickness)
 
 @Composable
 internal fun SelectionCard(state: UiState, modifier: Modifier) {
@@ -425,7 +425,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .background(Paper)
-                .border(1.dp, if (colourTablet()) partLine() else Ink)
+                .border(1.dp, if (tabletLayout()) partLine() else Ink)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -486,8 +486,8 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LIVE_NOTE_PAD_HEIGHT)
-                // A sheet of paper lying on the card, where a colour tablet has shadows.
-                .then(if (colourTablet()) Modifier.softRaise() else Modifier.border(1.dp, Ink))
+                // A sheet of paper lying on the card.
+                .then(if (tabletLayout()) Modifier.softRaise() else Modifier.border(1.dp, Ink))
                 // The device's pen engine writes straight into the pad once it knows where it is.
                 .onGloballyPositioned { padBounds = it.boundsInWindow() },
         ) {
@@ -561,7 +561,7 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
                                     Size(size.width - w, size.height - w),
                                     style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
                             }
-                            Text(localLabel, (if (active && colourTablet()) Modifier.chosenCloth(Accent) else Modifier.plane(if (active) 2.dp else 1.dp))
+                            Text(localLabel, (if (active && tabletLayout()) Modifier.chosenCloth(Accent) else Modifier.plane(if (active) 2.dp else 1.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                                 fontSize = 17.sp, color = Ink, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                                 textAlign = TextAlign.Center)
@@ -573,7 +573,7 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
         ReaderHeading(tr("Dokunma bölgeleri"), Modifier.align(Alignment.TopCenter))
         Column((if (beside) Modifier.align(Alignment.BottomEnd).padding(top = 64.dp).width(sideWidth).fillMaxHeight()
             else Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight))
-            .then(if (colourTablet()) Modifier.risenEdge().background(PaperLift) else Modifier.background(PaperLift).topRule())
+            .then(if (tabletLayout()) Modifier.risenEdge().background(PaperLift) else Modifier.background(PaperLift).topRule())
             .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

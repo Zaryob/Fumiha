@@ -19,21 +19,21 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.NightLook
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.bookCloth
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.notebookCloth
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.notebookCover
 
-/** The band of cloth between two pages on a colour tablet. It lies over their edges and takes no room. */
+/** The band of cloth between two pages on a tablet. It lies over their edges and takes no room. */
 private val TabletBinding = 7.dp
 
 /** The cloth line round the handle of an upright divider. */
 private val TabletHandleLine = 3.75.dp
 
 /**
- * The colour of the band between the book and what stands beside it on a colour tablet: the open
+ * The colour of the band between the book and what stands beside it on a tablet: the open
  * notebook's own cloth when that is the page [besideNotebook], and otherwise the book's. Of two books
  * it is the one that stands in the book's place, whichever of them was touched last.
  */
@@ -53,26 +53,26 @@ internal fun splitCloth(state: UiState, besideNotebook: Boolean): Color {
     }
 }
 
-/** The band of [cloth] two pages are bound with on a colour tablet, its middle at [at]. */
+/** The band of [cloth] two pages are bound with on a tablet, its middle at [at]. */
 internal fun DrawScope.tabletBinding(at: Float, stacked: Boolean, cloth: Color) {
     val thick = TabletBinding.toPx()
     if (stacked) drawRect(cloth, Offset(0f, at - thick / 2f), Size(size.width, thick))
     else drawRect(cloth, Offset(at - thick / 2f, 0f), Size(thick, size.height))
 }
 
-/** The divider's handle on a colour tablet: a grey one across the page, one ringed with [cloth] down it. */
+/** The divider's handle on a tablet: a grey one across the page, one ringed with [cloth] down it. */
 internal fun Modifier.tabletHandle(stacked: Boolean, cloth: Color): Modifier {
     val shape = RoundedCornerShape(5.dp)
     return if (stacked) background(Hairline, shape) else background(PaperLift, shape).border(TabletHandleLine, cloth, shape)
 }
 
 /**
- * The head of a half of the status line, see [paneStatusRule]. On a colour tablet the half the open
+ * The head of a half of the status line, see [paneStatusRule]. On a tablet the half the open
  * menu belongs to lies on pale cloth, under a line of it.
  */
 @Composable
 internal fun Modifier.paneStatusHead(marked: Boolean, ink: Color): Modifier {
-    if (!marked || !colourTablet()) return drawBehind { paneStatusRule(marked, ink) }
+    if (!marked || !tabletLayout()) return drawBehind { paneStatusRule(marked, ink) }
     val cloth = Accent
     return drawBehind {
         drawRect(paleCloth(cloth))

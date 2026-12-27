@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -55,14 +54,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-
-// Match the browser system font's control-label widths with the device's sans serif.
-/**
- * The words on a control. The system's sans is set a little wide, as it always was; the app's own
- * face is wide enough as drawn.
- */
-val ControlTextMetrics: TextGeometricTransform
-    get() = TextGeometricTransform(scaleX = if (wearsCloth) 1f else 1.08f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -81,7 +72,6 @@ fun B(
 ) {
     val dispatch = LocalDispatch.current
     val display = tr(label)
-    val textStyle = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics)
     val iconOnly = io && icon != null && !LocalLabels.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -92,7 +82,7 @@ fun B(
     val mark = if (selected) Accent else Ink
     val markHeight = if (selected) chosenLine(2.dp) else 2.dp
     val borderColor = if (disabled) DisabledInk else mark
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     Column(
         modifier = modifier
             .widthIn(min = if (iconOnly) 48.dp else 64.dp)
@@ -139,7 +129,6 @@ fun B(
                 textAlign = TextAlign.Center,
                 fontSize = labelSize.sp,
                 lineHeight = (labelSize + 2).sp,
-                style = textStyle,
             )
         }
         sub?.let {
@@ -151,7 +140,6 @@ fun B(
                 overflow = TextOverflow.Ellipsis,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
-                style = textStyle,
             )
         }
         if (iconOnly && showLabel) ButtonLabel(display) { showLabel = false }
@@ -207,12 +195,12 @@ fun T(
     wrapLabel: Boolean = false,
     outlined: Boolean = true,
     /**
-     * The one thing a screen is there to do. On a phone it is the only filled button, on a colour
-     * tablet a grey plane like the others with its words in bold; on e-ink it has the heavy frame it
-     * always had. It is not read out as "selected".
+     * The one thing a screen is there to do. On a phone it is the only filled button, on a tablet a
+     * grey plane like the others with its words in bold, and on an e-ink tablet in a heavy frame as
+     * well. It is not read out as "selected".
      */
     primary: Boolean = false,
-    /** A main button that is filled with ink on a colour tablet too: the way on from an empty library or a tour step. */
+    /** A main button that is filled with ink on a tablet too: the way on from an empty library or a tour step. */
     inkOnTablet: Boolean = false,
 ) {
     TextControl(
@@ -245,22 +233,22 @@ private fun TextControl(
     wrapLabel: Boolean = false,
     primary: Boolean = false,
     inkOnTablet: Boolean = false,
-    /** One of a colour tablet's choices, which lie side by side on a grey plane drawn under all of them. */
+    /** One of a tablet's choices, which lie side by side on a grey plane drawn under all of them. */
     onPlane: Boolean = false,
 ) {
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val active = (selected || primary || pressed) && !disabled
-    val tablet = colourTablet()
-    // A screen that does not wear the cloth, an e-ink tablet today, frames its main button instead.
-    val filled = primary && !disabled && mainButtonIsInk(!wearsCloth, tablet, inkOnTablet)
+    val tablet = tabletLayout()
+    val main = if (primary && !disabled) mainButton(tablet, inkOnTablet, castsShadow) else null
+    val filled = main == MainButton.Ink
     val foreground = if (disabled) DisabledInk else if (filled) Paper else Ink
     // What is chosen is marked in the book's colour; what is only pressed, and the main button, in ink.
     val mark = if (selected && !primary) Accent else Ink
     val markHeight = if (selected && !primary) chosenLine(2.5.dp) else 2.5.dp
     val borderColor = if (disabled) DisabledInk else mark
-    // On a colour tablet a button is a grey plane, the main one too unless it asks for ink.
+    // On a tablet a button is a grey plane, the main one too unless it asks for ink.
     val grey = outerBorder && !filled && tablet
     Row(
         modifier
@@ -270,6 +258,7 @@ private fun TextControl(
             .then(
                 when {
                     grey -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark)
+                        .then(if (main == MainButton.FramedPlane) Modifier.eInkFrame() else Modifier)
                     onPlane -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark, inset = 0.dp)
                     outerBorder -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
                     active -> Modifier.drawBehind {
@@ -310,7 +299,6 @@ private fun TextControl(
             maxLines = if (wrapLabel) Int.MAX_VALUE else 1,
             textAlign = if (wrapLabel) TextAlign.Center else TextAlign.Start,
             overflow = TextOverflow.Ellipsis,
-            style = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics),
         )
     }
 }
@@ -362,7 +350,7 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
         val density = androidx.compose.ui.platform.LocalDensity.current
         val labels = options.map { tr(it.label) }
-        val style = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics, fontWeight = FontWeight.Bold)
+        val style = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold)
         val bounded = constraints.hasBoundedWidth
         val room = with(density) { ((maxWidth - (options.size - 1).dp) / options.size).toPx() }
         val fits = remember(labels, room, bounded) {
@@ -387,9 +375,9 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
 @Composable
 private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, phone: Boolean, fontSize: Int) {
     // A phone's choices lie side by side on one grey plane; an e-ink screen keeps its framed cells, and
-    // a colour tablet has the plane with cells of the same size, parted by thin grey rules.
+    // a tablet has the plane with cells of the same size, parted by thin grey rules.
     if (phoneLayout()) return PlaneSegmentRow(options, modifier, equalWidths, fontSize)
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     Row(
         modifier
             .plane()
@@ -526,7 +514,7 @@ fun Chip(
     val active = selected || pressed
     val display = tr(label)
     val mark = if (selected) Accent else Ink
-    val tablet = colourTablet()
+    val tablet = tabletLayout()
     val rule = ruleColour()
     Row(
         modifier
@@ -617,7 +605,7 @@ private fun PlaneSegmentRow(options: List<Choice>, modifier: Modifier, equalWidt
 }
 
 /**
- * A button of a colour tablet: a grey plane without a frame, on pale cloth over a line of [mark]
+ * A button of a tablet: a grey plane without a frame, on pale cloth over a line of [mark]
  * where it is chosen, and a tone darker while it is pressed.
  */
 private fun Modifier.greyButton(selected: Boolean, pressed: Boolean, mark: Color, inset: Dp = 2.dp): Modifier =

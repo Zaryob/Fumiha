@@ -43,7 +43,7 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
-import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_split_closes
 import io.github.zaryob.fumiha.reader.resources.reader_split_divider
@@ -79,7 +79,7 @@ fun splitDragCloses(bookShare: Float): SplitPage? = when {
  * go would close a page, that page is covered and says so. [content] receives the geometry and the
  * two pane modifiers, so the caller can place the page, the page beside it and anything else that
  * has to stay clear of the hinge. [sideBinds] says the page beside the book is bound in a cloth of
- * its own down the edge it shares with the book, so no band is laid there. On a colour tablet the
+ * its own down the edge it shares with the book, so no band is laid there. On a tablet the
  * divider is a band of [cloth]; without one it stays a thin line, grey there and [lineColor] elsewhere.
  * [ring] is the colour round the handle of an upright one.
  */
@@ -115,7 +115,7 @@ fun SplitPanes(
         val bound = geometry.hinge <= 0.dp && if (stacked) selectionMenuIsSheet() else phoneOpened() || !geometry.pinned && phoneOnSide()
         val ownBand = sideBinds && bound && !stacked && bookFirst
         val bandRoom = if (bound && !stacked && !ownBand) Modifier.padding(start = PhoneBindingUpright) else Modifier
-        val tablet = colourTablet() && !bound
+        val tablet = tabletLayout() && !bound
         val line = if (tablet) Hairline else lineColor
         fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
         content(
@@ -227,7 +227,7 @@ private fun BoxScope.SplitDivider(
     lineColor: androidx.compose.ui.graphics.Color,
     /** The divider is a phone's band of cloth: across the page it has a rounder and larger handle, down the page the band itself is the handle. */
     bound: Boolean,
-    /** The divider is a colour tablet's: its handle is painted in cloth. */
+    /** The divider is a tablet's: its handle is painted in cloth. */
     tablet: Boolean,
     ring: androidx.compose.ui.graphics.Color,
     onDragShare: (Float?) -> Unit,
