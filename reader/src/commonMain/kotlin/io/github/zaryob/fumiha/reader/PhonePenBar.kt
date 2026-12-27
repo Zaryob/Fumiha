@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.DisabledInk
+import io.github.zaryob.fumiha.core.ui.FoldHalves
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -76,6 +77,10 @@ private val PhonePenColumnWidth = 64.dp
 
 /** How much of the page's foot the bar takes with its row of pens. */
 internal val PhonePenRoom = PhonePenStripHeight + PhonePenRowHeight
+
+/** The same where it is laid out now: on an opened phone the pens and the strip share one row. */
+@Composable
+internal fun phonePenRoom(): Dp = if (phoneOpened()) PhonePenStripHeight else PhonePenRoom
 
 /** What the phone's pen bar shows and is told: the same for a book's page and for a notebook's. */
 internal class PhonePen(
@@ -184,7 +189,11 @@ private fun PenStripCell(
  * while there is neither, as with the eraser out and its choices shut.
  */
 @Composable
-internal fun PhonePenAbove(pen: PhonePen, tallest: Dp, modifier: Modifier = Modifier, dock: String? = null) {
+internal fun PhonePenAbove(
+    pen: PhonePen, tallest: Dp, modifier: Modifier = Modifier, dock: String? = null,
+    /** False where the row stands beside the strip and not over it. */
+    row: Boolean = true,
+) {
     val dispatch = LocalDispatch.current
     val open = pen.panel != null
     // The way back shuts what is open over the strip before it lays the pen down.
@@ -202,7 +211,7 @@ internal fun PhonePenAbove(pen: PhonePen, tallest: Dp, modifier: Modifier = Modi
                 else -> PhoneToolSheet(pen, dock)
             }
         }
-        if (pen.panel != "style" && pen.panel != "eraser" && !pen.toolsOpen) PhonePenRow(pen)
+        if (row && pen.panel != "style" && pen.panel != "eraser" && !pen.toolsOpen) PhonePenRow(pen)
     }
 }
 
@@ -327,16 +336,30 @@ internal fun PhonePenBar(
         modifier.fillMaxWidth().registerOverlayBounds(pen.name).fallenEdge().background(PaperTint)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     ) {
-        PhonePenStrip(pen, upright = false)
-        PhonePenAbove(pen, room, dock = dock.takeIf { docks })
+        PenStripWithRow(pen)
+        PhonePenAbove(pen, room, dock = dock.takeIf { docks }, row = !phoneOpened())
     } else Box(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         // What the page keeps clear of is the same whatever is open: it does not move as a sheet comes and goes.
-        Spacer(Modifier.fillMaxWidth().height(PhonePenRoom + roundCornerRoom()).then(barModifier))
+        Spacer(Modifier.fillMaxWidth().height(phonePenRoom() + roundCornerRoom()).then(barModifier))
         Column(Modifier.fillMaxWidth().registerOverlayBounds(pen.name).risenEdge()) {
-            PhonePenAbove(pen, room, dock = dock.takeIf { docks })
-            PhonePenStrip(pen, upright = false, Modifier.background(PaperTint).padding(bottom = roundCornerRoom()))
+            PhonePenAbove(pen, room, dock = dock.takeIf { docks }, row = !phoneOpened())
+            PenStripWithRow(pen, roundCornerRoom())
         }
     }
+}
+
+/** The strip across an upright phone, and on an opened one what goes with it before the fold and the strip after it. */
+@Composable
+private fun PenStripWithRow(pen: PhonePen, corner: Dp = 0.dp) {
+    val strip = @Composable { PhonePenStrip(pen, upright = false, Modifier.background(PaperTint).padding(bottom = corner)) }
+    if (!phoneOpened()) return strip()
+    FoldHalves(
+        Modifier.background(Paper),
+        first = {
+            Box(Modifier.fillMaxWidth().height(PhonePenStripHeight), contentAlignment = Alignment.Center) { PhonePenRow(pen) }
+        },
+        second = strip,
+    )
 }
 
 /** The bar down one edge of an upright phone, with its saved pens and its sheets on the page's side. */

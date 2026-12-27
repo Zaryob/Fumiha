@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import androidx.compose.ui.semantics.role
 import io.github.zaryob.fumiha.core.ui.intoEdges
+import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 
@@ -524,8 +525,8 @@ private fun ReadingScreen(
     // A side bar already takes the status line out of the page's height, so the page reserves
     // nothing for it; everywhere else the status row keeps its full height.
     val statusHeight = if (status && !sideBar) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
-    // On an upright phone a second book and a translation are tabs over the foot line, each on the whole page.
-    val tabs = if (fullNotebook) null else phoneSplitTabs(state, live, readers)
+    // On an upright phone a second book and a translation are tabs over the foot line, each on the whole page; opened out it has room for both.
+    val tabs = if (fullNotebook || window.isOpenedPhone) null else phoneSplitTabs(state, live, readers)
     val footerHeight = statusHeight + if (tabs != null && !tabs.choosing) PhoneSplitTabsHeight else 0.dp
     val toolOpen = state.s("r.tool.mode").isNotEmpty()
     // Where a phone that folds in three already stands the index in a panel of its own, choosing
@@ -709,7 +710,7 @@ private fun ReadingScreen(
                 // right, and the book keeps the middle.
                 ThreePanelPanes(
                     modifier = Modifier.fillMaxSize(),
-                    left = { contentsPane -> ContentsSheet(state, book, contentsPane, embedded = true) },
+                    left = { contentsPane -> if (phoneMenu) PhoneFoldIndex(state, book, contentsPane) else ContentsSheet(state, book, contentsPane, embedded = true) },
                     book = { bookPane ->
                         Box(bookPane.shutsMenu(menuUp, shutMenus)) {
                             renderPage(Modifier.fillMaxSize(), footerHeight)
@@ -720,6 +721,8 @@ private fun ReadingScreen(
                                 ReadingStatus(
                                     state,
                                     Modifier.align(Alignment.BottomCenter).testTag("three-panel-status"),
+                                    // A panel is as narrow as a phone: the way into the menu and the page are all it has room for.
+                                    middle = if (phoneMenu) "" else null,
                                 )
                             }
                         }
@@ -784,7 +787,9 @@ private fun ReadingScreen(
                 // its handle between them, and under each its own half of the status line. Two
                 // pages of one book are one thing on screen, so one line runs under both.
                 // Under a phone's book and notebook it runs too: the sheet has no line of its own.
-                val across = state.sideAcross() || (phoneNotebook && !sidePhone)
+                // An opened phone has room for a line of the book's own, under its page alone.
+                val ownLine = phoneNotebook && window.isOpenedPhone
+                val across = state.sideAcross() || (phoneNotebook && !sidePhone && !ownLine)
                 // The rows give way to a mark's tools, and their room stays: the pages keep their lines.
                 val room = status && (!sideBar || sideHalves)
                 val rows = room && !toolOpen
@@ -792,7 +797,7 @@ private fun ReadingScreen(
                 // Stacked, only the lower page reaches the screen's rounded corners.
                 val bookCorner = if (splitHorizontal || splitSwap) corner else 0.dp
                 val sideCorner = if (splitHorizontal || !splitSwap) corner else 0.dp
-                val bookFooter = if (room && !across) PaneStatusHeight + bookCorner else 0.dp
+                val bookFooter = if (room && !across) (if (ownLine) STATUS_ROW_HEIGHT else PaneStatusHeight) + bookCorner else 0.dp
                 val closeSide = sideCloseAction(state)
                 // Beside a notebook only the book's page moves down for the menu's bar, and only
                 // where it stands under it: the notebook's sheet keeps its place and its size.
@@ -849,7 +854,8 @@ private fun ReadingScreen(
                     Box(bookSurface.clipToBounds().then(bookMoves)) {
                         renderPage(Modifier.fillMaxSize(), bookFooter)
                         if (splitNotebook) notebook(Modifier.fillMaxSize().padding(bottom = bookFooter), "source")
-                        if (rows && !across) {
+                        if (rows && ownLine) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), middle = "")
+                        else if (rows && !across) {
                             ReadingStatus(state, Modifier.align(Alignment.BottomCenter), half = book.t,
                                 marked = menu && !state.menuOnSide(), corner = bookCorner, clearOf = penBarBounds)
                         }
@@ -1188,7 +1194,7 @@ private fun ReadingScreen(
             // On a phone the crop's own sheet stands in for the hint and lies over the page's foot.
             val cropSheet = state.b("r.pdf.cropSelect") && phoneReader()
             if (cropSheet) PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter))
-            val penFoot = if (phonePen && !sidePhone && !menuUp && phonePenDock(state.s("r.pen.dock"), state.fabSide()) == "bottom") PhonePenRoom + roundCornerRoom() else 0.dp
+            val penFoot = if (phonePen && !sidePhone && !menuUp && phonePenDock(state.s("r.pen.dock"), state.fabSide()) == "bottom") phonePenRoom() + roundCornerRoom() else 0.dp
             val message = (if (cropSheet) "" else tr(state.s("msg"))).ifEmpty {
                 if (showFillHint && !menuUp && !phonePen && state.penPanel() == null) stringResource(Res.string.reader_pen_fill_hint) else ""
             }
@@ -1696,7 +1702,7 @@ private fun ReadingStatus(
         horizontalArrangement = Arrangement.spacedBy(if (clockLine) 10.dp else 12.dp),
     ) {
         // On a phone the middle takes what the two ends leave, on two lines: cut short, it lost the time left.
-        val phone = !LocalWindowLayout.current.isWideWidth
+        val phone = phoneLine || !LocalWindowLayout.current.isWideWidth
         val end = if (phone) Modifier else Modifier.weight(1f)
         // Until the menu has been opened once, the line says where it is, in the place of the chapter.
         val hint = state.b("r.menuHint")

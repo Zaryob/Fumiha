@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.layout.onSizeChanged
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
+import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.reader.resources.reader_note_hand
 import io.github.zaryob.fumiha.reader.resources.reader_note_keyboard
 import io.github.zaryob.fumiha.reader.resources.reader_note_show
@@ -1134,11 +1135,11 @@ fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit)
 @Composable
 private fun sheetCloth(state: UiState): Cloth? = if (selectionMenuLies()) bookCloth(state.i("r.book")) else LocalCloth.current
 
-/** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone that is not an e-ink one. */
+/** Whether what is done with chosen words is a sheet across the foot of the screen: on an upright phone that is not an e-ink one, and on one that is opened out, however it is held. */
 @Composable
 fun selectionMenuIsSheet(): Boolean {
     val window = io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current
-    return io.github.zaryob.fumiha.core.ui.currentLook.shadows && window.isSmallScreen && window.heightDp > window.widthDp
+    return io.github.zaryob.fumiha.core.ui.currentLook.shadows && (window.isOpenedPhone || window.isSmallScreen && window.heightDp > window.widthDp)
 }
 
 /** Whether the menu for chosen words lies across the foot of the screen: on any phone that is not an e-ink one, on its side too. */
@@ -1195,6 +1196,7 @@ private fun PhoneSelectionSheet(
             .verticalScroll(rememberScrollState()),
     ) {
         val lying = phoneOnSide()
+        val opened = phoneOpened()
         // A name whose reading aloud can be mended heads the sheet, with the way to do it beside it.
         if (spokenNameLabel != null && !lying) Row(
             Modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, rule).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -1222,14 +1224,14 @@ private fun PhoneSelectionSheet(
             val colorLabels = listOf(Res.string.tools_sel_yellow, Res.string.tools_sel_blue, Res.string.tools_sel_green, Res.string.tools_sel_pink)
             // A mark shows the colour it has; words not marked yet show the one they would get.
             val chosen = if (state.s("r.tool.mode") == "annotation") state.i("r.tool.color", -1) else state.i("r.hlc")
-            Row(place.padding(start = if (lying) 14.dp else 16.dp, top = if (lying) 0.dp else 10.dp, end = 4.dp, bottom = if (lying) 0.dp else 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (lying) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(place.padding(start = if (lying) 14.dp else 16.dp, top = if (lying || opened) 0.dp else 10.dp, end = 4.dp, bottom = if (lying || opened) 0.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (lying || opened) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
                     val active = chosen == index
                     val label = stringResource(colorLabels[index])
                     Box(
                         // Shown as the mark it leaves on the page: the colour laid thinly on the paper.
-                        Modifier.weight(1f).height(if (lying) 34.dp else 36.dp).background(Paper).background(color.copy(alpha = .45f))
+                        Modifier.weight(1f).height(if (lying || opened) 34.dp else 36.dp).background(Paper).background(color.copy(alpha = .45f))
                             .then(if (active) Modifier.border(3.dp, line) else Modifier)
                             .testTag("selection-color-$index")
                             .semantics { contentDescription = label; if (active) selected = true }
@@ -1252,7 +1254,12 @@ private fun PhoneSelectionSheet(
                 Box(Modifier.width(1.dp).fillMaxHeight().background(rule))
                 colours(Modifier.weight(.54f))
             }
-        } else {
+        } else if (opened && state.color) io.github.zaryob.fumiha.core.ui.FoldHalves(
+            // On an opened phone the marks lie before the fold and their colours after it.
+            align = Alignment.CenterVertically,
+            first = { marks(Modifier.fillMaxWidth().height(58.dp)) },
+            second = { colours(Modifier.fillMaxWidth()) },
+        ) else {
             marks(Modifier.fillMaxWidth().height(52.dp))
             if (state.color) {
                 if (!existing) Text(stringResource(Res.string.reader_sel_colour_hint), Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
@@ -1283,10 +1290,10 @@ private fun PhoneSelectionSheet(
         // On its side the phone has no height for that head: the way to mend the reading stands among the rest.
         val cells = if (lying && spokenNameLabel != null) deeds + Triple("pen", stringResource(Res.string.reader_word_fix_reading), "ttsName") else deeds
         val tags = mapOf("ttsName" to "selection-action-ttsName", "noteTool" to "selection-action-noteTool", "copySelection" to "selection-action-copySelection", "ttsHere" to "selection-listen")
-        Column(Modifier.fillMaxWidth().onSizeChanged { signsHeight = it.height }.background(signsGround).padding(vertical = if (lying) 0.dp else 4.dp)) {
-            val across = if (lying) cells.size else 4
+        Column(Modifier.fillMaxWidth().onSizeChanged { signsHeight = it.height }.background(signsGround).padding(vertical = if (lying || opened) 0.dp else 4.dp)) {
+            val across = if (lying || opened) cells.size else 4
             cells.chunked(across).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(if (lying) 62.dp else 60.dp)) {
+                Row(Modifier.fillMaxWidth().height(if (lying || opened) 62.dp else 60.dp)) {
                     row.forEach { (icon, label, action) ->
                         val tag = when {
                             action.startsWith("scrapAdd") -> "selection-add-notebook"

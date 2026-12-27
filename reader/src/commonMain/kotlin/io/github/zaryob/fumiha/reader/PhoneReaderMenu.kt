@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.focus.focusRequester
+import io.github.zaryob.fumiha.core.ui.FoldHalves
 import io.github.zaryob.fumiha.core.ui.Hairline
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.fillMaxSize
@@ -142,6 +143,7 @@ internal fun PhoneReaderMenu(
     val moreSub = state.s("r.more")
     val low = LocalWindowLayout.current.isShortWindow
     val lying = phoneOnSide()
+    val opened = phoneOpened()
     // No bar stands over the page, so a list may take all the height the strip under it leaves.
     val bodyMax = (if (low) viewportHeight - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
@@ -189,9 +191,9 @@ internal fun PhoneReaderMenu(
         val onSide = state.menuOnSide()
         if (panel.isEmpty()) {
             // Only two pages laid out together with a line under each have halves to say again; a notebook's bare sheet and two tabs have none.
-            if (state.sideKind() == "doc" && !state.sideAcross() && !(state.besideReader() && selectionMenuIsSheet())) MenuPageHalves(state, book)
+            if (state.sideKind() == "doc" && !state.sideAcross() && !(state.besideReader() && selectionMenuIsSheet() && !opened)) MenuPageHalves(state, book)
             if (lying && !onSide) PhoneMenuPlace(state, book, penShown = false, ink = ink, lying = true)
-            else if (!onSide) PhoneMenuPlace(state, book, penShown, ink)
+            else if (!onSide) PhoneMenuPlace(state, book, penShown, ink, opened = opened)
             else {
                 // On its side the phone has these in its bar and in the strip.
                 if (!lying) PhoneActionRow(state, penShown = false, bookmark = false, ink = ink)
@@ -208,7 +210,7 @@ internal fun PhoneReaderMenu(
             // The typefaces and the spacing are lists too: their rows stand one on the other.
             val list = (panel == "more" && moreSub != PLACE_PAGE) || panel == "notebook" ||
                 (panel == "look" && moreSub.substringAfterLast('/') in setOf("fonts", "spacing", "pdfTone", "typography", "themes", "pdfTurn", ENCODING_PAGE))
-            // The first page of a flowing book's look is rows from edge to edge.
+            // The first page of a flowing book's look is rows from edge to edge, and two halves on an opened phone.
             val frontLook = !onSide && panel == "look" && moreSub.isEmpty() && flow && !book.fixed
             val panelBox = when {
                 // Whatever the keyboard leaves, the strip under the list keeps its own height.
@@ -245,7 +247,8 @@ internal fun PhoneReaderMenu(
             return@Column
         }
         val corner = roundCornerRoom()
-        if (strip) MirroredRow(
+        if (strip && opened && !onSide) PhoneFoldStrip(state, panel, lookOpen = false, penShown, ink, if (night) NightStrip else PaperTint, corner)
+        else if (strip) MirroredRow(
             Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
                 .padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),
@@ -281,6 +284,8 @@ private fun PhoneMenuPlace(
     state: UiState, book: DemoBook, penShown: Boolean, ink: Color,
     /** On a phone on its side the name, the line through the book and the page stand in one row. */
     lying: Boolean = false,
+    /** On an opened phone the way back and the chapter stand before the fold, the line through the book after it. */
+    opened: Boolean = false,
 ) {
     val epub = state.b("r.epub")
     val page = state.screenPage
@@ -338,14 +343,14 @@ private fun PhoneMenuPlace(
         if (state.b("r.statusClock")) Text(deviceStatusText(), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
             fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
-    if (!lying) MirroredRow(
+    if (!lying && !opened) MirroredRow(
         Modifier.fillMaxWidth().height(36.dp).padding(start = 18.dp, end = 18.dp, top = 4.dp).testTag("reader-menu-title"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         named(Modifier.weight(1f))
         clock()
     }
-    if (!lying) PhoneActionRow(state, penShown, bookmark = true, ink = ink)
+    if (!lying && !opened) PhoneActionRow(state, penShown, bookmark = true, ink = ink)
     // The page follows the thumb once it rests for a moment, so the reader sees where they are
     // heading without the page being redrawn for every step of the drag.
     LaunchedEffect(preview) {
@@ -355,7 +360,7 @@ private fun PhoneMenuPlace(
     }
     var typing by remember(state.i("r.book")) { mutableStateOf(false) }
     val typeHint = stringResource(Res.string.reader_frame_type_page)
-    MirroredRow(
+    val placeRow: @Composable () -> Unit = { MirroredRow(
         // The box a number is typed in is drawn in ink on paper, whatever the page's colours are.
         Modifier.fillMaxWidth().background(if (typing) Paper else Color.Transparent).heightIn(min = if (lying) 46.dp else 48.dp)
             .padding(start = if (lying) 18.dp else 10.dp, end = 18.dp),
@@ -403,7 +408,20 @@ private fun PhoneMenuPlace(
             }
             if (lying) clock()
         }
-    }
+    } }
+    if (!opened) return placeRow()
+    FoldHalves(
+        align = Alignment.CenterVertically,
+        first = {
+            MirroredRow(Modifier.fillMaxWidth().height(50.dp).padding(start = 10.dp, end = 16.dp).testTag("reader-menu-title"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PhoneAction(tr("Kitaplık"), "lib", ink, stripTextSize(15), icon = "back", word = true)
+                Text(chapterText, Modifier.weight(1f), color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont, textAlign = TextAlign.End,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                clock()
+            }
+        },
+        second = { placeRow() },
+    )
 }
 
 private const val PHONE_RAIL_FOLLOW_MS = 350L
@@ -483,17 +501,26 @@ private fun PhoneAction(
 
 /** One of the four in the strip under the menu: an icon over its word, framed while its page is open. */
 @Composable
-private fun PhoneStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, tag: String, ink: Color) {
+internal fun PhoneStripButton(
+    icon: String, label: String, action: String, active: Boolean, modifier: Modifier, tag: String, ink: Color,
+    /** The page has what this button sets, as a bookmark: it stands on a line in the book's colour. */
+    marked: Boolean = false,
+) {
+    val line = Accent
     Column(
         modifier
             .fillMaxHeight()
             .testTag(tag)
-            .semantics { selected = active; contentDescription = label }
+            .semantics { selected = active || marked; contentDescription = label }
             .action(action)
             .then(if (active) Modifier.drawBehind {
                 val stroke = 2.dp.toPx()
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
+            } else Modifier)
+            .then(if (marked) Modifier.drawBehind {
+                val thick = 4.dp.toPx()
+                drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
             } else Modifier)
             .padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -506,7 +533,7 @@ private fun PhoneStripButton(icon: String, label: String, action: String, active
         } else Icon(icon, Modifier.size(23.dp), ink)
         Text(
             label, color = ink, fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13), lineHeight = stripTextSize(16),
-            fontFamily = UiFont, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            fontFamily = UiFont, fontWeight = if (active || marked) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false,
             textAlign = TextAlign.Center,
         )
     }

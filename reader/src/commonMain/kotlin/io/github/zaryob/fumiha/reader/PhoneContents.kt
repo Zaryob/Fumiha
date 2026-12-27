@@ -118,10 +118,14 @@ internal fun noteKinds(type: String): List<String> = type.split(',').filter { it
  * contents; only the rows are the phone's.
  */
 @Composable
-internal fun ColumnScope.PhoneIndexPage(state: UiState, book: DemoBook) {
+internal fun ColumnScope.PhoneIndexPage(
+    state: UiState, book: DemoBook,
+    /** The list stands beside the book on a phone that folds in three, and has no cross to shut it. */
+    standing: Boolean = false,
+) {
     val toc = state.s("r.toc").let { if (it == "ink") "notes" else it }
     if (toc == "find") {
-        PhoneSearch(state, book)
+        PhoneSearch(state, book, close = if (standing) "set:r.toc:toc" else "panel:toc")
         return
     }
     val lists = indexLists(state, book, toc)
@@ -143,8 +147,10 @@ internal fun ColumnScope.PhoneIndexPage(state: UiState, book: DemoBook) {
         }
         if (lying) PhoneSideIndexHead(tr("İçindekiler"), close = "panel:toc", tabs)
         else {
-            PhoneIndexHead(tr("İçindekiler"), close = "panel:toc")
-            PhoneIndexTabs(gap = 22, height = 48) { tabs() }
+            PhoneIndexHead(tr("İçindekiler"), close = "panel:toc".takeUnless { standing }) {
+                if (standing && state.b("r.searchSupported")) PhoneHeadWord(tr("Ara"), "set:r.toc:find", "index-search")
+            }
+            PhoneIndexTabs(gap = if (standing) 20 else 22, height = if (standing) 46 else 48) { tabs() }
         }
     }
     Column(Modifier.fillMaxWidth()) { if (toc == "notes" && !lists.selectMode) PhoneNotesBar(state, lists) }
@@ -167,7 +173,7 @@ internal fun ColumnScope.PhoneIndexPage(state: UiState, book: DemoBook) {
                     toc == "notes" && entry.snippet != null -> EntryRow(entry.label, entry.detail, entry.action ?: "jump:${entry.page}", entry.icon,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp), handwriting = entry.snippet)
                     toc == "notes" -> PhoneNoteRow(state, entry, lists.selectMode)
-                    else -> PhoneChapterRow(entry)
+                    else -> PhoneChapterRow(entry, standing)
                 }
             }
             // What was deleted is said on a card over the foot of the list; the last row is not left under it.
@@ -183,7 +189,7 @@ internal fun ColumnScope.PhoneIndexPage(state: UiState, book: DemoBook) {
 
 /** The page's name in heavy type, what is done with the whole list beside it, and the cross that shuts it. */
 @Composable
-private fun PhoneIndexHead(title: String, close: String, heavy: Boolean = false, actions: @Composable () -> Unit = {}) {
+private fun PhoneIndexHead(title: String, close: String?, heavy: Boolean = false, actions: @Composable () -> Unit = {}) {
     val shut = tr("Kapat")
     MirroredRow(
         Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp).testTag("index-head"),
@@ -193,7 +199,7 @@ private fun PhoneIndexHead(title: String, close: String, heavy: Boolean = false,
             fontWeight = if (heavy) FontWeight.Black else FontWeight.ExtraBold, letterSpacing = if (heavy) (-0.4).sp else 0.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
-        Box(
+        if (close != null) Box(
             Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.action(close, role = Role.Button),
             contentAlignment = Alignment.Center,
         ) { Icon("close", Modifier.size(22.dp), Ink) }
@@ -304,9 +310,15 @@ private fun PhoneSideChapter(entry: Entry?, modifier: Modifier) {
 
 /** A chapter: its own name in the book's face, the one being read in heavy type with a word under it, and its page at the end. */
 @Composable
-private fun PhoneChapterRow(entry: Entry) {
+private fun PhoneChapterRow(
+    entry: Entry,
+    /** In the list standing beside the book the one being read lies on a wash of the book's colour, and needs no words for it. */
+    standing: Boolean = false,
+) {
+    val line = Accent
     MirroredRow(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomRule(1.dp, Hairline)
+        Modifier.fillMaxWidth().heightIn(min = if (standing) 58.dp else 60.dp).bottomRule(1.dp, Hairline)
+            .then(if (standing && entry.selected) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
             .semantics { selected = entry.selected }
             .action(entry.action ?: "jump:${entry.page}")
             .padding(start = 20.dp + 16.dp * entry.indent, end = 20.dp),
@@ -317,7 +329,7 @@ private fun PhoneChapterRow(entry: Entry) {
                 fontFamily = if (entry.selected) UiFont else BookWords,
                 fontWeight = if (entry.selected) FontWeight.ExtraBold else FontWeight.Medium,
                 letterSpacing = if (entry.selected) (-0.2).sp else 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (entry.selected) Text(stringResource(Res.string.reader_here_now), color = Ink, fontSize = 13.sp, lineHeight = 16.sp,
+            if (entry.selected && !standing) Text(stringResource(Res.string.reader_here_now), color = Ink, fontSize = 13.sp, lineHeight = 16.sp,
                 fontWeight = FontWeight.Medium, fontFamily = UiFont)
         }
         Text(entry.pageText.ifEmpty { entry.detail }, color = InkSecondary, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
@@ -685,7 +697,7 @@ private fun PhoneFilterChapter(label: String, count: String, action: String, cho
  * the reader's own marks.
  */
 @Composable
-private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook) {
+private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook, close: String) {
     val dispatch = LocalDispatch.current
     val focus = LocalFocusManager.current
     val query = state.s("r.find")
@@ -708,9 +720,9 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook) {
                 height = height, weight = FontWeight.SemiBold, onDone = { dispatch("searchBook") })
         }
     }
-    if (lying) PhoneSideSearchHead(close = "panel:toc") { field(Modifier.weight(1f).typingLine(), 46) }
+    if (lying) PhoneSideSearchHead(close = close) { field(Modifier.weight(1f).typingLine(), 46) }
     else {
-        PhoneIndexHead(tr("Kitapta ara"), close = "panel:toc", heavy = true)
+        PhoneIndexHead(tr("Kitapta ara"), close = close, heavy = true)
         Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 4.dp)) { field(Modifier.fillMaxWidth(), 52) }
     }
     // A touch on anything under the box puts the keyboard away first, so what was found is in sight.
