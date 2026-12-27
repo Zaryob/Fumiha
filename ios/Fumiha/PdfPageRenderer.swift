@@ -660,9 +660,21 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if !scrollView.isHidden, let opened = currentOpenedDocument {
-            renderCustomIfNeeded(document: opened)
+        guard let opened = currentOpenedDocument, !bounds.isEmpty else { return }
+        // A book's first update can come before the view has a size and so show nothing. A page
+        // this view draws itself (cropped, toned, a comic) is then drawn here, at its first layout.
+        if scrollView.isHidden {
+            let drawnHere: Bool = switch opened {
+            case .pdf: currentOptions.needsCustomRender
+            case .cbz, .cbr, .djvu: true
+            case .flow: false
+            }
+            if drawnHere {
+                pdfView.isHidden = true
+                scrollView.isHidden = false
+            }
         }
+        if !scrollView.isHidden { renderCustomIfNeeded(document: opened) }
     }
 
     func update(
