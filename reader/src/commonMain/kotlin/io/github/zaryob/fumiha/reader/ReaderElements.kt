@@ -6,7 +6,6 @@ import io.github.zaryob.fumiha.core.ui.drawRisen
 import io.github.zaryob.fumiha.reader.resources.*
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +65,7 @@ import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.SheetTopShape
 import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
+import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.uppercaseLocalized
@@ -249,8 +249,7 @@ internal fun ReaderField(
         },
         modifier
             .heightIn(min = 48.dp)
-            .background(Paper)
-            .border(1.dp, Ink)
+            .plane()
             .semantics { contentDescription = localLabel },
         textStyle = style,
         cursorBrush = SolidColor(Ink),

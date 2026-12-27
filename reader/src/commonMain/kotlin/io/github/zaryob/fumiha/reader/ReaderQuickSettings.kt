@@ -57,6 +57,8 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.Toggle
 import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlin.math.roundToInt
 
@@ -115,7 +117,7 @@ private fun SettingRow(label: String, trailing: @Composable () -> Unit) {
 @Composable
 private fun ToolGridBox(title: String, tools: List<Tool>, reorder: Boolean, disabled: Boolean) {
     Column(
-        Modifier.fillMaxWidth().border(1.5.dp, Ink).padding(12.dp),
+        Modifier.fillMaxWidth().border(1.5.dp, ruleColour()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, color = InkSecondary, fontSize = 14.sp)
@@ -179,8 +181,7 @@ private fun ToolCell(tool: Tool, modifier: Modifier, lifted: Boolean, disabled: 
     Column(
         modifier
             .height(CellHeight)
-            .background(Paper)
-            .then(if (lifted) Modifier.border(2.dp, Ink) else Modifier)
+            .then(if (lifted) Modifier.raisedBox(2.dp) else Modifier.background(Paper))
             .semantics { contentDescription = label }
             .action("qbt:${tool.key}", enabled = !disabled, role = Role.Button)
             .padding(horizontal = 4.dp, vertical = 8.dp),

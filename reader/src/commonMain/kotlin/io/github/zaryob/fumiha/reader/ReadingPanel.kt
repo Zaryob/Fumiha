@@ -128,6 +128,9 @@ import io.github.zaryob.fumiha.state.shownPageOf
 import io.github.zaryob.fumiha.state.shownPages
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.B
+import io.github.zaryob.fumiha.core.ui.plane
+import io.github.zaryob.fumiha.core.ui.ClothEdge
+import io.github.zaryob.fumiha.core.ui.ChosenClothLine
 import io.github.zaryob.fumiha.core.ui.SliderClothRing
 import io.github.zaryob.fumiha.core.ui.SliderLine
 import io.github.zaryob.fumiha.core.ui.chosenCloth
@@ -322,7 +325,8 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
         val corner = roundCornerRoom()
         if (!typing) MirroredRow(
             // The rule belongs to the strip: drawn under the panel it scrolled out of sight with a long one.
-            Modifier.fillMaxWidth().topRule(1.dp).padding(start = corner / 2, end = corner / 2, bottom = corner)
+            // On a colour tablet the strip lies over the page above it, and casts a soft shadow on it.
+            Modifier.fillMaxWidth().then(if (colourTablet()) Modifier.risenEdge(1.dp) else Modifier.topRule(1.dp)).padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (fontScale > 1.3f) 84.dp else 66.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -408,8 +412,8 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
             .semantics { selected = active; contentDescription = label }
             .action(action)
             // The open page's button is framed, so which one is open does not rest on a bolder word. On a
-            // colour tablet it lies on the book's pale cloth, under the rule that runs over all four.
-            .then(if (active && colourTablet()) Modifier.chosenCloth(Accent).topRule(1.dp) else if (active) Modifier.drawBehind {
+            // colour tablet it lies on the book's pale cloth.
+            .then(if (active && colourTablet()) Modifier.chosenCloth(Accent) else if (active) Modifier.drawBehind {
                 val stroke = 2.dp.toPx()
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(Ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
@@ -455,7 +459,8 @@ internal fun MenuListRow(
         if (icon != null) Icon(icon, Modifier.padding(end = 14.dp).size(24.dp), Ink)
         // On a phone a row's name is a little heavier, as the rows of its other lists are.
         Text(label, Modifier.weight(1f).padding(end = 12.dp, top = 6.dp, bottom = 6.dp), color = Ink, fontSize = 15.sp,
-            fontWeight = if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) FontWeight.SemiBold else null)
+            fontWeight = if (currentLook.shadows && LocalWindowLayout.current.isSmallScreen) FontWeight.SemiBold
+            else if (colourTablet()) FontWeight.Medium else null)
         Text(trailing, Modifier.widthIn(max = 180.dp), color = InkSecondary, fontSize = 14.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -835,7 +840,7 @@ private fun FrontLightSlider(state: UiState, channel: String, label: String) {
                 pending = null
                 if (it != null) dispatch("boox:setLight:$channel:${it.toInt()}")
             })
-        Box(Modifier.width(76.dp).height(48.dp).border(1.dp, Ink), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(76.dp).height(48.dp).then(if (colourTablet()) Modifier.plane() else Modifier.border(1.dp, Ink)), contentAlignment = Alignment.Center) {
             Text(percent((shown * 100 / max).roundToInt()), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         T("+", "boox:setLight:$channel:${(value + 1).coerceAtMost(max)}", Modifier.width(52.dp), horizontalPadding = 0.dp,
@@ -1260,8 +1265,7 @@ internal fun RowScope.InlinePageBox(
         modifier = Modifier
             .width(88.dp)
             .heightIn(min = 48.dp)
-            .background(Paper)
-            .border(1.5.dp, Ink)
+            .plane(1.5.dp)
             .focusRequester(requester)
             .onFocusChanged {
                 if (it.isFocused) focused = true else if (focused) onDone()
@@ -1770,7 +1774,7 @@ internal fun EntryRow(
             .then(if (match.isEmpty()) Modifier.heightIn(min = 50.dp) else Modifier.height(50.dp))
             .background(Paper)
             .then(
-                if (selected) Modifier.drawBehind {
+                if (selected && colourTablet()) Modifier.chosenCloth(Accent, ClothEdge.Beside) else if (selected) Modifier.drawBehind {
                     drawRect(Ink, Offset.Zero, Size(3.dp.toPx(), size.height))
                 } else Modifier
             )
@@ -1881,7 +1885,10 @@ internal fun ThemePresetSection(state: UiState, presets: List<Pair<String, Strin
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             presets.forEach { (key, label) ->
-                T(label, "theme:$key", selected = active == key, horizontalPadding = 10.dp, fontSize = 13, outlined = showHeading)
+                // Without frames of their own, the chosen theme of a colour tablet still lies on the pale cloth.
+                val onCloth = active == key && !showHeading && colourTablet()
+                T(label, "theme:$key", if (onCloth) Modifier.chosenCloth(Accent) else Modifier, selected = active == key,
+                    horizontalPadding = 10.dp, fontSize = 13, outlined = showHeading)
             }
         }
         if (editingSlot != null) {
@@ -2150,7 +2157,11 @@ private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
                                 Modifier
                                     .weight(1f)
                                     .heightIn(min = 62.dp)
-                                    .bottomRule(if (selected) 2.dp else 1.dp, Ink)
+                                    // The chosen face is told by a line of the book's cloth on a colour tablet.
+                                    .then(
+                                        if (selected && colourTablet()) Modifier.bottomRule(ChosenClothLine, Accent)
+                                        else Modifier.bottomRule(if (selected) 2.dp else 1.dp),
+                                    )
                                     .semantics { this.selected = selected }
                                     .action("set:r.f.family:$key")
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -2550,6 +2561,7 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
         "find" -> tr("Kitapta ara")
         else -> tr("İçindekiler")
     }
+    val edge = ruleColour()
     Column(
         modifier
             .then(if (!embedded && wide) Modifier.fillMaxWidth(.5f) else Modifier.fillMaxWidth())
@@ -2561,7 +2573,7 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
                 // The fold beside an embedded panel is the divider; a sheet draws its own edge.
                 if (embedded) return@drawBehind
                 val line = 1.5.dp.toPx()
-                drawRect(Ink, Offset(size.width - line, 0f), Size(line, size.height))
+                drawRect(edge, Offset(size.width - line, 0f), Size(line, size.height))
             }
             .consumeBackgroundTaps()
             .testTag(if (embedded) "reader-contents-panel" else "reader-contents"),
@@ -2626,6 +2638,7 @@ private fun RowScope.IndexTab(
 @Composable
 private fun RowScope.ContentsTab(icon: String, label: String, key: String, current: String) {
     val active = key == current
+    val mark = if (colourTablet()) Accent else Ink
     Box(
         Modifier
             .weight(1f)
@@ -2633,7 +2646,7 @@ private fun RowScope.ContentsTab(icon: String, label: String, key: String, curre
             .semantics { selected = active; contentDescription = label }
             .action("set:r.toc:$key", role = Role.Tab)
             .then(if (active) Modifier.drawBehind {
-                drawRect(Ink, Offset(size.width * .3f, size.height - 3.dp.toPx()), Size(size.width * .4f, 3.dp.toPx()))
+                drawRect(mark, Offset(size.width * .3f, size.height - 3.dp.toPx()), Size(size.width * .4f, 3.dp.toPx()))
             } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
