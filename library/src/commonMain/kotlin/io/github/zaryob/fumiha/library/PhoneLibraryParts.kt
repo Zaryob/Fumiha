@@ -364,8 +364,8 @@ internal fun PhoneChosenBox(chosen: Boolean, modifier: Modifier = Modifier) {
 internal fun PhoneHomeBar(chosen: String) {
     val dispatch = LocalDispatch.current
     MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).height(64.dp).testTag("phone-home-bar")) {
-        // Tapping the one that is open does nothing, except for the library, which goes back to its first page.
-        PhoneHomeTab("books", tr("Kitaplık"), chosen == "library") { dispatch("lib") }
+        // Tapping the one that is open does nothing, except for the library, whose long page goes back to its top.
+        PhoneHomeTab("books", tr("Kitaplık"), chosen == "library") { if (chosen == "library") shelfToTop() else dispatch("lib") }
         PhoneHomeTab("notes", tr("Defterler"), chosen == "notes") { if (chosen != "notes") dispatch("notesIndex") }
         PhoneHomeTab("search", tr("Ara"), chosen == "search") { if (chosen != "search") dispatch("go:search") }
         PhoneHomeTab("menu", tr("Diğer"), chosen == "more") {

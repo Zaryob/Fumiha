@@ -99,7 +99,11 @@ internal fun UiState.phoneTab(): String? = when (s("screen")) {
 private object ShelfPlaces {
     private val places = mutableMapOf<String, LazyListState>()
     fun of(list: String): LazyListState = places.getOrPut(list) { LazyListState() }
+    fun toTop() = listOf("all", "list").forEach { places[it]?.requestScrollToItem(0) }
 }
+
+/** Takes the library's own list back to the book being read. */
+internal fun shelfToTop() = ShelfPlaces.toTop()
 
 /** The library on a phone held upright: one long page of books, and the pages its sheets have become. */
 @Composable

@@ -51,7 +51,6 @@ import io.github.zaryob.fumiha.core.ui.localizedNameComparator
 import io.github.zaryob.fumiha.core.ui.outsideTap
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.tr
-import io.github.zaryob.fumiha.core.ui.veil
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -431,7 +430,7 @@ internal fun PhoneFolderQuestion(state: UiState) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // A touch beside the question is its "no": the folder is not watched unless that is asked for.
     Box(Modifier.fillMaxSize().testTag("folder-scan-offer")) {
-        Box(Modifier.fillMaxSize().veil().outsideTap { dispatch("set:folders.askScan:false") })
+        Box(Modifier.fillMaxSize().outsideTap { dispatch("set:folders.askScan:false") })
         PhoneQuestion(stringResource(Res.string.catalog_folder_scan_title), stringResource(Res.string.catalog_folder_scan_help),
             Modifier.align(Alignment.BottomCenter).consumeBackgroundTaps()) {
             PhoneButton(stringResource(Res.string.catalog_folder_scan_no), "set:folders.askScan:false", Modifier.weight(1f))
