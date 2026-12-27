@@ -793,7 +793,8 @@ private fun HeroContinueCard(
     now: DemoBook, color: Boolean, minutesLeft: Int?, guess: Boolean, modifier: Modifier, compact: Boolean = false,
     before: Dp = 0.dp, after: Dp = 0.dp,
 ) {
-    val cover = if (compact) HERO_COVER_COMPACT else HERO_COVER
+    val room = if (compact) HERO_COVER_COMPACT else HERO_COVER
+    val cover = if (!compact && tabletLayout()) TABLET_HERO_BOOK else coverSize(room * 0.72f, room)
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
     val cloth = bookCloth(now.id)
@@ -804,11 +805,11 @@ private fun HeroContinueCard(
         ) {
             BookOpening.start(now, color, images)
             dispatch("open:${now.id}")
-        },
+        }.heightIn(min = room),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookCover(now, color, with(BookOpening) { Modifier.height(cover).width(cover * 0.72f).coverPlace(now.id) }, tiny = compact, padding = 6.dp)
+        BookCover(now, color, with(BookOpening) { Modifier.size(cover).coverPlace(now.id) }, tiny = compact, padding = 6.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             LibraryText(tr("Okumaya devam et"), size = 13, color = words, maxLines = 1)
             LibraryText(now.t, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = words)
@@ -1077,6 +1078,7 @@ private fun BookGrid(
 ) {
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
+    val cover = coverSize(dimensions.coverHeight * 0.72f, dimensions.coverHeight)
     Column(
         Modifier.fillMaxWidth().padding(start = dimensions.pad, end = dimensions.pad, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(dimensions.gap),
@@ -1102,14 +1104,13 @@ private fun BookGrid(
                             BookCover(
                                 book, color,
                                 with(BookOpening) {
-                                    Modifier.width(dimensions.coverHeight * 0.72f).fillMaxHeight().selectionOutline(isSelected).coverPlace(book.id).fadedIf(book.elsewhere)
+                                    Modifier.size(cover).selectionOutline(isSelected).coverPlace(book.id).fadedIf(book.elsewhere)
                                 },
-                                padding = dimensions.coverHeight * 0.052f,
+                                padding = cover.height * 0.052f,
                             )
                             if (!selecting) {
                                 // On another device's book it stands low: the cover drawn for it has its title at the top.
-                                val corner = if (book.elsewhere) Alignment.BottomStart else Alignment.TopStart
-                                ReadingStateTag(book, Modifier.align(corner).width(dimensions.coverHeight * 0.72f))
+                                ReadingStateTag(book, Modifier.size(cover))
                             }
                             if (selecting) {
                                 Box(
@@ -1129,8 +1130,10 @@ private fun BookGrid(
                         Column(
                             Modifier.fillMaxWidth().height(dimensions.captionHeight)
                                 .then(if (read > 0) Modifier.drawBehind {
-                                    val wide = (dimensions.coverHeight * 0.72f).toPx()
-                                    val top = Offset(0f, 3.dp.toPx())
+                                    val wide = cover.width.toPx()
+                                    // Held to the cover's own foot, which on a tablet is above the caption.
+                                    val foot = cover.height.roundToPx() - dimensions.coverHeight.roundToPx()
+                                    val top = Offset(0f, foot + 3.dp.toPx())
                                     drawRect(track, top, Size(wide, 4.dp.toPx()))
                                     drawRect(cloth, top, Size(wide * read / 100f, 4.dp.toPx()))
                                 } else Modifier)
@@ -1213,6 +1216,7 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
     ).semantics { if (selected) this.selected = true }
     val chosen = Accent
     val tablet = tabletLayout()
+    val cover = coverSize(46.dp, 64.dp)
     MirroredRow(
         Modifier
             .appearSoftly(rise = 8.dp)
@@ -1230,7 +1234,7 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        BookCover(book, color, with(BookOpening) { Modifier.height(64.dp).width(46.dp).coverPlace(book.id).fadedIf(book.elsewhere) }, tiny = true, padding = 4.dp)
+        BookCover(book, color, with(BookOpening) { Modifier.size(cover).coverPlace(book.id).fadedIf(book.elsewhere) }, tiny = true, padding = 4.dp)
         Column(Modifier.weight(1f)) {
             LibraryText(book.t, size = 17, bold = true, serif = true, maxLines = if (search) 2 else 1, color = Ink)
             val author = if (search || book.series.isEmpty()) book.a else "${book.a} · ${book.series} ${book.sn}"
