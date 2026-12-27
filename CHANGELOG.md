@@ -4,6 +4,16 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.10 — 2026-12-27
+
+On a folding phone:
+
+- Opened out, the app wears the phone's look laid over the two halves: in the library the book being read and the shelves are on the left and the books on the right; settings show their list and the chosen page side by side.
+- The reader's menu, the look page, what is done with chosen words and the pen's bar each lie in one row across both halves.
+- A notebook beside a book has its pages one under the other and its own bar at the foot, with a cloth band between book and notebook. With three panes the contents stand at the left.
+- Half folded and listening, the sentence being read is on the upper half and the keys are on the lower half.
+- The outer screen shows the book being read with "Listen from where you stopped" and "Open the book".
+
 ## v1.2.9 — 2026-12-27
 
 On a phone:
