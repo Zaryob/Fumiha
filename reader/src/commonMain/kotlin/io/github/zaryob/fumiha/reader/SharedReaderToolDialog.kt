@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.reader.resources.reader_translate_to
+import io.github.zaryob.fumiha.reader.resources.reader_translate_from
 import androidx.compose.ui.focus.focusRequester
 import io.github.zaryob.fumiha.reader.resources.reader_name_hint_short
 import io.github.zaryob.fumiha.reader.resources.reader_name_how
@@ -483,7 +485,38 @@ fun SharedReaderToolCard(
                 if (pickingSide != null) {
                     val side = pickingSide!!
                     val activeCode = if (side == "src") src else dst
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // On a phone's sheet the languages are a list to scroll, the one in use on a wash of the book's colour.
+                    if (sheet) {
+                        val line = io.github.zaryob.fumiha.core.ui.Accent
+                        val rule = io.github.zaryob.fumiha.core.ui.Hairline
+                        Text(stringResource(if (side == "src") Res.string.reader_translate_from else Res.string.reader_translate_to), color = Ink, fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont)
+                        Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                            TRANSLATION_LANGUAGES.forEach { lang ->
+                                val chosen = activeCode == lang.code
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                        .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind {
+                                            drawRect(line, Offset.Zero, androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height))
+                                        } else Modifier)
+                                        .drawBehind {
+                                            val s = 1.dp.toPx()
+                                            drawLine(rule, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
+                                        }
+                                        .testTag("translate-lang-${lang.code}").semantics { if (chosen) selected = true }
+                                        .clickable(role = Role.RadioButton) {
+                                            pickingSide = null
+                                            dispatch("translateLang:$side:${lang.code}")
+                                        }.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(languageName(lang.code).ifBlank { lang.label }, Modifier.weight(1f), color = Ink, fontSize = 16.sp,
+                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
+                                    if (chosen) Icon("done", Modifier.size(20.dp), Ink)
+                                }
+                            }
+                        }
+                    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TRANSLATION_LANGUAGES.forEach { lang ->
                             Box(
                                 Modifier

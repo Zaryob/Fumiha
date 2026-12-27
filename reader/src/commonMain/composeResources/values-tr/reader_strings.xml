@@ -75,6 +75,8 @@
     <string name="reader_speech_voice">Ses</string>
     <string name="reader_speech_back">Geri</string>
     <string name="reader_speech_ahead">İleri</string>
+    <string name="reader_translate_from">Hangi dilden?</string>
+    <string name="reader_translate_to">Hangi dile?</string>
     <string name="reader_here_now">Şu an buradasın</string>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
     <string name="reader_you_are_here_position">buradasın · Sayfa %1$d</string>
