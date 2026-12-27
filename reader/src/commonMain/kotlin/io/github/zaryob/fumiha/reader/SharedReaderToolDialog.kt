@@ -1290,7 +1290,7 @@ fun SharedSpokenNameHost(
         Dialog(onDismissRequest = { dispatch("dismissTool") }) { SharedSpokenNameCard(state, dispatch) }
         return
     }
-    Dialog(onDismissRequest = { dispatch("dismissTool") }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { dispatch("dismissTool") }, properties = sheetWindow()) {
         inWindow()
         Box(
             Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dispatch("dismissTool") }
