@@ -1,0 +1,473 @@
+package io.github.zaryob.fumiha.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.Hairline
+import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.TitleFont
+import io.github.zaryob.fumiha.core.ui.UiFont
+import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.library.resources.*
+import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.screenSleepMinutes
+import io.github.zaryob.fumiha.state.screenStay
+import io.github.zaryob.fumiha.state.screenStayMinutes
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * One thing on a page of settings. What has a [name] is found by searching for it; a part's name or
+ * a block of words has none. Drawn among the search's finds it is given its page's name as its note.
+ */
+private class PhoneSetting(val name: String = "", val note: String = "", val draw: @Composable (note: String) -> Unit)
+
+/** One page of settings: its [key] is what `set.page` holds while it is open. */
+private class PhoneSettingsPage(val key: String, val title: String, val about: String, val settings: List<PhoneSetting>)
+
+private fun row(name: String, note: String = "", action: String, icon: String? = null, value: String = "", arrow: Boolean = true, high: Boolean = false) =
+    PhoneSetting(name, note) { PhoneRow(name, it, action, icon, value, arrow, low = if (high) 70.dp else LocalPhoneRowHeight.current) }
+
+private fun part(name: String) = PhoneSetting { PhonePart(name) }
+
+private fun UiState.switch(name: String, path: String, note: String = ""): PhoneSetting =
+    PhoneSetting(name, note) { PhoneSwitchRow(name, path, b(path), it) }
+
+private fun UiState.choice(name: String, path: String, vararg options: Pair<String, String>, note: String = ""): PhoneSetting =
+    PhoneSetting(name, note) { words ->
+        val dispatch = LocalDispatch.current
+        PhoneChoiceBlock(name, words) { PhoneChoices(options.map { (key, label) -> PhoneChoice(label, key == s(path)) { dispatch("set:$path:$key") } }) }
+    }
+
+private fun UiState.steps(name: String, path: String, min: Double, max: Double, step: Double, unit: String = "") =
+    PhoneSetting(name) { PhoneStepRow(name, path, n(path), min, max, step, unit) }
+
+/**
+ * The settings on a phone: a list of pages, each a short list of its own, and a search over all of
+ * them. On a phone lying on its side the pages stand beside what the open one holds.
+ */
+@Composable
+internal fun PhoneSettingsScreen(state: UiState, modifier: Modifier) {
+    val open = state.s("set.page")
+    val query = state.s("set.q")
+    val pages = phoneSettingsPages(state)
+    val message = tr(state.s("msg"))
+    BoxWithConstraints(modifier.fillMaxSize().background(Paper).imePadding()) {
+        val page = pages.firstOrNull { it.key == open.substringBefore('/') }
+        if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
+            val shown = page ?: pages.first()
+            Column(Modifier.width(280.dp).fillMaxHeight()) {
+                PhoneHead(tr("Ayarlar"))
+                PhoneSettingsSearch(query)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    pages.forEach { PhoneRow(it.title, action = "set:set.page:${it.key}", arrow = false, chosen = it.key == shown.key && query.isBlank()) }
+                }
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                if (message.isNotEmpty()) PhoneSettingsMessage(message)
+                if (query.isNotBlank()) PhoneSettingsFinds(pages, query) else PhoneSettingsBody(state, shown, open)
+            }
+        } else if (page == null) Column(Modifier.fillMaxSize()) {
+            PhoneHead(tr("Ayarlar"))
+            PhoneSettingsSearch(query)
+            if (message.isNotEmpty()) PhoneSettingsMessage(message)
+            if (query.isNotBlank()) PhoneSettingsFinds(pages, query)
+            else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("settings-pages")) {
+                pages.forEach { PhoneRow(it.title, it.about, "set:set.page:${it.key}", low = 68.dp) }
+            }
+        } else Column(Modifier.fillMaxSize()) {
+            PhoneHead(when (open) {
+                "library/folders" -> stringResource(Res.string.phone_folders)
+                "about/sources" -> stringResource(Res.string.phone_open_sources)
+                else -> page.title
+            })
+            if (message.isNotEmpty()) PhoneSettingsMessage(message)
+            PhoneSettingsBody(state, page, open)
+        }
+    }
+}
+
+/** What just came of something done on these pages. */
+@Composable
+private fun PhoneSettingsMessage(words: String) = Box(Modifier.fillMaxWidth().background(PaperTint).padding(horizontal = PhoneSide, vertical = 10.dp)) {
+    PhoneText(words, 14f, 18f, weight = FontWeight.Medium)
+}
+
+/** The open page's own list, or the shorter list one of its rows opens. */
+@Composable
+private fun ColumnScope.PhoneSettingsBody(state: UiState, page: PhoneSettingsPage, open: String) {
+    // Every page starts at its top, wherever the one before it was left.
+    key(open) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("settings-page")) {
+            when (open) {
+                "library/folders" -> PhoneFolders(state)
+                "about/sources" -> {
+                    PhoneRow(stringResource(Res.string.phone_licence_texts), action = "showLicenses:thirdParty")
+                    usedLibraries.forEach { (name, licence) -> PhoneRow(name, tr(licence)) }
+                }
+                else -> page.settings.forEach { it.draw(it.note) }
+            }
+        }
+    }
+}
+
+/** Every setting whose name, words or page has the [query] in it, each as it stands on its own page. */
+@Composable
+private fun ColumnScope.PhoneSettingsFinds(pages: List<PhoneSettingsPage>, query: String) {
+    val text = query.trim()
+    val finds = pages.flatMap { page -> page.settings.filter { it.name.isNotEmpty() }.map { page to it } }
+        .filter { (page, setting) -> "${setting.name} ${setting.note} ${page.title}".contains(text, ignoreCase = true) }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        if (finds.isEmpty()) PhoneText(tr("Eşleşen ayar yok."), 15f, 22f, Modifier.padding(horizontal = PhoneSide, vertical = 18.dp))
+        else CompositionLocalProvider(LocalPhoneRowHeight provides 70.dp) {
+            finds.forEach { (page, setting) -> key(page.key, setting.name) { setting.draw(page.title) } }
+        }
+    }
+}
+
+/** Where a setting is looked for by its name; the rule under it is the first row's upper edge. */
+@Composable
+private fun PhoneSettingsSearch(query: String) {
+    val dispatch = LocalDispatch.current
+    val hint = tr("Ayarlarda ara")
+    val clear = tr("Temizle")
+    // The field keeps its own text so the cursor stays put while the state is written on each key.
+    var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    LaunchedEffect(query) { if (query != input.text) input = TextFieldValue(query, TextRange(query.length)) }
+    Box(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, bottom = 13.dp)) {
+        BasicTextField(
+            input,
+            {
+                val changed = it.text != input.text
+                input = it
+                if (changed) dispatch("set:set.q:${it.text}")
+            },
+            Modifier.fillMaxWidth().background(PaperTint).semantics { contentDescription = hint },
+            singleLine = true,
+            textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont),
+            cursorBrush = SolidColor(Ink),
+            decorationBox = { field ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon("search", Modifier.size(20.dp), Ink)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (input.text.isEmpty()) PhoneText(hint, 17f, 24f, color = InkSecondary, maxLines = 1)
+                        field()
+                    }
+                    if (input.text.isNotEmpty()) Box(
+                        Modifier.size(48.dp).semantics { contentDescription = clear }.testTag("query-clear").clickable(role = Role.Button) {
+                            input = TextFieldValue("")
+                            dispatch("set:set.q:")
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon("close", Modifier.size(20.dp), Ink) }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun phoneSettingsPages(state: UiState): List<PhoneSettingsPage> = listOf(
+    PhoneSettingsPage(
+        "library", tr("Kitaplık"),
+        stringResource(if (showsRemovedBooks(state.catalog)) Res.string.phone_home_library else Res.string.phone_home_library_short),
+        phoneLibrarySettings(state),
+    ),
+    PhoneSettingsPage("reading", tr("Okuma görünümü"), stringResource(Res.string.phone_home_reading), listOf(
+        state.steps(tr("Yazı boyutu"), "r.f.size", 12.0, 36.0, 1.0),
+        state.steps(tr("Satır aralığı"), "r.f.line", 1.0, 2.2, 0.05),
+        state.switch(stringResource(Res.string.phone_hyphen), "r.a.hyph"),
+        state.switch(stringResource(Res.string.phone_own_style), "r.a.nopub"),
+        row(tr("Yazı tipi klasörü"), state.s("r.f.customName").ifEmpty { stringResource(Res.string.phone_font_files) }, "importFont", value = tr("Seç")),
+    )),
+    PhoneSettingsPage(
+        "touch", tr("Dokunma ve tuşlar"),
+        stringResource(if (showsVolumeKeys(state.catalog)) Res.string.phone_home_touch else Res.string.phone_home_touch_short),
+        phoneTouchSettings(state),
+    ),
+    PhoneSettingsPage(
+        "screen", stringResource(Res.string.phone_screen),
+        stringResource(if (showsSleepTimer(state.catalog)) Res.string.phone_home_screen else Res.string.phone_home_screen_short),
+        phoneScreenSettings(state),
+    ),
+    PhoneSettingsPage("speech", tr("Sesli okuma"), stringResource(Res.string.phone_home_speech), listOf(
+        state.steps(tr("Hız"), "r.speed", 0.5, 3.0, 0.1, "×"),
+        row(tr("Ses"), action = "ttsVoices", value = voiceLabel(state)),
+    )),
+    PhoneSettingsPage("words", tr("Sözlük ve notlar"), stringResource(Res.string.phone_home_words), phoneWordSettings(state)),
+    PhoneSettingsPage("sync", stringResource(Res.string.phone_sync_title), phoneSyncAbout(state), phoneSyncSettings(state)),
+    PhoneSettingsPage("about", tr("Hakkında"), stringResource(Res.string.phone_home_about), phoneAboutSettings(state)),
+)
+
+@Composable
+private fun phoneLibrarySettings(state: UiState): List<PhoneSetting> {
+    val folders = state.catalog?.sources.orEmpty()
+    return listOfNotNull(
+        row(stringResource(Res.string.phone_folders), action = "set:set.page:library/folders",
+            value = pluralStringResource(Res.plurals.phone_folder_count, folders.size, folders.size)).takeIf { folders.isNotEmpty() },
+        row(stringResource(Res.string.catalog_add_folder), action = "catalog:import", icon = "plus"),
+        row(stringResource(Res.string.phone_pick_book), action = "catalog:openFile", icon = "page"),
+        row(stringResource(Res.string.phone_calibre), action = "openCalibre", icon = "books"),
+        state.switch(tr("Açılışta klasörleri tara"), "opt.autoScan"),
+        row(stringResource(Res.string.phone_scan_now), action = "catalog:refresh", icon = "refresh", arrow = false),
+        row(stringResource(Res.string.phone_bring_back), action = "catalog:restore").takeIf { showsRemovedBooks(state.catalog) },
+    )
+}
+
+/** The folders the library is read from, each with the way to let go of it. */
+@Composable
+private fun PhoneFolders(state: UiState) {
+    state.catalog?.sources.orEmpty().forEach { source ->
+        PhoneRow(source.name, bookCount(source.bookCount)) {
+            PhoneRowButton("trash", stringResource(Res.string.phone_folder_remove, source.name), "catalog:removeSource:${source.uri}")
+        }
+    }
+    PhoneRow(stringResource(Res.string.catalog_add_folder), action = "catalog:import", icon = "plus")
+}
+
+/** An icon to touch at the end of a row, drawn on the line the other rows' marks end at. */
+@Composable
+private fun PhoneRowButton(icon: String, label: String, action: String) =
+    Box(Modifier.size(width = 22.dp, height = 41.dp), contentAlignment = Alignment.Center) {
+        PhoneIconButton(icon, label, action, Modifier.requiredSize(48.dp))
+    }
+
+@Composable
+private fun phoneTouchSettings(state: UiState): List<PhoneSetting> {
+    val keys = showsVolumeKeys(state.catalog)
+    return listOfNotNull(
+        state.choice(stringResource(Res.string.phone_hand), "hand", "left" to tr("Sol el"), "right" to tr("Sağ el"),
+            note = stringResource(Res.string.phone_hand_note)),
+        row(tr("Dokunma bölgeleri"), action = "go:zones", value = tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
+        state.switch(stringResource(Res.string.phone_volume), "opt.volKeys").takeIf { keys },
+        state.switch(stringResource(Res.string.phone_volume_reverse), "opt.invKeys").takeIf { keys },
+        state.switch(stringResource(Res.string.phone_ask_leave), "opt.exitConfirm", stringResource(Res.string.phone_ask_leave_note)),
+    )
+}
+
+@Composable
+private fun phoneScreenSettings(state: UiState): List<PhoneSetting> {
+    val stays = tr("Okurken ekran ne zaman kapansın")
+    val refused = state.b("opt.awakeRefused")
+    val refusal = tr("Cihaz ekranı açık tutmaya izin vermiyor")
+    return listOfNotNull(
+        if (showsSleepTimer(state.catalog)) PhoneSetting(stays) { PhoneScreenStay(state, stays) }
+        else state.switch(tr("Okurken ekranı açık tut"), "opt.awake"),
+        PhoneSetting { PhoneText(refusal, 13f, 18f, Modifier.padding(horizontal = PhoneSide, vertical = 10.dp)) }.takeIf { refused },
+        row(stringResource(Res.string.catalog_sleep_allow), stringResource(Res.string.catalog_sleep_allow_note), "sleepAllow",
+            value = stringResource(Res.string.catalog_sleep_allow_button)).takeIf { refused },
+        state.choice(stringResource(Res.string.phone_turn), "r.turnAnim",
+            "none" to stringResource(Res.string.phone_turn_none), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),
+        state.switch(tr("Hareketi azalt"), "opt.reduceMotion"),
+        state.switch(stringResource(Res.string.phone_foot_line), "r.status", stringResource(Res.string.phone_foot_line_note)),
+        state.switch(stringResource(Res.string.phone_foot_clock), "r.statusClock"),
+        state.choice(stringResource(Res.string.phone_buttons), "labels",
+            "auto" to stringResource(Res.string.phone_icon_only), "all" to stringResource(Res.string.phone_icon_name)),
+        row(tr("Hızlı çubuk"), action = "go:qbset", value = tr(if (state.b("r.quick")) "Açık" else "Kapalı")),
+        // Colour switched off is still offered back.
+        state.switch(tr("Renkli e-ink"), "color", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar")).takeIf { !state.color },
+        // An e-ink reader of another make is not known by itself, so its owner says so here.
+        state.switch(stringResource(Res.string.lib_eink_screen), "opt.eink", stringResource(Res.string.lib_eink_screen_note)).takeIf { !libraryOnIos },
+    )
+}
+
+/** When the screen goes dark while reading. Touching the time a second time shows the others there are. */
+@Composable
+private fun PhoneScreenStay(state: UiState, label: String) {
+    val dispatch = LocalDispatch.current
+    val stay = state.screenStay()
+    val minutes = state.screenStayMinutes()
+    val timed = stay != "device" && stay != "always"
+    var times by remember { mutableStateOf(false) }
+    PhoneChoiceBlock(label, stringResource(Res.string.phone_stay_note)) {
+        PhoneChoices(listOf(
+            PhoneChoice(tr("Telefonun süresi"), stay == "device") { times = false; dispatch("screenStay:device") },
+            PhoneChoice(tr("Hep açık"), stay == "always") { times = false; dispatch("screenStay:always") },
+            PhoneChoice(tr("$minutes dk"), timed, opens = true) {
+                times = !times
+                if (!timed) dispatch("screenStay:$minutes")
+            },
+        ))
+        if (timed && times) PhoneChoices(screenSleepMinutes.filter { it > 0 }.map { PhoneChoice(tr("$it dk"), it == minutes) { dispatch("screenStay:$it") } })
+    }
+}
+
+@Composable
+private fun phoneWordSettings(state: UiState): List<PhoneSetting> {
+    val sources = state.list("dictionarySources").filterIsInstance<DictionarySource>()
+    val pending = (state.value("dictionaryPendingRemoval") as? DictionarySource)?.id
+    val removing = state.b("dictionaryRemoving")
+    val said = state.s("dictionaryImportStatus")
+    val none = stringResource(when {
+        state.b("dictionarySourcesError") -> Res.string.catalog_dictionary_list_error
+        state.value("dictionarySources") == null -> Res.string.catalog_dictionary_loading
+        else -> Res.string.catalog_dictionary_empty
+    })
+    val adds = listOf(
+        stringResource(Res.string.phone_add_chapter) to "opt.expChapter",
+        stringResource(Res.string.phone_add_date) to "opt.expTime",
+        stringResource(Res.string.phone_add_page) to "opt.expPage",
+    )
+    return listOf(part(stringResource(Res.string.phone_dictionaries))) +
+        listOfNotNull(PhoneSetting { PhoneText(said, 14f, 20f, Modifier.padding(horizontal = PhoneSide, vertical = 8.dp)) }.takeIf { said.isNotEmpty() }) +
+        (if (sources.isEmpty()) listOf(PhoneSetting {
+            PhoneText(none, 15f, 22f, Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 6.dp, bottom = 14.dp))
+        }) else sources.map { PhoneSetting(it.name) { _ -> PhoneDictionary(it, removing, asked = pending == it.id) } }) +
+        listOf(
+            row(stringResource(Res.string.catalog_add_dictionary), stringResource(Res.string.phone_dictionary_kinds), "importDictionary", icon = "plus"),
+            part(stringResource(Res.string.phone_export)),
+            state.choice(stringResource(Res.string.phone_format), "opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to stringResource(Res.string.phone_text)),
+            state.choice(stringResource(Res.string.phone_where), "opt.expFolder", "ask" to stringResource(Res.string.catalog_export_folder_ask),
+                "notes" to stringResource(Res.string.phone_note_folder), "beside" to stringResource(Res.string.catalog_export_folder_beside)),
+        ) +
+        adds.map { (name, path) -> PhoneSetting(name) { PhoneSwitchRow(name, path, state.b(path), it, low = 52.dp) } }
+}
+
+/** One dictionary. Removing it deletes every definition, so the row asks again in its own place before it does. */
+@Composable
+private fun PhoneDictionary(source: DictionarySource, removing: Boolean, asked: Boolean) {
+    if (removing || !asked) return PhoneRow(source.name, if (removing) stringResource(Res.string.catalog_dictionary_removing) else "") {
+        if (!removing) PhoneRowButton("trash", stringResource(Res.string.phone_dictionary_remove, source.name), "dictionaryRemoveRequest:${source.id}")
+    }
+    Column(
+        Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 12.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            PhoneText(source.name, 16f, 21f, weight = FontWeight.SemiBold, maxLines = 2)
+            PhoneText(stringResource(Res.string.catalog_dictionary_remove_question), 15f, 22f)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PhoneBigButton(stringResource(Res.string.catalog_dictionary_remove_cancel), "dictionaryRemoveCancel", Modifier.weight(1f), plain = true)
+            PhoneBigButton(stringResource(Res.string.catalog_dictionary_remove_confirm), "dictionaryRemoveConfirm", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun phoneSyncAbout(state: UiState): String {
+    val places = listOfNotNull("iCloud".takeIf { state.b("sync.icloud.available") }, "Google Drive".takeIf { state.b("sync.available") })
+    return if (places.isEmpty()) stringResource(Res.string.phone_home_files) else stringResource(Res.string.phone_home_sync, places.joinToString(", "))
+}
+
+/**
+ * Where a copy is kept: the reader's own Google Drive or iCloud, where this build can reach one, and
+ * a file on the phone. Fumiha keeps no account and runs no server.
+ */
+@Composable
+private fun phoneSyncSettings(state: UiState): List<PhoneSetting> {
+    val drive = state.b("sync.available")
+    val icloud = state.b("sync.icloud.available")
+    val driveOn = drive && state.b("sync.connected")
+    val icloudOn = icloud && state.b("sync.icloud.on")
+    val cut = stringResource(Res.string.phone_disconnect)
+    return listOfNotNull(
+        PhoneSetting { PhoneSyncOn(stringResource(Res.string.phone_connected_icloud), state.s("sync.icloud.last"), "sync:icloud") }.takeIf { icloudOn },
+        row(cut, stringResource(Res.string.phone_disconnect_icloud_note), "sync:icloudForget", high = true).takeIf { icloudOn },
+        PhoneSetting { PhoneSyncOn(stringResource(Res.string.phone_connected_drive), state.s("sync.last"), "sync:drive") }.takeIf { driveOn },
+        row(cut, stringResource(Res.string.phone_disconnect_drive_note), "sync:driveForget", high = true).takeIf { driveOn },
+        PhoneSetting { PhoneSyncOff(drive, icloud) }.takeIf { (drive || icloud) && !driveOn && !icloudOn },
+        // With one of the two in use, the other is offered as a row.
+        row(stringResource(Res.string.catalog_sync_offer_icloud), action = "sync:icloud").takeIf { icloud && !icloudOn && driveOn },
+        row(stringResource(Res.string.catalog_sync_offer_google), action = "sync:drive").takeIf { drive && !driveOn && icloudOn },
+        part(stringResource(Res.string.phone_on_phone)),
+        row(stringResource(Res.string.phone_save_file), stringResource(Res.string.catalog_backup_contents), "catalog:exportBackup", icon = "page", high = true),
+        row(stringResource(Res.string.phone_load_file), stringResource(Res.string.phone_load_file_note), "catalog:restoreBackup", icon = "open", high = true),
+        PhoneSetting {
+            PhoneText(stringResource(Res.string.phone_no_server), 14f, 20f, Modifier.padding(horizontal = PhoneSide, vertical = 16.dp))
+        }.takeIf { drive || icloud },
+    )
+}
+
+@Composable
+private fun PhoneSyncOn(title: String, last: String, action: String) = PhoneSyncBlock(
+    title, if (last.isEmpty()) stringResource(Res.string.catalog_sync_never) else stringResource(Res.string.phone_last_sync, last),
+) { PhoneBigButton(stringResource(Res.string.catalog_sync_now), action, Modifier.fillMaxWidth(), icon = "refresh") }
+
+@Composable
+private fun PhoneSyncOff(drive: Boolean, icloud: Boolean) = PhoneSyncBlock(
+    stringResource(Res.string.phone_not_connected),
+    stringResource(if (drive && icloud) Res.string.phone_connect_both_text else if (icloud) Res.string.phone_connect_icloud_text else Res.string.phone_connect_drive_text),
+) {
+    if (icloud) PhoneBigButton(stringResource(Res.string.catalog_sync_offer_icloud), "sync:icloud", Modifier.fillMaxWidth())
+    if (drive) PhoneBigButton(stringResource(Res.string.catalog_sync_offer_google), "sync:drive", Modifier.fillMaxWidth(), plain = icloud)
+}
+
+/** How a copy stands, in a line and a few words, over what can be done about it. */
+@Composable
+private fun PhoneSyncBlock(title: String, words: String, content: @Composable () -> Unit) = Column(
+    Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(horizontal = PhoneSide, vertical = 18.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    PhoneText(title, 20f, 26f, weight = FontWeight.Bold, font = TitleFont)
+    PhoneText(words, 15f, 22f)
+    content()
+}
+
+@Composable
+private fun phoneAboutSettings(state: UiState): List<PhoneSetting> {
+    val version = stringResource(Res.string.phone_version, state.catalog?.appVersion.orEmpty().ifEmpty { "0.1.0" })
+    return listOf(
+        PhoneSetting {
+            Column(
+                Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 26.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PhoneText("Fumiha", 32f, 40f, weight = FontWeight.ExtraBold, font = TitleFont)
+                PhoneText(version, 16f, 18f)
+            }
+        },
+        row(stringResource(Res.string.phone_tour), stringResource(Res.string.phone_tour_note), "tour"),
+        row(stringResource(Res.string.phone_licence), action = "showLicenses:fumiha", value = "GPL-3.0"),
+        row(stringResource(Res.string.phone_open_sources), action = "set:set.page:about/sources", value = usedLibraries.size.toString()),
+    )
+}

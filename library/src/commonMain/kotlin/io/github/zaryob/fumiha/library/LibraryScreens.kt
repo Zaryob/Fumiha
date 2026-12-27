@@ -496,7 +496,7 @@ internal fun durationText(millis: Long): String {
 }
 
 /** The main libraries Fumiha is built on, as listed under About; the full list is in the notices. */
-private val usedLibraries = if (libraryOnIos) listOf(
+internal val usedLibraries = if (libraryOnIos) listOf(
     "Compose Multiplatform" to "Apache-2.0",
     "Kotlin ve kotlinx" to "Apache-2.0",
     "Schibsted Grotesk" to "OFL-1.1",
@@ -543,7 +543,7 @@ private fun number(path: String, min: Double, max: Double, step: Double) = Setti
 
 /** The device voice is stored as a marker; naming it here keeps it in the app's current language. */
 @Composable
-private fun voiceLabel(state: UiState): String {
+internal fun voiceLabel(state: UiState): String {
     val stored = state.s("r.voice.name")
     return when {
         stored == "device" -> tr("Cihaz sesi")
@@ -885,11 +885,12 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
     }))
 }
 
-private val zonePresetLabels = mapOf("classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel")
+internal val zonePresetLabels = mapOf("classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsScreen(state: UiState, modifier: Modifier) {
+    if (state.catalog != null && phonePages()) return PhoneSettingsScreen(state, modifier)
     val query = state.s("set.q")
     val text = query.trim()
     val categories = settingsCategories(state)

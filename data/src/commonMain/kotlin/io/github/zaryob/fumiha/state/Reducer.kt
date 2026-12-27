@@ -663,6 +663,8 @@ internal class Reducer(private var state: UiState) {
         save("stack", list("stack") + text("screen"))
         save("screen", screen)
         save("sheet", null)
+        // A phone's settings open on the list of their pages, not on the page last looked at.
+        if (screen == "settings") save("set.page", null)
     }
 
     private fun library() {
@@ -729,6 +731,8 @@ internal class Reducer(private var state: UiState) {
                 text("screen") == "notes" && text("notes.view").isNotEmpty() -> save("notes.view", null)
                 text("screen") == "notes" && text("notes.menu").isNotEmpty() -> save("notes.menu", null)
                 text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
+                // A phone's page of settings goes back to the list it was opened from.
+                text("screen") == "settings" && text("set.page").isNotEmpty() -> save("set.page", menuPageAbove(text("set.page")))
                 // Back leaves the edit mode first, so leaving the screen never keeps an unsaved draft.
                 text("screen") == "profile" && flag("profile.edit") -> {
                     save("profile.edit", false)

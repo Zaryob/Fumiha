@@ -974,4 +974,17 @@ class ReducerTest {
         assertEquals(1, erased.liveNoteInk().size)
         assertEquals("100,900 500,900", erased.liveNoteInk().single().pts)
     }
+
+    @Test
+    fun backLeavesAPhonesPageOfSettingsForTheListItWasOpenedFrom() {
+        var state = reduce(reduce(reader(mapOf("menu" to false)).update("screen" to "library"), "go:settings"), "set:set.page:library/folders")
+        state = reduce(state, "back")
+        assertEquals("library", state.s("set.page"))
+        state = reduce(state, "back")
+        assertEquals("", state.s("set.page"))
+        assertEquals("settings", state.s("screen"))
+        assertEquals("library", reduce(state, "back").s("screen"))
+        // Opened anew, the settings begin at their list.
+        assertEquals("", reduce(reduce(state, "set:set.page:about"), "go:settings").s("set.page"))
+    }
 }
