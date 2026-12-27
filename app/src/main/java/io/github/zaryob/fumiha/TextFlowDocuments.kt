@@ -200,7 +200,7 @@ internal fun isJapaneseText(text: String): Boolean {
  * Reads the letters of a text file. A byte order mark says how, and text that is sound UTF-8 is taken
  * as that whatever the reader set, since no other encoding passes for it by chance. A Japanese file in
  * one of its older encodings is told by the hiragana it yields; anything else is read as the reader
- * set, or as Turkish.
+ * set. Where that is UTF-8, which every reader starts with, a file that is not UTF-8 is read as Turkish.
  */
 internal fun decodeTxtBytes(bytes: ByteArray, explicitEncoding: String?): String {
     if (bytes.isEmpty()) return ""
@@ -219,7 +219,15 @@ internal fun decodeTxtBytes(bytes: ByteArray, explicitEncoding: String?): String
     runCatching { strict.decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()?.let { return it }
     japaneseCharset(bytes)?.let { return String(bytes, it) }
     val charset = explicitEncoding?.takeIf { it.isNotBlank() }?.let { runCatching { Charset.forName(it) }.getOrNull() }
-    return String(bytes, charset ?: if (explicitEncoding.isNullOrBlank()) Charset.forName("Windows-1254") else Charsets.UTF_8)
+    if (charset != null && charset != Charsets.UTF_8) return String(bytes, charset)
+    val asUtf8 = String(bytes, Charsets.UTF_8)
+    return if (isDamagedUtf8(asUtf8)) asUtf8 else String(bytes, Charset.forName("Windows-1254"))
+}
+
+/** Whether [text], read as UTF-8 with letters missing, is UTF-8 all the same: more of its letters beyond ASCII came through than were lost. */
+private fun isDamagedUtf8(text: String): Boolean {
+    val lost = text.count { it == '\uFFFD' }
+    return text.count { it > '\u007F' } - lost > lost
 }
 
 /** The older Japanese encoding [bytes] are written in, or null when they are not Japanese text. */

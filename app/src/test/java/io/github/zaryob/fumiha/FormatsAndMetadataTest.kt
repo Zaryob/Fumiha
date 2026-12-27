@@ -103,6 +103,18 @@ class FormatsAndMetadataTest {
         assertEquals("", parseTxtBytes(bytes, "Windows-1254").metadata.title)
     }
 
+    @Test fun anOldTurkishTextKeepsItsLettersUnderTheSettingEveryReaderStartsWith() {
+        val turkish = "Mara tarihi defterinin kenarına yazdı. Büyükannesi de böyle yapardı."
+        val bytes = turkish.toByteArray(java.nio.charset.Charset.forName("Windows-1254"))
+        assertEquals(turkish, decodeTxtBytes(bytes, "UTF-8"))
+    }
+
+    @Test fun oneBrokenByteDoesNotTurnAUtf8TextIntoAnother() {
+        val turkish = "Mara tarihi defterinin kenarına yazdı. Büyükannesi de böyle yapardı."
+        val bytes = turkish.toByteArray() + 0xFD.toByte()
+        for (setting in listOf("UTF-8", null)) assertEquals("$turkish\uFFFD", decodeTxtBytes(bytes, setting))
+    }
+
     private fun buildRar4Stored(entries: List<Pair<String, ByteArray>>, method: Int = 0x30): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)) // RAR4 sig
