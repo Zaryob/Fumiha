@@ -330,6 +330,7 @@ internal class ReadingModel(
     private var searchJob: Job? = null
     private var searchHits = emptyList<TextTarget>()
     private var catalogNotesJob: Job? = null
+    private var catalogNotebooksJob: Job? = null
     private var catalogNotes = emptyMap<String, CatalogNoteMatch>()
     private val dictionary by lazy { LocalDictionary(application) }
     private var draftSelection: TextTarget? = null
@@ -7720,10 +7721,10 @@ internal class ReadingModel(
         val prevTab = before.s("q.tab")
         val nextTab = state.s("q.tab")
         val onSearch = state.s("screen") == "search"
-        val notesActive = onSearch && nextTab == "notes"
-        val notebooksActive = onSearch && nextTab == "notebooks"
-        val wasNotes = before.s("screen") == "search" && prevTab == "notes"
-        val wasNotebooks = before.s("screen") == "search" && prevTab == "notebooks"
+        val notesActive = onSearch && nextTab in NOTE_SEARCH_TABS
+        val notebooksActive = onSearch && nextTab in NOTEBOOK_SEARCH_TABS
+        val wasNotes = before.s("screen") == "search" && prevTab in NOTE_SEARCH_TABS
+        val wasNotebooks = before.s("screen") == "search" && prevTab in NOTEBOOK_SEARCH_TABS
         if (!notesActive && wasNotes) clearCatalogNotes()
         if ((notesActive && (!wasNotes || before.s("q.text") != state.s("q.text"))) ||
             (notebooksActive && (!wasNotebooks || before.s("q.text") != state.s("q.text")))
@@ -7731,6 +7732,7 @@ internal class ReadingModel(
             val query = state.s("q.text").trim().take(240)
             val terms = query.split(Regex("\\s+")).filter(String::isNotEmpty)
             catalogNotesJob?.cancel()
+            catalogNotebooksJob?.cancel()
             if (notesActive) {
                 catalogNotes = emptyMap()
                 state = state.update("q.notes" to emptyList<CatalogNoteResult>(), "q.notesStatus" to "busy")
@@ -7765,8 +7767,9 @@ internal class ReadingModel(
                         state = state.update("q.notesStatus" to "error")
                     }
                 }
-            } else if (notebooksActive) {
-                catalogNotesJob = viewModelScope.launch {
+            }
+            if (notebooksActive) {
+                catalogNotebooksJob = viewModelScope.launch {
                     if (wasNotebooks) delay(200)
                     lastWrite?.join()
                     val notebooks = state.studyNotebooks()
@@ -9019,6 +9022,10 @@ internal class ReadingModel(
     private data class CatalogNoteMatch(val id: String, val bookId: String, val kind: String, val mark: ReaderAnnotation?, val text: String)
     private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
 }
+
+/** The search tabs that look through notes, and those that look through notebooks; "all" is a phone's one list. */
+private val NOTE_SEARCH_TABS = setOf("notes", "all")
+private val NOTEBOOK_SEARCH_TABS = setOf("notebooks", "all")
 
 /** How long a page rests before its first letter is asked for, and how long it is given to answer. */
 private const val EPUB_LETTER_REST_MS = 300L
