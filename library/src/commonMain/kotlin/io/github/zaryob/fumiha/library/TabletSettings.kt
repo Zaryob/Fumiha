@@ -36,7 +36,7 @@ internal fun Modifier.figureCard(): Modifier =
 @Composable
 internal fun Modifier.writingField(focused: Boolean, tall: Boolean = false): Modifier = when {
     !colourTablet() -> background(PaperLift).border(if (focused) 2.dp else 1.dp, Ink)
-    tall -> background(PaperLift).border(1.5.dp, lerp(Hairline, HairlineStrong, 0.35f))
+    tall -> background(PaperLift).border(1.dp, lerp(Hairline, HairlineStrong, 0.35f))
     else -> background(PaperTint)
 }
 
