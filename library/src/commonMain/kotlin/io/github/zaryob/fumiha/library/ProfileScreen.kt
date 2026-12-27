@@ -62,7 +62,8 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.profileAccent
 import io.github.zaryob.fumiha.state.profileAccents
 import io.github.zaryob.fumiha.state.profileInitials
-import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.wearsCloth
+import io.github.zaryob.fumiha.core.ui.drawsColour
 import io.github.zaryob.fumiha.core.ui.softRaise
 import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.bottomRule
@@ -474,14 +475,17 @@ private fun ProfileStat(label: String, value: String, modifier: Modifier = Modif
     }
 }
 
-/** The accent colours are the design system's highlight tones; all stay apart in greyscale. */
-internal fun accentColor(key: String): Color = when (profileAccent(key)) {
-    "sage" -> HighlightSage
-    "slate" -> HighlightSlate
-    "rose" -> HighlightRose
-    "paper" -> PaperTint
-    else -> HighlightAmber
-}.onThisScreen()
+/** The accent colours are the design system's highlight tones; on black-and-white e-ink, where those are one grey, five greys apart. */
+internal fun accentColor(key: String): Color {
+    val greys = wearsCloth && !drawsColour
+    return when (profileAccent(key)) {
+        "sage" -> if (greys) Color(0xFFBBBBBB) else HighlightSage
+        "slate" -> if (greys) Color(0xFF999999) else HighlightSlate
+        "rose" -> if (greys) Color(0xFF777777) else HighlightRose
+        "paper" -> if (greys) PaperLift else PaperTint
+        else -> if (greys) Color(0xFFDDDDDD) else HighlightAmber
+    }
+}
 
 @Composable
 internal fun accentLabel(key: String): String = stringResource(

@@ -1,6 +1,9 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.draw.drawBehind
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.Cloth
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.wearsCloth
 import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.intoEdges
@@ -57,7 +60,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * What stands on the screen while a book is being opened: which book it is, and the way to give it
  * up, which leads back to the library without asking. On a phone and a colour tablet the book's
- * cover lies on its own cloth; e-ink has the words alone, in ink on paper.
+ * cover lies on its own cloth, and on paper on e-ink; an e-ink tablet has the words alone.
  */
 @Composable
 fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
@@ -82,12 +85,13 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
         }
         return
     }
-    val cloth = bookCloth(book.id)
+    // A dark field over the whole screen, gone a moment later, stays behind the first page of an e-ink panel: there the same is on paper.
+    val cloth = if (castsShadow) bookCloth(book.id) else Cloth(Paper, Ink)
     val loader = LocalReaderCover.current
     val cover by produceState<ImageBitmap?>(null, loader, book.id) { value = loader?.load(book.id) }
     if (phoneReader()) {
         // On a phone the way out is a wide button at the foot, where the thumb is.
-        BoxWithConstraints(modifier.fillMaxSize().intoEdges(cloth.color).background(cloth.color).clothWaves(cloth.words).testTag("reader-opening")) {
+        BoxWithConstraints(modifier.fillMaxSize().intoEdges(cloth.color).background(cloth.color).then(if (castsShadow) Modifier.clothWaves(cloth.words) else Modifier).testTag("reader-opening")) {
             val artHeight = (maxHeight * 0.4f).coerceAtMost(238.dp)
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.weight(1f).padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally,
