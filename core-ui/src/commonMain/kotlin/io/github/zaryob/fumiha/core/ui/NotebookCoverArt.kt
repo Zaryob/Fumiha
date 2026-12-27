@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,28 +36,44 @@ const val NOTEBOOK_COVER_RATIO = 1.333f
 
 private const val BINDING = 0.13f
 
+/** How round the outer corners of a phone's cover are, as a share of its width. */
+private const val ROUND = 0.05f
+
 /**
  * A notebook closed: cloth in [color] printed with [pattern], sewn along the spine in four
  * stitches, with the [title] on a paper slip. Flat fills and full lines only, so it comes out on
- * E Ink as drawn. The caller gives the size, at [NOTEBOOK_COVER_RATIO].
+ * E Ink as drawn. The caller gives the size, at [NOTEBOOK_COVER_RATIO]. [soft] is the cover of a
+ * phone's own shelf: round at its outer corners, with short stitches and a slip without a frame.
  */
 @Composable
-fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Modifier = Modifier) {
+fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Modifier = Modifier, soft: Boolean = false) {
     // On a phone and a colour tablet the cover is bound in the cloth of its colour's name, has a
     // darker spine and an elastic band, and casts a shadow instead of standing in a frame.
     val bound = if (LocalEInk.current) null else notebookCloth(color)
     val cloth = bound?.color ?: parsePaperInkColor(color)
     val thread = if (bound != null) bound.words else if (cloth.luminance() > 0.5f) Ink else Paper
+    val round = soft && bound != null
     BoxWithConstraints(
-        modifier.then(if (bound == null) Modifier.background(cloth).border(1.5.dp, Ink) else Modifier.coverDepth().background(cloth))
+        modifier.then(if (round) Modifier.coverDepth(ROUND).clip(RoundedCornerShape(topEndPercent = 5, bottomEndPercent = 5)).background(cloth) else if (bound == null) Modifier.background(cloth).border(1.5.dp, Ink) else Modifier.coverDepth().background(cloth))
             .clipToBounds().clearAndSetSemantics { },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val spine = size.width * BINDING
-            clipRect(left = spine) { coverPattern(pattern, cloth, thread) }
+            clipRect(left = spine) {
+                // A soft cover's print begins at its spine and is faint enough for the slip to stand out.
+                if (round) translate(left = spine) { coverPattern(pattern, cloth, thread.copy(alpha = 0.46f), soft = true) }
+                else coverPattern(pattern, cloth, thread)
+            }
             if (bound != null) {
                 drawRect(bound.deep, size = Size(spine, size.height))
                 drawRect(bound.deep, Offset(size.width * 0.91f, 0f), Size(size.width * 0.045f, size.height))
+            }
+            if (round) {
+                val stitch = Size(size.width * 0.05f, 2.dp.toPx().coerceAtMost(size.height * 0.02f).coerceAtLeast(1.dp.toPx()))
+                for (at in listOf(0.12f, 0.38f, 0.62f, 0.88f)) {
+                    drawRect(Color.White.copy(alpha = 0.85f), Offset(size.width * 0.045f, size.height * at), stitch)
+                }
+                return@Canvas
             }
             val line = (size.width * 0.012f).coerceAtLeast(1.dp.toPx())
             drawLine(thread, Offset(spine, 0f), Offset(spine, size.height), line)
@@ -65,26 +84,27 @@ fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Mo
         }
         if (title.isNotBlank()) {
             val density = LocalDensity.current
-            val text = with(density) { (maxWidth * 0.088f).toSp() }
-            val line = with(density) { (maxWidth * 0.112f).toSp() }
+            val text = with(density) { (maxWidth * (if (round) 0.098f else 0.088f)).toSp() }
+            val line = with(density) { (maxWidth * (if (round) 0.12f else 0.112f)).toSp() }
             Text(
                 title,
-                Modifier.offset(maxWidth * 0.22f, maxHeight * 0.1f).width(maxWidth * 0.66f)
-                    .background(PaperLift).border((maxWidth * 0.008f).coerceAtLeast(1.dp), Ink)
-                    .padding(horizontal = maxWidth * 0.05f, vertical = maxWidth * 0.045f),
-                color = Ink, fontSize = text, lineHeight = line, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
+                Modifier.offset(maxWidth * (if (round) 0.24f else 0.22f), maxHeight * (if (round) 0.13f else 0.1f)).width(maxWidth * (if (round) 0.64f else 0.66f))
+                    .background(PaperLift).then(if (round) Modifier else Modifier.border((maxWidth * 0.008f).coerceAtLeast(1.dp), Ink))
+                    .padding(horizontal = maxWidth * (if (round) 0.055f else 0.05f), vertical = maxWidth * (if (round) 0.05f else 0.045f)),
+                color = Ink, fontSize = text, lineHeight = line, fontWeight = if (round) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = TitleFont,
                 maxLines = 4, overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
-private fun DrawScope.coverPattern(pattern: String, cloth: Color, thread: Color) {
-    val line = (size.width * 0.007f).coerceAtLeast(0.75.dp.toPx())
+/** The print of a cover, the lines finer and set wider apart where it is [soft]. */
+private fun DrawScope.coverPattern(pattern: String, cloth: Color, thread: Color, soft: Boolean = false) {
+    val line = if (soft) size.width * (if (pattern == "waves") 0.006f else 0.0084f) else (size.width * 0.007f).coerceAtLeast(0.75.dp.toPx())
     when (pattern) {
         "waves" -> {
             // Rows of nested circles, each row laid over the one above so only its arcs stay in view.
-            val radius = size.width / 7f
+            val radius = if (soft) size.width / 10f else size.width / 7f
             for (row in 0..ceil(size.height / (radius / 2f)).toInt() + 2) {
                 val y = row * radius / 2f
                 val shift = if (row % 2 == 0) 0f else radius
@@ -97,7 +117,7 @@ private fun DrawScope.coverPattern(pattern: String, cloth: Color, thread: Color)
         }
         "leaf" -> {
             // The hemp leaf: a net of triangles, each joined at its middle to its three corners.
-            val side = size.width / 4f
+            val side = if (soft) size.width * 0.24f else size.width / 4f
             val height = side * sqrt(3f) / 2f
             for (row in 0..ceil(size.height / height).toInt()) {
                 val shift = if (row % 2 == 0) 0f else side / 2f
@@ -112,19 +132,21 @@ private fun DrawScope.coverPattern(pattern: String, cloth: Color, thread: Color)
             }
         }
         "stripes" -> {
-            val step = size.width / 12f
-            var x = 0f
+            val step = if (soft) size.width * 0.12f else size.width / 12f
+            val pair = if (soft) 0.25f else 0.28f
+            var x = if (soft) size.width * 0.024f else 0f
             while (x < size.width) {
                 drawLine(thread, Offset(x, 0f), Offset(x, size.height), line)
-                drawLine(thread, Offset(x + step * 0.28f, 0f), Offset(x + step * 0.28f, size.height), line)
+                drawLine(thread, Offset(x + step * pair, 0f), Offset(x + step * pair, size.height), line)
                 x += step
             }
         }
         "dots" -> {
-            val step = size.width / 11f
-            for (row in 0..ceil(size.height / step).toInt()) {
+            val step = if (soft) size.width * 0.12f else size.width / 11f
+            val rise = if (soft) step / 2f else step
+            for (row in 0..ceil(size.height / rise).toInt()) {
                 val shift = if (row % 2 == 0) 0f else step / 2f
-                for (column in 0..12) drawCircle(thread, size.width * 0.011f, Offset(column * step + shift, row * step))
+                for (column in 0..12) drawCircle(thread, size.width * 0.011f, Offset(column * step + shift, row * rise + if (soft) step / 4f else 0f))
             }
         }
     }

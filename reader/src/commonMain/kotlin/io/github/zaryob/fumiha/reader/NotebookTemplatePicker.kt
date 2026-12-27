@@ -102,6 +102,7 @@ internal fun NewNotebookCreatorPane(
     onCreated: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (phoneReader()) return PhoneNewNotebook(host, state, onRequestCustomImport, onCancel, onCreated, modifier)
     var title by rememberSaveable { mutableStateOf("") }
     var paper by rememberSaveable {
         mutableStateOf(host.recentTemplates.firstOrNull { !isCoverTemplateId(it) } ?: "dot")
@@ -204,6 +205,7 @@ internal fun NotebookTemplatePickerPane(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (phoneReader()) return PhoneTemplatePicker(host, pageTemplate, notebookTemplate, onRequestCustomImport, onClose, modifier)
     var wholeNotebook by rememberSaveable { mutableStateOf(false) }
     var everyPage by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
@@ -558,10 +560,10 @@ private fun PickerButton(
 }
 
 /** Width over height of a page, upright or on its side. */
-private fun sheetAspect(landscape: Boolean): Float = if (landscape) SCRAP_HEIGHT / SCRAP_WIDTH else SCRAP_WIDTH / SCRAP_HEIGHT
+internal fun sheetAspect(landscape: Boolean): Float = if (landscape) SCRAP_HEIGHT / SCRAP_WIDTH else SCRAP_WIDTH / SCRAP_HEIGHT
 
-private const val PLANNER_DAYS = 31
-private const val PLANNER_WEEKS = 52
+internal const val PLANNER_DAYS = 31
+internal const val PLANNER_WEEKS = 52
 
 /** The pages of a planner begun on [today]: a month of days, or a year of weeks from the start of this one. */
 fun plannerPages(kind: DatedPlanner, today: CalendarDate, firstDayOfWeekIso: Int): List<String> = when (kind) {
@@ -574,10 +576,10 @@ fun plannerPages(kind: DatedPlanner, today: CalendarDate, firstDayOfWeekIso: Int
 }
 
 @Composable
-private fun templateName(host: NotebookHost, id: String): String =
+internal fun templateName(host: NotebookHost, id: String): String =
     paperTemplateName(id) { wanted -> host.customTemplates.firstOrNull { it.id == wanted }?.name }
 
-private fun categoryLabel(category: PaperTemplateCategory): StringResource = when (category) {
+internal fun categoryLabel(category: PaperTemplateCategory): StringResource = when (category) {
     PaperTemplateCategory.RECENT -> Res.string.scrap_cat_recent
     PaperTemplateCategory.GENERAL -> Res.string.scrap_cat_general
     PaperTemplateCategory.WORK -> Res.string.scrap_cat_work

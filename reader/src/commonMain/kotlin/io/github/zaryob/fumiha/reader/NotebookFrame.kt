@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -113,6 +114,8 @@ internal fun NotebookMenu(
     val active = notebooks.firstOrNull { it.id == book.notebookId } ?: notebooks.firstOrNull { it.id == state.s("notes.active") }
     val title = active?.title ?: stringResource(Res.string.scrap_notebook)
     val leave = notebookLeaveAction(placement)
+    val phoneAlone = frame.phoneAlone()
+    if (top && phoneAlone) return
     if (top) {
         MirroredRow(
             modifier
@@ -219,6 +222,21 @@ internal fun NotebookMenu(
     val sub = frame.sub
     // Back leaves a page of the menu for the page it came from, and the menu for the notebook's page.
     PlatformBackHandler { if (frame.sub.isNotEmpty()) frame.sub = "" else frame.close() }
+    if (phoneAlone) {
+        val place = modifier.registerOverlayBounds("notebookMenu")
+        if (panel == "pages") PhoneNotebookPages(host, book, notebookTemplate, state.color, place.fillMaxSize()) { frame.close() }
+        else CompositionLocalProvider(LocalDispatch provides ask) {
+            PhoneNotebookMore(
+                title, linked.takeIf { placement == "full" }, templateName(host, book.page.template ?: notebookTemplate), renaming = sub == "rename",
+                beside = placement != "window", window = canOpenWindow && placement != "window", closes = placement != "window", modifier = place,
+                rename = { name ->
+                    if (name.isNotEmpty() && active != null && name != title) dispatch("noteRename:${active.id}:$name")
+                    frame.sub = ""
+                },
+            ) { frame.close() }
+        }
+        return
+    }
     CompositionLocalProvider(LocalDispatch provides ask) {
         Column(
             modifier

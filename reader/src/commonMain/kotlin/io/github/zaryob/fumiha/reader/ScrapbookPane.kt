@@ -178,7 +178,7 @@ fun ScrapbookPane(
         return
     }
     if (placement == "menuPen") {
-        NotebookMenuPen(host, state, modifier) {
+        if (!frame.phoneAlone()) NotebookMenuPen(host, state, modifier) {
             frame.close()
             if (state.b("r.menu")) dispatch("zact:menu")
         }
@@ -271,6 +271,7 @@ fun ScrapbookPane(
         }
         return
     }
+    val phone = phoneReader()
     val corner = roundCornerRoom()
     var topBarHeight by remember { mutableStateOf(0) }
     var menuHeight by remember(frame.menu) { mutableStateOf(0) }
@@ -420,7 +421,7 @@ fun ScrapbookPane(
                                 if (placement != "window") Text(if (choosing) "⌃" else "⌄", color = Ink, fontSize = 13.sp)
                             }
                             // The notebook list opens over the page instead of replacing it, so the page keeps its place.
-                            if (choosing) {
+                            if (choosing && !phone) {
                                 NotebookPopup(
                                     alignment = Alignment.BottomStart,
                                     offset = IntOffset(0, -above),
@@ -469,12 +470,17 @@ fun ScrapbookPane(
             }
         }
         // Alone on screen the notebook draws its own menu over its page.
+        if (choosing && phone) PhoneNotebookChooser(host, state, book.notebookId, dispatch, onNew = {
+            book.finishEditing()
+            choosing = false
+            frame.asked = "new"
+        }) { choosing = false }
         if (!besideBook && !paired && frame.menu) {
             NotebookMenu(host, state, frame, placement, top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, dispatch, canOpenWindow)
             NotebookMenu(host, state, frame, placement, top = false,
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }, dispatch, canOpenWindow)
-            PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner) { place ->
+            if (!frame.phoneAlone()) PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner) { place ->
                 NotebookMenuPen(host, state, place) { frame.close() }
             }
         }
@@ -797,6 +803,10 @@ private fun ScrapbookHighlights(
         if (allBooks) catalog = host.libraryScrapHighlights()
     }
     val items = if (allBooks) catalog else current
+    if (phoneReader()) return PhoneNotebookHighlights(
+        items, inReader, allBooks, { allBooks = it }, modifier, grip = if (!allowDrag) null else ({ item -> ScrapbookDragHandle(book, item, onClick = { host.stageScrapQuote(item.copy(id = book.newId("q"))); onPick() }) }),
+        onPick = { host.stageScrapQuote(it.copy(id = book.newId("q"))); onPick() }, close = onClose,
+    )
     Column(modifier.background(Paper).consumeBackgroundTaps().pointerInput(Unit) {
         detectDragGestures { change, _ -> change.consume() }
     }) {

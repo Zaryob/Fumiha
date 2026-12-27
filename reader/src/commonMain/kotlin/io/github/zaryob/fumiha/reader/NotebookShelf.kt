@@ -90,9 +90,13 @@ import org.jetbrains.compose.resources.stringResource
 fun NotebookShelf(host: NotebookHost, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
     val close = { dispatch("set:notes.view:null") }
     val target = state.studyNotebooks().firstOrNull { it.id == state.s("notes.menu") }
+    val phone = phoneReader()
     when {
         state.s("notes.view") == "new" ->
             NewNotebookCreatorPane(host, state, { onImported -> host.requestCustomTemplateImport(onImported) }, onCancel = close, onCreated = close, modifier = modifier)
+        phone && state.s("notes.view") == "bin" -> PhoneNotebookBin(host, state, modifier, dispatch, close)
+        phone && state.s("notes.view") == "cover" && target != null -> PhoneNotebookCover(host, state, target, modifier, dispatch, close)
+        phone -> PhoneNotebookGrid(host, state, modifier, dispatch)
         state.s("notes.view") == "bin" -> NotebookBin(state, modifier, dispatch, close)
         state.s("notes.view") == "cover" && target != null -> NotebookCoverPane(target, modifier, dispatch, close)
         else -> NotebookGrid(host, state, modifier, dispatch)
@@ -249,13 +253,17 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
     }
 }
 
-/** What stands for a notebook on the shelf: its cover, or its page when it was set to show that. */
+/**
+ * What stands for a notebook on the shelf: its cover, or its page when it was set to show that. A
+ * phone's own shelf draws the cover [soft], and a small one there has no name on it unless [titled].
+ */
 @Composable
-internal fun NotebookFace(host: NotebookHost, state: UiState, notebook: StudyNotebookView, preview: NotebookPreview?, modifier: Modifier) {
+internal fun NotebookFace(host: NotebookHost, state: UiState, notebook: StudyNotebookView, preview: NotebookPreview?, modifier: Modifier,
+    soft: Boolean = false, titled: Boolean = true) {
     val cover = notebookCover(notebook.cover, notebook.id)
     // Notebooks made before covers were cloth may open with a printed cover page, which stays their face.
     val printed = notebook.cover.isEmpty() && preview != null && isCoverTemplateId(preview.page.template)
-    if (cover != null && !printed) NotebookCoverArt(notebook.title, cover.pattern, cover.color, modifier)
+    if (cover != null && !printed) NotebookCoverArt(if (titled) notebook.title else "", cover.pattern, cover.color, modifier, soft)
     else Box(modifier) {
         ThumbnailTemplates(host) { PagePreview(preview?.page ?: ScrapPage(), notebook.template, state.color, Modifier.fillMaxWidth()) }
     }

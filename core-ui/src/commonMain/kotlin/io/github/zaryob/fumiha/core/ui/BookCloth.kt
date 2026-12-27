@@ -5,6 +5,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -185,9 +188,10 @@ private fun DrawScope.softShadow(x: Dp, y: Dp, blur: Dp, alpha: Float) {
 /**
  * What makes a cover a thing with thickness on a phone and a colour tablet: the edge of the pages
  * under it, its shadow on the page, and the light along its spine. It is drawn around and over the
- * cover and takes no room. E-ink has none of it.
+ * cover and takes no room. E-ink has none of it. With a [corner], a share of the width, the pages are round at their
+ * outer corners, and the spine has no light on it: a notebook's binding is a cloth of its own.
  */
-fun Modifier.coverDepth(): Modifier = drawWithContent {
+fun Modifier.coverDepth(corner: Float = 0f): Modifier = drawWithContent {
     if (!currentLook.shadows) return@drawWithContent drawContent()
     // A cover in a row of a list is too small for the shadow of one on the shelf.
     val small = size.width < 60.dp.toPx()
@@ -195,6 +199,16 @@ fun Modifier.coverDepth(): Modifier = drawWithContent {
     softShadow(if (small) 2.dp else 5.dp, if (small) 3.dp else 8.dp, if (small) 4.dp else 10.dp, 0.30f)
     softShadow(edge * 2, edge * 2.5f, 3.dp, 0.22f)
     val half = 0.5.dp.toPx()
+    if (corner > 0f) {
+        val radius = CornerRadius(corner * size.width)
+        fun pages(grow: Float) = Path().apply {
+            addRoundRect(RoundRect(edge.toPx() - grow, edge.toPx() - grow, edge.toPx() + size.width + grow, edge.toPx() + size.height + grow,
+                topRightCornerRadius = radius, bottomRightCornerRadius = radius))
+        }
+        drawPath(pages(half), Color(0xFFAEB3BD))
+        drawPath(pages(-half), Color.White)
+        return@drawWithContent drawContent()
+    }
     drawRect(Color(0xFFAEB3BD), Offset(edge.toPx() - half, edge.toPx() - half), Size(size.width + 2 * half, size.height + 2 * half))
     drawRect(Color.White, Offset(edge.toPx() + half, edge.toPx() + half), Size(size.width - 2 * half, size.height - 2 * half))
     drawContent()
