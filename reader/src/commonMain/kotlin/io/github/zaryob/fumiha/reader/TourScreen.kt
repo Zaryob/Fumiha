@@ -64,6 +64,8 @@ import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.colourTablet
+import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DEMO_TOUR_END
 import io.github.zaryob.fumiha.state.DEMO_TOUR_INK_HEIGHT
@@ -455,8 +457,7 @@ private fun TourCard(
     Column(
         modifier
             .heightIn(max = limit)
-            .background(PaperLift, CardShape)
-            .border(1.5.dp, Ink, CardShape)
+            .tourCardBox()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("tour-card"),
     ) {
@@ -512,8 +513,7 @@ private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Mo
         modifier
             .widthIn(max = 480.dp)
             .heightIn(max = limit)
-            .background(PaperLift, CardShape)
-            .border(1.5.dp, Ink, CardShape)
+            .tourCardBox()
             .padding(20.dp)
             .testTag("tour-card"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -551,6 +551,11 @@ private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Mo
         }
     }
 }
+
+/** The ground of the tour's card: a colour tablet's casts a soft shadow, an e-ink screen's stands in its frame. */
+@Composable
+private fun Modifier.tourCardBox(): Modifier =
+    if (colourTablet()) raisedBox(1.5.dp, CardShape) else background(PaperLift, CardShape).border(1.5.dp, Ink, CardShape)
 
 /** The words the one-sentence view shows while the tour's page is being read. */
 private fun UiState.speak(sentence: String): UiState =

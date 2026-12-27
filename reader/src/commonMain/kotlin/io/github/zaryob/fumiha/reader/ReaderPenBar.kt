@@ -316,9 +316,10 @@ internal fun BoxScope.FloatingTools(
                     }
                     .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
                     .size(48.dp)
+                    .penButtonShadow(restCloth)
                     .clip(CircleShape)
                     .background(restCloth?.color ?: Paper)
-                    .border(if (penOn || open) 2.dp else 1.5.dp, restCloth?.deep ?: Ink, CircleShape)
+                    .penButtonRing(restCloth, if (penOn || open) 2.dp else 1.5.dp, restCloth?.deep ?: Ink)
                     .semantics {
                         contentDescription = sphereLabel
                         if (fillModeLabel != null) stateDescription = fillModeLabel
@@ -996,9 +997,10 @@ fun PenRoundButton(
             .testTag("reader-pen")
             .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
             .size(48.dp)
+            .penButtonShadow(cloth)
             .clip(CircleShape)
             .background(cloth?.color ?: Paper)
-            .border(if (active) 2.dp else 1.5.dp, if (cloth != null && !active) cloth.deep else Ink, CircleShape)
+            .penButtonRing(cloth.takeUnless { active }, if (active) 2.dp else 1.5.dp, if (cloth != null && !active) cloth.deep else Ink)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,

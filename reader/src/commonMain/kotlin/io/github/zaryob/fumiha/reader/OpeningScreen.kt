@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.draw.drawBehind
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import kotlin.math.sin
 import kotlin.math.cos
@@ -109,7 +110,8 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
         }
         return
     }
-    BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).testTag("reader-opening")) {
+    val tablet = colourTablet()
+    BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).then(if (tablet) Modifier.clothWaves(cloth.words) else Modifier).testTag("reader-opening")) {
         // The cover keeps the smaller share of a short window, so the name and the way out stay in view.
         val artHeight = (maxHeight * 0.4f).coerceAtMost(238.dp)
         Column(
@@ -133,7 +135,7 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
                 Modifier.heightIn(min = 48.dp).background(Color.White).testTag("reader-opening-cancel")
                     .action("libDirect", role = Role.Button).padding(horizontal = 28.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(giveUp, color = ClothLook.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont) }
+            ) { Text(giveUp, color = if (tablet && cloth.words == Color.White) cloth.deep else ClothLook.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont) }
         }
     }
 }

@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.clipToPage
+import io.github.zaryob.fumiha.core.ui.colourTablet
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
 import androidx.compose.ui.draw.alpha
 import io.github.zaryob.fumiha.core.ui.TitleFont
@@ -11,6 +12,9 @@ import androidx.compose.ui.semantics.role
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.reader.resources.*
+import io.github.zaryob.fumiha.core.ui.plane
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 
 import androidx.compose.foundation.Canvas
@@ -128,6 +132,7 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
@@ -1089,7 +1094,7 @@ private fun ReadingScreen(
                         Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
-                            .background(Paper).border(1.5.dp, Ink)
+                            .plane(1.5.dp)
                             .consumeBackgroundTaps()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1127,7 +1132,7 @@ private fun ReadingScreen(
                         Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
-                            .background(Paper).border(1.5.dp, Ink)
+                            .plane(1.5.dp)
                             .consumeBackgroundTaps()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
@@ -1165,8 +1170,7 @@ private fun ReadingScreen(
                             Modifier
                                 .widthIn(max = 420.dp)
                                 .fillMaxWidth(0.86f)
-                                .background(Paper, CardShape)
-                                .border(1.5.dp, Ink, CardShape)
+                                .raisedBox(1.5.dp, CardShape)
                                 .padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1216,7 +1220,7 @@ private fun ReadingScreen(
                 else Box(position.padding(horizontal = 16.dp)
                     .widthIn(max = 560.dp)
                     .heightIn(min = 48.dp)
-                    .background(Paper).border(1.5.dp, Ink).padding(horizontal = 14.dp, vertical = 8.dp)
+                    .plane(1.5.dp).padding(horizontal = 14.dp, vertical = 8.dp)
                     .testTag("reader-message"),
                     contentAlignment = Alignment.Center) {
                     Text(message, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -1305,6 +1309,7 @@ internal fun ReaderSideBarFrame(
  */
 @Composable
 private fun ReaderSideBar(state: UiState) {
+    val rule = ruleColour()
     Column(
         Modifier
             .fillMaxHeight()
@@ -1314,7 +1319,7 @@ private fun ReaderSideBar(state: UiState) {
             .consumeBackgroundTaps()
             .drawBehind {
                 val line = 1.5.dp.toPx()
-                drawRect(Ink, Offset(0f, 0f), Size(line, size.height))
+                drawRect(rule, Offset(0f, 0f), Size(line, size.height))
             }
             .verticalScroll(rememberScrollState())
             .padding(vertical = 4.dp),
@@ -1429,7 +1434,7 @@ private fun ReaderTopBar(state: UiState, title: String, detail: String, modifier
             .registerOverlayBounds("readerTopBar")
             .background(Paper)
             .consumeBackgroundTaps()
-            .bottomRule(1.5.dp, Ink)
+            .bottomRule(1.5.dp)
             .testTag("reader-top-bar"),
     ) {
         ReaderTitleRow(state, title, detail, open)
@@ -1450,7 +1455,7 @@ private fun ReaderTitleRow(state: UiState, title: String, detail: String, open: 
         Modifier
             .fillMaxWidth()
             .heightIn(min = MenuTopBarHeight)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = TopBarPadding),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ReaderTopAction("back", "Kitaplık", "lib")
@@ -1784,7 +1789,8 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
             .widthIn(max = 520.dp)
             .fillMaxWidth()
             .background(Paper)
-            .risenEdge(1.5.dp)
+            // Narrower than a tablet's page, it has a grey rule there and casts no shadow across it.
+            .then(if (colourTablet()) Modifier.topRule(1.5.dp) else Modifier.risenEdge(1.5.dp))
             .consumeBackgroundTaps()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("reader-goto-bar"),
@@ -1801,8 +1807,8 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .focusRequester(focusRequester)
-                    .background(Paper)
-                    .border(if (invalid) 2.dp else 1.5.dp, Ink)
+                    // A number the book does not have is still framed, on a colour tablet's grey field too.
+                    .then(if (colourTablet() && !invalid) Modifier.plane() else Modifier.background(Paper).border(if (invalid) 2.dp else 1.5.dp, Ink))
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .testTag("reader-goto-input"),
                 singleLine = true,
@@ -1916,11 +1922,12 @@ internal fun TtsBar(state: UiState, modifier: Modifier, large: Boolean = false) 
         }
         // On a phone the bar lies over the page under a soft edge, with its one main button filled.
         val phoneBar = io.github.zaryob.fumiha.core.ui.currentLook.shadows && LocalWindowLayout.current.isSmallScreen && !large
+        val rule = speechRule(ink, night)
         // The sentence itself is underlined on the page, so it is not repeated here.
         Column(
             modifier.fillMaxWidth().registerOverlayBounds("ttsBar")
                 .then(if (phoneBar) Modifier.risenEdge(1.dp).intoEdges(ground) else Modifier).background(ground).consumeBackgroundTaps()
-                .then(if (phoneBar) Modifier else Modifier.drawBehind { drawRect(ink, size = Size(size.width, 1.5.dp.toPx())) }).testTag("tts-bar")
+                .then(if (phoneBar) Modifier else Modifier.drawBehind { drawRect(rule, size = Size(size.width, 1.5.dp.toPx())) }).testTag("tts-bar")
                 .padding(bottom = corner),
         ) {
             if (options) { if (phoneBar) PhoneSpeechOptions(state) else SpeechOptions(state) }
@@ -1977,11 +1984,13 @@ internal fun SpeechButton(
     ground: Color = Paper,
 ) {
     val shown = if (LocalWindowLayout.current.isPhoneWidth) short else label
+    val tablet = colourTablet()
+    val accent = io.github.zaryob.fumiha.core.ui.Accent
     Column(
         modifier.fillMaxHeight()
             .semantics { selected = active; contentDescription = if (sign.isEmpty()) label else "$label, $sign" }
             .action(action)
-            .then(if (active) Modifier.drawBehind {
+            .then(if (active && tablet) Modifier.clothButton(accent) else if (active) Modifier.drawBehind {
                 drawRect(ink, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
             } else Modifier)
             .padding(horizontal = 2.dp, vertical = 4.dp),
@@ -2004,6 +2013,7 @@ internal fun SpeechButton(
                 // The look's two letters are set in the menu's heavy type on a phone, as in the reader's menu.
                 if (shown == "aa" && io.github.zaryob.fumiha.core.ui.currentLook.shadows && LocalWindowLayout.current.isSmallScreen) Text("Aa", color = ink, fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
+                else if (shown == "aa" && tablet) LookLetters(ink, 24.dp)
                 else if (shown != null) Icon(shown, Modifier.size(if (large) 34.dp else if (main) 28.dp else 24.dp), if (filled) ground else ink)
                 else Text(sign, color = ink, fontSize = if (large) 19.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
@@ -2024,7 +2034,7 @@ private fun SpeechOptions(state: UiState) {
     val phone = LocalWindowLayout.current.isPhoneWidth
     val minutes = state.i("r.sleep")
     Column(
-        Modifier.fillMaxWidth().bottomRule(1.dp, Ink).padding(horizontal = 22.dp, vertical = 12.dp).testTag("tts-options"),
+        Modifier.fillMaxWidth().bottomRule(1.dp).padding(horizontal = 22.dp, vertical = 12.dp).testTag("tts-options"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LabeledChoices(stringResource(Res.string.tools_speech_speed)) { modifier ->

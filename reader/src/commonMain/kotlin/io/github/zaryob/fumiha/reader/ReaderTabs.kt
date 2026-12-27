@@ -1,8 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.TitleFont
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -53,8 +51,9 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.MirroredRow
-import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.state.DemoBook
 import kotlinx.coroutines.launch
@@ -75,6 +74,7 @@ internal fun ReaderTabs(open: List<DemoBook>, reading: Int, detail: String, modi
     val hidden by remember(places) {
         derivedStateOf { hiddenTabs(places.values.map { it.first to it.second }, scroll.value, room) }
     }
+    val cloth = openTabCloth()
     val narrow = with(LocalDensity.current) { 260.dp.toPx() }
     // Between two arrows on a phone three letters of the book before took their room from this one.
     fun peek(room: Int): Float = if (room < narrow) 0f else room * PEEK
@@ -95,7 +95,7 @@ internal fun ReaderTabs(open: List<DemoBook>, reading: Int, detail: String, modi
     }
     MirroredRow(modifier.testTag("reader-tabs")) {
         if (hidden.first > 0) TabsArrow(hidden.first, before = true) { move(-1) }
-        Box(Modifier.weight(1f).clipToBounds().onSizeChanged { room = it.width }) {
+        Box(Modifier.weight(1f).then(if (cloth != null) Modifier.clipToSides() else Modifier.clipToBounds()).onSizeChanged { room = it.width }) {
             MirroredRow(Modifier.horizontalScroll(scroll)) {
                 open.forEachIndexed { index, book ->
                     val place = Modifier.onGloballyPositioned { places[book.id] = it.positionInParent().x to it.size.width }
@@ -123,6 +123,7 @@ internal fun hiddenTabs(tabs: List<Pair<Float, Int>>, scrolled: Int, room: Int):
 @Composable
 private fun TabsArrow(count: Int, before: Boolean, onMove: () -> Unit) {
     val label = tr(if (before) "Önceki" else "Sonraki")
+    val rule = ruleColour()
     Box(
         Modifier
             .size(30.dp, 48.dp)
@@ -130,7 +131,7 @@ private fun TabsArrow(count: Int, before: Boolean, onMove: () -> Unit) {
             // A rule on the row's side: the arrow stands beside the tabs, it is not one of them.
             .drawBehind {
                 val x = if (before) size.width - 1.dp.toPx() else 0f
-                drawRect(Ink, Offset(x, 8.dp.toPx()), Size(1.dp.toPx(), size.height - 16.dp.toPx()))
+                drawRect(rule, Offset(x, 8.dp.toPx()), Size(1.dp.toPx(), size.height - 16.dp.toPx()))
             }
             .semantics { contentDescription = "$label: $count" }
             .combinedClickable(interactionSource = null, indication = null, role = Role.Button, onClick = onMove),
@@ -149,10 +150,15 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
     var whole by remember { mutableStateOf(false) }
     val line = io.github.zaryob.fumiha.core.ui.chosenLine(2.dp)
     val lineColor = io.github.zaryob.fumiha.core.ui.Accent
+    // On a colour tablet the open book's tab lies on its cloth, and thin lines of the cloth part the others.
+    val cloth = openTabCloth()
+    val ink = if (selected && cloth != null) cloth.words else Ink
+    val parting = if (cloth != null) lineColor else Ink
     MirroredRow(
         modifier.height(52.dp).then(
-            if (first) Modifier else Modifier.drawBehind {
-                drawRect(Ink.copy(alpha = .35f), Offset(0f, 12.dp.toPx()), Size(1.dp.toPx(), size.height - 24.dp.toPx()))
+            if (selected && cloth != null) Modifier.clothTab(cloth)
+            else if (first) Modifier else Modifier.drawBehind {
+                drawRect(parting.copy(alpha = .35f), Offset(0f, 12.dp.toPx()), Size(1.dp.toPx(), size.height - 24.dp.toPx()))
             },
         ),
     ) {
@@ -171,14 +177,14 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
             if (whole) Popup(onDismissRequest = { whole = false }) {
                 Text(
                     book.t,
-                    Modifier.widthIn(max = 320.dp).background(Paper).border(1.5.dp, Ink).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.widthIn(max = 320.dp).raisedBox().padding(horizontal = 12.dp, vertical = 8.dp),
                     color = Ink, fontFamily = TitleFont, fontSize = 16.sp, lineHeight = 21.sp,
                 )
             }
             Text(
                 book.t,
-                Modifier.widthIn(max = width).then(if (selected) Modifier.bottomRule(line, lineColor).padding(bottom = line) else Modifier),
-                color = Ink,
+                Modifier.widthIn(max = width).then(if (selected) (if (cloth != null) Modifier else Modifier.bottomRule(line, lineColor)).padding(bottom = line) else Modifier),
+                color = ink,
                 fontFamily = TitleFont,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 fontSize = if (selected) 16.sp else 14.sp,
@@ -187,7 +193,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
                 overflow = TextOverflow.Ellipsis,
             )
             if (selected && detail.isNotEmpty()) Text(
-                detail, Modifier.widthIn(max = width), color = Ink, fontSize = 12.sp, lineHeight = 15.sp,
+                detail, Modifier.widthIn(max = width), color = ink, fontSize = 12.sp, lineHeight = 15.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -196,6 +202,6 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
                 .semantics { contentDescription = close }
                 .action("tabclose:${book.id}", role = Role.Button),
             contentAlignment = Alignment.Center,
-        ) { Icon("close", Modifier.size(14.dp), Ink) }
+        ) { Icon("close", Modifier.size(14.dp), ink) }
     }
 }
