@@ -91,7 +91,8 @@ internal fun PhoneNotebookGrid(host: NotebookHost, state: UiState, modifier: Mod
     val newLabel = stringResource(Res.string.scrap_new_notebook)
     val makeNew = { dispatch("set:notes.view:new") }
     Box(modifier.background(Paper).consumeBackgroundTaps().testTag("notebook-index")) {
-        Column(Modifier.fillMaxSize()) {
+        if (phoneOnSide() && notebooks.isNotEmpty()) PhoneSideNotebooks(host, state, notebooks, sortLabels.getValue(sort), byBook = sort == "book", binned, dispatch)
+        else Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.scrap_notebooks), Modifier.weight(1f), color = Ink, fontSize = 26.sp, lineHeight = 32.sp,
                     fontWeight = FontWeight.ExtraBold, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -201,7 +202,7 @@ private fun PhoneNotebookOnShelf(
 
 /** How many pages a notebook has and when it was last written in; in a list ordered by book, its book in place of the pages. */
 @Composable
-private fun notebookFacts(notebook: StudyNotebookView, pages: Int?, byBook: Boolean = false): List<String> = listOfNotNull(
+internal fun notebookFacts(notebook: StudyNotebookView, pages: Int?, byBook: Boolean = false): List<String> = listOfNotNull(
     notebook.bookTitle.takeIf { byBook && it.isNotBlank() } ?: pages?.let { pluralStringResource(Res.plurals.scrap_page_count, it, it) },
     notebook.updatedAt.takeIf { it > 0 }?.let { formatRelativeDayTime(it) },
 )
@@ -373,6 +374,10 @@ internal fun PhoneNotebookBin(host: NotebookHost, state: UiState, modifier: Modi
 @Composable
 internal fun PhoneNotebookQuestion(title: String, note: String, deed: String, tag: String, close: () -> Unit, confirm: () -> Unit) {
     PhoneNotebookSheet("$tag-sheet", close) {
+        if (phoneOnSide()) return@PhoneNotebookSheet PhoneSideQuestion(title, note, edge = false) {
+            PhoneNotebookButton(stringResource(Res.string.scrap_cancel), Modifier.weight(1f), onClick = close)
+            PhoneNotebookButton(deed, Modifier.weight(1f).testTag("$tag-confirm"), filled = true, onClick = confirm)
+        }
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, color = Ink, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = TitleFont)
             if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal, fontFamily = UiFont)
