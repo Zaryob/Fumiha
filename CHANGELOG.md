@@ -4,6 +4,24 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.2.5 — 2026-12-27
+
+On a phone:
+
+- The dictionary opens as a sheet named after the word, with its meanings as a list.
+- A footnote opens as a sheet with its text in the book's type, and can be copied or added to a note.
+- Correcting how a name is read aloud is a sheet over the page, with a box to write the name as it sounds.
+- With the night page, the menus and sheets are dark too.
+- While a book is read aloud, a bar at the foot holds back, pause and forward. Its page "Speed and voice" sets the speed, the voice and when to stop.
+- A touch on either language of a translation lists the languages to choose from.
+- A note to chosen words is written on a page of its own, by keyboard or by hand. An existing note shows the way to its place in the book and can be deleted there.
+- A PDF page is cropped with a frame: pull a corner or a side, move the frame by its middle, and choose whether odd and even pages are cropped apart.
+
+Fixed:
+
+- On Android, "Copy" in a footnote copied nothing.
+- On iPhone, a PDF that was cropped, toned, or shown on a sepia or night ground opened to an empty page until the screen was touched.
+
 ## v1.2.4 — 2026-12-27
 
 - On a phone, choosing words opens a sheet at the foot of the screen: the kinds of mark, the colours, and dictionary, translate, note, notebook, copy, listen, search and share as one grid. If the chosen words are low on the page, the sheet opens at the top instead.
