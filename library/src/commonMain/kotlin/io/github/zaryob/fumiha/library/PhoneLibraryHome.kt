@@ -81,17 +81,17 @@ import org.jetbrains.compose.resources.stringResource
 private val phonePages = setOf("book", "home", "sort", "filter", "authors")
 
 /** What stands open in the library: a shelf, a folder, or one of the lists it makes itself. */
-private fun UiState.inPart(): Boolean = s("lib.source", "all").let { source ->
+internal fun UiState.inPart(): Boolean = s("lib.source", "all").let { source ->
     source == "favorites" || source == "recent" || (source == "shelves" && shelves.getOrNull(i("lib.shelf", -1)) != null) ||
         (source == "folders" && s("lib.dir").isNotEmpty())
 }
 
-/** The tab of the phone's bar that is lit now, or nothing where the page has no bar or a sheet lies over it. */
-internal fun UiState.phoneTab(): String? = when (s("screen")) {
+/** The tab of the phone's bar that is lit now, or nothing where the page has no bar or a sheet lies over it. On an [opened] phone a shelf is only half of the page. */
+internal fun UiState.phoneTab(opened: Boolean = false): String? = when (s("screen")) {
     "search" -> "search".takeUnless { librarySheetOpen() }
     "library" -> when {
         s("sheet") == "home" -> "more"
-        librarySheetOpen() || b("lib.select") || inPart() -> null
+        librarySheetOpen() || b("lib.select") || inPart() && !opened -> null
         else -> "library"
     }
     else -> null
@@ -131,6 +131,7 @@ internal fun PhoneLibrary(state: UiState, modifier: Modifier, supportedFormats: 
             sheet == "sort" -> PhoneSortPage(state)
             sheet == "authors" -> PhoneAuthorsPage(state)
             state.b("lib.select") -> PhoneChoosing(state)
+            phoneLibraryOpened() -> PhoneFoldLibrary(state, supportedFormats) { PhonePart(state) }
             part -> PhonePart(state)
             onSide -> {
                 Box(Modifier.fillMaxSize().then(if (covered) Modifier.besideHomeBar() else Modifier)) { PhoneSideShelf(state, supportedFormats) }
@@ -502,6 +503,7 @@ private fun PhonePart(state: UiState) {
     val parent = folder?.parent
     val filtered = filterGroups.keys.any { state.strings("lib.f.$it").isNotEmpty() }
     val onSide = phoneLibraryOnSide()
+    val opened = phoneLibraryOpened()
     Column(Modifier.fillMaxSize()) {
         PhoneBackHead(title, if (parent != null) "dir:$parent" else "set:lib.source:all", ruled = inside.isNotEmpty(),
             note = if (inFolder || books.isEmpty()) "" else bookCount(books.size))
@@ -518,7 +520,7 @@ private fun PhonePart(state: UiState) {
                     if (filtered) PhoneButton(stringResource(Res.string.phone_lib_filter_off), "clearf", Modifier.fillMaxWidth().padding(top = 10.dp), filled = true)
                 }
             } else BoxWithConstraints(Modifier.fillMaxSize()) {
-                val across = if (onSide) sideCoversAcross(maxWidth.value) else coversAcross(maxWidth.value)
+                val across = if (opened) foldCoversAcross(maxWidth.value) else if (onSide) sideCoversAcross(maxWidth.value) else coversAcross(maxWidth.value)
                 LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of("$source/${state.s("lib.dir")}/${shelf?.catalogId}"),
                     contentPadding = PaddingValues(bottom = 8.dp)) {
                     items(inside, key = { "folder-${it.id}" }) { PhoneLibRow(it.name, "dir:${it.id}", icon = "folder", value = "${it.bookCount}") }

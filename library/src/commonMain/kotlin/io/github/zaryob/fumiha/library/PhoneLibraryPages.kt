@@ -404,25 +404,27 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
 private fun PhoneShowSheet(state: UiState, close: String, modifier: Modifier) {
     val dispatch = LocalDispatch.current
     val tall = 50.dp
+    // On an opened phone the places are in the list before the fold, and the sheet holds only the rest.
+    val opened = phoneLibraryOpened()
     PhoneSheet(stringResource(Res.string.phone_lib_show_what), close, modifier) {
-        PhoneLibRow(stringResource(Res.string.phone_lib_all_books), "set:lib.source:all", height = tall, value = "${state.books.size + state.elsewhereShown.size}",
+        if (!opened) PhoneLibRow(stringResource(Res.string.phone_lib_all_books), "set:lib.source:all", height = tall, value = "${state.books.size + state.elsewhereShown.size}",
             chosen = state.s("lib.source", "all") == "all")
-        PhoneLibRow(stringResource(Res.string.lib_source_favorites), "set:lib.source:favorites", height = tall, icon = "bookmark",
+        if (!opened) PhoneLibRow(stringResource(Res.string.lib_source_favorites), "set:lib.source:favorites", height = tall, icon = "bookmark",
             value = "${state.books.count { it.favorite }}")
-        state.shelves.forEachIndexed { index, shelf ->
+        if (!opened) state.shelves.forEachIndexed { index, shelf ->
             PhoneLibRow(shelf.n, "", height = tall, icon = "shelf", value = "${shelf.ids.size}", onClick = {
                 dispatch("set:lib.source:shelves")
                 dispatch("shelf:$index")
             })
         }
-        PhoneLibRow(tr("Yeni raf"), "sheet:newShelf", height = tall, icon = "plus")
-        state.catalog?.folders.orEmpty().filter { it.parent == null }.forEach { folder ->
+        if (!opened) PhoneLibRow(tr("Yeni raf"), "sheet:newShelf", height = tall, icon = "plus")
+        if (!opened) state.catalog?.folders.orEmpty().filter { it.parent == null }.forEach { folder ->
             PhoneLibRow(stringResource(Res.string.phone_lib_folder_name, folder.name), "", height = tall, icon = "folder", value = "${folder.bookCount}", onClick = {
                 dispatch("set:lib.source:folders")
                 dispatch("dir:${folder.id}")
             })
         }
-        PhoneLibRow(stringResource(Res.string.catalog_add_folder), "catalog:import", height = tall, icon = "plus")
+        if (!opened) PhoneLibRow(stringResource(Res.string.catalog_add_folder), "catalog:import", height = tall, icon = "plus")
         PhoneLibRow(stringResource(Res.string.phone_lib_choose_books), "select", height = tall, icon = "select")
         PhoneLibRow(stringResource(Res.string.phone_lib_sort_filter), "sheet:filter", height = tall, icon = "sort")
         val away = state.elsewhere.isNotEmpty()

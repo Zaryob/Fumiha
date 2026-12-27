@@ -196,7 +196,7 @@ private fun FumihaRailShell(
         if (!phone && (screen == "library" || (screen == "notes" && !notebookOpen))) HomeTopBar(state, screen)
         // While something is typed the keyboard has the foot of the screen.
         val tab = if (!phone || WindowInsets.ime.getBottom(LocalDensity.current) > 0) null
-        else if (screen == "notes") "notes".takeUnless { notebookOpen } else state.phoneTab()
+        else if (screen == "notes") "notes".takeUnless { notebookOpen } else state.phoneTab(opened = phoneLibraryOpened())
         // A phone on its side has the same ways down one edge, where the height is left to the page.
         val beside = tab != null && phoneLibraryOnSide()
         Box(Modifier.weight(1f).fillMaxWidth()) {

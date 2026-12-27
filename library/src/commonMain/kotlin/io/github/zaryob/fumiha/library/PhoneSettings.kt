@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Accent
@@ -110,6 +112,7 @@ internal fun PhoneSettingsScreen(state: UiState, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper).imePadding()) {
         val page = pages.firstOrNull { it.key == open.substringBefore('/') }
         if (maxWidth >= 600.dp) {
+            val opened = LocalWindowLayout.current.isOpenedPhone
             // The list and the open page stand side by side, so nothing was opened that Back would shut:
             // which page is shown is kept apart from `set.page`, and only a list under a page stays there.
             LaunchedEffect(open) {
@@ -118,7 +121,32 @@ internal fun PhoneSettingsScreen(state: UiState, modifier: Modifier) {
                 dispatch("set:set.page:")
             }
             val shown = page ?: pages.firstOrNull { it.key == state.s("set.side") } ?: pages.first()
-            Column(Modifier.fillMaxSize()) {
+            val choose = { key: String ->
+                if (query.isNotEmpty()) dispatch("set:set.q:")
+                dispatch("set:set.page:$key")
+            }
+            if (opened) PhoneFoldSettings(
+                pages = {
+                    PhoneHead(tr("Ayarlar"))
+                    PhoneSettingsSearch(query)
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("settings-pages")) {
+                        pages.forEach { PhoneSidePageRow(it.title, chosen = it.key == shown.key && query.isBlank(), high = 58.dp) { choose(it.key) } }
+                    }
+                },
+                head = {
+                    if (message.isNotEmpty()) PhoneSettingsMessage(message)
+                    if (query.isBlank()) Column(Modifier.fillMaxWidth().height(126.dp).bottomRule(1.dp, Hairline).padding(horizontal = PhoneSide)) {
+                        Box(Modifier.height(60.dp), contentAlignment = Alignment.CenterStart) {
+                            PhoneText(shown.title, 19f, 25f, Modifier.semantics { heading() }, FontWeight.ExtraBold, maxLines = 1)
+                        }
+                        PhoneText(shown.about, 15f, 22f, maxLines = 2)
+                    }
+                },
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    if (query.isNotBlank()) PhoneSettingsFinds(pages, query) else PhoneSettingsBody(state, shown, if (page == null) shown.key else open)
+                }
+            } else Column(Modifier.fillMaxSize()) {
                 MirroredRow(Modifier.fillMaxWidth().height(58.dp).bottomRule(1.dp, Hairline).padding(start = 6.dp, end = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PhoneIconButton("back", tr("Geri"), "back")
@@ -127,10 +155,7 @@ internal fun PhoneSettingsScreen(state: UiState, modifier: Modifier) {
                 }
                 MirroredRow(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     Column(Modifier.width(249.dp).fillMaxHeight().verticalScroll(rememberScrollState()).testTag("settings-pages")) {
-                        pages.forEach { PhoneSidePageRow(it.title, chosen = it.key == shown.key && query.isBlank()) {
-                            if (query.isNotEmpty()) dispatch("set:set.q:")
-                            dispatch("set:set.page:${it.key}")
-                        } }
+                        pages.forEach { PhoneSidePageRow(it.title, chosen = it.key == shown.key && query.isBlank()) { choose(it.key) } }
                     }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -246,10 +271,10 @@ private fun PhoneSettingsField(query: String, high: Dp) {
 
 /** One of the pages' names in the list beside the open one. */
 @Composable
-private fun PhoneSidePageRow(title: String, chosen: Boolean, onTouch: () -> Unit) {
+private fun PhoneSidePageRow(title: String, chosen: Boolean, high: Dp = 50.dp, onTouch: () -> Unit) {
     val line = Accent
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp)
+        Modifier.fillMaxWidth().heightIn(min = high)
             .then(if (chosen) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, size = Size(5.dp.toPx(), size.height)) } else Modifier)
             .bottomRule(1.dp, Hairline).semantics { selected = chosen }
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = onTouch).padding(horizontal = 18.dp, vertical = 8.dp),

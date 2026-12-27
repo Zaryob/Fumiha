@@ -184,15 +184,15 @@ private fun PhoneSideNotebook(notebook: StudyNotebookView) {
 
 /** One book on a field of its own cloth, standing: the cover with its name beside it, and the way into it at the foot. */
 @Composable
-private fun PhoneSideNow(
-    book: DemoBook, color: Boolean, place: String, open: String, coverWidth: Int, coverHeight: Int, title: Int, modifier: Modifier, menu: Boolean = false,
+internal fun PhoneSideNow(
+    book: DemoBook, color: Boolean, place: String, open: String, coverWidth: Int, coverHeight: Int, title: Int, modifier: Modifier, menu: Boolean = false, side: Int = 18,
 ) {
     val cloth = bookCloth(book.id)
     val about = stringResource(Res.string.phone_lib_book_menu)
     val start = phoneOpening(book, color)
     Column(
         modifier.wovenCloth(cloth.color, cloth.words).testTag("home-continue")
-            .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = start).padding(18.dp),
+            .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = start).padding(side.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
@@ -240,7 +240,7 @@ internal fun PhoneSideBookPage(state: UiState, book: DemoBook) = MirroredRow(Mod
 
 /** An empty library on a phone on its side: the picture down one side, the words and the ways to begin beside it. */
 @Composable
-private fun PhoneSideFirstBook(supportedFormats: String) = MirroredRow(Modifier.fillMaxSize()) {
+internal fun PhoneSideFirstBook(supportedFormats: String) = MirroredRow(Modifier.fillMaxSize()) {
     PhoneSunrise(Modifier.weight(0.4f).fillMaxHeight())
     Column(Modifier.weight(0.6f).fillMaxHeight()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 12.dp),
