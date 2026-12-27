@@ -62,7 +62,9 @@ fun SingleSentenceView(state: UiState, modifier: Modifier) {
     val pause = stringResource(if (state.b("r.ttsPaused")) Res.string.tools_speech_resume else Res.string.tools_speech_pause)
     val on = stringResource(Res.string.reader_single_next)
     Column(modifier.fillMaxSize().background(ground).testTag("single-sentence")) {
-        SpokenSentence(state, Modifier.fillMaxSize())
+        // Lines from top to bottom keep the page they have; a phone sets the others as a paragraph of the book.
+        if (phoneReader() && !state.b("r.ttsVertical")) PhoneSpokenSentence(state, Modifier.fillMaxSize())
+        else SpokenSentence(state, Modifier.fillMaxSize())
     }
     // The three places to touch, over the text, and a long press anywhere on it.
     Row(modifier.fillMaxSize()) {
@@ -149,6 +151,41 @@ internal fun SpokenSentence(state: UiState, modifier: Modifier) {
         }
     }
 }
+
+/**
+ * On a phone the sentence is set from the left edge as the book is, with the one before it pale
+ * above it, and the two stand together in the middle of the screen.
+ */
+@Composable
+private fun PhoneSpokenSentence(state: UiState, modifier: Modifier) {
+    val sentence = state.s("r.ttsFull").ifEmpty { state.s("r.ttsSentence") }
+    val previous = state.s("r.ttsPrev")
+    val night = state.readingBackground() == "night"
+    val ink = if (night) Color(0xFFC2C0BA) else Ink
+    val pale = if (night) Color(0xFF8C867C) else Color(0xFF6B675F)
+    BoxWithConstraints(modifier.padding(horizontal = 24.dp, vertical = 36.dp), contentAlignment = Alignment.CenterStart) {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        // What the pale lines and the space under them may take is left out of the sentence's room.
+        val taken = if (previous.isEmpty()) 0f else with(density) { 26.sp.toPx() * 3 + 30.dp.toPx() }
+        val size = remember(sentence, maxWidth, maxHeight, taken > 0f) {
+            val limit = Constraints(maxWidth = constraints.maxWidth)
+            var fs = 29f
+            while (fs > 13f && measurer.measure(sentence, spokenStyle(fs), constraints = limit).size.height > constraints.maxHeight - taken) fs -= 1f
+            fs
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
+            if (previous.isNotEmpty()) BasicText(previous, style = TextStyle(color = pale, fontSize = 17.sp, lineHeight = 26.sp, fontFamily = FontFamily.Serif),
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            androidx.compose.animation.Crossfade(sentence to size, animationSpec = motionSpec(Motion.SHORT, Motion.Standard)) { (shown, shownSize) ->
+                BasicText(shown, style = spokenStyle(shownSize).copy(color = ink))
+            }
+        }
+    }
+}
+
+private fun spokenStyle(size: Float) = TextStyle(fontSize = size.sp, lineHeight = 1.45.em, fontFamily = FontFamily.Serif,
+    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
 
 /**
  * A sentence in vertical lines, read from the right: one character under another, the columns from
