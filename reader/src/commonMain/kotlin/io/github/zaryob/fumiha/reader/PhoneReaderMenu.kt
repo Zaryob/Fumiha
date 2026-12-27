@@ -190,6 +190,8 @@ internal fun PhoneReaderMenu(
             }
         } else if (panel == "more" && moreSub in phoneMoreSheets && !onSide) {
             PhoneMoreSheet(state, book, moreSub, penShown, tallest = if (low) bodyMax + 64.dp else viewportHeight * .72f)
+        } else if (panel == "split" && !onSide && selectionMenuIsSheet()) {
+            PhoneBesideSheet(state, book)
         } else {
             // The typefaces and the spacing are lists too: their rows stand one on the other.
             val list = (panel == "more" && moreSub != PLACE_PAGE) || panel == "notebook" ||
@@ -223,7 +225,7 @@ internal fun PhoneReaderMenu(
         }
         val corner = roundCornerRoom()
         // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
-        if (!typing && ((panel !in lookPanels && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets))) || onSide)) MirroredRow(
+        if (!typing && ((panel !in lookPanels && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets)) && !(panel == "split" && selectionMenuIsSheet())) || onSide)) MirroredRow(
             Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
                 .padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),

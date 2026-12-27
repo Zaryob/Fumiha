@@ -337,8 +337,9 @@ internal fun SidePage(
         val page = Modifier.fillMaxSize().padding(top = headRoom, bottom = statusRoom)
         when (kind) {
             "doc" -> SideBookPage(state, page, comparisonContent)
-            "other" -> SideBookChooser(state, book, page)
-            "translate" -> SideTranslation(state, page)
+            // On a phone the books are chosen on a page of the whole screen, over the two.
+            "other" -> if (selectionMenuIsSheet()) PhoneBesideBooks(state, book) else SideBookChooser(state, book, page)
+            "translate" -> if (selectionMenuIsSheet()) PhoneBesideTranslation(state, page) { SideTranslation(state, it) } else SideTranslation(state, page)
         }
         if (ownStatus && statusShown) {
             val place = Modifier.align(Alignment.BottomCenter)
@@ -512,6 +513,15 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
     val menu = if (state.b("r.pen.on") && !state.b("r.menu")) Modifier else Modifier
         .pointerInput(Unit) { detectTapGestures { dispatch("zact:menu") } }
         .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }
+    val phone = selectionMenuIsSheet()
+    if (phone && unsupported.isBlank() && packStateShown(status)) {
+        val watch = rememberPackWatch(status, state.s("r.translate.missing"), src, dst)
+        Box(modifier.then(menu).verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 20.dp), contentAlignment = Alignment.Center) {
+            PhonePackState(status, watch, page = true, ink, onDownload = { dispatch("translateDownload:$it") },
+                onAgain = { dispatch("translatePage") }, onBack = {})
+        }
+        return
+    }
     @Composable fun said(title: String, body: String, buttons: @Composable () -> Unit = {}) {
         Column(
             modifier.then(menu).padding(horizontal = 26.dp),
@@ -526,7 +536,7 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
     when {
         unsupported.isNotBlank() -> said(
             stringResource(Res.string.reader_side_unsupported_title, languageName(unsupported)),
-            stringResource(Res.string.reader_side_unsupported_body),
+            stringResource(if (phone) Res.string.reader_beside_unsupported_body else Res.string.reader_side_unsupported_body),
         )
         status == "need_model" -> {
             val missing = languageCodesIn(state.s("r.translate.missing")).ifEmpty { listOf(dst) }
@@ -572,6 +582,15 @@ private fun androidx.compose.foundation.layout.BoxScope.TranslationStatus(state:
     val src = state.s("r.translate.src", "en").ifBlank { "en" }
     val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
     var choosing by remember { mutableStateOf(false) }
+    // A phone has the languages at the head of the page; here is only the way to translate it anew.
+    if (selectionMenuIsSheet()) {
+        PaneStatus(state, modifier, corner = corner) {
+            PaneStatusText(state, stringResource(Res.string.reader_side_translation), fill = true)
+            Box(Modifier.heightIn(min = PaneStatusHeight).testTag("side-translate-again").clickable(role = Role.Button) { dispatch("translatePage") },
+                contentAlignment = Alignment.Center) { Text(stringResource(Res.string.reader_translate_refresh), color = state.pageInkColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+        return
+    }
     val pair = stringResource(
         Res.string.reader_side_language_pair,
         languageName(state.s("r.translate.unsupportedLang").ifBlank { src }),
