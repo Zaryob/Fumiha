@@ -4314,6 +4314,19 @@ final class FumihaTests: XCTestCase {
         XCTAssertFalse(WindowLayoutKt.windowAllowsTwoPages(widthDp: 800, heightDp: 1280))
     }
 
+    func testALoneColumnStandsInTheMiddleOfAnIPadOnItsSide() {
+        func shift(_ width: CGFloat, _ height: CGFloat, tablet: Bool = true, twoColumns: Bool = true, lone: Bool = true) -> CGFloat {
+            FlowWebReaderView.loneColumnShift(size: CGSize(width: width, height: height), scale: 2, tablet: tablet,
+                twoColumns: twoColumns, lone: lone)
+        }
+        XCTAssertEqual(shift(1366, 1024), 341.5)
+        XCTAssertEqual(shift(1323, 992), 331)
+        XCTAssertEqual(shift(1366, 1024, lone: false), 0)
+        XCTAssertEqual(shift(1366, 1024, twoColumns: false), 0)
+        XCTAssertEqual(shift(1024, 1366), 0)
+        XCTAssertEqual(shift(932, 430, tablet: false), 0)
+    }
+
     /// Both columns of a spread are on one screen: the left page and the right page answer with
     /// the same page number, and the next screen starts after both.
     func testTheTwoColumnsOfASpreadAreOnePage() throws {

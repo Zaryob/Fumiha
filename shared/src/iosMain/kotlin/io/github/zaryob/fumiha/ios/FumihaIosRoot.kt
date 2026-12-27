@@ -83,6 +83,8 @@ import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.DemoShelf
 import io.github.zaryob.fumiha.state.DictionarySource
 import io.github.zaryob.fumiha.state.InkProjection
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.parseStrokePoints
 import io.github.zaryob.fumiha.state.PageBox
 import io.github.zaryob.fumiha.state.PdfTextLayout
 import io.github.zaryob.fumiha.state.PdfTextLine
@@ -1248,6 +1250,20 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         if (state.i("r.inkPage") != page || state.value("r.inkProjection") != projection) {
             state = state.update("r.inkPage" to page, "r.inkProjection" to projection)
         }
+    }
+
+    /**
+     * The EPUB page in view is drawn [left] pixels to the side in its view of [width] by [height], and
+     * its handwriting with it; 0 where it stands in its place. Answers whether it may: a page with
+     * handwriting in the half that would leave the view stays, so that no stroke is lost from sight.
+     */
+    fun placeEpubPaper(left: Float, width: Float, height: Float): Boolean {
+        if (!state.b("r.epub") || width <= 0f || height <= 0f) return false
+        val reach = READER_INK_WIDTH * (1f - left / width)
+        val held = left > 0f && state.ink().any { stroke -> parseStrokePoints(stroke.pts).any { (x, _) -> x > reach } }
+        val paper = InkProjection(left, 0f, width, height).takeIf { left > 0f && !held }
+        if (state.value("r.inkProjection") != paper) state = state.update("r.inkProjection" to paper)
+        return !held
     }
 
     /**

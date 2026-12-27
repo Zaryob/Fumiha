@@ -672,6 +672,38 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         case edge
     }
 
+    /// The chapter's last screen holds text in the first of its two columns alone.
+    private var endsInLoneColumn = false
+
+    /// How far the first column of the screen in view lies from the middle, when it is the only one
+    /// that holds anything. The two columns and the room about them halve the page evenly.
+    var loneColumnShift: CGFloat {
+        Self.loneColumnShift(size: bounds.size, scale: traitCollection.displayScale,
+            tablet: UIDevice.current.userInterfaceIdiom == .pad, twoColumns: currentStyle.twoPageSpread,
+            lone: endsInLoneColumn && pageIndex == pageCount - 1)
+    }
+
+    /// The rule behind [loneColumnShift]: on an iPad on its side, a quarter of the page to a whole pixel.
+    nonisolated static func loneColumnShift(size: CGSize, scale: CGFloat, tablet: Bool, twoColumns: Bool, lone: Bool) -> CGFloat {
+        guard tablet, twoColumns, lone, size.width > size.height, scale > 0 else { return 0 }
+        return (size.width / 4 * scale).rounded() / scale
+    }
+
+    /// How far to the side the page is to be drawn. The page itself moves once it says it has turned,
+    /// so that the one before does not move in its last moment.
+    var pageShift: CGFloat = 0
+
+    private func placePage() {
+        let place = pageShift == 0 ? CGAffineTransform.identity : CGAffineTransform(translationX: pageShift, y: 0)
+        guard webView.transform != place else { return }
+        UIView.performWithoutAnimation { webView.transform = place }
+    }
+
+    /// A tap beside a page drawn to the side counts as one on the page.
+    @objc private func tappedBeside(_ gesture: UITapGestureRecognizer) {
+        onTap?(gesture.location(in: self), bounds.size)
+    }
+
     private(set) var pageIndex = 0
     private(set) var pageCount = 1
     /// The letter of the chapter the screen begins at, once the page has said so: a place that
@@ -766,6 +798,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
     }
     private let touchWatch = PageTouchWatch()
+    private weak var besideTap: UITapGestureRecognizer?
     private let edgeDwell = EdgeDwell()
     private var injectedStyle: FlowTypographyStyle?
     /// Counts the chapters loaded, so that a page count from the one just left is not taken for the new one's.
@@ -808,6 +841,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             swipe.cancelsTouchesInView = false
             addGestureRecognizer(swipe)
         }
+        let beside = UITapGestureRecognizer(target: self, action: #selector(tappedBeside(_:)))
+        beside.delegate = self
+        besideTap = beside
+        addGestureRecognizer(beside)
         touchWatch.delegate = self
         touchWatch.onTouch = { [weak self] in self?.fingerMoved($0) }
         addGestureRecognizer(touchWatch)
@@ -860,6 +897,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        gestureRecognizer !== besideTap || touch.location(in: self).x < webView.transform.tx
     }
 
     /// The page stands still while words are picked. Only a finger held at an edge of it for a second
@@ -1159,12 +1200,13 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             let size = bounds.size
             if size.width > 0, size.height > 0, w > 0, h > 0 {
                 // The page counts in its own units, which are not the view's points while it is scaled.
-                onTap?(CGPoint(x: x / w * size.width, y: y / h * size.height), size)
+                onTap?(CGPoint(x: x / w * size.width + webView.transform.tx, y: y / h * size.height), size)
             }
         } else if message.name == "fumihaMark" {
             if let id = dict["id"] as? String, !id.isEmpty {
                 func share(_ key: String) -> Double { (dict[key] as? NSNumber)?.doubleValue ?? 0 }
-                onMarkTap?(MarkTap(id: id, x: share("x"), y: share("y"), left: share("left"), right: share("right")))
+                let aside = bounds.width > 0 ? webView.transform.tx / bounds.width : 0
+                onMarkTap?(MarkTap(id: id, x: share("x") + aside, y: share("y"), left: share("left") + aside, right: share("right") + aside))
             }
         } else if message.name == "fumihaPages" {
             guard (dict["load"] as? NSNumber)?.intValue == loadCount else { return }
@@ -1173,6 +1215,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             isPaginated = true
             pageIndex = index
             pageCount = count
+            endsInLoneColumn = (dict["lone"] as? Bool) == true
+            pageShift = 0
             placeOffset = (dict["offset"] as? NSNumber).flatMap { $0.intValue >= 0 ? $0.intValue : nil }
             placeSettled = placeOffset != nil || (dict["settled"] as? Bool) == true
             if loggedLayoutCount != loadCount {
@@ -1181,6 +1225,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             }
             // Every report, even of the same screen: a new chapter or layout needs its ink sheet.
             onPages?(index, count)
+            placePage()
         } else if message.name == "fumihaSelection" {
             let text = (dict["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let offset = (dict["offset"] as? NSNumber)?.int32Value ?? -1
@@ -1605,9 +1650,38 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
         function report() {
             post('fumihaPages', {
-                page: page, pages: pages, load: config.load, settled: settled,
+                page: page, pages: pages, load: config.load, settled: settled, lone: lone,
                 offset: anchor && anchor !== 'end' ? offsetOf(anchor) : -1
             });
+        }
+        // Whether the last screen of two columns holds something in the first alone. Anything that
+        // reaches past the middle, be it one line, a picture or a rule, makes it a page of two.
+        var lone = false;
+        function endsInOneColumn() {
+            if (vertical || rtl || !document.body || getComputedStyle(document.body).columnCount !== '2') return false;
+            var head = (pages - 1) * extent() - window.scrollX, middle = head + extent() / 2, first = false, second = false;
+            function look(rects) {
+                var here = false;
+                for (var i = 0; i < rects.length; i++) {
+                    var box = rects[i];
+                    if (box.width <= 0 || box.height <= 0 || box.right <= head + 1) continue;
+                    here = true;
+                    if (box.right > middle + 1) second = true; else first = true;
+                }
+                return here;
+            }
+            document.body.querySelectorAll('img,svg,video,canvas,hr,table,math,iframe,object,input,button').forEach(function(e) {
+                look(e.getClientRects());
+            });
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), nodes = [], node, before = 0;
+            while ((node = walker.nextNode())) if (/[^\\s\\u200B\\u00AD\\uFEFF]/.test(node.data)) nodes.push(node);
+            // The text is read from its end; once a good many pieces lie on earlier screens, so does the rest.
+            for (var k = nodes.length - 1; k >= 0 && !second && before < 40; k--) {
+                var range = document.createRange();
+                range.selectNodeContents(nodes[k]);
+                if (!look(range.getClientRects())) before++;
+            }
+            return first && !second;
         }
         // The last screen that holds a line of text or a picture, as a page number. Empty
         // elements, trailing margins and the column gap hold nothing and add no screen.
@@ -1676,6 +1750,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             end.style.left = '0px';
             end.style.top = '0px';
             pages = fumihaPagesFor(lastContentPage(), vertical ? el.scrollHeight : el.scrollWidth, laidOut);
+            lone = endsInOneColumn();
             if (vertical) end.style.top = (pages * laidOut - 1) + 'px';
             else end.style.left = (rtl ? -(pages - 1) * laidOut : pages * laidOut - 1) + 'px';
             var rect = anchor && anchor !== 'end' ? rectOf(anchor) : null;

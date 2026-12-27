@@ -1697,6 +1697,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let file = self.activeFlow.map { $0.inkFile(page: position.page) } ?? ""
             self.controller.epubScreen(signature: web.layoutSignature, screen: Int32(position.screen), file: file,
                 plain: self.activeFlow?.isRightToLeft == false, width: Float(web.bounds.width), height: Float(web.bounds.height))
+            // A lone column of a chapter's last page stands in the middle, its handwriting with it.
+            let aside = web.loneColumnShift, scale = web.traitCollection.displayScale
+            let placed = self.controller.placeEpubPaper(left: Float(aside * scale),
+                width: Float(web.bounds.width * scale), height: Float(web.bounds.height * scale))
+            web.pageShift = placed ? aside : 0
         }
         host.flowWebView.onLeaving = { [weak self, weak host] in
             guard let self, let host, host === self.activeHostView else { return }
