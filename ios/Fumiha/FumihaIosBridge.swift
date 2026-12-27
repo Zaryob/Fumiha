@@ -1249,9 +1249,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     // MARK: - Sync
 
+    /// When something was last synced. An iPhone says today and yesterday in words.
+    private static func syncTime(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.dateStyle = .short
+        format.timeStyle = .short
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            format.doesRelativeDateFormatting = true
+            format.formattingContext = .middleOfSentence
+        }
+        return format.string(from: date)
+    }
+
     private func showSyncState() {
-        let icloudLast = icloud.lastSync.map { DateFormatter.localizedString(from: $0, dateStyle: .short, timeStyle: .short) } ?? ""
-        let driveLast = drive.lastSync.map { DateFormatter.localizedString(from: $0, dateStyle: .short, timeStyle: .short) } ?? ""
+        let icloudLast = icloud.lastSync.map { Self.syncTime($0) } ?? ""
+        let driveLast = drive.lastSync.map { Self.syncTime($0) } ?? ""
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
             state: controller.currentState(),
             updates: [

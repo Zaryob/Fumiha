@@ -452,21 +452,47 @@ private fun phoneSyncSettings(state: UiState): List<PhoneSetting> {
     val driveOn = drive && state.b("sync.connected")
     val icloudOn = icloud && state.b("sync.icloud.on")
     val cut = stringResource(Res.string.phone_disconnect)
+    if (icloud) return phoneCloudSettings(state, drive, driveOn, icloudOn)
     return listOfNotNull(
-        PhoneSetting { PhoneSyncOn(stringResource(Res.string.phone_connected_icloud), state.s("sync.icloud.last"), "sync:icloud") }.takeIf { icloudOn },
-        row(cut, stringResource(Res.string.phone_disconnect_icloud_note), "sync:icloudForget", high = true).takeIf { icloudOn },
         PhoneSetting { PhoneSyncOn(stringResource(Res.string.phone_connected_drive), state.s("sync.last"), "sync:drive") }.takeIf { driveOn },
         row(cut, stringResource(Res.string.phone_disconnect_drive_note), "sync:driveForget", high = true).takeIf { driveOn },
-        PhoneSetting { PhoneSyncOff(drive, icloud) }.takeIf { (drive || icloud) && !driveOn && !icloudOn },
-        // With one of the two in use, the other is offered as a row.
-        row(stringResource(Res.string.catalog_sync_offer_icloud), action = "sync:icloud").takeIf { icloud && !icloudOn && driveOn },
-        row(stringResource(Res.string.catalog_sync_offer_google), action = "sync:drive").takeIf { drive && !driveOn && icloudOn },
+        PhoneSetting { PhoneSyncOff() }.takeIf { drive && !driveOn },
         part(stringResource(Res.string.phone_on_phone)),
         row(stringResource(Res.string.phone_save_file), stringResource(Res.string.catalog_backup_contents), "catalog:exportBackup", icon = "page", high = true),
         row(stringResource(Res.string.phone_load_file), stringResource(Res.string.phone_load_file_note), "catalog:restoreBackup", icon = "open", high = true),
         PhoneSetting {
             PhoneText(stringResource(Res.string.phone_no_server), 14f, 20f, Modifier.padding(horizontal = PhoneSide, vertical = 16.dp))
-        }.takeIf { drive || icloud },
+        }.takeIf { drive },
+    )
+}
+
+/**
+ * The same on an iPhone, where the copy is in the reader's own iCloud: a switch, and what is done with
+ * the copy. Google Drive is a row under it, for a reader who has an Android device as well. Both are
+ * put off by asking what is to become of the copy, which the platform does.
+ */
+@Composable
+private fun phoneCloudSettings(state: UiState, drive: Boolean, driveOn: Boolean, icloudOn: Boolean): List<PhoneSetting> {
+    @Composable
+    fun last(time: String) = if (time.isEmpty()) stringResource(Res.string.catalog_sync_never) else stringResource(Res.string.phone_cloud_last, time)
+    return listOfNotNull(
+        PhoneSetting {
+            PhoneText(stringResource(Res.string.phone_cloud_about), 15f, 22f,
+                Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 6.dp, bottom = 14.dp))
+        },
+        PhoneSetting(stringResource(Res.string.phone_cloud_sync)) {
+            PhoneSwitchRow(stringResource(Res.string.phone_cloud_sync), "sync.icloud.on", icloudOn, if (icloudOn) last(state.s("sync.icloud.last")) else "",
+                low = 66.dp, action = if (icloudOn) "sync:icloudForget" else "sync:icloud")
+        },
+        // Either of the two in use is written now by the one row.
+        row(stringResource(Res.string.catalog_sync_now), action = if (icloudOn) "sync:icloud" else "sync:drive", icon = "swap", arrow = false)
+            .takeIf { icloudOn || driveOn },
+        row(stringResource(Res.string.phone_cloud_drive), stringResource(Res.string.phone_cloud_drive_note), "sync:drive", high = true).takeIf { drive && !driveOn },
+        row(stringResource(Res.string.phone_connected_drive), last(state.s("sync.last")), "sync:driveForget", high = true).takeIf { driveOn },
+        row(stringResource(Res.string.phone_cloud_delete), action = "sync:icloudForget", icon = "trash").takeIf { icloudOn },
+        part(stringResource(Res.string.phone_on_phone)),
+        row(stringResource(Res.string.phone_save_file), stringResource(Res.string.catalog_backup_contents), "catalog:exportBackup", icon = "page", high = true),
+        row(stringResource(Res.string.phone_load_file), stringResource(Res.string.phone_load_file_note), "catalog:restoreBackup", icon = "open", high = true),
     )
 }
 
@@ -476,13 +502,9 @@ private fun PhoneSyncOn(title: String, last: String, action: String) = PhoneSync
 ) { PhoneBigButton(stringResource(Res.string.catalog_sync_now), action, Modifier.fillMaxWidth(), icon = "refresh") }
 
 @Composable
-private fun PhoneSyncOff(drive: Boolean, icloud: Boolean) = PhoneSyncBlock(
-    stringResource(Res.string.phone_not_connected),
-    stringResource(if (drive && icloud) Res.string.phone_connect_both_text else if (icloud) Res.string.phone_connect_icloud_text else Res.string.phone_connect_drive_text),
-) {
-    if (icloud) PhoneBigButton(stringResource(Res.string.catalog_sync_offer_icloud), "sync:icloud", Modifier.fillMaxWidth())
-    if (drive) PhoneBigButton(stringResource(Res.string.catalog_sync_offer_google), "sync:drive", Modifier.fillMaxWidth(), plain = icloud)
-}
+private fun PhoneSyncOff() = PhoneSyncBlock(
+    stringResource(Res.string.phone_not_connected), stringResource(Res.string.phone_connect_drive_text),
+) { PhoneBigButton(stringResource(Res.string.catalog_sync_offer_google), "sync:drive", Modifier.fillMaxWidth()) }
 
 /** How a copy stands, in a line and a few words, over what can be done about it. */
 @Composable

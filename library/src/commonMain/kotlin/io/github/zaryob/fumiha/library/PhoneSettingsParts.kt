@@ -197,12 +197,15 @@ private fun PhoneRowWords(label: String, note: String, modifier: Modifier) =
 
 /** Something that is on or off: the whole row turns it, and its switch fills with the book's colour while it is on. */
 @Composable
-internal fun PhoneSwitchRow(label: String, path: String, on: Boolean, note: String = "", low: Dp = LocalPhoneRowHeight.current) {
+internal fun PhoneSwitchRow(label: String, path: String, on: Boolean, note: String = "", low: Dp = LocalPhoneRowHeight.current,
+    /** What a touch does where it is more than keeping the switch's own setting. */
+    action: String = "set:$path:${!on}",
+) {
     val fill = if (on) Accent else InkTertiary
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = low).bottomRule(1.dp, Hairline).testTag("switch-$path")
             .semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }
-            .action("set:$path:${!on}", role = Role.Switch)
+            .action(action, role = Role.Switch)
             .padding(horizontal = PhoneSide, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
