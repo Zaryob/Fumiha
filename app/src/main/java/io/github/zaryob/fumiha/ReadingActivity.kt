@@ -2535,6 +2535,17 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
+    /** The chapters' views in [host], none while the book is still being opened. */
+    private fun webViewsIn(host: ViewGroup): List<android.webkit.WebView> = buildList {
+        fun visit(view: View) {
+            when (view) {
+                is android.webkit.WebView -> add(view)
+                is ViewGroup -> for (index in 0 until view.childCount) visit(view.getChildAt(index))
+            }
+        }
+        visit(host)
+    }
+
     @Composable
     private fun EpubPage(model: ReadingModel, dispatch: (String) -> Unit, document: EpubDocument, state: UiState, modifier: Modifier) {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -2542,7 +2553,8 @@ class ReadingActivity : FragmentActivity() {
         var container by remember { mutableStateOf<ReaderSwipeContainer?>(null) }
         var navigator by remember { mutableStateOf<EpubView?>(null) }
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
-        val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
+        // Where the page's own corner is: beside the view's while a lone column stands in the middle.
+        val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin + Offset(model.epubPageShift, 0f))
         var epubSize by remember { mutableStateOf(IntSize.Zero) }
         // How much width the fold insets took from the view last frame, added back when asking
         // whether the book lies wide: the decision must be the one the uninset view makes.
@@ -2607,6 +2619,13 @@ class ReadingActivity : FragmentActivity() {
                                 // A folded pen bar leaves the finger its swipe; beside the BOOX pen a hand rests on the page.
                                 (!now.b("r.pen.on") || (booxDisplay == null && !now.penExpanded()))
                         }
+                        besidePage = { x -> x < model.epubPageShift }
+                        onTapBeside = { x, y ->
+                            if (!model.state.liveNoteOpen() && width > 0 && height > 0) {
+                                if (model.state.s("r.split") != "text") requestFocus()
+                                dispatch("zone:${touchZoneIndex(x / width, y / height)}")
+                            }
+                        }
                     }.also { container = it }
                 },
                 modifier = Modifier
@@ -2633,6 +2652,12 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         val layoutKey = preferences.toString()
+        val loneMoves by androidx.compose.runtime.rememberUpdatedState(
+            loneColumnMoves(io.github.zaryob.fumiha.core.ui.colourTablet(), landscape, twoColumns, window),
+        )
+        val columns = remember(document, container) {
+            EpubColumnPlacer { answer, screen, width -> if (loneMoves) model.epubColumnShift(answer, screen, width) else 0 }
+        }
         // The size the page's ink was last matched to. A view that changes size while it stands,
         // under a dragged divider or in a resized window, is taken at the size it comes to rest
         // at: the page is laid out for that size and its ink is picked for it in the same moment,
@@ -2688,6 +2713,37 @@ class ReadingActivity : FragmentActivity() {
             epubHosts[model] = host
             onDispose { epubHosts.remove(model, host) }
         }
+        DisposableEffect(host, columns) {
+            val drawn = android.view.ViewTreeObserver.OnPreDrawListener {
+                columns.place(webViewsIn(host))
+                true
+            }
+            host.viewTreeObserver.addOnPreDrawListener(drawn)
+            onDispose { host.viewTreeObserver.removeOnPreDrawListener(drawn) }
+        }
+        // What the last screens hold is asked for each layout, and again as chapters come.
+        var chaptersCame by remember(document) { mutableStateOf(0) }
+        LaunchedEffect(columns, layoutKey, epubSize, loneMoves) { columns.forget() }
+        LaunchedEffect(columns, layoutKey, epubSize, loneMoves, chaptersCame) {
+            if (!loneMoves || epubSize.width == 0) {
+                model.forgetEpubLoneColumns(document)
+                return@LaunchedEffect
+            }
+            // A chapter may be laid out once more a moment after it has answered.
+            for (wait in LONE_COLUMN_ASKS_MS) {
+                delay(wait)
+                for (chapter in webViewsIn(host)) {
+                    val said = withTimeoutOrNull(LONE_COLUMN_WAIT_MS) {
+                        kotlinx.coroutines.suspendCancellableCoroutine { go ->
+                            chapter.evaluateJavascript(EPUB_LONE_COLUMN_SCRIPT) { if (go.isActive) go.resumeWith(Result.success(it)) }
+                        }
+                    }
+                    parseLoneColumn(epubScriptText(said))?.let { columns.answered(chapter, it) }
+                }
+                model.onEpubLoneColumns(document, columns.known)
+                host.invalidate()
+            }
+        }
         val customFontName = state.s("r.f.customName")
         val customFontPath = state.s("r.f.customPath")
         val encodedFaces = state.s("r.f.customFaces")
@@ -2721,8 +2777,10 @@ class ReadingActivity : FragmentActivity() {
                             layEpubLines(model, document, host.id)
                             // The engine laid the chapter in another number of screens; count anew.
                             model.onEpubPageChanged(document)
+                            chaptersCame++
                         },
                         onPageLoaded = {
+                            chaptersCame++
                             layEpubLines(model, document, host.id)
                             // Once a key is pressed the system lays a grey over the view the keys go to: over the page.
                             for (chapter in epubChapterViews(host, "to keep its paper white")) chapter.defaultFocusHighlightEnabled = false
@@ -2755,20 +2813,22 @@ class ReadingActivity : FragmentActivity() {
                     if (tap.width == 0 || tap.height == 0) return@onTap false
                     if (model.state.s("r.split") != "text") host.requestFocus()
                     // A tap on a pen mark opens the words it marks instead of turning the page.
-                    if (model.openEpubInkMark(tap.x, tap.y)) return@onTap true
-                    dispatch("zone:${touchZoneIndex(tap.x / tap.width, tap.y / tap.height)}")
+                    val across = tap.x + model.epubPageShift
+                    if (model.openEpubInkMark(across, tap.y)) return@onTap true
+                    dispatch("zone:${touchZoneIndex(across / tap.width, tap.y / tap.height)}")
                     true
                 }
                 fragment.onMarkTap { id, bounds, at ->
                     val now = model.state
                     val width = host.width.toFloat()
+                    val shift = model.epubPageShift
                     if (at != null && bounds != null && width > 0f && host.height > 0 && now.readerTouchEnabled() &&
-                        io.github.zaryob.fumiha.state.markTapIsPages(at.x / width, bounds.left / width, bounds.right / width,
+                        io.github.zaryob.fumiha.state.markTapIsPages((at.x + shift) / width, (bounds.left + shift) / width, (bounds.right + shift) / width,
                             toolsOpen = now.s("r.tool.mode") == "annotation" && now.s("r.tool.id") == id)
                     ) {
                         if (now.s("r.tool.mode") == "annotation") model.dispatch("dismissTool")
                         // The tools' own place on the page opens the menu, and the sides turn the page.
-                        dispatch("zone:${touchZoneIndex(at.x / width, at.y / host.height)}")
+                        dispatch("zone:${touchZoneIndex((at.x + shift) / width, at.y / host.height)}")
                         return@onMarkTap true
                     }
                     val rect = bounds?.let {
@@ -2988,6 +3048,10 @@ class ReadingActivity : FragmentActivity() {
 
 /** The narrowest book view, in dp, that two columns of text are set in: half a phone left four words to a line. */
 private const val TWO_COLUMN_WIDTH = 700
+
+/** How long after a chapter came or was laid out its last screen is looked at, and how long until it is looked at again. */
+private val LONE_COLUMN_ASKS_MS = longArrayOf(0L, 300L, 900L)
+private const val LONE_COLUMN_WAIT_MS = 1_500L
 
 private const val EPUB_SELECTION_SETTLE_MS = 450L
 

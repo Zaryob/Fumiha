@@ -45,6 +45,12 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     /** Whether a swipe may turn the page now: not while a selection or a tool holds the page. */
     var swipeAllowed: () -> Boolean = { true }
 
+    /** Whether [x] lies beside the page, where it is drawn to the side: the chapter's own view takes no touch there. */
+    var besidePage: (x: Float) -> Boolean = { false }
+
+    /** A tap beside the page, in this view's own pixels. */
+    var onTapBeside: ((x: Float, y: Float) -> Unit)? = null
+
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val least = SWIPE_LEAST_DP * context.resources.displayMetrics.density
     private val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
@@ -53,6 +59,7 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     private var downAt = 0L
     private var swiping = false
     private var stylus = false
+    private var beside = false
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -63,6 +70,8 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
                 swiping = false
                 val tool = ev.getToolType(0)
                 stylus = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+                beside = !stylus && besidePage(ev.x)
+                if (beside) return true
             }
             MotionEvent.ACTION_MOVE -> {
                 // Two fingers are a pinch or a page held still, never a turn.
@@ -81,6 +90,7 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (stylus) return false
+        if (beside) return touchBeside(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_UP -> {
                 if (swiping) {
@@ -97,5 +107,25 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
             }
         }
         return swiping
+    }
+
+    /** A finger that came down beside the page swipes and taps as it does on the page. */
+    private fun touchBeside(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> beside = false
+            MotionEvent.ACTION_UP -> {
+                beside = false
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                val held = ev.eventTime - downAt
+                if (abs(dx) < slop && abs(dy) < slop) {
+                    if (held <= longPressMs) onTapBeside?.invoke(ev.x, ev.y)
+                } else if (swipeAllowed()) {
+                    val direction = dragDirection(dx, dy, least)
+                    if (direction != 0) onSwipe?.invoke(direction)
+                }
+            }
+        }
+        return true
     }
 }

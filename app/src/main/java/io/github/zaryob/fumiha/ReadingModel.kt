@@ -2810,7 +2810,8 @@ internal class ReadingModel(
         // What was written and erased on the layout before may show on this one.
         if (relaid) refindCarried()
         epubLayout = layout
-        val projection = InkProjection(0f, 0f, width.toFloat(), height.toFloat())
+        epubPaperSize = width to height
+        if (relaid) epubLoneColumns = emptyMap()
         // Another layout breaks the chapter into other screens.
         if (relaid || epubScreen == null) {
             epubScreen = null
@@ -2820,12 +2821,93 @@ internal class ReadingModel(
         // the page is asked itself, as the engine has not counted the new layout yet.
         if (relaid) askEpubScreens(document, EPUB_SCREENS_SETTLE_MS, attempts = 3, measured = true)
         val sheet = epubSheet(state.i("r.page"))
+        val projection = epubPaper()
         if (projection != state.value("r.inkProjection") || sheet != state.i("r.inkSheet")) {
             state = state.update("r.inkProjection" to projection, "r.inkPage" to state.i("r.page"), "r.inkSheet" to sheet)
         }
         showCarriedInk()
         // The notes written on other layouts are asked for once the page has taken its new shape.
         if (relaid) askInkPlaces(INK_PLACES_LAID_MS, relaid = !first)
+    }
+
+    /** The size of the EPUB view, in pixels, as its ink was last matched to it. */
+    private var epubPaperSize = 0 to 0
+
+    /** The last screen, from 0, of each chapter of this layout that is shown with its lone column in the middle. */
+    private var epubLoneColumns = emptyMap<String, Int>()
+
+    /**
+     * The chapters in the book view have [said] what their last screens hold. One whose lone column
+     * may be moved is kept; a page with handwriting where the empty half would leave the view stays
+     * as it is, so that no stroke is lost from sight.
+     */
+    fun onEpubLoneColumns(document: EpubDocument, said: Collection<LoneColumnAnswer>) {
+        if (this.document !== document) return
+        val layout = epubLayout ?: return
+        val files = document.positions.map { it.file }.distinct()
+        val sheets by lazy { state.savedInkSheets(state.i("r.book")) }
+        val found = epubLoneColumns.toMutableMap()
+        for (answer in said) {
+            val file = files.firstOrNull(answer::speaksFor) ?: continue
+            if (answer.lone && !lastScreenInkReachesOut(document, layout, file, answer.last, sheets)) found[file] = answer.last
+            else found.remove(file)
+        }
+        if (found == epubLoneColumns) return
+        epubLoneColumns = found
+        placeEpubPaper()
+    }
+
+    /** The book is shown in a way that moves no column. */
+    fun forgetEpubLoneColumns(document: EpubDocument) {
+        if (this.document !== document || epubLoneColumns.isEmpty()) return
+        epubLoneColumns = emptyMap()
+        placeEpubPaper()
+    }
+
+    private fun lastScreenInkReachesOut(document: EpubDocument, layout: Int, file: String, last: Int, sheets: Map<Int, List<Any?>>): Boolean {
+        val places = document.positions.filter { it.file == file }
+        // A sheet that does not name its screen may be the last one's from the position that screen begins in.
+        val begins = places.lastOrNull { (it.share ?: 0.0) <= last / (last + 1.0) + 1e-9 }?.position ?: 0
+        val positions = places.mapNotNull { it.position }.toSet()
+        val own = epubInkScreen(epubInkSheet(layout, 1, last))
+        return sheets.any { (sheet, strokes) ->
+            sheet >= EPUB_INK_LAYOUT_STRIDE && sheet / EPUB_INK_LAYOUT_STRIDE == layout && inkSheetPage(sheet) in positions &&
+                (epubInkScreen(sheet)?.let { it == own } ?: (inkSheetPage(sheet) >= begins)) && loneColumnHidesInk(strokes)
+        }
+    }
+
+    /** How far to the side the view of the chapter [answer] speaks for is drawn while it shows its [screen]th screen. */
+    fun epubColumnShift(answer: LoneColumnAnswer, screen: Int, width: Int): Int {
+        val file = epubLoneColumns.entries.firstOrNull { answer.speaksFor(it.key) } ?: return 0
+        return if (file.value == screen && answer.last == screen) loneColumnShift(width) else 0
+    }
+
+    /** How far to the side the page in view is drawn, in pixels; its handwriting is drawn and taken there too. */
+    val epubPageShift: Float get() = (state.value("r.inkProjection") as? InkProjection)?.left?.takeIf { document is EpubDocument } ?: 0f
+
+    /** Where the page's paper lies in the EPUB view: over all of it, or to the side with a lone column. */
+    private fun epubPaper(): InkProjection {
+        val (width, height) = epubPaperSize
+        val epub = document as? EpubDocument
+        val layout = epubLayout
+        val ahead = epubAheadFile?.takeIf { state.i("r.inkAhead") != 0 }
+        val place = epub?.current
+        val file = ahead ?: place?.file
+        val last = epubLoneColumns[file]
+        val screen = when {
+            last == null || layout == null || place == null -> null
+            ahead != null -> epubAhead?.second
+            else -> epubScreen?.takeIf { it.first == place }?.second ?: likelyEpubScreen(layout, place)
+        }
+        val left = if (last != null && screen == last) loneColumnShift(width) else 0
+        return InkProjection(left.toFloat(), 0f, width.toFloat(), height.toFloat())
+    }
+
+    /** Moves the handwriting's paper with the page. */
+    private fun placeEpubPaper() {
+        if (document !is EpubDocument || epubPaperSize.first <= 0 || state.value("r.inkProjection") !is InkProjection) return
+        val paper = epubPaper()
+        if (paper != state.value("r.inkProjection")) state = state.update("r.inkProjection" to paper)
     }
 
     fun documentError(document: ReadingDocument) {
@@ -4425,7 +4507,7 @@ internal class ReadingModel(
         val page = state.i("r.page")
         pdfSelectionJob?.cancel()
         pdfSelectionJob = viewModelScope.launch {
-            val lines = JSONArray(strokes.mapNotNull { epubMarkLine(it, projection) }.map { JSONArray(it.toList()) })
+            val lines = JSONArray(strokes.mapNotNull { epubMarkLine(it, projection.copy(left = 0f)) }.map { JSONArray(it.toList()) })
             val raw = try {
                 navigator.evaluateJavascript(EPUB_MARK_TEXT_SCRIPT.replace("/*LINES*/", lines.toString()))
             } catch (error: CancellationException) {
@@ -6253,7 +6335,8 @@ internal class ReadingModel(
             }
             is EpubDocument -> {
                 val navigator = epubNavigator ?: return false
-                val proj = projection?.takeIf { it.width > 0f && it.height > 0f } ?: return false
+                // The page is asked in its own places, wherever it is drawn.
+                val proj = projection?.takeIf { it.width > 0f && it.height > 0f }?.copy(left = 0f) ?: return false
                 val viewLoop = JSONArray(loop.map { (ix, iy) ->
                     JSONArray(listOf(
                         proj.left + ix / READER_INK_WIDTH * proj.width,
@@ -6749,6 +6832,7 @@ internal class ReadingModel(
     }
 
     private fun showCarriedInk() {
+        placeEpubPaper()
         val shown = carriedShown()
         if (state.list(CARRIED_INK_PATH) != shown) state = state.update(CARRIED_INK_PATH to shown)
         offerStepElsewhere()
@@ -8207,6 +8291,7 @@ internal class ReadingModel(
         epubScreenAsk?.cancel()
         epubScreenSeen.clear()
         epubChapterScreens.clear()
+        epubLoneColumns = emptyMap()
         bookScreens = null
         endEpubInkAhead()
         columnsBeforeSpread = null
