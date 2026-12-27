@@ -206,9 +206,19 @@ internal fun PhoneSideProgress(state: UiState, modifier: Modifier) {
     val line = Accent
     val share = readFraction(state.screenPage, state.screenPages)
     val fromRight = state.rightToLeft
-    Canvas(modifier.fillMaxWidth().height(4.dp).testTag("phone-side-progress")) {
+    // A flowing book's own night and sepia grounds are a shade off the paper the reader draws under
+    // the page; the room at its foot takes the book's, so no strip shows there.
+    val ground = when {
+        !state.b("r.epub") -> Color.Transparent
+        state.isNightMode() -> Color.Black
+        state.readingBackground() == "sepia" -> Color(0xFFFAF4E8)
+        else -> Color.Transparent
+    }
+    Canvas(modifier.fillMaxWidth().height(PhoneSideFoot).testTag("phone-side-progress")) {
         val wide = size.width * share
-        drawRect(line, Offset(if (fromRight) size.width - wide else 0f, 0f), Size(wide, size.height))
+        val thick = 4.dp.toPx()
+        drawRect(ground)
+        drawRect(line, Offset(if (fromRight) size.width - wide else 0f, size.height - thick), Size(wide, thick))
     }
 }
 

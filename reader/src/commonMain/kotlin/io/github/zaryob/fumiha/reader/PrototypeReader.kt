@@ -835,7 +835,8 @@ private fun ReadingScreen(
                 }
                 if (rows && across) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             } else {
-                renderPage(Modifier.fillMaxSize().then(underTopBar), if (sidePhone && status) PhoneSideFoot else footerHeight)
+                // A page of a fixed book goes down to the edge: a strip under it would show in another colour.
+                renderPage(Modifier.fillMaxSize().then(underTopBar), if (sidePhone && status && !book.fixed) PhoneSideFoot else footerHeight)
                 if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
             if (sidePhone && status && !sideHalves && !tts && !fullNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
