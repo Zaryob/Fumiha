@@ -560,4 +560,9 @@
     <string name="reader_beside_together_note">Turning a page in one turns the other too</string>
     <string name="reader_beside_choose_book">Choose a book to open beside</string>
     <string name="reader_beside_unsupported_body">This language is not among those that can be translated. Choose the language in the row above.</string>
+    <string name="reader_split_book_and_notebook">Book and notebook</string>
+    <string name="reader_split_close_notebook">Close the notebook</string>
+    <string name="reader_split_close_tab">Close the %1$s tab</string>
+    <string name="reader_split_translation_failed">The page was not translated.</string>
+    <string name="reader_split_translation_failed_body">The translation of this language did not answer. Try again in a little while.</string>
 </resources>

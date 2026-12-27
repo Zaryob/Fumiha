@@ -147,8 +147,8 @@ private fun BesideNow(state: UiState, book: DemoBook, kind: String, onChange: ()
         stringResource(Res.string.reader_beside_together_note), state.b("r.compare.linked"), "compareLink", Modifier.testTag("reader-side-together"))
     if (!last) PhoneSheetSwitch(stringResource(Res.string.reader_side_bookmark), "", state.i("r.compare.page", 1) in state.ints("r.compare.bookmarks"),
         "compareBookmark")
-    // Two pages that turn together keep the order they are read in.
-    if (!state.sideAcross()) MirroredRow(
+    // Two pages that turn together keep the order they are read in, and two tabs have no upper and lower one.
+    if (kind == "text" || (kind == "doc" && !state.besideReader() && !state.sideAcross())) MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("reader-side-swap").action("tog:r.splitSwap", role = Role.Button).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -226,7 +226,8 @@ internal fun PhoneBesideTranslation(state: UiState, modifier: Modifier, text: @C
     var picking by remember { mutableStateOf<String?>(null) }
     Column(modifier) {
         // A language the translator does not know is still the one the page is written in.
-        PhoneLanguagePair(state.s("r.translate.unsupportedLang").ifBlank { src }, dst, state.pageInkColor(), onSwap = { dispatch("translateSwap") }) { picking = it }
+        PhoneLanguagePair(state.s("r.translate.unsupportedLang").ifBlank { src }, dst, state.pageInkColor(), onSwap = { dispatch("translateSwap") },
+            onAgain = if (state.s("r.translate.text").isBlank() || packStateShown(state.s("r.translate.status"))) null else ({ dispatch("translatePage") })) { picking = it }
         text(Modifier.weight(1f).fillMaxWidth())
     }
     picking?.let { side ->

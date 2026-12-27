@@ -559,6 +559,7 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
         status == "error" -> said("", state.s("r.translate.error").ifBlank { stringResource(Res.string.reader_translate_error) }) {
             T(stringResource(Res.string.tools_translate_retry), "translatePage", wrapLabel = true)
         }
+        phone -> PhoneTranslationText(result.split('\n').map { it.trim() }.filter { it.isNotEmpty() }, ink, modifier.then(menu))
         else -> Column(
             modifier.then(menu).verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 26.dp, top = 28.dp, bottom = 12.dp)
                 .testTag("side-translate-text"),

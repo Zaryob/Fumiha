@@ -554,4 +554,9 @@
     <string name="reader_beside_together_note">片方をめくると、もう片方もめくれます</string>
     <string name="reader_beside_choose_book">横に開く本を選ぶ</string>
     <string name="reader_beside_unsupported_body">この言語は翻訳できる言語にありません。上の行で言語を選んでください。</string>
+    <string name="reader_split_book_and_notebook">本とノート</string>
+    <string name="reader_split_close_notebook">ノートを閉じる</string>
+    <string name="reader_split_close_tab">「%1$s」のタブを閉じる</string>
+    <string name="reader_split_translation_failed">ページを翻訳できませんでした。</string>
+    <string name="reader_split_translation_failed_body">この言語の翻訳が応答しませんでした。少ししてからもう一度お試しください。</string>
 </resources>

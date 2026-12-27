@@ -238,8 +238,8 @@ internal fun PhonePackState(
             body = stringResource(Res.string.reader_pack_failed_body)
         }
         else -> {
-            title = ""
-            body = stringResource(Res.string.tools_translate_error)
+            title = if (page) stringResource(Res.string.reader_split_translation_failed) else ""
+            body = stringResource(if (page) Res.string.reader_split_translation_failed_body else Res.string.tools_translate_error)
         }
     }
     val coming = status == "downloading"
@@ -276,7 +276,12 @@ internal fun PhonePackState(
 
 /** The two languages of a translation in words, with the turn between them; a touch on one opens the list. */
 @Composable
-internal fun PhoneLanguagePair(src: String, dst: String, ink: Color, modifier: Modifier = Modifier, onSwap: () -> Unit, onPick: (String) -> Unit) = Row(
+internal fun PhoneLanguagePair(
+    src: String, dst: String, ink: Color, modifier: Modifier = Modifier, onSwap: () -> Unit,
+    /** Translates anew, from a mark at the far end; null leaves the mark out. */
+    onAgain: (() -> Unit)? = null,
+    onPick: (String) -> Unit,
+) = Row(
     modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, Hairline).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     @Composable
@@ -293,6 +298,12 @@ internal fun PhoneLanguagePair(src: String, dst: String, ink: Color, modifier: M
     Box(Modifier.size(width = 52.dp, height = 48.dp).semantics { contentDescription = swap }.clickable(role = Role.Button, onClick = onSwap),
         contentAlignment = Alignment.Center) { Icon("swap", Modifier.size(20.dp), ink) }
     language("dst", dst)
+    if (onAgain != null) {
+        val again = stringResource(Res.string.reader_translate_refresh)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(48.dp).testTag("side-translate-again").semantics { contentDescription = again }.clickable(role = Role.Button, onClick = onAgain),
+            contentAlignment = Alignment.Center) { Icon("refresh", Modifier.size(20.dp), ink) }
+    }
 }
 
 /** The languages, on a page of the whole screen: the one in use on a wash of the book's colour, and which one the text is in. */

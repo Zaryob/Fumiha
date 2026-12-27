@@ -559,4 +559,9 @@
     <string name="reader_beside_together_note">Birinde sayfa çevirince öteki de çevrilir</string>
     <string name="reader_beside_choose_book">Yanına kitap seç</string>
     <string name="reader_beside_unsupported_body">Bu dil çevrilebilen diller arasında değil. Dili üstteki satırdan seç.</string>
+    <string name="reader_split_book_and_notebook">Kitap ve defter</string>
+    <string name="reader_split_close_notebook">Defteri kapat</string>
+    <string name="reader_split_close_tab">%1$s sekmesini kapat</string>
+    <string name="reader_split_translation_failed">Sayfa çevrilemedi.</string>
+    <string name="reader_split_translation_failed_body">Bu dilin çevirisi yanıt vermedi. Birazdan yeniden dene.</string>
 </resources>

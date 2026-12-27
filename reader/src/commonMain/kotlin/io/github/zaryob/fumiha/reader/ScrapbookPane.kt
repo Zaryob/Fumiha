@@ -140,7 +140,8 @@ import kotlin.math.roundToInt
  * out and no other notebook to switch to, because the window's owner holds this one notebook until
  * it is released. Beside a book the reader draws what lies across both pages, and asks for each
  * part by name: "pen" for the one pen, "menu" and "menuTop" for the notebook's menu, "source" for
- * the book's highlights, and "menuPen" for the round pen button while a menu is open. "pair" is one of two notebooks side by side: its sheet and its line only,
+ * the book's highlights, "menuPen" for the round pen button while a menu is open, and "penCell" for
+ * the pen's place in the bar of a phone on its side. "pair" is one of two notebooks side by side: its sheet and its line only,
  * with the menu kept in [pairFrame], since [NotebookPair] draws the menu and the one pen across
  * both. [canOpenWindow] adds "Open in a New Window" to the menu where the system makes windows.
  */
@@ -177,6 +178,10 @@ fun ScrapbookPane(
         if (frame.menu && !state.b("notes.elsewhere")) {
             NotebookMenu(host, state, frame, "split", top = placement == "menuTop", modifier, dispatch, canOpenWindow)
         }
+        return
+    }
+    if (placement == "penCell") {
+        NotebookPenCell(host, state, modifier)
         return
     }
     if (placement == "menuPen") {
@@ -274,6 +279,7 @@ fun ScrapbookPane(
         return
     }
     val phone = phoneReader()
+    val bareSheet = besideBook && phoneSplit()
     val corner = roundCornerRoom()
     var topBarHeight by remember { mutableStateOf(0) }
     var menuHeight by remember(frame.menu) { mutableStateOf(0) }
@@ -381,8 +387,9 @@ fun ScrapbookPane(
                         } else Text(stringResource(Res.string.scrap_loading), Modifier.padding(24.dp), color = InkSecondary)
                     }
                     // The notebook's line under its page: its name, which opens the other notebooks, and its pages.
+                    // Beside a book on a phone the sheet stands bare: the menu has the notebooks and the pages.
                     val marked = frame.menu
-                    Row(
+                    if (!bareSheet) Row(
                         Modifier.fillMaxWidth().height(NotebookStatusHeight + corner)
                             .drawBehind { paneStatusRule(marked, Ink) }
                             .padding(start = 6.dp, end = 6.dp, bottom = corner)
@@ -463,6 +470,9 @@ fun ScrapbookPane(
                             book.finishEditing(); book.addPage()
                         }
                     }
+                }
+                if (bareSheet && selectionMenuIsSheet() && book.pending == null && !choosing && !held) {
+                    PhoneSplitClose(Modifier.align(Alignment.TopEnd)) { dispatch(sideCloseAction(state)) }
                 }
                 // Alone on screen the notebook draws its own pen; beside a book the reader places the one pen,
                 // and beside another notebook the two share the one drawn across both.
@@ -652,6 +662,18 @@ private fun NotebookMenuPen(host: NotebookHost, state: UiState, modifier: Modifi
     }
 }
 
+/** The pen in the bar of a phone on its side while a notebook stands beside the book: the notebook's, which writes on both. */
+@Composable
+private fun NotebookPenCell(host: NotebookHost, state: UiState, modifier: Modifier) {
+    val book = host.scrapbook
+    if (!book.loaded || state.b("notes.elsewhere")) return
+    val dispatch = LocalDispatch.current
+    PhoneSidePenCell(modifier, active = book.penBarOpen || book.mode == "pen") {
+        if (state.b("r.menu")) dispatch("zact:menu")
+        if (book.penBarOpen) book.foldPenBar() else book.takePen()
+    }
+}
+
 /**
  * The notebook's pen: the round button in the corner a book's pen button has, and the bar it opens.
  * Select and Text stand at the bar's head with their names, so typing is never out of reach; the
@@ -692,8 +714,11 @@ private fun NotebookPagePen(
         val restX = if (right) travelX else 0f
         val restY = with(density) { buttonTop.toPx() }
         var drag by remember(right, state.fabY()) { mutableStateOf<Offset?>(null) }
-        // On a phone the bar lies along the foot of the screen and takes the button's place.
-        if (!(phone && book.penBarOpen)) {
+        // On a phone the bar lies along the foot of the screen and takes the button's place. Beside a
+        // book the sheet stands bare there, and the pen is taken from the menu or from the bar of a
+        // phone on its side; an upright one keeps the button for a pen in hand whose bar is folded.
+        val bare = beside && phoneSplit()
+        if (!(phone && book.penBarOpen) && !(bare && (book.mode != "pen" || phoneOnSide()))) {
             PenRoundButton(
                 stringResource(Res.string.reader_pen_sphere),
                 Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset(y = buttonTop)
@@ -739,7 +764,7 @@ private fun NotebookPagePen(
         val lift = with(density) {
             val page = ground?.besidePane.takeIf { phone && beside }
             val here = layer
-            if (page != null && here != null) (here.bottom - (page.bottom - NotebookStatusHeight.toPx())).coerceAtLeast(0f).toDp() else 0.dp
+            if (page != null && here != null) (here.bottom - (page.bottom - (if (bare) 0f else NotebookStatusHeight.toPx()))).coerceAtLeast(0f).toDp() else 0.dp
         }
         val barPlace = when {
             phone -> Modifier.align(Alignment.BottomCenter).padding(bottom = lift)

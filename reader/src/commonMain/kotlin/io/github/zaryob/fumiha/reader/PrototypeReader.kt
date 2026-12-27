@@ -490,7 +490,7 @@ private fun ReadingScreen(
     val splitNotebook = live && notebook != null && split == "text" && !fullNotebook
     // On an upright phone two pages stand one above the other; there is no room for them side by side.
     // Two pages of one book lying across are always side by side, as a spread is.
-    val splitHorizontal = (state.s("r.splitStyle") == "h" || (state.sideAcross() && state.b("r.landscape"))) && !pagesStackOnly()
+    val splitHorizontal = (state.s("r.splitStyle") == "h" || (state.sideAcross() && state.b("r.landscape")) || phoneOnSide()) && !pagesStackOnly()
     // Two pages of one book that turn together stand in the order they are read in.
     val splitSwap = if (state.sideAcross()) state.rightToLeft else state.b("r.splitSwap")
     val dispatch by rememberUpdatedState(LocalDispatch.current)
@@ -522,7 +522,9 @@ private fun ReadingScreen(
     // A side bar already takes the status line out of the page's height, so the page reserves
     // nothing for it; everywhere else the status row keeps its full height.
     val statusHeight = if (status && !sideBar) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
-    val footerHeight = statusHeight
+    // On an upright phone a second book and a translation are tabs over the foot line, each on the whole page.
+    val tabs = if (fullNotebook) null else phoneSplitTabs(state, live, readers)
+    val footerHeight = statusHeight + if (tabs != null && !tabs.choosing) PhoneSplitTabsHeight else 0.dp
     val toolOpen = state.s("r.tool.mode").isNotEmpty()
     // Where a phone that folds in three already stands the index in a panel of its own, choosing
     // the index leaves the page to it: no menu and no bar are drawn over the panels.
@@ -532,7 +534,9 @@ private fun ReadingScreen(
     // the second.
     // Folded in three, the panels keep the one line under them that they have always had.
     val threePanelsNow = window.threePanels && !fullNotebook && notebook != null && split in listOf("text", "doc", "other")
-    val sideHalves = sideBar && split.isNotEmpty() && !fullNotebook && !state.sideAcross() && !threePanelsNow
+    // A phone's notebook has no line of its own, and the bar down the edge says the book's place.
+    val phoneNotebook = splitNotebook && phoneMenu && !threePanelsNow
+    val sideHalves = sideBar && split.isNotEmpty() && !fullNotebook && !state.sideAcross() && !threePanelsNow && !phoneNotebook
     // The status line the side bar leaves under the page: thin, and still the way into the menu.
     // The line gives way to a mark's tools but keeps its room: a page laid out again as they open
     // would move the words from under the finger that is picking them.
@@ -573,6 +577,7 @@ private fun ReadingScreen(
                 // Beside a notebook the pen is the notebook's own button.
                 penShown = penSupported && state.i("r.pdf.grid") <= 1 && !(notebook != null && notebookBesideBook(split, window.threePanels)),
                 place = if (status && !sideHalves) "${readingPlace(state)} / ${state.screenPages}" else "",
+                notebookPen = if (phoneNotebook) ({ place -> notebook?.invoke(place, "penCell") }) else null,
             )
         },
         statusLine = sideStatus,
@@ -636,7 +641,7 @@ private fun ReadingScreen(
             // Everything that rides on the reading page, wherever the page is placed.
             // One above the other, the divider's handle reaches into the head of the lower page: that
             // page keeps clear of it (see [ReaderBookPane]).
-            val lowerPlace = (if (splitSwap) 0 else 1).takeIf { besidePages && !splitHorizontal && !threePanel }
+            val lowerPlace = (if (splitSwap) 0 else 1).takeIf { besidePages && !splitHorizontal && !threePanel && tabs == null }
             val renderPage: @Composable (Modifier, Dp) -> Unit = { pageSurface, pageFooter ->
                 ReaderBookPane(state, book, pageContent, pageSurface, pageFooter, bookPen, sharedPen, viewportWidth, viewportHeight, topLeft,
                     headRoom = if (lowerPlace == 0) StackedHeadRoom else 0.dp, held = menuUp)
@@ -746,11 +751,28 @@ private fun ReadingScreen(
                         if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
                     }
                 }
+            } else if (tabs != null) {
+                PhoneTabbedPages(
+                    tabs, if (inBookPlace != null) bookName(inBookPlace) to inSidePlace?.let { bookName(it) }.orEmpty()
+                        else tr("Kitap") to stringResource(Res.string.reader_side_translation),
+                    foot = if (status) statusHeight else roundCornerRoom(),
+                    onClose = { (inBookPlace?.dispatch ?: dispatch)(sideCloseAction(state)) },
+                    first = { place ->
+                        val surface = place.shutsMenu(menuUp, shutMenus)
+                        if (inBookPlace != null) readerPane(inBookPlace, surface, 0, 0.dp, false) else Box(surface) { renderPage(Modifier.fillMaxSize(), 0.dp) }
+                    },
+                    second = { place ->
+                        if (inSidePlace != null) readerPane(inSidePlace, place.shutsMenu(menuUp, shutMenus), 1, 0.dp, false)
+                        else SidePage(state, book, place, ownStatus = false, corner = 0.dp, comparisonContent = comparisonContent)
+                    },
+                )
+                if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), middle = "")
             } else if (besidePages) {
                 // The book and the page beside it are twins: the same paper, one thin divider with
                 // its handle between them, and under each its own half of the status line. Two
                 // pages of one book are one thing on screen, so one line runs under both.
-                val across = state.sideAcross()
+                // Under a phone's book and notebook it runs too: the sheet has no line of its own.
+                val across = state.sideAcross() || (phoneNotebook && !sidePhone)
                 // The rows give way to a mark's tools, and their room stays: the pages keep their lines.
                 val room = status && (!sideBar || sideHalves)
                 val rows = room && !toolOpen
@@ -833,13 +855,14 @@ private fun ReadingScreen(
                     )
                     }
                 }
-                if (rows && across) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
+                if (rows && across) ReadingStatus(state, Modifier.align(Alignment.BottomCenter),
+                    middle = if (phoneNotebook) stringResource(Res.string.reader_split_book_and_notebook) else null)
             } else {
                 // A page of a fixed book goes down to the edge: a strip under it would show in another colour.
                 renderPage(Modifier.fillMaxSize().then(underTopBar), if (sidePhone && status && !book.fixed) PhoneSideFoot else footerHeight)
                 if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
-            if (sidePhone && status && !sideHalves && !tts && !fullNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
+            if (sidePhone && status && !sideHalves && !tts && !fullNotebook && !phoneNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
             val expanded = pen && state.penExpanded()
             val filling = pen && state.s("r.pen.tool") == "fill"
             var showFillHint by remember(filling) { mutableStateOf(filling) }
@@ -950,7 +973,7 @@ private fun ReadingScreen(
                 val choosingPage = live && state.i("r.pdf.grid") > 1
                 // On a phone on its side the pen is a button of the bar, so no round one lies over the words.
                 val penInBar = sidePhone && !pen && !state.b("r.quick")
-                val showFloating = !penInBar && !toolOpen && !notebookInView && !choosingPage &&
+                val showFloating = !penInBar && tabs?.penAway != true && !toolOpen && !notebookInView && !choosingPage &&
                     (penAllowed || state.b("r.quick")) &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
@@ -971,7 +994,7 @@ private fun ReadingScreen(
                     // A centred side bar keeps clear of the status footer on both ends.
                     val penRoom = if (effectivePenDock != "bottom") footerHeight * 2 else bottomPad
                     PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
-                } else if (showFloating && besidePages && split in listOf("other", "translate") && !threePanel) {
+                } else if (showFloating && besidePages && split in listOf("other", "translate") && !threePanel && tabs == null) {
                     // The list a second book is chosen from and the page's translation are not
                     // written on: the pen button keeps to the book's own page and off their words.
                     val share = if (splitHorizontal) splitBookShare else stackedBookShare
@@ -1516,6 +1539,9 @@ internal fun chapterScreensOf(
     else -> (page - chapterStart + 1).coerceAtLeast(1) to (chapterEnd - chapterStart + 1).coerceAtLeast(1)
 }
 
+/** The name of the book open in [reader], for its tab. */
+private fun bookName(reader: ReaderCompanion): String = reader.state.books.firstOrNull { it.id == reader.state.i("r.book") }?.t.orEmpty()
+
 /** The page shown, or the two of them, as the status line and a phone's bar name them. */
 internal fun readingPlace(state: UiState): String {
     val page = state.i("r.page")
@@ -1540,6 +1566,8 @@ private fun ReadingStatus(
     corner: Dp = 0.dp,
     /** Where the reader's own pen bar is drawn, for the half it may lie over (see [PaneStatus]). */
     clearOf: androidx.compose.ui.geometry.Rect? = null,
+    /** What stands in the middle of a phone's line in the place of the chapter; null for the chapter. */
+    middle: String? = null,
 ) {
     val page = state.i("r.page")
     val count = state.document.pages
@@ -1661,9 +1689,9 @@ private fun ReadingStatus(
             }
         } else if (clockLine) {
             Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
-            Text(chapterProgress, Modifier.widthIn(max = 150.dp).testTag("reader-status-middle"), color = statusInk, fontSize = stripTextSize(13),
+            Text(middle ?: chapterProgress, Modifier.widthIn(max = 150.dp).testTag("reader-status-middle"), color = statusInk, fontSize = stripTextSize(13),
                 lineHeight = stripTextSize(16), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
-        } else Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else chapterProgress,
+        } else Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else middle ?: chapterProgress,
             (if (phoneLine && !hint) Modifier.widthIn(max = 170.dp) else Modifier.weight(1f)).testTag("reader-status-middle"),
             // A phone's two lines stand in the row's height in large type too.
             color = statusInk, fontSize = if (phoneLine) stripTextSize(13) else 13.sp, lineHeight = if (phoneLine) stripTextSize(16) else 16.sp,

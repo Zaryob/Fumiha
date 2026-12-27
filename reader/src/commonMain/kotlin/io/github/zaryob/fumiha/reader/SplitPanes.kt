@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -38,7 +39,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Accent
-import io.github.zaryob.fumiha.core.ui.ClothBrick
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -51,7 +51,6 @@ import org.jetbrains.compose.resources.stringResource
 /** The strip a thumb grabs, wider than the mark it draws. */
 private val DividerGrabWidth = 32.dp
 private val DividerLine = 1.5.dp
-private val PhoneBindingWidth = 8.dp
 private val DividerHandleWidth = 10.dp
 private val DividerHandleLength = 44.dp
 
@@ -102,11 +101,15 @@ fun SplitPanes(
         val closing = draggedShare?.takeIf { !geometry.pinned }?.let(::splitDragCloses)
         val first = if (stacked) Alignment.TopCenter else Alignment.TopStart
         val second = if (stacked) Alignment.BottomCenter else Alignment.TopEnd
+        // On a phone the two are held by a band of cloth, as two books bound in one: across an upright
+        // one, and down a phone on its side, where the band takes its width from the second page.
+        val bound = geometry.hinge <= 0.dp && !geometry.pinned && if (stacked) selectionMenuIsSheet() else phoneOnSide()
+        val bandRoom = if (bound && !stacked) Modifier.padding(start = PhoneBindingUpright) else Modifier
         fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
         content(
             geometry,
-            Modifier.align(if (bookFirst) first else second).pane(geometry.book),
-            Modifier.align(if (bookFirst) second else first).pane(geometry.notebook),
+            Modifier.align(if (bookFirst) first else second).pane(geometry.book).then(if (bookFirst) Modifier else bandRoom),
+            Modifier.align(if (bookFirst) second else first).pane(geometry.notebook).then(if (bookFirst) bandRoom else Modifier),
         )
         if (closing != null) {
             val ofBook = closing == SplitPage.Book
@@ -119,19 +122,17 @@ fun SplitPanes(
                 Caption(stringResource(Res.string.reader_split_closes), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
-        // On an upright phone the two are held by a band of cloth, as two books bound in one.
-        val bound = stacked && selectionMenuIsSheet()
         if (geometry.hinge <= 0.dp) {
             // The one line between the two pages; an occluding hinge is its own divider.
-            val linePx = with(LocalDensity.current) { (if (bound) PhoneBindingWidth else DividerLine).toPx() }
-            val line = if (bound) ClothBrick.color else lineColor
+            val linePx = with(LocalDensity.current) { DividerLine.toPx() }
             val rests = with(LocalDensity.current) { geometry.divider.toPx() }
             val moves = with(LocalDensity.current) { live.divider.toPx() }
             Box(Modifier.fillMaxSize().drawBehind {
                 // While it is dragged the line goes with the finger, and the pages' own edge stays in view.
                 for (at in setOf(rests, moves)) {
-                    if (stacked) drawLine(line, Offset(0f, at), Offset(size.width, at), linePx)
-                    else drawLine(line, Offset(at, 0f), Offset(at, size.height), linePx)
+                    if (bound) { if (stacked) stackedBinding(at) else uprightBinding(at) }
+                    else if (stacked) drawLine(lineColor, Offset(0f, at), Offset(size.width, at), linePx)
+                    else drawLine(lineColor, Offset(at, 0f), Offset(at, size.height), linePx)
                 }
             })
         }
@@ -208,7 +209,7 @@ private fun BoxScope.SplitDivider(
     bookFirst: Boolean,
     stacked: Boolean,
     lineColor: androidx.compose.ui.graphics.Color,
-    /** The divider is a phone's band of cloth, with a rounder and larger handle. */
+    /** The divider is a phone's band of cloth: across the page it has a rounder and larger handle, down the page the band itself is the handle. */
     bound: Boolean,
     onDragShare: (Float?) -> Unit,
     onStop: (SplitStop) -> Unit,
@@ -255,7 +256,7 @@ private fun BoxScope.SplitDivider(
             }
             .testTag("split-divider"),
     ) {
-        if (bound) {
+        if (bound && stacked) {
             val mark = Accent
             Box(
                 Modifier.align(Alignment.Center).offset { IntOffset(0, shift) }.size(width = 60.dp, height = 28.dp)
@@ -265,7 +266,7 @@ private fun BoxScope.SplitDivider(
                         drawRect(mark, Offset((size.width - bar.width) / 2, (size.height - bar.height) / 2), bar)
                     },
             )
-        } else Box(
+        } else if (!bound) Box(
             Modifier
                 .align(Alignment.Center)
                 .offset { if (stacked) IntOffset(0, shift) else IntOffset(shift, 0) }

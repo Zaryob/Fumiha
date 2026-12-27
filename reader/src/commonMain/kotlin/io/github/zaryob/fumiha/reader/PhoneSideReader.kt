@@ -105,6 +105,8 @@ internal fun PhoneSideBar(
     penShown: Boolean,
     /** The page's number at the bar's foot; empty where it is said elsewhere. */
     place: String,
+    /** The pen of the notebook standing beside the book, in the pen's place; null where there is none. */
+    notebookPen: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val onLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(
@@ -122,7 +124,11 @@ internal fun PhoneSideBar(
             SideCell(stringResource(if (reading) Res.string.tools_speech_finish else Res.string.tools_listen), "tts",
                 icon = if (reading) "stop" else "speak", tag = "reader-listen")
         }
-        SideCell(stringResource(Res.string.reader_menu_notebook), "notebookOpen", icon = "notes", tag = "reader-notebook")
+        // The notebook standing beside the book is marked here, and a touch takes it away again.
+        val beside = notebookPen != null
+        SideCell(stringResource(Res.string.reader_menu_notebook), if (beside) sideCloseAction(state) else "notebookOpen", icon = "notes", tag = "reader-notebook",
+            active = beside && !menu, said = stringResource(if (beside) Res.string.reader_split_close_notebook else Res.string.reader_menu_notebook))
+        notebookPen?.invoke(Modifier.weight(1f).fillMaxWidth())
         if (penShown) SideCell(tr("Kalem"), "penStart", icon = "pen", tag = "reader-menu-pen", active = state.b("r.pen.on") && !menu)
         SideCell(tr("Menü"), "zact:menu", tag = "reader-side-menu", active = menu) { MenuLines() }
         if (place.isNotEmpty()) Box(Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(bottom = 2.dp), contentAlignment = Alignment.Center) {
@@ -177,20 +183,33 @@ private fun MenuLines() {
     }
 }
 
-/** One cell of the bar: a sign over its word; the one that is open lies on a wash of the book's colour. */
+/** The pen's cell where the pen is not this reader's own, but the notebook's beside it. */
+@Composable
+internal fun PhoneSidePenCell(modifier: Modifier, active: Boolean, onTouch: () -> Unit) = CellBody(
+    modifier.testTag("reader-menu-pen"), tr("Kalem"), active, tr("Kalem"),
+    Modifier.clickable(role = Role.Button, onClick = onTouch),
+) { Icon("pen", Modifier.size(20.dp), Ink) }
+
 @Composable
 private fun ColumnScope.SideCell(
     label: String, action: String, icon: String? = null, tag: String = "", active: Boolean = false,
     /** What is read out, where the word under the sign is a short one. */
     said: String = label,
     sign: @Composable () -> Unit = { if (icon != null) Icon(icon, Modifier.size(20.dp), Ink) },
-) {
+) = CellBody(
+    Modifier.weight(1f).fillMaxWidth().then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)), label, active, said,
+    Modifier.action(action, role = Role.Button), sign,
+)
+
+/** One cell of the bar: a sign over its word; the one that is open lies on a wash of the book's colour. */
+@Composable
+private fun CellBody(modifier: Modifier, label: String, active: Boolean, said: String, touch: Modifier, sign: @Composable () -> Unit) {
     val line = Accent
     Column(
-        Modifier.weight(1f).fillMaxWidth().then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
+        modifier
             .semantics { selected = active; contentDescription = said }
             .then(if (active) Modifier.background(line.copy(alpha = 0.15f)).drawBehind { drawRect(line, Offset.Zero, Size(4.dp.toPx(), size.height)) } else Modifier)
-            .action(action, role = Role.Button),
+            .then(touch),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {

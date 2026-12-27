@@ -181,7 +181,8 @@ internal fun PhoneReaderMenu(
     ) {
         val onSide = state.menuOnSide()
         if (panel.isEmpty()) {
-            if (state.sideKind().isNotEmpty() && !state.sideAcross()) MenuPageHalves(state, book)
+            // Only two pages laid out together with a line under each have halves to say again; a notebook's bare sheet and two tabs have none.
+            if (state.sideKind() == "doc" && !state.sideAcross() && !(state.besideReader() && selectionMenuIsSheet())) MenuPageHalves(state, book)
             if (lying && !onSide) PhoneMenuPlace(state, book, penShown = false, ink = ink, lying = true)
             else if (!onSide) PhoneMenuPlace(state, book, penShown, ink)
             else {
