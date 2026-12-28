@@ -278,13 +278,13 @@ fun Modifier.settlesInPlace(): Modifier {
  * above its own place it is laid out, for one that is laid out where the panel leaves it.
  */
 @Composable
-fun Modifier.ridesOnPanel(panel: FootPanel?, lifted: Int = 0): Modifier {
+fun Modifier.ridesOnPanel(panel: FootPanel?, lifted: () -> Int = { 0 }): Modifier {
     if (panel == null || !LocalMotion.current) return this
     val foot = remember { floatArrayOf(0f) }
     return onGloballyPositioned { foot[0] = it.positionInRoot().y + it.size.height }.drawWithContent {
         val edge = panel.edge(PastFoot.toPx())
         // Where a panel leaves no room over itself there was no button on its edge.
         if (edge == null || panel.restEdge < size.height) return@drawWithContent drawContent()
-        translate(top = minOf(foot[0] + lifted, edge) - foot[0]) { this@drawWithContent.drawContent() }
+        translate(top = minOf(foot[0] + lifted(), edge) - foot[0]) { this@drawWithContent.drawContent() }
     }
 }

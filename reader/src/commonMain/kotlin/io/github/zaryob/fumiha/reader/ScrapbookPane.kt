@@ -543,7 +543,7 @@ private fun NotebookPane(
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, dispatch, canOpenWindow)
             NotebookMenu(host, state, frame, placement, top = false,
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }.risesFromFoot(), dispatch, canOpenWindow)
-            if (!frame.phoneAlone()) PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner, rise) { place ->
+            if (!frame.phoneAlone()) PenButtonOverMenu(state, { topBarHeight }, { menuHeight }, NotebookStatusHeight + corner, rise) { place ->
                 NotebookMenuPen(host, state, place) { frame.close() }
             }
         }
@@ -664,7 +664,7 @@ fun NotebookPair(
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, frontSide.dispatch, canOpenWindow = false)
             NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = false,
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }.risesFromFoot(), frontSide.dispatch, canOpenWindow = false)
-            PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner, rise) { place ->
+            PenButtonOverMenu(state, { topBarHeight }, { menuHeight }, NotebookStatusHeight + corner, rise) { place ->
                 NotebookMenuPen(frontSide.host, frontSide.state, place) { frames.forEach { it.close() } }
             }
         } else if (inHand.pending == null && other.pending == null && frames.none { it.asked.isNotEmpty() }) {

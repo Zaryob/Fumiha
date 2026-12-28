@@ -960,7 +960,7 @@ private fun ReadingScreen(
                 else ReadingPanel(state, book, flow, viewportHeight, measured) }
                 // Elsewhere its button stands clear of the menu, puts it away and opens the pen bar.
                 if (penNear && !phoneMenu) {
-                    PenButtonOverMenu(state, pageShift, menuHeight, footerHeight, menuRise) { place ->
+                    PenButtonOverMenu(state, { if (topBarShown) topBarHeight else 0 }, { menuHeight }, footerHeight, menuRise) { place ->
                         if (notebookInView) notebook?.invoke(place, "menuPen")
                         else PenRoundButton(stringResource(Res.string.reader_pen_sphere), place, active = pen) { dispatch("penStart") }
                     }

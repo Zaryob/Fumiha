@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -13,9 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.FootPanel
 import io.github.zaryob.fumiha.core.ui.ridesOnPanel
@@ -70,22 +69,27 @@ internal fun penButtonOverMenu(rest: Int, height: Int, top: Int, panelTop: Int):
 /**
  * The round pen button over an open menu. [topBar] and [panel] are the heights the menu takes at the
  * head and the foot of this place, and [foot] what the button keeps free under it with no menu open.
- * The panel's [rise] pushes the button up from its own place.
+ * The heights are asked for as the button is placed, after the menu has been measured, so the button
+ * stands in its place from the menu's first frame on. The panel's [rise] pushes it up from its own place.
  */
 @Composable
-internal fun BoxScope.PenButtonOverMenu(state: UiState, topBar: Int, panel: Int, foot: Dp, rise: FootPanel?, button: @Composable (Modifier) -> Unit) {
-    // Until the panel has been measured it is not known what the button would cover.
-    if (panel <= 0) return
+internal fun BoxScope.PenButtonOverMenu(state: UiState, topBar: () -> Int, panel: () -> Int, foot: Dp, rise: FootPanel?, button: @Composable (Modifier) -> Unit) {
     val buttonHeight = PenButtonHeight
     BoxWithConstraints(Modifier.matchParentSize()) {
         val density = LocalDensity.current
         val rest = with(density) { ((maxHeight - foot - buttonHeight).coerceAtLeast(0.dp).toPx() * state.fabY().toFloat()).roundToInt() }
-        val at = with(density) {
-            penButtonOverMenu(rest, buttonHeight.roundToPx(), topBar, constraints.maxHeight - panel)
-        }
-        if (at != null) {
-            button(Modifier.align(if (state.fabSide() == "right") Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, at) }
-                .ridesOnPanel(rise, lifted = (rest - at).coerceAtLeast(0)))
-        }
+        val height = with(density) { buttonHeight.roundToPx() }
+        val whole = constraints.maxHeight
+        // A menu that takes no room at the foot has no button over it.
+        fun place(): Int? = panel().takeIf { it > 0 }?.let { penButtonOverMenu(rest, height, topBar(), whole - it) }
+        if (panel() > 0 && place() == null) return@BoxWithConstraints
+        button(
+            Modifier.align(if (state.fabSide() == "right") Alignment.TopEnd else Alignment.TopStart)
+                .layout { measurable, limits ->
+                    val measured = measurable.measure(limits)
+                    layout(measured.width, measured.height) { place()?.let { measured.place(0, it) } }
+                }
+                .ridesOnPanel(rise, lifted = { place()?.let { rest - it }?.coerceAtLeast(0) ?: 0 }),
+        )
     }
 }
