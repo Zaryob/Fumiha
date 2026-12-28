@@ -152,7 +152,12 @@ import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.closesOnly
+import io.github.zaryob.fumiha.state.draftsLeftBy
+import io.github.zaryob.fumiha.state.draftsPutAway
 import io.github.zaryob.fumiha.state.noteLeftBy
+import io.github.zaryob.fumiha.state.storedDrafts
+import io.github.zaryob.fumiha.state.withStoredDrafts
 import io.github.zaryob.fumiha.state.toldAfter
 import io.github.zaryob.fumiha.state.unkeptNote
 import io.github.zaryob.fumiha.state.applyEraseInkAtPayload
@@ -277,6 +282,9 @@ internal class ReadingModel(
     private val repository = LibraryRepository.get(application)
     private val engine = AndroidDocumentEngine(application, repository::copyToLocalTemp)
     private val preferences = application.getSharedPreferences("reading", Application.MODE_PRIVATE)
+
+    /** The book whose open drafts were put by while the app is away. */
+    private var storedDraftsBook: String? = null
     private val pdfAppearance = PdfAppearance(preferences)
     private var pdfFolder: String? = null
     // Two readers side by side name the books by the same numbers.
@@ -1595,12 +1603,19 @@ internal class ReadingModel(
 
     /** Lets go of the second reader: what it still has to save is handed on, and its book is closed. */
     private fun release() {
+        keepOpenDrafts()
         onCleared()
         viewModelScope.cancel()
     }
 
     private fun dispatchAction(action: String) {
         val command = action.substringBefore(':')
+        // However the page is left, what was being written over it stays. Back has its own order, below.
+        if (command != "back") {
+            val left = state.draftsLeftBy(action)
+            left.forEach(::dispatchAction)
+            if (left.isNotEmpty() && closesOnly(action)) return
+        }
         // Whatever is asked for other than more writing may take the page away: it says first what its notes stand by.
         if (command !in INK_WRITES && command != "undo" && command != "redo" && command != "messageOver") anchorWaitingInk()
         val payload = action.substringAfter(':', "")
@@ -1777,6 +1792,7 @@ internal class ReadingModel(
                     // puts it away before anything under it.
                     layer == BackLayer.ToolCard -> dismissTool()
                     state.b("r.scrap.full") -> closeScrapbookOverlay()
+                    state.draftsLeftBy(action).isNotEmpty() -> state.draftsLeftBy(action).forEach(::dispatchAction)
                     state.value("r.returnNote.scrapPage") != null && !state.b("r.menu") -> returnToNotebook()
                     state.b("r.scrap.highlights") -> state = state.update("r.scrap.highlights" to false)
                     state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") -> {
@@ -3617,6 +3633,7 @@ internal class ReadingModel(
                 if (opened is FixedPageDocument) pendingPdfReveal = focusTarget
                 if (opened is PdfDocument && state.s("r.pdf.layout") == "reflow") loadPdfReflow()
                 refreshBookScrapQuotes(book.id)
+                restoreDrafts(book)
                 onOpened?.invoke()
                 updateReadingSession()
                 write { repository.markOpened(book.id) }
@@ -5271,6 +5288,38 @@ internal class ReadingModel(
         inspectMark(kept)
         state = state.reduce("noteTool")
         if (tell) state = state.update(NOTE_KEPT to kept)
+    }
+
+    /** Puts away what is being written over the page, as its own save does, before the page goes. */
+    private fun keepOpenDrafts() {
+        if (readingBook == null) return
+        state.draftsPutAway().forEach(::dispatchAction)
+        forgetStoredDrafts()
+    }
+
+    /** The app is left and may be ended while it is away: what is being written is put by for the book it is in. */
+    fun storeDrafts() {
+        beside?.storeDrafts()
+        val book = readingBook?.takeIf { document != null } ?: return
+        val drafts = state.storedDrafts() ?: return
+        preferences.edit { putString(OPEN_DRAFTS + book.id, drafts) }
+        storedDraftsBook = book.id
+    }
+
+    /** The app is back with everything still open: what was put by is not needed. */
+    fun forgetStoredDrafts() {
+        beside?.forgetStoredDrafts()
+        val id = storedDraftsBook ?: return
+        storedDraftsBook = null
+        preferences.edit { remove(OPEN_DRAFTS + id) }
+    }
+
+    /** Opens again what was being written in [book] when the app was ended. */
+    private fun restoreDrafts(book: Book) {
+        val drafts = preferences.getString(OPEN_DRAFTS + book.id, null) ?: return
+        state = state.withStoredDrafts(drafts)
+        preferences.edit { remove(OPEN_DRAFTS + book.id) }
+        if (state.liveNoteOpen()) refreshStudyNotebooks(state.s("notes.active"))
     }
 
     private fun findSelection() {
@@ -8369,6 +8418,7 @@ internal class ReadingModel(
     }
 
     private fun closeDocument() {
+        keepOpenDrafts()
         anchorWaitingInk()
         if (state.s("r.split") == "text") rememberBookNotebook()
         removedMarks = emptyList()
@@ -9496,6 +9546,9 @@ private const val EPUB_CIRCLE_BOXES_SCRIPT = """(function (loop) {
 
 /** Before a book's id: the preference that keeps how many positions a reflowed book has. */
 private const val BOOK_LENGTH = "book.length."
+
+/** What was being written over a book's page when the app was left, by the book's id. */
+private const val OPEN_DRAFTS = "reader.drafts."
 
 /** Before a book's id: the preference that keeps the notebook last used from that book. */
 private const val NOTEBOOK_OF_BOOK = "notes.book."

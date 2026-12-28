@@ -94,7 +94,12 @@ import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.closesOnly
+import io.github.zaryob.fumiha.state.draftsLeftBy
+import io.github.zaryob.fumiha.state.draftsPutAway
 import io.github.zaryob.fumiha.state.noteLeftBy
+import io.github.zaryob.fumiha.state.storedDrafts
+import io.github.zaryob.fumiha.state.withStoredDrafts
 import io.github.zaryob.fumiha.state.toldAfter
 import io.github.zaryob.fumiha.state.unkeptNote
 import io.github.zaryob.fumiha.state.writingNote
@@ -1094,7 +1099,24 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         return true
     }
 
+    /** Puts away what is being written over the page, as its own save does, before the page goes. */
+    fun keepOpenDrafts() = state.draftsPutAway().forEach(::performAction)
+
+    /** What is being written over the page, for the device to keep while the app is away; null when nothing is. */
+    fun draftsToStore(): String? = state.storedDrafts()
+
+    /** Opens again what [draftsToStore] gave for the book that is open now. */
+    fun restoreDrafts(drafts: String) {
+        state = state.withStoredDrafts(drafts)
+    }
+
     private fun performAction(action: String) {
+        // However the page is left, what was being written over it stays. The list of voices closes before it.
+        if (voices == null || action != "back") {
+            val drafts = state.draftsLeftBy(action)
+            drafts.forEach(::performAction)
+            if (drafts.isNotEmpty() && closesOnly(action)) return
+        }
         // However a note is left, what was written in it stays. One that could not be written down stays open.
         val left = state.noteLeftBy(action)
         if (left != null && !keepOpenNote(tell = left.toldAfter(action))) return

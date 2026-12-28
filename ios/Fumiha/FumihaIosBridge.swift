@@ -303,7 +303,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         foregroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.sleepTimer.activity() }
+            Task { @MainActor in
+                self?.sleepTimer.activity()
+                self?.forgetStoredDrafts()
+            }
         }
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.willResignActiveNotification,
@@ -315,6 +318,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if let bridge = self {
                     // The app may not come back to a note that was being written.
                     _ = bridge.controller.keepOpenNote(tell: false)
+                    bridge.storeDrafts()
                     bridge.persistCurrentBookPosition(from: bridge.controller.currentState())
                     // What was read and marked here reaches the other devices when the app is left.
                     if bridge.besideOf == nil { bridge.syncNow(quiet: true) }
@@ -3157,6 +3161,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             opened = .flow(flow)
         }
         rememberPageRegions()
+        keepOpenDrafts()
         controller.flushScrapbook()
         finishReadingSession()
         cancelReaderTasks()
@@ -3251,11 +3256,48 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } catch {
             showMessage(error.localizedDescription)
         }
+        restoreDrafts(of: book)
         // The removed drawing split kept its work on the book; it belongs in the notebook.
         let openedBook = book
         Task { await migrateSplitPad(book: openedBook) }
         publishWatchRemoteState()
     }
+
+    /// Puts away what is being written over the page, as its own save does, before the page goes.
+    private func keepOpenDrafts() {
+        controller.keepOpenDrafts()
+        forgetStoredDrafts()
+    }
+
+    /// The app is left and may be ended while it is away: what is being written is put by for the book it is in.
+    func storeDrafts() {
+        guard let book = bookById[activeBookUiId], let drafts = controller.draftsToStore() else { return }
+        let key = openDraftsKey(book)
+        defaults.set(drafts, forKey: key)
+        storedDraftsKey = key
+    }
+
+    /// The app is back with everything still open: what was put by is not needed.
+    private func forgetStoredDrafts() {
+        guard let key = storedDraftsKey else { return }
+        storedDraftsKey = nil
+        defaults.removeObject(forKey: key)
+    }
+
+    /// Opens again what was being written in [book] when the app was ended.
+    private func restoreDrafts(of book: Book) {
+        let key = openDraftsKey(book)
+        guard let drafts = defaults.string(forKey: key) else { return }
+        controller.restoreDrafts(drafts: drafts)
+        defaults.removeObject(forKey: key)
+        let state = controller.currentState()
+        if state.liveNoteOpen() { refreshStudyNotebooks(preferredActiveId: state.s(path: "notes.active", default: "")) }
+    }
+
+    private func openDraftsKey(_ book: Book) -> String { "fumiha.reader.drafts.v1.\(book.id)" }
+
+    /// Where the open drafts were put by while the app is away.
+    private var storedDraftsKey: String?
 
     /// Copies what the removed drawing split kept on this book into the book's notebook: its strokes
     /// on a page of their own, and its typed note on another, once. The pad itself is left as it is.
@@ -4872,6 +4914,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     /// The second reader is let go: what it has to save is saved, and its book is closed.
     private func leaveBeside() {
+        keepOpenDrafts()
         let state = controller.currentState()
         controller.flushScrapbook()
         rememberPageRegions()

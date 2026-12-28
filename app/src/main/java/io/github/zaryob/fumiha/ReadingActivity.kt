@@ -955,6 +955,7 @@ class ReadingActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         wakeTimer.returned()
+        primary.forgetStoredDrafts()
         if (booxDisplay != null) {
             onyxReceiver.register(this)
             for (light in listOf("screen_ctm_brightness", "screen_ctm_temperature")) {
@@ -986,6 +987,7 @@ class ReadingActivity : FragmentActivity() {
             // The app may not come back to a note that was being written.
             primary.keepOpenNote()
             primary.beside?.keepOpenNote()
+            primary.storeDrafts()
         }
         primary.flushReaderEdits()
         // What was read and marked here reaches the other devices when the app is left.

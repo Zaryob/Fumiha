@@ -3153,6 +3153,29 @@ final class FumihaTests: XCTestCase {
         bridge.controller.dispatch(action: "liveOpen")
         XCTAssertTrue(bridge.controller.currentState().liveNoteOpen())
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.live.quote", default: ""), "Seçili alıntı")
+
+        // What is being written is put by when the app is left, and is there again once the book is opened anew.
+        bridge.controller.dispatch(action: "liveText:Geri: kaldı")
+        bridge.storeDrafts()
+        let after = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(after) {} }
+        for _ in 0..<100 where after.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let sameBook = try XCTUnwrap(after.controller.currentState().books.first)
+        after.controller.dispatch(action: "open:\(sameBook.id)")
+        XCTAssertTrue(after.controller.currentState().liveNoteOpen())
+        XCTAssertEqual(after.controller.currentState().s(path: "r.live.text", default: ""), "Geri: kaldı")
+
+        // Back saves it into the notebook, as the card's own button does.
+        func bodies() throws -> [String] {
+            let db = try store.database()
+            return try db.studyNotebooks(binned: false).flatMap { try db.studyEntries(notebookId: $0.id) }.map(\.body)
+        }
+        bridge.controller.dispatch(action: "back")
+        XCTAssertFalse(bridge.controller.currentState().liveNoteOpen())
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
+        XCTAssertEqual(try bodies().filter { $0 == "Geri: kaldı" }.count, 1)
     }
 
     @MainActor
