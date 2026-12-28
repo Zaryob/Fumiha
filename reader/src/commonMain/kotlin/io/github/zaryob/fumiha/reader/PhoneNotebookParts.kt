@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -118,14 +119,14 @@ internal fun PhoneButtonRow(content: @Composable RowScope.() -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 
-/** A sheet risen from the foot of the screen; a touch anywhere else puts it away. */
+/** A sheet risen from the foot of the screen, inside a [FootSheet]; a touch anywhere else puts it away. */
 @Composable
 internal fun PhoneNotebookSheet(tag: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     PlatformBackHandler(onBack = close)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().phoneTap(onClick = close))
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().risenEdge().background(Paper).consumeBackgroundTaps()
+            Modifier.align(Alignment.BottomCenter).risesFromFoot().fillMaxWidth().imePadding().risenEdge().background(Paper).consumeBackgroundTaps()
                 .verticalScroll(rememberScrollState()).padding(bottom = roundCornerRoom()).testTag(tag),
             content = content,
         )

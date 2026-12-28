@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
@@ -42,7 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 private fun PhoneAsked(tag: String, away: String, title: String, text: String, answers: @Composable RowScope.() -> Unit) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     Box(Modifier.fillMaxSize().outsideTap { dispatch(away) }.testTag(tag), contentAlignment = Alignment.BottomCenter) {
-        PhoneQuestion(title, text, Modifier.consumeBackgroundTaps(), answers)
+        PhoneQuestion(title, text, Modifier.risesFromFoot().consumeBackgroundTaps(), answers)
     }
 }
 

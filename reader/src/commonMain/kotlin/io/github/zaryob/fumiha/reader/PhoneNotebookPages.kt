@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -191,11 +192,11 @@ internal fun PhoneNotebookPages(host: NotebookHost, book: ScrapbookController, n
             }
         }
         // A page with something on it asks before it is deleted.
-        if (confirming) PhoneNotebookQuestion(stringResource(Res.string.scrap_delete_page_confirm), "", stringResource(Res.string.scrap_delete),
+        FootSheet(confirming) { PhoneNotebookQuestion(stringResource(Res.string.scrap_delete_page_confirm), "", stringResource(Res.string.scrap_delete),
             "scrapbook-page-delete", { confirming = false }) {
             confirming = false
             book.deletePage()
-        }
+        } }
     }
 }
 

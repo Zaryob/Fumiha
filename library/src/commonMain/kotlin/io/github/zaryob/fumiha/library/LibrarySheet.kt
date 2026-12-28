@@ -69,7 +69,8 @@ import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.outsideTap
 import io.github.zaryob.fumiha.core.ui.plane
-import io.github.zaryob.fumiha.core.ui.veil
+import io.github.zaryob.fumiha.core.ui.footVeil
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 
 /** The sheets [LibrarySheet] draws, by the names `sheet` keeps them under. */
 private val librarySheets = setOf(
@@ -94,10 +95,10 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier, ab
     val outside = if (sheet == "authors") "sheet:filter" else "sheet:$sheet"
     // A phone's sheet has an edge and a shadow of its own. A tablet keeps the books as they are, and
     // e-ink never dims.
-    val ground = if (LocalWindowLayout.current.isSmallScreen && !phoneLibrary()) Modifier.veil() else Modifier
+    val ground = if (LocalWindowLayout.current.isSmallScreen && !phoneLibrary()) Modifier.footVeil() else Modifier
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(ground).outsideTap { dispatch(outside) })
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier.risesFromFoot(), horizontalAlignment = Alignment.CenterHorizontally) {
             above()
             val body = Modifier.weight(1f, fill = false).consumeBackgroundTaps()
             if (phoneLibrary()) PhoneSheetBody(state, body) else SheetBody(state, itemCount, body)

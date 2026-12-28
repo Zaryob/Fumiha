@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.zaryob.fumiha.core.ui.FootSheet
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
@@ -234,9 +236,9 @@ private fun PhoneCalibreFeed(
                 if (first) PhoneButtonRow { PhoneButton(stringResource(Res.string.phone_calibre_change), "", Modifier.weight(1f), disabled = state.busy, onClick = onBack) }
             }
         }
-        choosing?.let { entry ->
+        FootSheet(choosing) { entry ->
             Box(Modifier.fillMaxSize().outsideTap { choosing = null }, contentAlignment = Alignment.BottomCenter) {
-                Column(Modifier.fillMaxWidth().risenEdge().background(Paper).consumeBackgroundTaps().clearOfHomeBar().padding(bottom = 8.dp).testTag("calibre-formats")) {
+                Column(Modifier.risesFromFoot().fillMaxWidth().risenEdge().background(Paper).consumeBackgroundTaps().clearOfHomeBar().padding(bottom = 8.dp).testTag("calibre-formats")) {
                     Column(Modifier.padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PhoneLibText(stringResource(Res.string.phone_calibre_choose_format), 20, 25, FontWeight.ExtraBold)
                         PhoneLibText(entry.title, 15, 21, FontWeight.Normal, maxLines = 2)

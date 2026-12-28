@@ -1000,10 +1000,10 @@ private fun ReadingScreen(
                 }
                 if (tts && sidePhone) {
                     // The speech's buttons are in the bar down the edge; only their settings open over the page.
-                    if (!menu && state.b("r.ttsOptions")) Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().registerOverlayBounds("ttsBar").risenEdge(1.dp)
+                    FootSheet(!menu && state.b("r.ttsOptions")) { Column(
+                        Modifier.align(Alignment.BottomCenter).risesFromFoot().fillMaxWidth().registerOverlayBounds("ttsBar").risenEdge(1.dp)
                             .background(Paper).consumeBackgroundTaps().padding(bottom = roundCornerRoom()).testTag("tts-bar"),
-                    ) { PhoneSpeechOptions(state) }
+                    ) { PhoneSpeechOptions(state) } }
                 } else if (tts && !(live && menu) && !tabletopActive) {
                     // In the place of the status row, so it hides no line of the page being read.
                     TtsBar(
@@ -1219,7 +1219,7 @@ private fun ReadingScreen(
             FootSheet(asksToLeave && !sidePhone) { PhoneLeaveSheet() }
             // On a phone the crop's own sheet stands in for the hint and lies over the page's foot.
             val cropSheet = state.b("r.pdf.cropSelect") && phoneReader()
-            if (cropSheet) PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter))
+            FootSheet(cropSheet) { PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter).risesFromFoot()) }
             val penFoot = if (phonePen && !sidePhone && !menuUp && phonePenDock(state.s("r.pen.dock"), state.fabSide()) == "bottom") phonePenRoom() + roundCornerRoom() else 0.dp
             val message = (if (cropSheet) "" else tr(state.s("msg"))).ifEmpty {
                 if (showFillHint && !menuUp && !phonePen && state.penPanel() == null) stringResource(Res.string.reader_pen_fill_hint) else ""

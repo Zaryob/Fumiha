@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
@@ -144,7 +145,7 @@ internal fun PhoneNotebookGrid(host: NotebookHost, state: UiState, modifier: Mod
                 Spacer(Modifier.height(28.dp))
             }
         }
-        if (state.s("notes.view") == "sort") {
+        FootSheet(state.s("notes.view") == "sort") {
             val close = { dispatch("set:notes.view:null") }
             PhoneNotebookSheet("notebook-sort-sheet", close) {
                 PhoneSheetHead(stringResource(Res.string.scrap_sort_question), close)
@@ -156,7 +157,7 @@ internal fun PhoneNotebookGrid(host: NotebookHost, state: UiState, modifier: Mod
                 }
             }
         }
-        notebooks.firstOrNull { it.id == menuId }?.let { PhoneNotebookActions(host, state, it, dispatch) { dispatch("set:notes.menu:null") } }
+        FootSheet(notebooks.firstOrNull { it.id == menuId }) { PhoneNotebookActions(host, state, it, dispatch) { dispatch("set:notes.menu:null") } }
     }
 }
 
@@ -359,7 +360,7 @@ internal fun PhoneNotebookBin(host: NotebookHost, state: UiState, modifier: Modi
                 }
             }
         }
-        binned.firstOrNull { it.id == purging }?.let { notebook ->
+        FootSheet(binned.firstOrNull { it.id == purging }) { notebook ->
             val pages = host.notebookPreviews[notebook.id]?.pageCount
             PhoneNotebookQuestion(
                 stringResource(Res.string.scrap_bin_purge_named, notebook.title),

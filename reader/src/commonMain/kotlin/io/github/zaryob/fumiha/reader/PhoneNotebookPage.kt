@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalCloth
@@ -130,11 +131,11 @@ internal fun PhoneNotebookPage(
             }
             if (typing) PlatformBackHandler { endTyping(book) } else if (picked) PlatformBackHandler { book.selection = emptySet() }
             if (writing && !beside) NotebookPagePen(host, state, Modifier.fillMaxSize(), dispatch, beside = false)
-            if (choosing) PhoneNotebookChooser(host, state, frame, book.notebookId, dispatch, onNew = {
+            FootSheet(choosing) { PhoneNotebookChooser(host, state, frame, book.notebookId, dispatch, onNew = {
                 book.finishEditing()
                 onChoosing(false)
                 frame.asked = "new"
-            }) { onChoosing(false) }
+            }) { onChoosing(false) } }
             val menuStands = frame.menu && !beside
             val rise = rememberFootPanel(if (menuStands) FootLevel.MENU else FootLevel.NONE)
             if (menuStands) CompositionLocalProvider(LocalFootPanel provides rise) {

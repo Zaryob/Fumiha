@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
@@ -164,7 +165,7 @@ fun PrototypeLibrary(
         when (state.s("screen")) {
             "search" -> Box(contentMod) {
                 if (phoneLibrary()) PhoneSearch(state, Modifier.fillMaxSize()) else SearchScreen(state, Modifier.fillMaxSize())
-                if (state.s("sheet") == "elsewhere") LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter))
+                FootSheet(state.s("sheet") == "elsewhere") { LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter)) }
             }
             "stats" -> StatsScreen(state, contentMod)
             "profile" -> ProfileScreen(state, contentMod)
@@ -173,7 +174,7 @@ fun PrototypeLibrary(
                 val live = state.catalog != null
                 if (notebook != null && live) notebook(Modifier.fillMaxSize(), "full")
                 else NotesWorkspace(state, Modifier.fillMaxSize())
-                if ((!live || state.b("notes.browse")) && state.s("sheet") in setOf("add", "home", "source")) {
+                FootSheet((!live || state.b("notes.browse")) && state.s("sheet") in setOf("add", "home", "source")) {
                     LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter))
                 }
             }
@@ -762,8 +763,9 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
         // What just happened, or did not, stands in a row of its own at the foot, above the page
         // line, and on the upper edge of a sheet that is open: at the top it lay over the heading.
         val said: @Composable () -> Unit = { LibraryMessage(state.s("msg")) }
-        if (state.librarySheetOpen()) LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter), above = said)
-        else Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (firstRun || selection) 0.dp else footerHeight)) { said() }
+        val open = state.librarySheetOpen()
+        FootSheet(open) { LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter), above = said) }
+        if (!open) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (firstRun || selection) 0.dp else footerHeight)) { said() }
     }
 }
 

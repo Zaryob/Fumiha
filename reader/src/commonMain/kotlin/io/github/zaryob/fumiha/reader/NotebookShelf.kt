@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.FootSheet
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.reader.resources.*
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -244,7 +246,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                 }
             }
         }
-        if (state.s("notes.view") == "sort") ShelfSheet(stringResource(Res.string.scrap_sort), "notebook-sort-sheet", { dispatch("set:notes.view:null") }) {
+        FootSheet(state.s("notes.view") == "sort") { ShelfSheet(stringResource(Res.string.scrap_sort), "notebook-sort-sheet", { dispatch("set:notes.view:null") }) {
             notebookSorts.forEachIndexed { index, key ->
                 SheetRow(sortLabels.getValue(key), last = index == notebookSorts.lastIndex, chosen = key == sort) {
                     dispatch("set:notes.sort:$key")
@@ -252,8 +254,8 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                     dispatch("set:notes.view:null")
                 }
             }
-        }
-        if (menuFor != null) NotebookActions(menuFor, dispatch) { dispatch("set:notes.menu:null") }
+        } }
+        FootSheet(menuFor) { NotebookActions(it, dispatch) { dispatch("set:notes.menu:null") } }
     }
 }
 
@@ -312,7 +314,7 @@ private fun ShelfSheet(title: String, tag: String, close: () -> Unit, content: @
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = close))
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (tablet) Modifier.risenEdge() else Modifier)
+            Modifier.align(Alignment.BottomCenter).risesFromFoot().fillMaxWidth().then(if (tablet) Modifier.risenEdge() else Modifier)
                 .background(Paper).consumeBackgroundTaps().imePadding()
                 .drawBehind { if (!tablet) drawRect(Ink, Offset.Zero, Size(size.width, 1.5.dp.toPx())) }
                 .padding(horizontal = 20.dp, vertical = 16.dp).testTag(tag),

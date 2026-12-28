@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
@@ -93,9 +94,9 @@ class SyncOfferGate {
 @Composable
 fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
     // Only over the library: a book or a notebook that is open is not interrupted by it.
-    if (state.s("screen") != "library") return
-    val (drive, icloud) = gate.libraryShown() ?: return
-    if (phonePages()) return PhoneSyncOffer(drive, icloud)
+    val offered = if (state.s("screen") == "library") gate.libraryShown() else null
+    if (phonePages()) return FootSheet(offered) { (drive, icloud) -> PhoneSyncOffer(drive, icloud) }
+    val (drive, icloud) = offered ?: return
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // On a phone on its side the choices are taller than the screen: they scroll there.
     val scrolls = if (LocalWindowLayout.current.isShortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier

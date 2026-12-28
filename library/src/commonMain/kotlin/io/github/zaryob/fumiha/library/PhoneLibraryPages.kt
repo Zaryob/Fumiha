@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.FootSheet
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Choice
@@ -457,18 +459,17 @@ private fun PhoneNameSheet(title: String, close: String, before: String, taken: 
 /** Asked once, with the first folder added: whether books put in it later come by themselves. */
 @Composable
 internal fun PhoneFolderQuestion(state: UiState) {
-    if (!state.b("folders.askScan")) return
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // A touch beside the question is its "no": the folder is not watched unless that is asked for.
-    Box(Modifier.fillMaxSize().testTag("folder-scan-offer")) {
+    FootSheet(state.b("folders.askScan")) { Box(Modifier.fillMaxSize().testTag("folder-scan-offer")) {
         Box(Modifier.fillMaxSize().outsideTap { dispatch("set:folders.askScan:false") })
         PhoneLibQuestion(stringResource(Res.string.catalog_folder_scan_title), stringResource(Res.string.catalog_folder_scan_help),
-            Modifier.align(Alignment.BottomCenter).consumeBackgroundTaps()) {
+            Modifier.align(Alignment.BottomCenter).risesFromFoot().consumeBackgroundTaps()) {
             PhoneButton(stringResource(Res.string.catalog_folder_scan_no), "set:folders.askScan:false", Modifier.weight(1f))
             PhoneButton(stringResource(Res.string.catalog_folder_scan_yes), "", Modifier.weight(1f), filled = true, onClick = {
                 dispatch("set:opt.autoScan:true")
                 dispatch("set:folders.askScan:false")
             })
         }
-    }
+    } }
 }

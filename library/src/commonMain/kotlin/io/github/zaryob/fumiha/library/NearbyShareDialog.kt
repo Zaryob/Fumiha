@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.data.QrCode
 import io.github.zaryob.fumiha.library.resources.*
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.state.UiState
@@ -93,8 +94,8 @@ fun NearbyShareDialog(state: UiState) {
 @Composable
 fun NearbyReceiveDialog(state: UiState) {
     val host = state.s("receive.host")
+    if (phonePages()) return FootSheet(host.ifEmpty { null }) { PhoneNearbyReceive(it) }
     if (host.isEmpty()) return
-    if (phonePages()) return PhoneNearbyReceive(host)
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     Box(
         // A touch beside the question refuses the book: nothing is taken without being told to.

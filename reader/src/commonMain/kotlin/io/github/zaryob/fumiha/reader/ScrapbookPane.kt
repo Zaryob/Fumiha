@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.runtime.SideEffect
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.paperLook
 import io.github.zaryob.fumiha.core.ui.Look
 import io.github.zaryob.fumiha.core.ui.TitleFont
@@ -532,11 +533,11 @@ private fun NotebookPane(
             }
         }
         // Alone on screen the notebook draws its own menu over its page.
-        if (choosing && phone) PhoneNotebookChooser(host, state, frame, book.notebookId, dispatch, onNew = {
+        FootSheet(choosing && phone) { PhoneNotebookChooser(host, state, frame, book.notebookId, dispatch, onNew = {
             book.finishEditing()
             choosing = false
             frame.asked = "new"
-        }) { choosing = false }
+        }) { choosing = false } }
         if (menuStands) CompositionLocalProvider(LocalFootPanel provides rise) {
             NotebookMenu(host, state, frame, placement, top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, dispatch, canOpenWindow)

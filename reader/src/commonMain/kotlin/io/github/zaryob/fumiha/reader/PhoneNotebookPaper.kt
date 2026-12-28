@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.BuiltInPaperTemplateCatalog
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -285,7 +286,7 @@ private fun PhonePaperPage(
                 } else if (foot != null) PhoneNotebookFoot(foot)
             }
         }
-        deleting?.let { id ->
+        FootSheet(deleting) { id ->
             PhoneNotebookQuestion(stringResource(Res.string.scrap_custom_delete_confirm, templateName(host, id)), "", stringResource(Res.string.scrap_delete),
                 "template-custom-delete", { deleting = null }) {
                 host.deleteCustomTemplate(id)

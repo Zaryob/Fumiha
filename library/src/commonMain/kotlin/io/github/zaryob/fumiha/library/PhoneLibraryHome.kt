@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
@@ -145,10 +146,12 @@ internal fun PhoneLibrary(state: UiState, modifier: Modifier, supportedFormats: 
             }
             else -> PhoneShelf(state, supportedFormats)
         }
+        val said: @Composable () -> Unit = { PhoneMessage(state.s("msg")) }
+        FootSheet(sheet !in phonePages && state.librarySheetOpen()) {
+            LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter), above = said)
+        }
         if (sheet !in phonePages) {
-            val said: @Composable () -> Unit = { PhoneMessage(state.s("msg")) }
-            if (state.librarySheetOpen()) LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter), above = said)
-            else Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!state.librarySheetOpen()) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 said()
                 // While more books are being chosen, the deeds along the foot stay free.
                 PhoneRemovedNotice(state, if (state.b("lib.select")) Modifier.clearOfHomeBar().padding(bottom = 60.dp) else Modifier)
