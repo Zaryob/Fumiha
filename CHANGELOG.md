@@ -4,9 +4,18 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.2 — 2026-12-28
+
+- A tap layout of one's own is kept when a ready-made one is chosen, and comes back when "Custom" is chosen again. Changing hands mirrors it either way.
+- The tap layout that turns forward from everywhere is called "Always next" in the settings as well as on its own screen.
+- The time left in a book is written bare, "9 min left", on the library's continue card, in the strip of open books and in the reader's list of open books.
+- On a tablet, covers in the library have no reading line under them. The share read stays in the line of text below.
+- The notebook shelf, the new notebook screen and the notebook's cover screen take the cover colour of the notebook opened last. Until a notebook has been opened they keep the colour of the book read last.
+- On black-and-white e-ink, the highlighters in the pen row have lines of different greys, lighter to darker in the order yellow, blue, green, pink.
+
 ## v1.3.1 — 2026-12-28
 
-- On a phone, removing a book from the library asks nothing: the book goes and "Undo" stands at the foot for ten seconds, and brings it back with its marks, notes and place. Tablets and e-ink still ask first.
+- On a phone, removing a book from the library asks nothing: the book goes and "Undo" stands at the foot for ten seconds, and brings it back with its marks, notes and place. Tablets and e-ink still ask first. Several chosen books are removed and brought back together.
 - With a book on its night page, the notes list shows each highlight darkened behind light words, as the page does.
 - A notebook opened from a book on its night page shows black ink, the highlighter and the paper's lines light on the dark page. The strokes keep their own colour, and a PDF made from the notebook is on white paper.
 
