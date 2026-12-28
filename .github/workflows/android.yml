@@ -109,4 +109,4 @@ jobs:
           disable-animations: true
           script: |
             ./gradlew --console=plain :pdf:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.pdf.PdfiumTextTest
-            ./gradlew --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.ReaderToolsTest,io.github.zaryob.fumiha.ReaderIntegrationTest
+            ./gradlew --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.ReaderToolsTest,io.github.zaryob.fumiha.ReaderIntegrationTest || { grep -h -B2 -A30 '<failure' app/build/outputs/androidTest-results/connected/debug/*.xml | cut -c1-400 | head -150; exit 1; }
