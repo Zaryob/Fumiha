@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.FootPanel
+import io.github.zaryob.fumiha.core.ui.ridesOnPanel
 import io.github.zaryob.fumiha.state.UiState
 import kotlin.math.roundToInt
 
@@ -68,19 +70,22 @@ internal fun penButtonOverMenu(rest: Int, height: Int, top: Int, panelTop: Int):
 /**
  * The round pen button over an open menu. [topBar] and [panel] are the heights the menu takes at the
  * head and the foot of this place, and [foot] what the button keeps free under it with no menu open.
+ * The panel's [rise] pushes the button up from its own place.
  */
 @Composable
-internal fun BoxScope.PenButtonOverMenu(state: UiState, topBar: Int, panel: Int, foot: Dp, button: @Composable (Modifier) -> Unit) {
+internal fun BoxScope.PenButtonOverMenu(state: UiState, topBar: Int, panel: Int, foot: Dp, rise: FootPanel?, button: @Composable (Modifier) -> Unit) {
     // Until the panel has been measured it is not known what the button would cover.
     if (panel <= 0) return
     val buttonHeight = PenButtonHeight
     BoxWithConstraints(Modifier.matchParentSize()) {
-        val at = with(LocalDensity.current) {
-            val rest = ((maxHeight - foot - buttonHeight).coerceAtLeast(0.dp).toPx() * state.fabY().toFloat()).roundToInt()
+        val density = LocalDensity.current
+        val rest = with(density) { ((maxHeight - foot - buttonHeight).coerceAtLeast(0.dp).toPx() * state.fabY().toFloat()).roundToInt() }
+        val at = with(density) {
             penButtonOverMenu(rest, buttonHeight.roundToPx(), topBar, constraints.maxHeight - panel)
         }
         if (at != null) {
-            button(Modifier.align(if (state.fabSide() == "right") Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, at) })
+            button(Modifier.align(if (state.fabSide() == "right") Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, at) }
+                .ridesOnPanel(rise, lifted = (rest - at).coerceAtLeast(0)))
         }
     }
 }

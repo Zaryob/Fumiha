@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.reader
 import androidx.compose.ui.focus.focusRequester
 import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.FoldHalves
+import io.github.zaryob.fumiha.core.ui.FootLevel
 import io.github.zaryob.fumiha.core.ui.Hairline
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,6 +87,7 @@ import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.core.ui.settlesInPlace
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
@@ -122,6 +124,28 @@ internal fun phoneActionRowStep(available: Float, library: Float, bookmark: Floa
     icon + bookmark + words <= available -> 1
     icon * 2 + words <= available -> 2
     else -> 3
+}
+
+/**
+ * Whether the page of the menu that is open is a sheet of its own, in the menu's place and down to
+ * the foot of the screen: its cross leads back to the menu and its four. Beside another page
+ * ([UiState.menuOnSide]) the strip stays under every page of the menu.
+ */
+internal fun phoneMenuSheet(panel: String, more: String, onSide: Boolean, splitIsSheet: Boolean): Boolean = !onSide && when (panel) {
+    in lookPanels, OPEN_BOOKS_PANEL -> true
+    "more" -> more == PLACE_PAGE || more in phoneMoreSheets
+    "split" -> splitIsSheet
+    else -> false
+}
+
+/** Where the menu stands at the foot now (see [FootLevel]): at rest and over its strip it is the menu, and a page without the strip is a sheet. */
+@Composable
+internal fun phoneMenuLevel(state: UiState): Int {
+    val panel = state.s("r.panel")
+    val onSide = state.menuOnSide()
+    val sheet = panel.isNotEmpty() && !onSide &&
+        (panel == "toc" || phoneOnSide() || phoneMenuSheet(panel, state.s("r.more"), onSide = false, splitIsSheet = selectionMenuIsSheet()))
+    return if (sheet) FootLevel.SHEET else FootLevel.MENU
 }
 
 /**
@@ -169,9 +193,7 @@ internal fun PhoneReaderMenu(
     val night = state.isNightMode() && panel.isEmpty()
     val ground = if (night) state.pagePaper() else Paper
     val ink = if (night) state.pageInkColor() else Ink
-    // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
-    val strip = !lying && !typing && ((panel !in lookPanels && panel != OPEN_BOOKS_PANEL && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets)) &&
-        !(panel == "split" && selectionMenuIsSheet())) || state.menuOnSide())
+    val strip = !lying && !typing && !phoneMenuSheet(panel, moreSub, state.menuOnSide(), selectionMenuIsSheet())
     Column(
         modifier
             .fillMaxWidth()
@@ -548,7 +570,8 @@ internal fun PhoneStripButton(
                 val thick = 4.dp.toPx()
                 drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
             } else Modifier)
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 6.dp)
+            .settlesInPlace(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {

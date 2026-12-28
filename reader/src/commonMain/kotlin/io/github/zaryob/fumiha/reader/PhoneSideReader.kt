@@ -57,6 +57,7 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.tr
@@ -250,7 +251,7 @@ internal fun PhoneSideProgress(state: UiState, modifier: Modifier) {
 /** The contents on a phone on its side: a page of its own over the book and the bar alike. */
 @Composable
 internal fun PhoneSideContents(state: UiState, book: DemoBook) = Column(
-    Modifier.fillMaxSize().imePadding().registerOverlayBounds("readingPanel").intoEdges(Paper).background(Paper).consumeBackgroundTaps()
+    Modifier.risesFromFoot().fillMaxSize().imePadding().registerOverlayBounds("readingPanel").intoEdges(Paper).background(Paper).consumeBackgroundTaps()
         .padding(bottom = roundCornerRoom()).testTag("reader-menu"),
 ) { PhoneIndexPage(state, book) }
 

@@ -52,7 +52,9 @@ val LocalEInk = compositionLocalOf { false }
 
 /** The dimming behind a dialog. An e-ink screen gets none: its border sets the dialog apart well enough. */
 @Composable
-fun Modifier.veil(): Modifier = if (LocalEInk.current) this else background(Color(0x66000000))
+fun Modifier.veil(): Modifier = if (LocalEInk.current) this else background(VeilColour)
+
+internal val VeilColour = Color(0x66000000)
 
 /** Motion is allowed unless the screen is e-ink, the reader turned on Reduce motion, or the device did. */
 @Composable

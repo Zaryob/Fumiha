@@ -46,6 +46,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.BiasAlignment
+import io.github.zaryob.fumiha.core.ui.FootLevel
+import io.github.zaryob.fumiha.core.ui.FootPanel
+import io.github.zaryob.fumiha.core.ui.LocalFootPanel
+import io.github.zaryob.fumiha.core.ui.Leaving
+import io.github.zaryob.fumiha.core.ui.rememberFootPanel
+import io.github.zaryob.fumiha.core.ui.ridesOnPanel
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
@@ -308,6 +315,9 @@ private fun NotebookPane(
     }
     val phone = phoneReader()
     val corner = roundCornerRoom()
+    // Beside a book or another notebook the menu is drawn across both, by the frame around them.
+    val menuStands = !besideBook && !paired && frame.menu
+    val rise = rememberFootPanel(if (menuStands) FootLevel.MENU else FootLevel.NONE)
     // Alone on a phone the page has a frame of its own; the pane below is every other notebook's.
     if (phone && !besideBook && !paired) return PhoneNotebookPage(host, state, placement, frame, active, notebookTemplate,
         fingerWrites, choosing, { choosing = it }, openMenu, modifier, dispatch, canOpenWindow)
@@ -516,7 +526,8 @@ private fun NotebookPane(
                 // Alone on screen the notebook draws its own pen; beside a book the reader places the one pen,
                 // and beside another notebook the two share the one drawn across both.
                 if (!besideBook && !paired && !frame.menu && book.pending == null) {
-                    NotebookPagePen(host, state, Modifier.fillMaxSize().padding(bottom = NotebookStatusHeight + corner), dispatch, beside = false)
+                    NotebookPagePen(host, state, Modifier.fillMaxSize().padding(bottom = NotebookStatusHeight + corner), dispatch, beside = false,
+                        menu = rise.takeIf { !phone })
                 }
             }
         }
@@ -526,15 +537,16 @@ private fun NotebookPane(
             choosing = false
             frame.asked = "new"
         }) { choosing = false }
-        if (!besideBook && !paired && frame.menu) {
+        if (menuStands) CompositionLocalProvider(LocalFootPanel provides rise) {
             NotebookMenu(host, state, frame, placement, top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, dispatch, canOpenWindow)
             NotebookMenu(host, state, frame, placement, top = false,
-                Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }, dispatch, canOpenWindow)
-            if (!frame.phoneAlone()) PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner) { place ->
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }.risesFromFoot(), dispatch, canOpenWindow)
+            if (!frame.phoneAlone()) PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner, rise) { place ->
                 NotebookMenuPen(host, state, place) { frame.close() }
             }
         }
+        rise.Leaving(under = false)
     }
 }
 
@@ -645,12 +657,13 @@ fun NotebookPair(
                 }
             }
         }
-        if (menu) {
+        val rise = rememberFootPanel(if (menu) FootLevel.MENU else FootLevel.NONE)
+        if (menu) CompositionLocalProvider(LocalFootPanel provides rise) {
             NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, frontSide.dispatch, canOpenWindow = false)
             NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = false,
-                Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }, frontSide.dispatch, canOpenWindow = false)
-            PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner) { place ->
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { menuHeight = it.height }.risesFromFoot(), frontSide.dispatch, canOpenWindow = false)
+            PenButtonOverMenu(state, topBarHeight, menuHeight, NotebookStatusHeight + corner, rise) { place ->
                 NotebookMenuPen(frontSide.host, frontSide.state, place) { frames.forEach { it.close() } }
             }
         } else if (inHand.pending == null && other.pending == null && frames.none { it.asked.isNotEmpty() }) {
@@ -667,9 +680,10 @@ fun NotebookPair(
             }
             NotebookPagePen(
                 frontSide.host, frontSide.state, Modifier.fillMaxSize().padding(bottom = NotebookStatusHeight + corner), inOrder,
-                beside = false, pairUndo = undoOn != null, pairRedo = redoOn != null,
+                beside = false, pairUndo = undoOn != null, pairRedo = redoOn != null, menu = rise,
             )
         }
+        rise.Leaving(under = false)
     }
     }
 }
@@ -727,6 +741,8 @@ internal fun NotebookPagePen(
     /** Beside another notebook the steps back and again reach both: whether either has one. */
     pairUndo: Boolean? = null,
     pairRedo: Boolean? = null,
+    /** The menu the button stood over, which it comes down with. */
+    menu: FootPanel? = null,
 ) {
     val book = host.scrapbook
     if (!book.loaded || state.b("notes.elsewhere")) return
@@ -767,6 +783,7 @@ internal fun NotebookPagePen(
                 stringResource(Res.string.reader_pen_sphere),
                 Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset(y = buttonTop)
                     .offset { drag?.let { IntOffset((it.x - restX).roundToInt(), (it.y - restY).roundToInt()) } ?: IntOffset.Zero }
+                    .ridesOnPanel(menu)
                     .pointerInput(right, state.fabY(), travelX, travelY) {
                         detectDragGestures(
                             onDragStart = { drag = Offset(restX, restY) },

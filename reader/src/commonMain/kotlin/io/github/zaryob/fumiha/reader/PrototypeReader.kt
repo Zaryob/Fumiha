@@ -144,6 +144,10 @@ import androidx.compose.animation.togetherWith
 import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.FootLevel
+import io.github.zaryob.fumiha.core.ui.FootSheet
+import io.github.zaryob.fumiha.core.ui.Leaving
+import io.github.zaryob.fumiha.core.ui.LocalFootPanel
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PillShape
@@ -157,6 +161,8 @@ import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.formatOneDecimal
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.rememberFootPanel
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.tr
@@ -596,11 +602,10 @@ private fun ReadingScreen(
         },
         statusLine = sideStatus,
         barWidth = if (sidePhone && !fullNotebook) PhoneSideBarWidth else SideBarWidth,
-        over = when {
-            sideContents -> ({ PhoneSideContents(state, book) })
+        over = {
+            FootSheet(sideContents) { PhoneSideContents(state, book) }
             // The question whether to leave lies across the bar too: nothing else is answered before it.
-            sidePhone && state.b("r.exitConfirm") && !fullNotebook -> ({ PhoneLeaveSheet() })
-            else -> null
+            FootSheet(sidePhone && !sideContents && state.b("r.exitConfirm") && !fullNotebook) { PhoneLeaveSheet() }
         },
     ) { frame ->
         ReaderPageLayout(
@@ -915,21 +920,29 @@ private fun ReadingScreen(
                 else -> Modifier.align(if (rtl) Alignment.TopStart else Alignment.TopEnd)
                     .width(minOf(viewportWidth * .62f, 440.dp)).fillMaxHeight()
             }
+            // On a phone the question whether to leave takes the menu's place at the foot.
+            val asksToLeave = phoneMenu && state.b("r.exitConfirm") && !(contents && indexInPanel)
+            val menuStands = menuUp && !sideContents && !(contents && indexInPanel) && !asksToLeave
+            val menuRise = rememberFootPanel(
+                if (!menuStands) FootLevel.NONE else if (phoneMenu && !notebookMenu) phoneMenuLevel(state) else FootLevel.MENU,
+                // A page of the menu in a column down the side does not come from the foot.
+                moves = !sideBar || notebookMenu || sidePhone || !menuStands || state.s("r.panel").isEmpty(),
+            )
+            menuRise.Leaving(under = true)
             if (sideContents) {
                 // Drawn over the page and the bar together, by the frame around them.
             } else if (contents && indexInPanel) {
                 // Beside a notebook the three-panel layout already stands the index in its left panel,
                 // so the menu never draws a second list over the page.
-            } else if (menuUp && !(phoneMenu && state.b("r.exitConfirm"))) {
-                // On a phone the question whether to leave takes the menu's place at the foot.
-                val measured = menuPlace.onSizeChanged { menuHeight = it.height }
+            } else if (menuStands) {
+                val measured = menuPlace.onSizeChanged { menuHeight = it.height }.risesFromFoot(menuRise)
                 // The pen is a touch away here too. Over the list a second book is chosen from it would hide a row.
                 val penNear = live && split != "other" && !sideBar && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty() &&
                     state.i("r.pdf.grid") <= 1 && (notebookInView || penSupported)
                 // A phone's menu has the pen as one of its words; beside a notebook it takes the notebook's, which writes on both.
                 val notebookPen = LocalNotebookPen.current?.takePen
                 val penWord = penNear && phoneMenu && (!notebookInView || notebookPen != null)
-                if (notebookMenu) notebook?.invoke(measured, "menu")
+                CompositionLocalProvider(LocalFootPanel provides menuRise) { if (notebookMenu) notebook?.invoke(measured, "menu")
                 else if (phoneMenu) {
                     val asked = LocalDispatch.current
                     val ask: (String) -> Unit = if (notebookInView && notebookPen != null) remember(asked, notebookPen) {
@@ -944,10 +957,10 @@ private fun ReadingScreen(
                         PhoneReaderMenu(state, book, flow, viewportHeight, measured, penShown = penWord)
                     }
                 }
-                else ReadingPanel(state, book, flow, viewportHeight, measured)
+                else ReadingPanel(state, book, flow, viewportHeight, measured) }
                 // Elsewhere its button stands clear of the menu, puts it away and opens the pen bar.
                 if (penNear && !phoneMenu) {
-                    PenButtonOverMenu(state, pageShift, menuHeight, footerHeight) { place ->
+                    PenButtonOverMenu(state, pageShift, menuHeight, footerHeight, menuRise) { place ->
                         if (notebookInView) notebook?.invoke(place, "menuPen")
                         else PenRoundButton(stringResource(Res.string.reader_pen_sphere), place, active = pen) { dispatch("penStart") }
                     }
@@ -1072,7 +1085,8 @@ private fun ReadingScreen(
                     }
                 } else if (showFloating) {
                     FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
-                        viewportWidth = viewportWidth, viewportHeight = viewportHeight, onBar = { penBarBounds = it })
+                        viewportWidth = viewportWidth, viewportHeight = viewportHeight, onBar = { penBarBounds = it },
+                        menu = menuRise.takeIf { !phoneMenu })
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 val phoneNotices = live && phoneReader()
@@ -1161,7 +1175,7 @@ private fun ReadingScreen(
                 }
                 if (state.b("r.exitConfirm")) {
                     // On a phone on its side the frame around the page asks, across the bar as well.
-                    if (sidePhone) Unit else if (live && phoneReader()) PhoneLeaveSheet() else Box(
+                    if (!phoneMenu) Box(
                         Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.25f))
@@ -1199,8 +1213,10 @@ private fun ReadingScreen(
                     }
                 }
             }
+            menuRise.Leaving(under = false)
             // Under the menu's bar while that is open: in the bar beside the title it was cut to a word.
             MessageTimeout(state.s("msg"), held = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select"))
+            FootSheet(asksToLeave && !sidePhone) { PhoneLeaveSheet() }
             // On a phone the crop's own sheet stands in for the hint and lies over the page's foot.
             val cropSheet = state.b("r.pdf.cropSelect") && phoneReader()
             if (cropSheet) PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter))

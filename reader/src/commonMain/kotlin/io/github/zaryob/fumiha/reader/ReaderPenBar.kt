@@ -122,6 +122,8 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.FootPanel
+import io.github.zaryob.fumiha.core.ui.ridesOnPanel
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.T
@@ -260,6 +262,8 @@ internal fun BoxScope.FloatingTools(
     viewportHeight: Dp,
     /** Told where the open pen bar is drawn, in the root's pixels, and null once it is not. */
     onBar: (Rect?) -> Unit = {},
+    /** The menu the button stood over, which it comes down with. */
+    menu: FootPanel? = null,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val barPlace by rememberUpdatedState(onBar)
@@ -291,6 +295,7 @@ internal fun BoxScope.FloatingTools(
         content = {
             Box(
                 Modifier
+                    .ridesOnPanel(menu)
                     // Named apart from the bar it opens: under one name only the one laid out last was
                     // kept from the pen engine, and the pen could not press the other.
                     .registerOverlayBounds("penButton", settled = drag == null)

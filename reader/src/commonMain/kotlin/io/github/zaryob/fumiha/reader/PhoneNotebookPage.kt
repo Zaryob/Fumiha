@@ -50,6 +50,11 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.notebookCloth
+import io.github.zaryob.fumiha.core.ui.FootLevel
+import io.github.zaryob.fumiha.core.ui.LocalFootPanel
+import io.github.zaryob.fumiha.core.ui.Leaving
+import io.github.zaryob.fumiha.core.ui.rememberFootPanel
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.reader.resources.*
@@ -130,11 +135,14 @@ internal fun PhoneNotebookPage(
                 onChoosing(false)
                 frame.asked = "new"
             }) { onChoosing(false) }
-            if (frame.menu && !beside) {
+            val menuStands = frame.menu && !beside
+            val rise = rememberFootPanel(if (menuStands) FootLevel.MENU else FootLevel.NONE)
+            if (menuStands) CompositionLocalProvider(LocalFootPanel provides rise) {
                 Box(Modifier.fillMaxSize().phoneTap { frame.close() })
                 NotebookMenu(host, state, frame, placement, top = true, Modifier.align(Alignment.TopCenter), dispatch, canOpenWindow)
-                NotebookMenu(host, state, frame, placement, top = false, Modifier.align(Alignment.BottomCenter), dispatch, canOpenWindow)
+                NotebookMenu(host, state, frame, placement, top = false, Modifier.align(Alignment.BottomCenter).risesFromFoot(), dispatch, canOpenWindow)
             }
+            rise.Leaving(under = false)
         }
     }
 }

@@ -26,6 +26,20 @@ class PhoneReaderMenuTest {
         assertEquals(3, step(245f))
     }
 
+    @Test fun aPageWithoutTheStripIsASheetOverTheMenu() {
+        fun sheet(panel: String, more: String = "", onSide: Boolean = false, split: Boolean = false) = phoneMenuSheet(panel, more, onSide, split)
+        assertEquals(true, sheet("look"))
+        assertEquals(true, sheet(OPEN_BOOKS_PANEL))
+        assertEquals(true, sheet("more"))
+        assertEquals(true, sheet("more", PLACE_PAGE))
+        assertEquals(true, sheet("split", split = true))
+        // The menu at rest, a page over the strip, and any page opened for the book beside this one stay the menu.
+        assertEquals(false, sheet(""))
+        assertEquals(false, sheet("more", "share"))
+        assertEquals(false, sheet("split"))
+        assertEquals(false, sheet("look", onSide = true))
+    }
+
     @Test fun aStepRowShowsAsManyDecimalsAsItsStepHas() {
         assertEquals("19", stepValueText(19.0, 1.0))
         assertEquals("24", stepValueText(24.0, 4.0))

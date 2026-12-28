@@ -165,6 +165,7 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.core.ui.settlesInPlace
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -422,7 +423,8 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(Ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
             } else Modifier)
-            .padding(start = 6.dp, end = 6.dp, top = 9.dp, bottom = 7.dp),
+            .padding(start = 6.dp, end = 6.dp, top = 9.dp, bottom = 7.dp)
+            .settlesInPlace(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
