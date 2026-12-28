@@ -146,15 +146,17 @@ private fun PhoneFoldBooks(state: UiState, shelf: PhoneShelfContents) {
             shelf.nothingLeft -> PhoneNoMatch(shelf.filtered, Modifier.fillMaxSize())
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = foldCoversAcross(maxWidth.value)
-                LazyColumn(Modifier.fillMaxSize(), state = shelfPlace(if (shelf.covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
-                    item("notes") { PhoneShelfNotes(state, shelf.filtered) }
-                    if (!shelf.covers) item("rule") { Spacer(Modifier.fillMaxWidth().height(1.dp).background(Hairline)) }
-                    if (shelf.books.isEmpty()) item("none") {
-                        PhoneLibText(stringResource(Res.string.lib_empty), 15, 22, FontWeight.Normal, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                Shelf(state, shown, if (shelf.covers) across else 1, { if (shelf.covers) PhoneCoverCell(it, state.color, Modifier, low = true) else PhoneBookRow(it, state.color) }) {
+                    LazyColumn(Modifier.fillMaxSize(), state = shelfPlace(if (shelf.covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+                        item("notes") { PhoneShelfNotes(state, shelf.filtered) }
+                        if (!shelf.covers) item("rule") { Spacer(Modifier.fillMaxWidth().height(1.dp).background(Hairline)) }
+                        if (shelf.books.isEmpty()) item("none") {
+                            PhoneLibText(stringResource(Res.string.lib_empty), 15, 22, FontWeight.Normal, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                        }
+                        if (shelf.covers) items(shown.chunked(across), key = { "row-${it.first().id}" }) { row ->
+                            PhoneCoverRow(row, across, 16, end = 18, between = 11f) { PhoneCoverCell(it, state.color, Modifier.weight(1f).onShelf(it), low = true) }
+                        } else items(shown, key = { it.id }) { Box(Modifier.onShelf(it)) { PhoneBookRow(it, state.color) } }
                     }
-                    if (shelf.covers) items(shown.chunked(across), key = { "row-${it.first().id}" }) { row ->
-                        PhoneCoverRow(row, across, 16, end = 18, between = 11f) { PhoneCoverCell(it, state.color, Modifier.weight(1f), low = true) }
-                    } else items(shown, key = { it.id }) { PhoneBookRow(it, state.color) }
                 }
             }
         }

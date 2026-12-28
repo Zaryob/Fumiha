@@ -186,7 +186,7 @@ fun PrototypeLibrary(
                 }
             }
             "settings" -> SettingsScreen(state, contentMod)
-            else -> if (phoneLibrary()) PhoneLibrary(state, contentMod, supportedFormats) else LibraryHome(state, contentMod, supportedFormats)
+            else -> ShelfKeeper { if (phoneLibrary()) PhoneLibrary(state, contentMod, supportedFormats) else LibraryHome(state, contentMod, supportedFormats) }
         }
     }
     NearbyShareDialog(state)
@@ -730,11 +730,13 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                         }
                         if (items.isEmpty()) {
                             LibraryEmpty("Bu klasörde gösterilecek dosya yok.", bold = true, clear = filters.isNotEmpty())
-                        } else if (covers) {
-                            BookGrid(shown, selected, selection, state.color, dimensions)
-                        } else {
-                            Column(Modifier.padding(horizontal = 8.dp)) {
-                                shown.forEach { BookListRow(it, state.color, it.id in selected, selecting = selection) }
+                        } else Shelf(state, items, if (covers) dimensions.columns else 1, {
+                            if (covers) BookGridCell(it, it.id in selected, selection, state.color, dimensions, Modifier)
+                            else BookListRow(it, state.color, it.id in selected, selecting = selection)
+                        }) {
+                            if (covers) BookGrid(shown, selected, selection, state.color, dimensions)
+                            else Column(Modifier.padding(horizontal = 8.dp)) {
+                                shown.forEach { Box(Modifier.onShelf(it)) { BookListRow(it, state.color, it.id in selected, selecting = selection) } }
                             }
                         }
                     }
@@ -1103,9 +1105,6 @@ private fun BookGrid(
     color: Boolean,
     dimensions: LibraryDimensions,
 ) {
-    val dispatch = LocalDispatch.current
-    val images = LocalCatalogCovers.current
-    val cover = coverSize(dimensions.coverHeight * 0.72f, dimensions.coverHeight)
     Column(
         Modifier.fillMaxWidth().padding(start = dimensions.pad, end = dimensions.pad, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(dimensions.gap),
@@ -1113,71 +1112,79 @@ private fun BookGrid(
         books.chunked(dimensions.columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dimensions.gap)) {
                 row.forEach { book ->
-                    val isSelected = book.id in selected
-                    Column(
-                        Modifier.weight(1f).combinedClickable(
-                            interactionSource = null,
-                            indication = pressTone(),
-                            role = Role.Button,
-                            onLongClick = { dispatch(if (book.elsewhere) "elsewhere:${book.id}" else "info:${book.id}") },
-                            onClick = {
-                                if (book.elsewhere) return@combinedClickable dispatch("elsewhere:${book.id}")
-                                if (!selecting) BookOpening.start(book, color, images)
-                                dispatch("book:${book.id}")
-                            },
-                        ).semantics { if (selecting) this.selected = isSelected },
-                    ) {
-                        Box(Modifier.fillMaxWidth().height(dimensions.coverHeight), contentAlignment = Alignment.TopStart) {
-                            BookCover(
-                                book, color,
-                                with(BookOpening) {
-                                    Modifier.size(cover).selectionOutline(isSelected).coverPlace(book.id).fadedIf(book.elsewhere)
-                                },
-                                padding = cover.height * 0.052f,
-                            )
-                            if (!selecting) {
-                                // On another device's book it stands low: the cover drawn for it has its title at the top.
-                                ReadingStateTag(book, Modifier.size(cover))
-                            }
-                            if (selecting) {
-                                Box(
-                                    Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
-                                        .plane(if (isSelected) 2.dp else 1.dp).eInkFrame(1.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (isSelected) Icon("done", color = Ink)
-                                }
-                            }
-                        }
-                        Column(
-                            Modifier.fillMaxWidth().height(dimensions.captionHeight).padding(top = 7.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            // The author follows the title at once; the caption's own height keeps the rows level.
-                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
-                            // The tag on the cover already says new or finished; the line under it need not repeat it.
-                            val tagged = !selecting && !book.elsewhere && book.positionLabel.isBlank() && (book.p == 0 || book.p == 100)
-                            val reached = book.positionLabel.ifBlank { bookProgress(book) }
-                            // Under a phone's narrow cover there is room for the author or the format, not for both.
-                            val progressMeta = when {
-                                tagged && dimensions.narrow && book.a.isNotBlank() -> ""
-                                tagged -> book.f
-                                dimensions.narrow && book.a.isNotBlank() -> reached
-                                else -> "${book.f} · $reached"
-                            }
-                            // Under a phone's narrow cover the title keeps both its lines: the author is the one cut short.
-                            if (book.a.isNotBlank()) {
-                                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LibraryText(book.a, Modifier.weight(1f), size = 13, color = InkSecondary, maxLines = 1)
-                                    if (progressMeta.isNotEmpty()) LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
-                                }
-                            } else {
-                                LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1)
-                            }
-                        }
-                    }
+                    BookGridCell(book, book.id in selected, selecting, color, dimensions, Modifier.weight(1f).onShelf(book))
                 }
                 repeat(dimensions.columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** A book in the grid: its cover with its tag, its name and author, and how far it is read. */
+@Composable
+private fun BookGridCell(book: DemoBook, isSelected: Boolean, selecting: Boolean, color: Boolean, dimensions: LibraryDimensions, modifier: Modifier) {
+    val dispatch = LocalDispatch.current
+    val images = LocalCatalogCovers.current
+    val cover = coverSize(dimensions.coverHeight * 0.72f, dimensions.coverHeight)
+    Column(
+        modifier.combinedClickable(
+            interactionSource = null,
+            indication = pressTone(),
+            role = Role.Button,
+            onLongClick = { dispatch(if (book.elsewhere) "elsewhere:${book.id}" else "info:${book.id}") },
+            onClick = {
+                if (book.elsewhere) return@combinedClickable dispatch("elsewhere:${book.id}")
+                if (!selecting) BookOpening.start(book, color, images)
+                dispatch("book:${book.id}")
+            },
+        ).semantics { if (selecting) this.selected = isSelected },
+    ) {
+        Box(Modifier.fillMaxWidth().height(dimensions.coverHeight), contentAlignment = Alignment.TopStart) {
+            BookCover(
+                book, color,
+                with(BookOpening) {
+                    Modifier.size(cover).selectionOutline(isSelected).coverPlace(book.id).fadedIf(book.elsewhere)
+                },
+                padding = cover.height * 0.052f,
+            )
+            if (!selecting) {
+                // On another device's book it stands low: the cover drawn for it has its title at the top.
+                ReadingStateTag(book, Modifier.size(cover))
+            }
+            if (selecting) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
+                        .plane(if (isSelected) 2.dp else 1.dp).eInkFrame(1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSelected) Icon("done", color = Ink)
+                }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().height(dimensions.captionHeight).padding(top = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            // The author follows the title at once; the caption's own height keeps the rows level.
+            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
+            // The tag on the cover already says new or finished; the line under it need not repeat it.
+            val tagged = !selecting && !book.elsewhere && book.positionLabel.isBlank() && (book.p == 0 || book.p == 100)
+            val reached = book.positionLabel.ifBlank { bookProgress(book) }
+            // Under a phone's narrow cover there is room for the author or the format, not for both.
+            val progressMeta = when {
+                tagged && dimensions.narrow && book.a.isNotBlank() -> ""
+                tagged -> book.f
+                dimensions.narrow && book.a.isNotBlank() -> reached
+                else -> "${book.f} · $reached"
+            }
+            // Under a phone's narrow cover the title keeps both its lines: the author is the one cut short.
+            if (book.a.isNotBlank()) {
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LibraryText(book.a, Modifier.weight(1f), size = 13, color = InkSecondary, maxLines = 1)
+                    if (progressMeta.isNotEmpty()) LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
+                }
+            } else {
+                LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1)
             }
         }
     }
@@ -1192,7 +1199,7 @@ internal fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
     if (book.elsewhere) {
         // Written dark on light, so it is told at a glance from what the other tags say of reading.
         Box(modifier, contentAlignment = Alignment.BottomStart) {
-            Box(Modifier.appearSoftly().background(Paper).border(1.dp, tileFrame()).padding(horizontal = 5.dp, vertical = 2.dp)) {
+            Box(Modifier.labelOnShelf(book.id).background(Paper).border(1.dp, tileFrame()).padding(horizontal = 5.dp, vertical = 2.dp)) {
                 LibraryText(stringResource(Res.string.lib_elsewhere_tag), size = 10, bold = true, maxLines = 2)
             }
         }
@@ -1206,7 +1213,7 @@ internal fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
     // A small tag held in the cover's corner, as on the device's own shelf: it takes no more of the
     // cover than it must, so a small cover's own title stays readable.
     Box(modifier, contentAlignment = Alignment.TopStart) {
-        Box(Modifier.appearSoftly().background(Ink).eInkFrame(1.dp, Paper).padding(horizontal = 5.dp, vertical = 1.dp)) {
+        Box(Modifier.labelOnShelf(book.id).background(Ink).eInkFrame(1.dp, Paper).padding(horizontal = 5.dp, vertical = 1.dp)) {
             LibraryText(uppercaseLocalized(label), size = 10, bold = true, color = Paper, maxLines = 1, softWrap = false)
         }
     }
@@ -1290,8 +1297,9 @@ internal fun BookCover(
     picture: ImageBitmap? = null,
 ) {
     val covers = LocalCatalogCovers.current
+    val shelf = LocalShelfMemory.current
     val image = if (covers == null) null else key(book.id) {
-        val cover by produceState(picture, covers.revision, book.filename) {
+        val cover by produceState(picture ?: shelf?.picture(book.id), covers.revision, book.filename) {
             value = covers.load(book.id)
             // The book's colour is taken from its cover as soon as the cover is there.
             learnBookCloth(book.id, value)
@@ -1302,6 +1310,7 @@ internal fun BookCover(
     image?.let { img ->
         DisposableEffect(book.id, img) {
             BookOpening.pictures[book.id] = img
+            shelf?.keepPicture(book.id, img)
             onDispose { if (BookOpening.pictures[book.id] === img) BookOpening.pictures.remove(book.id) }
         }
         Box(

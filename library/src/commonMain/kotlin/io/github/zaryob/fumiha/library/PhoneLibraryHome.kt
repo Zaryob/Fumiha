@@ -240,27 +240,29 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                     withFrameNanos { }
                     if (shelfList.firstVisibleItemIndex <= 1 && shelfList.firstVisibleItemScrollOffset == 0) shelfList.scrollToItem(0)
                 }
-                LazyColumn(Modifier.fillMaxSize(), state = shelfList, contentPadding = PaddingValues(bottom = 16.dp)) {
-                    if (now != null) item("now") {
-                        BandSpread(state, strip, place = place) { held, at, spot ->
-                            if (held.size > 1) PhoneOpenStrip(held, at, Modifier.fillMaxWidth().height(186.dp)) {
-                                PhoneNow(it, state.color, openWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = spot)
-                            } else held.first().let { PhoneNow(it, state.color, continueWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, spot = spot) }
+                Shelf(state, shown, if (covers) across else 1, { if (covers) PhoneCoverCell(it, state.color, Modifier) else PhoneBookRow(it, state.color) }) {
+                    LazyColumn(Modifier.fillMaxSize(), state = shelfList, contentPadding = PaddingValues(bottom = 16.dp)) {
+                        if (now != null) item("now") {
+                            BandSpread(state, strip, place = place) { held, at, spot ->
+                                if (held.size > 1) PhoneOpenStrip(held, at, Modifier.fillMaxWidth().height(186.dp)) {
+                                    PhoneNow(it, state.color, openWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = spot)
+                                } else held.first().let { PhoneNow(it, state.color, continueWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, spot = spot) }
+                            }
                         }
+                        if (narrowed) item("heading") {
+                            Column(Modifier.padding(top = 14.dp)) { PhoneShelfNotes(state, "") }
+                        } else {
+                            if (covers) item("notebook") { PhoneLastNotebook(state) }
+                            item("heading") { PhoneShelfHeading(state, filtered, if (covers) 50 else 52) }
+                        }
+                        if (!covers) item("rule") { Spacer(Modifier.fillMaxWidth().height(1.dp).background(Hairline)) }
+                        if (books.isEmpty()) item("none") {
+                            PhoneLibText(stringResource(Res.string.lib_empty), 15, 22, FontWeight.Normal, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                        }
+                        if (covers) items(shown.chunked(across), key = { "row-${it.first().id}" }) { row ->
+                            PhoneCoverRow(row, across, 16) { PhoneCoverCell(it, state.color, Modifier.weight(1f).onShelf(it)) }
+                        } else items(shown, key = { it.id }) { Box(Modifier.onShelf(it)) { PhoneBookRow(it, state.color) } }
                     }
-                    if (narrowed) item("heading") {
-                        Column(Modifier.padding(top = 14.dp)) { PhoneShelfNotes(state, "") }
-                    } else {
-                        if (covers) item("notebook") { PhoneLastNotebook(state) }
-                        item("heading") { PhoneShelfHeading(state, filtered, if (covers) 50 else 52) }
-                    }
-                    if (!covers) item("rule") { Spacer(Modifier.fillMaxWidth().height(1.dp).background(Hairline)) }
-                    if (books.isEmpty()) item("none") {
-                        PhoneLibText(stringResource(Res.string.lib_empty), 15, 22, FontWeight.Normal, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
-                    }
-                    if (covers) items(shown.chunked(across), key = { "row-${it.first().id}" }) { row ->
-                        PhoneCoverRow(row, across, 16) { PhoneCoverCell(it, state.color, Modifier.weight(1f)) }
-                    } else items(shown, key = { it.id }) { PhoneBookRow(it, state.color) }
                 }
             }
         }
@@ -558,15 +560,17 @@ private fun PhonePart(state: UiState) {
                 }
             } else BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = if (opened) foldCoversAcross(maxWidth.value) else if (onSide) sideCoversAcross(maxWidth.value) else coversAcross(maxWidth.value)
-                LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of("$source/${state.s("lib.dir")}/${shelf?.catalogId}"),
-                    contentPadding = PaddingValues(bottom = 8.dp)) {
-                    items(inside, key = { "folder-${it.id}" }) { PhoneLibRow(it.name, "dir:${it.id}", icon = "folder", value = "${it.bookCount}") }
-                    if (covers) {
-                        item("air") { Spacer(Modifier.height(if (inside.isEmpty()) 8.dp else 16.dp)) }
-                        items(books.chunked(across), key = { "row-${it.first().id}" }) { row ->
-                            PhoneCoverRow(row, across, 20) { PhoneCoverCell(it, state.color, Modifier.weight(1f), plain = true) }
-                        }
-                    } else items(books, key = { it.id }) { PhoneBookRow(it, state.color) }
+                Shelf(state, books, if (covers) across else 1, { if (covers) PhoneCoverCell(it, state.color, Modifier, plain = true) else PhoneBookRow(it, state.color) }) {
+                    LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of("$source/${state.s("lib.dir")}/${shelf?.catalogId}"),
+                        contentPadding = PaddingValues(bottom = 8.dp)) {
+                        items(inside, key = { "folder-${it.id}" }) { PhoneLibRow(it.name, "dir:${it.id}", icon = "folder", value = "${it.bookCount}") }
+                        if (covers) {
+                            item("air") { Spacer(Modifier.height(if (inside.isEmpty()) 8.dp else 16.dp)) }
+                            items(books.chunked(across), key = { "row-${it.first().id}" }) { row ->
+                                PhoneCoverRow(row, across, 20) { PhoneCoverCell(it, state.color, Modifier.weight(1f).onShelf(it), plain = true) }
+                            }
+                        } else items(books, key = { it.id }) { Box(Modifier.onShelf(it)) { PhoneBookRow(it, state.color) } }
+                    }
                 }
             }
         }
