@@ -77,6 +77,7 @@ import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoTourTexts
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.demoTourState
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 internal const val PHONE_TOUR_STEPS = 4
@@ -87,7 +88,8 @@ internal enum class PhoneTourStep { Turn, Menu, Mark, Write }
 /**
  * Where a phone's tour is. Like the longer tour it lives on a [state] of its own: what is touched
  * is answered here or by the plain reducer, and nothing reaches the app. [done] says the reader has
- * just done what the step asks; the card then says so and waits to be sent on.
+ * just done what the step asks; the card then says so and waits to be sent on. The first step has
+ * nothing to say once it is done: a page turned, it gives way to the next by itself.
  */
 internal data class PhoneTour(
     val state: UiState,
@@ -97,6 +99,8 @@ internal data class PhoneTour(
     val addBook: Boolean = false,
     /** The page the reader made their mark on, or 0. */
     val marked: Int = 0,
+    /** How often the page was turned on the first step. */
+    val turns: Int = 0,
 ) {
     /** What the tour leaves in the library. One closed on its first card leaves nothing. */
     fun sample(texts: DemoTourTexts, words: SampleTexts): SampleBook? = if (step == PhoneTourStep.Turn) null else sampleBook(
@@ -119,6 +123,7 @@ internal data class PhoneTour(
                 step == PhoneTourStep.Menu -> copy(state = next, done = done || next.b("r.menu"))
                 // Only the menu's own step opens it; elsewhere it would lie where the card is.
                 next.b("r.menu") -> this
+                step == PhoneTourStep.Turn && next.i("r.page") != state.i("r.page") -> copy(state = next, turns = turns + 1)
                 else -> copy(state = next)
             }
         }
@@ -145,6 +150,9 @@ internal data class PhoneTour(
 /** The tour's book has a number no book of the reader's has, so its colour is its own. */
 private const val PHONE_TOUR_BOOK = -4646
 
+/** How long the page just turned to is left alone before the tour goes on; another turn begins it anew. */
+private const val PHONE_TOUR_TURN_MS = 1200L
+
 /** A slow line drawn by hand under a few words, across and down in parts of its own box. */
 private val WrittenLine = listOf(0f to .35f, .16f to .6f, .4f to .75f, .62f to .55f, .82f to .5f, 1f to .3f)
 
@@ -164,6 +172,12 @@ internal fun PhoneTourScreen(
     val sampleTexts = rememberSampleTexts()
     LaunchedEffect(leaving) { if (leaving) dispatch("tour:close") }
     LaunchedEffect(tour.closed) { if (tour.closed) onClose(tour.addBook, tour.sample(texts, sampleTexts)) }
+
+    LaunchedEffect(tour.step, tour.turns) {
+        if (tour.step != PhoneTourStep.Turn || tour.turns == 0) return@LaunchedEffect
+        delay(PHONE_TOUR_TURN_MS)
+        dispatch("tour:next")
+    }
 
     LaunchedEffect(Unit) { bindBook(PHONE_TOUR_BOOK, ClothSea) }
 

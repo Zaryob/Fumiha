@@ -1,9 +1,12 @@
 package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.state.DemoTourTexts
+import io.github.zaryob.fumiha.data.SampleMark
 import io.github.zaryob.fumiha.state.demoTourState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -26,6 +29,27 @@ class PhoneTourTest {
         assertEquals(PhoneTourStep.Turn, tour.step)
         // The menu is the next step's: a touch in the middle of the page does not open it yet.
         assertFalse(tour.dispatch("zact:menu").state.b("r.menu"))
+    }
+
+    @Test fun onlyAPageTurnedOnTheFirstStepSendsTheTourOn() {
+        val first = at(PhoneTourStep.Turn)
+        assertEquals(0, first.dispatch("turn:-1").turns)
+        assertEquals(2, first.dispatch("turn:1").dispatch("turn:-1").turns)
+        assertEquals(0, at(PhoneTourStep.Menu).dispatch("turn:1").turns)
+    }
+
+    @Test fun theSampleBookHasTheMarkWhereItWasMade() {
+        val words = SampleTexts("en", noted = "Second", note = "N", onlyNotebook = "A", notebook = "B", place = "Page 1")
+        val book = texts.copy(pageOne = listOf("|First.| Second."), pageTwo = listOf("Then |third.|"))
+        assertNull(at(PhoneTourStep.Turn).dispatch("tour:close").sample(book, words))
+        val plain = assertNotNull(at(PhoneTourStep.Menu).dispatch("tour:close").sample(book, words))
+        assertEquals("First.", plain.marked.words)
+        assertNull(plain.mark)
+        val made = at(PhoneTourStep.Mark).dispatch("turn:1").dispatch("sel:bar").dispatch("set:r.hlc:3").dispatch("markSelection:underline")
+        val kept = assertNotNull(made.dispatch("turn:-1").dispatch("tour:close").sample(book, words))
+        assertEquals("third." to 2, kept.marked.words to kept.marked.chapter)
+        assertEquals(SampleMark("underline", 3), kept.mark)
+        assertEquals("Second", kept.noted.words)
     }
 
     @Test fun openingTheMenuIsAnswered() {
