@@ -285,6 +285,15 @@ internal class ReadingModel(
     private val engine = AndroidDocumentEngine(application, repository::copyToLocalTemp)
     private val preferences = application.getSharedPreferences("reading", Application.MODE_PRIVATE)
 
+    init {
+        // On a phone that is new to the app the page curls under the finger from the first day.
+        // One that had the app before keeps the turn it had: the choice is written down once.
+        if (!preferences.contains("r.turnAnim")) {
+            val newPhone = preferences.all.isEmpty() && application.resources.configuration.smallestScreenWidthDp < 600
+            preferences.edit().putString("r.turnAnim", if (newPhone) "curl" else "none").apply()
+        }
+    }
+
     /** The book whose open drafts were put by while the app is away. */
     private var storedDraftsBook: String? = null
     private val pdfAppearance = PdfAppearance(preferences)

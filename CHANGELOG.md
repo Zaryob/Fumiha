@@ -14,6 +14,7 @@ after the last tag stands under Unreleased.
 - A new highlight, underline, strike-through or wavy line is drawn over its words from the first to the last, in 450 ms.
 - While a book is read aloud, the line under a finished sentence passes on to the next one in 300 ms.
 - The pens come up one after another as the pen row opens on a phone, and a tablet's pen bar stretches out from the round button. The mark slides to the pen that is chosen. A stroke can start while the bar is still opening.
+- On an Android phone that is new to the app the page turn is set to "Curl". A phone that had the app before keeps its setting.
 - On e-ink, with "Reduce motion" on, or when the device asks for less motion, none of these move.
 
 ## v1.3.6 — 2026-12-28
