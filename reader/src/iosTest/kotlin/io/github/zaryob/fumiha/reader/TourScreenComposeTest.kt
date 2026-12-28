@@ -83,7 +83,7 @@ class TourScreenComposeTest {
                 PrototypeTheme(false, false, {}) {
                     Box(Modifier.size(width, height).testTag("tour-window")) {
                         // The host's reader is not here; a plain page of the same words stands in.
-                        DemoTourScreen(onClose = {}, page = { page, pageModifier ->
+                        DemoTourScreen(onClose = { _, _ -> }, page = { page, pageModifier ->
                             Text(page.paragraphs.joinToString("\n\n"), pageModifier)
                         })
                     }

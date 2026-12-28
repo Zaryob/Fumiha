@@ -12,7 +12,7 @@
     <string name="phone_tour_menu_done_text">Yazı boyutu Görünüm’de, kitabın sesi Dinle’de.</string>
     <string name="phone_tour_mark_title">Bir cümleye basılı tut, sonra “Vurgula”ya bas.</string>
     <string name="phone_tour_mark_done">Oldu, ilk vurgun.</string>
-    <string name="phone_tour_mark_done_text">Kendi kitaplarında da böyle yapılır.</string>
+    <string name="phone_tour_mark_done_text">Tur bitince örnek kitabında duracak.</string>
     <string name="phone_tour_write_title">Kalem sayfaya, Defter kendi sayfana yazar.</string>
     <string name="phone_tour_write_text">İkisi de menüde. Turu Ayarlar’dan yeniden açabilirsin.</string>
     <string name="phone_tour_add_book">İlk kitabını ekle</string>

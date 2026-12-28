@@ -12,7 +12,7 @@
     <string name="phone_tour_menu_done_text">The type size is in Appearance, the book’s voice in Listen.</string>
     <string name="phone_tour_mark_title">Hold a sentence, then tap “Highlight”.</string>
     <string name="phone_tour_mark_done">There, your first highlight.</string>
-    <string name="phone_tour_mark_done_text">It works the same way in your own books.</string>
+    <string name="phone_tour_mark_done_text">It will be in your sample book when the tour is over.</string>
     <string name="phone_tour_write_title">The pen writes on the page, Notebook on a page of your own.</string>
     <string name="phone_tour_write_text">Both are in the menu. You can open the tour again from Settings.</string>
     <string name="phone_tour_add_book">Add your first book</string>

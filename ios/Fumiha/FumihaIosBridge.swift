@@ -160,6 +160,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
 
+        func keepSampleBook(path: String, sample: SampleBook) {
+            // Handed over on the main thread, and not kept by the side that hands it.
+            nonisolated(unsafe) let sample = sample
+            MainActor.assumeIsolated { [weak bridge] in bridge?.keepSampleBook(path: path, sample: sample) }
+        }
+
+        func sampleShelf(bookId: Int32) -> SampleShelf? {
+            MainActor.assumeIsolated { [weak bridge] in SendableBox(value: bridge?.sampleShelf(bookId: bookId)) }.value
+        }
+
         func createTourPageView() -> UIView {
             MainActor.assumeIsolated { FlowWebReaderView.tourPage() }
         }
@@ -178,7 +188,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private var idByBookKey: [String: Int32] = [:]
-    private var bookById: [Int32: Book] = [:]
+    private(set) var bookById: [Int32: Book] = [:]
     private var nextUiId: Int32 = 1
 
     private weak var activeHostView: ReaderPageHostView?
@@ -1512,7 +1522,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         persistPreferences()
     }
 
-    private func showMessage(_ text: String) {
+    func showMessage(_ text: String) {
         let next = FumihaIosRootKt.setMessageInState(state: controller.currentState(), message: text)
         controller.replaceState(next: next)
     }

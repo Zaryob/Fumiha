@@ -19,10 +19,10 @@
     <string name="tour_chapter">Martın Dokuzu</string>
     <string name="tour_chapter_two">Öğle Rüzgârı</string>
     <string-array name="tour_page_one">
-        <item>Kuşlar martın dokuzunda döndü; geçen yıldan bir gün erken.</item>
-        <item>Mara tarihi defterinin kenarına yazdı, |büyükannesi de böyle yapardı; ondan önce onun annesi de.| Sayfa ondan yaşlıydı.</item>
-        <item>Fenerin balkonundan bütün koy bir sayfa gibi açılırdı. Sabahları su gümüş rengindeydi, öğleye doğru maviye döner, akşamüstü yeniden kararırdı. Mara bu renkleri de yazardı; kuşların sayısı kadar önemliydiler.</item>
-        <item>Gökyüzünü okumayı kitap okumaktan çok önce öğrenmişti. Bulutların biçimine, rüzgârın kokusuna, martıların ne kadar alçaktan uçtuğuna bakmayı ona büyükannesi göstermişti. Bir sürünün gelişi, derdi, havaya yazılmış bir cümledir; acele edersen anlamını kaçırırsın.</item>
+        <item>Kuşlar martın dokuzunda döndü; geçen yıldan bir gün erken. |Mara tarihi defterinin kenarına yazdı.| Büyükannesi de böyle yapardı, ondan önce onun annesi de.</item>
+        <item>Fenerin balkonundan bütün koy bir sayfa gibi açılırdı. Doğuda tuzlalar parlar, batıda liman kendi ağır saatlerini yaşardı: tekneler gün ağarmadan çıkar, rüzgâr izin verince dönerdi.</item>
+        <item>Gökyüzünü okumayı kitap okumaktan çok önce öğrenmişti. İnce bir bulut çizgisi akşama yağmur demekti. Ayın çevresindeki hale, kazların karşı kıyıda bir gece daha bekleyeceğini söylerdi.</item>
+        <item>Defter ondan yaşlıydı. İlk sayfaları kurşun kalemle, dar ve özenli bir el yazısıyla doldurulmuştu. Her bahar aynı biçimde başlardı: bir tarih, bir yön ve her zaman tahmin olan bir sayı.</item>
         <item>O sabah kahvesini balkona taşıdı ve dürbünü dizlerinin üstüne koydu. Deniz durgundu. Kasabanın çatıları henüz uykudaydı; yalnızca fırının bacasından ince bir duman yükseliyordu.</item>
         <item>İlk işaret bir sesti ve görüntüden önce geldi: uzaktan, kuzeyden, alçak ve kesintisiz bir uğultu. Mara kalemini aldı, defteri açtı ve bekledi. Beklemek de işin bir parçasıydı.</item>
         <item>Yıllar önce aynı balkonda büyükannesinin yanında otururken bir kuşu saymayı unuttuğu için ağlamıştı. Büyükannesi gülmüş, defteri kapatmış, onu kucağına almıştı. Sayılar kaçar, demişti, ama gördüğün sende kalır.</item>

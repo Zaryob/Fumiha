@@ -658,6 +658,8 @@ private final class NotebookWindowPlatform: NSObject, FumihaIosPlatform {
     func whenPageStands(view: UIView, done: @escaping () -> Void) { done() }
     func readerPageDrawn(view: UIView, done: @escaping () -> Void) { done() }
     func createTourPageView() -> UIView { UIView() }
+    func keepSampleBook(path: String, sample: SampleBook) {}
+    func sampleShelf(bookId: Int32) -> SampleShelf? { nil }
     func updateTourPageView(
         view: UIView, state: UiState, key: String, html: String,
         selected: String, marked: String, markStyle: String, spoken: String

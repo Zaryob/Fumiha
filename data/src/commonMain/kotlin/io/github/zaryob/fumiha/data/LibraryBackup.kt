@@ -352,7 +352,7 @@ data class LibraryBackup(
     }
 }
 
-private class JsonTextWriter(private val out: StringBuilder) {
+internal class JsonTextWriter(private val out: StringBuilder) {
     private var needsComma = false
 
     fun obj(block: () -> Unit) {

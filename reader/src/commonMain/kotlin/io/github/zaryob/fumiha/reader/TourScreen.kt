@@ -66,6 +66,7 @@ import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.data.SampleBook
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DEMO_TOUR_END
 import io.github.zaryob.fumiha.state.DEMO_TOUR_INK_HEIGHT
@@ -126,19 +127,23 @@ typealias TourPageContent = @Composable (page: TourPage, modifier: Modifier) -> 
  */
 @Composable
 fun DemoTourScreen(
-    onClose: (addBook: Boolean) -> Unit,
+    /** The tour is over: whether the reader goes on to add a book, and the sample book to keep, if any. */
+    onClose: (addBook: Boolean, sample: SampleBook?) -> Unit,
     page: TourPageContent,
     modifier: Modifier = Modifier,
     reading: UiState? = null,
     library: (@Composable (state: UiState, modifier: Modifier) -> Unit)? = null,
+    /** Set by a Back key: the tour closes as its own button closes it. */
+    leaving: Boolean = false,
 ) {
     // An upright phone has a shorter tour of its own, laid over the page it speaks of.
     if (selectionMenuIsSheet()) {
-        PhoneTourScreen(onClose, page, modifier, reading)
+        PhoneTourScreen(onClose, page, modifier, reading, leaving)
         return
     }
     val texts = rememberTourTexts()
     val language = stringResource(Res.string.tour_language)
+    val sampleTexts = rememberSampleTexts()
     // The person's settings as they were when the tour opened; nothing the app does meanwhile and
     // nothing the tour does reaches the other.
     var walk by remember(texts) { mutableStateOf(DemoTour(demoTourState(texts, reading))) }
@@ -186,8 +191,9 @@ fun DemoTourScreen(
     }
 
     LaunchedEffect(walk.closed) {
-        if (walk.closed) onClose(walk.addBook)
+        if (walk.closed) onClose(walk.addBook, walk.sample(texts, sampleTexts))
     }
+    LaunchedEffect(leaving) { if (leaving) dispatch("tour:close") }
 
     // Every button on the card and every touch on the page goes through the tour's own dispatcher,
     // and nothing in the tour moves.
@@ -255,6 +261,11 @@ fun DemoTourScreen(
     }
 }
 
+/** What the tour leaves in the library. One closed on its first step leaves nothing. */
+private fun DemoTour.sample(texts: DemoTourTexts, words: SampleTexts): SampleBook? = if (step == 0) null else sampleBook(
+    texts, words, tourMark(state, marked), marked,
+)
+
 @Composable
 private fun TourReader(
     walk: DemoTour,
@@ -269,7 +280,7 @@ private fun TourReader(
     val number = state.i("r.page").coerceIn(1, 2)
     val raw = if (number <= 1) texts.pageOne else texts.pageTwo
     // The sentence between the two `|` marks is the one a long press takes and a highlight keeps.
-    val callout = raw.firstNotNullOfOrNull { it.split('|').getOrNull(1) }?.trim()
+    val callout = tourSentence(raw)
     val tourPage = TourPage(
         state = state,
         key = "tour-$number",
@@ -277,7 +288,7 @@ private fun TourReader(
         paragraphs = raw.map { it.replace("|", "") },
         language = language,
         selected = callout.takeIf { state.s("r.sel").isNotEmpty() },
-        marked = callout.takeIf { state.s("r.hl").isNotEmpty() },
+        marked = callout.takeIf { state.s("r.hl").isNotEmpty() && walk.marked == number },
         markStyle = state.s("r.hl"),
         spoken = if (state.b("r.tts")) texts.spoken[spoken % texts.spoken.size] else null,
     )

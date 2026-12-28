@@ -66,7 +66,7 @@ class SyncOfferGate {
         choices = if (drive || icloud) SyncChoices(drive, icloud) else null
     }
 
-    /** The library is being drawn, with [withBooks] books in it; the first such drawing decides the run. */
+    /** The library is being drawn, with books of the reader's own in it or, as [withBooks] says, without; the first such drawing decides the run. */
     fun libraryShown(withBooks: Boolean): SyncChoices? {
         seenLibrary = true
         if (withBooks) seenBooks = true
@@ -104,7 +104,7 @@ class SyncOfferGate {
 fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
     // Only over the library, and only once it has a book in it: a book or a notebook that is open
     // is not interrupted by it.
-    val offered = if (state.s("screen") == "library") gate.libraryShown(withBooks = state.books.isNotEmpty()) else null
+    val offered = if (state.s("screen") == "library") gate.libraryShown(withBooks = state.hasOwnBooks) else null
     if (phonePages()) return FootSheet(offered) { (drive, icloud) -> PhoneSyncOffer(drive, icloud) }
     val (drive, icloud) = offered ?: return
     val dispatch by rememberUpdatedState(LocalDispatch.current)

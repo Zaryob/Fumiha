@@ -149,10 +149,13 @@ import io.github.zaryob.fumiha.data.MissingStarDictFiles
 import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.data.OPENED_BOOKS
+import io.github.zaryob.fumiha.data.SAMPLE_BOOK_ID
+import io.github.zaryob.fumiha.data.SampleBook
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.data.StudyNotebook
 import io.github.zaryob.fumiha.data.UnsupportedDictionary
 import io.github.zaryob.fumiha.data.digest
+import io.github.zaryob.fumiha.data.holdsSingleBooks
 import io.github.zaryob.fumiha.core.ui.percentText
 import io.github.zaryob.fumiha.data.resolveBookTitle
 import io.github.zaryob.fumiha.state.CatalogFolder
@@ -837,7 +840,31 @@ internal class ReadingModel(
             // Here each of two notebooks side by side has a reader of its own, so they are offered.
             state = state.update("notes.pairs" to true)
             startShared()
+            followSampleBook()
         }
+    }
+
+    /** While the tour's sample book is the only one, the library's page says what is marked in it, as it is then. */
+    private fun followSampleBook() {
+        viewModelScope.launch {
+            snapshotFlow { state.s("screen") == "library" && state.books.singleOrNull()?.sample == true }.collectLatest { shown ->
+                if (!shown) return@collectLatest
+                try {
+                    scrapbook.awaitWrites()
+                } catch (_: IllegalStateException) {
+                    // The write failure is already reported; the quotes are counted as storage has them.
+                }
+                lastWrite?.join()
+                state = state.update("lib.sample" to repository.sampleShelf())
+            }
+        }
+    }
+
+    /** The tour is over: its sample book stays in the library, with what is written in it. */
+    fun keepSampleBook(sample: SampleBook) = write {
+        val notebook = repository.keepSampleBook(sample, io.github.zaryob.fumiha.reader.sampleBookFile(sample.language))
+        if (notebook != null) refreshStudyNotebooks(state.s("notes.active").ifEmpty { notebook }, reload = state.s("notes.active") == notebook)
+        state = state.update("lib.sample" to repository.sampleShelf())
     }
 
     private fun startShared() {
@@ -3293,7 +3320,7 @@ internal class ReadingModel(
 
     private fun createDocumentBesideBook(app: Application, book: Book, filename: String, mime: String): Uri? = runCatching {
         val loc = book.location() ?: return null
-        if (loc.source == OPENED_BOOKS) return null
+        if (holdsSingleBooks(loc.source)) return null
         if (loc.source.startsWith("file:") || loc.uri.startsWith("file:")) {
             val bookFile = Uri.parse(loc.uri).path?.let { java.io.File(it) } ?: return null
             val parentDir = bookFile.parentFile?.takeIf { it.isDirectory && it.canWrite() } ?: return null
@@ -8619,17 +8646,19 @@ internal class ReadingModel(
             }
         }
         val shelfBooks = books.entries.groupBy({ it.value.shelfId }, { it.key })
+        // The sample book is of no folder the reader added.
+        val sources = snapshot.sources.filter { it.uri != SAMPLE_BOOK_ID }
         val catalog = CatalogView(
-            folders = snapshot.folders.map {
+            folders = snapshot.folders.filter { it.source != SAMPLE_BOOK_ID }.map {
                 val id = folderKey(it.source, it.id)
                 CatalogFolder(id, it.name, parentByKey[id], cumulativeFolderBooks[id]?.size ?: 0)
             },
             shelves = snapshot.shelves.map { DemoShelf(it.name, shelfBooks[it.id].orEmpty(), it.id) },
             recent = views.filter { it.openedAt > 0 && it.p < 100 }.sortedByDescending { it.openedAt }.take(12),
-            sources = snapshot.sources.map { src ->
+            sources = sources.map { src ->
                 CatalogSource(src.uri, src.name, sourceBookCounts[src.uri]?.size ?: 0)
             },
-            loading = loading, hasSources = snapshot.sources.isNotEmpty(), appVersion = BuildConfig.VERSION_NAME,
+            loading = loading, hasSources = sources.isNotEmpty(), appVersion = BuildConfig.VERSION_NAME,
             elsewhere = snapshot.elsewhere.map { elsewhereView(it, current) },
             finishedElsewhere = snapshot.finishedElsewhere,
         )

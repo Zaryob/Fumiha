@@ -244,8 +244,11 @@ final class CatalogDatabase: @unchecked Sendable {
         try queue.sync {
             knownReading = nil
             try transaction {
-                let time = try ownReadingTimes(bookId: id)
-                try keepReadingLog(ReadingLog.companion.of(times: time))
+                // The time in the tour's sample book is none of the reader's.
+                if try !isSample(id) {
+                    let time = try ownReadingTimes(bookId: id)
+                    try keepReadingLog(ReadingLog.companion.of(times: time))
+                }
                 let digest = Self.sha256Hex(id)
                 if try everHeld().contains(digest),
                    let record = try exportBackupUnlocked(always: [digest]).books.first(where: { $0.id == digest }) {
@@ -615,8 +618,11 @@ final class CatalogDatabase: @unchecked Sendable {
     /// What reading a book took: the days it was read on and the time, on every device.
     func bookRead(bookId: String, calendar: Calendar = .current) throws -> BookRead? {
         try queue.sync {
-            let (log, ids) = try reading()
+            let (all, ids) = try reading()
             guard let file = ids.first(where: { $0.value.contains(bookId) })?.key else { return nil }
+            // No statistic counts the tour's sample book, but its own last page says how it was read.
+            let log = SampleBookKt.isSampleBook(filename: file.filename)
+                ? ReadingLog.companion.of(times: try ownReadingTimes(bookId: bookId)) : all
             return log.bookRead(book: file) { moment in
                 let day = calendar.startOfDay(for: Date(timeIntervalSince1970: Double(moment.int64Value) / 1000))
                 return KotlinLong(value: Int64(day.timeIntervalSince1970))
@@ -642,6 +648,12 @@ final class CatalogDatabase: @unchecked Sendable {
         return made
     }
 
+    private func isSample(_ bookId: String) throws -> Bool {
+        try query("SELECT filename FROM books WHERE id = ?", bindings: [.text(bookId)]) { columnText($0, 0) ?? "" }
+            .contains { SampleBookKt.isSampleBook(filename: $0) }
+    }
+
+    /// The time read here, in `bookId` alone or in every book but the tour's sample book.
     private func ownReadingTimes(bookId: String? = nil) throws -> [ReadTime] {
         let device = try syncDevice()
         let files = Dictionary(uniqueKeysWithValues: try readRawBookRowsUnlocked().map { ($0.id, $0.backupKey().file) })
@@ -649,7 +661,8 @@ final class CatalogDatabase: @unchecked Sendable {
             "SELECT book, started, duration FROM reading_sessions" + (bookId == nil ? "" : " WHERE book = ?"),
             bindings: bookId.map { [.text($0)] } ?? []
         ) { stmt in
-            files[columnText(stmt, 0) ?? ""].map { file in
+            files[columnText(stmt, 0) ?? ""].flatMap { file -> ReadTime? in
+                if bookId == nil && SampleBookKt.isSampleBook(filename: file.filename) { return nil }
                 let started = sqlite3_column_int64(stmt, 1)
                 return ReadTime(device: device, book: file, spans: [ReadSpan(start: started, end: started + sqlite3_column_int64(stmt, 2))])
             }
@@ -1186,7 +1199,7 @@ final class CatalogDatabase: @unchecked Sendable {
                 studyNotebooks: studyNotebooks,
                 studyEntries: studyEntries,
                 studyPages: studyPages
-            )
+            ).withoutSample()
         }
     }
 
@@ -1205,7 +1218,7 @@ final class CatalogDatabase: @unchecked Sendable {
     /// The books that take part in a sync, one for each file; see syncedCopies in the data module.
     private func syncCopies() throws -> [SyncCopy] {
         let here = Set(try query("SELECT DISTINCT book FROM locations") { columnText($0, 0) ?? "" })
-        let all = try readRawBookRowsUnlocked().map { row in
+        let all = try readRawBookRowsUnlocked().filter { !SampleBookKt.isSampleBook(filename: $0.filename) }.map { row in
             SyncCopy(id: Self.sha256Hex(row.id), key: row.backupKey(), here: here.contains(row.id),
                      opened: row.opened.map { KotlinLong(value: $0) })
         }

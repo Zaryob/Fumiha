@@ -16,6 +16,9 @@ import kotlinx.coroutines.ensureActive
 
 internal const val OPENED_BOOKS = "fumiha:opened-files"
 
+/** Whether [source] is no folder but books the app holds one by one: files opened or received, and the tour's sample book. */
+internal fun holdsSingleBooks(source: String): Boolean = source == OPENED_BOOKS || source == SAMPLE_BOOK_ID
+
 internal class OpenedBooks(private val context: Context) {
     private val resolver = context.contentResolver
     private val authority = "${context.packageName}.opened-books"

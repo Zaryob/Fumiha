@@ -224,7 +224,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
 
     fun bookRead(book: Book): BookRead {
         val zone = java.time.ZoneId.systemDefault()
-        return readableDatabase.readingLog().bookRead(BackupBookKey(book).file) { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toEpochDay() }
+        return readableDatabase.readingLog(sample = isSampleBook(book.filename)).bookRead(BackupBookKey(book).file) { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toEpochDay() }
     }
 
     /** The name this device reads under in the log, made up the first time. */
@@ -233,10 +233,13 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         return newSyncId().also { execSQL("INSERT INTO sync_device VALUES (?)", arrayOf(it)) }
     }
 
-    /** When every book was read on every device: what syncs brought, and what this device recorded itself. */
-    private fun SQLiteDatabase.readingLog(): ReadingLog {
+    /**
+     * When every book was read on every device: what syncs brought, and what this device recorded itself.
+     * The time in the tour's sample book is none of the reader's; only what is said of that book itself asks for it with [sample].
+     */
+    private fun SQLiteDatabase.readingLog(sample: Boolean = false): ReadingLog {
         val device = syncDevice()
-        val files = readBooks().associate { it.id to BackupBookKey(it).file }
+        val files = readBooks().filter { sample || !isSampleBook(it.filename) }.associate { it.id to BackupBookKey(it).file }
         val own = rows("SELECT book, started, duration FROM reading_sessions") {
             files[getString(0)]?.let { ReadTime(device, it, listOf(ReadSpan(getLong(1), getLong(1) + getLong(2)))) }
         }.filterNotNull()
@@ -451,7 +454,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         ) {
             BackupStudyPage(getString(0), getInt(1), getString(2))
         }
-        return LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries, studyPages)
+        return LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries, studyPages).withoutSample()
     }
 
     /** What this device brings to a sync with [place]: its own library, and what it keeps for other devices. */
@@ -464,7 +467,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     /** The books that take part in a sync, one for each file; see [syncedCopies]. */
     private fun SQLiteDatabase.syncCopies(): List<SyncCopy> {
         val here = rows("SELECT DISTINCT book FROM locations") { getString(0) }.toSet()
-        return syncedCopies(readBooks().map { SyncCopy(it.id.digest(), BackupBookKey(it), it.id in here, it.opened) }, everHeld())
+        return syncedCopies(readBooks().filterNot { isSampleBook(it.filename) }.map { SyncCopy(it.id.digest(), BackupBookKey(it), it.id in here, it.opened) }, everHeld())
     }
 
     private fun SQLiteDatabase.everHeld(): Set<String> = rows("SELECT DISTINCT book FROM sync_held") { getString(0) }.toSet()
@@ -771,6 +774,15 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         takeWaiting()
     }
 
+    /** Adds the tour's sample book with its [marks], as it is made: one removed before leaves nothing behind. */
+    fun addSampleBook(source: Source, found: FoundBook, marks: Map<String, String>, added: Long) = writableDatabase.transaction {
+        delete("books", "id = ?", arrayOf(found.book.id))
+        execSQL("INSERT OR IGNORE INTO sources VALUES (?, ?)", arrayOf(source.uri, source.name))
+        execSQL("INSERT OR IGNORE INTO folders VALUES (?, ?, NULL, ?)", arrayOf(source.uri, source.uri, source.name))
+        upsertBook(found, added)
+        for ((slot, payload) in marks) writeAttachment(found.book.id, BackupAttachment("annotation", slot, payload))
+    }
+
     private fun SQLiteDatabase.upsertBook(found: FoundBook, added: Long) {
         val (book, location) = found
         val fields = ContentValues().apply {
@@ -850,7 +862,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     fun restoreHidden(): Int = writableDatabase.update(
-        "books", ContentValues().apply { put("hidden", 0) }, "hidden = 1", null,
+        // The tour's sample book, once removed, comes back only with the tour.
+        "books", ContentValues().apply { put("hidden", 0) }, "hidden = 1 AND filename != ?", arrayOf(SAMPLE_BOOK_FILE),
     )
 
     fun markOpened(id: String, timestamp: Long) = writableDatabase.transaction {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Words of the third paragraph of tour_page_one, letter for letter: the note lies on them. -->
+    <string name="sample_noted">彼女は本を読むよりずっと前に、空を読むことを覚えた</string>
+    <string name="sample_note">文にはこうしてメモを付けられます。書きかえても、消してもかまいません。</string>
+    <string name="sample_notebook_only">ノート</string>
+    <string name="sample_notebook">サンプルのノート</string>
+</resources>

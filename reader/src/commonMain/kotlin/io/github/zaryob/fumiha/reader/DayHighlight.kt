@@ -83,7 +83,9 @@ internal fun dayHighlightKey(day: String, mark: ScrapItem): String = "$day/${mar
 internal fun DayHighlightCard(host: NotebookHost, state: UiState, side: Dp, dispatch: (String) -> Unit, last: Boolean = false) {
     if (!state.showsDayHighlight(phone = phoneReader(), eInk = LocalEInk.current)) return
     var marks by remember { mutableStateOf(emptyList<ScrapItem>()) }
-    LaunchedEffect(host) { marks = host.libraryScrapHighlights() }
+    // The sample book of the guided tour says nothing of what the reader has read.
+    val sample = state.books.firstOrNull { it.sample }?.t
+    LaunchedEffect(host, sample) { marks = host.libraryScrapHighlights().filter { it.bookTitle != sample } }
     val day = currentCalendarDate().toString()
     val kept = state.s("notes.day")
     val mark = remember(day, marks, kept) { dayHighlight(day, marks, kept) } ?: return

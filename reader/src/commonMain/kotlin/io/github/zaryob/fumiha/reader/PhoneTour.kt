@@ -72,7 +72,9 @@ import io.github.zaryob.fumiha.core.ui.bindBook
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.data.SampleBook
 import io.github.zaryob.fumiha.reader.resources.*
+import io.github.zaryob.fumiha.state.DemoTourTexts
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.demoTourState
 import org.jetbrains.compose.resources.stringResource
@@ -93,7 +95,14 @@ internal data class PhoneTour(
     val done: Boolean = false,
     val closed: Boolean = false,
     val addBook: Boolean = false,
+    /** The page the reader made their mark on, or 0. */
+    val marked: Int = 0,
 ) {
+    /** What the tour leaves in the library. One closed on its first card leaves nothing. */
+    fun sample(texts: DemoTourTexts, words: SampleTexts): SampleBook? = if (step == PhoneTourStep.Turn) null else sampleBook(
+        texts, words, tourMark(state, marked), marked,
+    )
+
     fun dispatch(action: String): PhoneTour = when {
         action == "tour:close" -> copy(closed = true)
         action == "tour:addbook" -> copy(closed = true, addBook = true)
@@ -101,7 +110,7 @@ internal data class PhoneTour(
         action == "sel:bar" -> if (step == PhoneTourStep.Mark && !done) copy(state = state.update("r.sel" to "bar")) else this
         action == "dismissTool" -> copy(state = state.update("r.sel" to null))
         action.startsWith("markSelection:") -> if (state.s("r.sel").isEmpty()) this else copy(
-            state = state.update("r.sel" to null, "r.hl" to action.substringAfter(':')), done = true,
+            state = state.update("r.sel" to null, "r.hl" to action.substringAfter(':')), done = true, marked = state.i("r.page"),
         )
         !answered(action) -> this
         else -> {
@@ -146,13 +155,15 @@ private val WrittenLine = listOf(0f to .35f, .16f to .6f, .4f to .75f, .62f to .
  */
 @Composable
 internal fun PhoneTourScreen(
-    onClose: (addBook: Boolean) -> Unit, page: TourPageContent, modifier: Modifier, reading: UiState?,
+    onClose: (addBook: Boolean, sample: SampleBook?) -> Unit, page: TourPageContent, modifier: Modifier, reading: UiState?, leaving: Boolean,
 ) {
     val texts = rememberTourTexts()
     val language = stringResource(Res.string.tour_language)
     var tour by remember(texts) { mutableStateOf(PhoneTour(demoTourState(texts, reading, PHONE_TOUR_BOOK))) }
     val dispatch: (String) -> Unit = { action -> tour = tour.dispatch(action) }
-    LaunchedEffect(tour.closed) { if (tour.closed) onClose(tour.addBook) }
+    val sampleTexts = rememberSampleTexts()
+    LaunchedEffect(leaving) { if (leaving) dispatch("tour:close") }
+    LaunchedEffect(tour.closed) { if (tour.closed) onClose(tour.addBook, tour.sample(texts, sampleTexts)) }
 
     LaunchedEffect(Unit) { bindBook(PHONE_TOUR_BOOK, ClothSea) }
 
@@ -160,9 +171,10 @@ internal fun PhoneTourScreen(
     val number = state.i("r.page").coerceIn(1, 2)
     val raw = if (number == 1) texts.pageOne else texts.pageTwo
     // The sentence between the two `|` marks is the one a long press takes and a highlight keeps.
-    val callout = raw.firstNotNullOfOrNull { it.split('|').getOrNull(1) }?.trim()
+    val callout = tourSentence(raw)
     val holding = state.s("r.sel").isNotEmpty()
-    val mark = state.s("r.hl")
+    // A mark lies on the page it was made on, and on no other.
+    val mark = state.s("r.hl").takeIf { tour.marked == number }.orEmpty()
     val tourPage = TourPage(
         state = state, key = "tour-$number", chapter = if (number == 1) texts.chapter else texts.chapterTwo,
         paragraphs = raw.map { it.replace("|", "") }, language = language,

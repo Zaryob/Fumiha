@@ -171,7 +171,7 @@ class LibraryRepository private constructor(private val context: Context) {
             val failures = mutableListOf<String>()
             for (source in snapshot.value.sources) {
                 // A folder an earlier build read directly waits to be chosen again in the picker.
-                if (source.uri == OPENED_BOOKS || source.uri.startsWith("file:")) continue
+                if (holdsSingleBooks(source.uri) || source.uri.startsWith("file:")) continue
                 try {
                     scan(documents.describe(Uri.parse(source.uri)))
                 } catch (cancelled: CancellationException) {
@@ -250,6 +250,46 @@ class LibraryRepository private constructor(private val context: Context) {
             )
             change { database.addOpenedBook(source, FoundBook(book, BookLocation(source.uri, source.uri, retained.toString())), System.currentTimeMillis()) }
             snapshot.value.books.first { it.id == id }
+        }
+    }
+
+    /**
+     * Puts the tour's [sample] book in the library with its marks, and its quote in a notebook; [file]
+     * is the book itself. One that is there already is left as the reader has it, but for the mark made
+     * in this walk through the tour. Returns the notebook a quote was put into.
+     */
+    internal suspend fun keepSampleBook(sample: SampleBook, file: ByteArray): String? = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val now = System.currentTimeMillis()
+            val current = mutex.withLock { database.snapshot().books.firstOrNull { it.id == SAMPLE_BOOK_ID } }
+            if (current != null) {
+                for ((slot, payload) in sample.ownMark(now)) saveReaderAttachment(current, "annotation", slot, payload)
+                return@withLock null
+            }
+            val retained = openedBooks.save(SAMPLE_BOOK_ID, SAMPLE_BOOK_FILE, BookFormat.EPUB) { it.write(file) }
+            // A source of its own, so that no folder of the reader's is named for it.
+            val source = Source(SAMPLE_BOOK_ID, sample.title)
+            val book = documents.readFile(SAMPLE_BOOK_ID, retained, SAMPLE_BOOK_FILE, BookFormat.EPUB).copy(title = sample.title)
+            change {
+                database.addSampleBook(source, FoundBook(book, BookLocation(source.uri, source.uri, retained.toString())), sample.marks(now), now)
+                val pages = database.allStudyPages()
+                if (pages.any { SAMPLE_QUOTE in it.third }) return@change null
+                val notebooks = database.studyNotebooks()
+                val written = pages.map { it.first } + notebooks.filter { it.entryCount > 0 }.map { it.id }
+                val notebook = sampleNotebookAmong(notebooks.map { it.id }, written.toSet()) ?: "$SAMPLE_NOTEBOOK-$now".also { id ->
+                    val title = if (notebooks.isEmpty()) sample.onlyNotebook else sample.notebook
+                    database.createStudyNotebook(id, title, NotePaperTemplate.DOT, null, now)
+                }
+                database.saveStudyPages(notebook, listOf(0 to sample.quotePage(SAMPLE_BOOK_ID)), now)
+                notebook
+            }
+        }
+    }
+
+    /** What the library's page says of the sample book while it is the only one. */
+    internal suspend fun sampleShelf(): SampleShelf = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            sampleShelf(database.readerAttachments(SAMPLE_BOOK_ID, "annotation").values, database.allStudyPages().map { it.first to it.third })
         }
     }
 

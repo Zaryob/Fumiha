@@ -506,6 +506,7 @@ class ReadingActivity : FragmentActivity() {
             // The tour is a world of its own drawn over this one; the app's state is never replaced
             // and never written by it. Nothing remembers that it was seen.
             var tourOpen by remember { mutableStateOf(false) }
+            var tourLeaving by remember { mutableStateOf(false) }
             val settingsShown = state.s("screen") == "settings"
             LaunchedEffect(settingsShown, state.b("r.tool.importing")) {
                 if (settingsShown) primary.refreshDictionarySources()
@@ -653,7 +654,7 @@ class ReadingActivity : FragmentActivity() {
                 state.s("labels") == "all",
                 state.leftHand,
                 // The library's one quiet way in; nothing else can start the tour.
-                { action -> if (action == "tour") tourOpen = true else dispatch(action) },
+                { action -> if (action == "tour") { tourLeaving = false; tourOpen = true } else dispatch(action) },
                 motion,
             ) {
                 Box(Modifier.fillMaxSize()) {
@@ -922,12 +923,13 @@ class ReadingActivity : FragmentActivity() {
                     }
                 }
                 if (tourOpen) {
-                    BackHandler { tourOpen = false }
+                    BackHandler { tourLeaving = true }
                     // Drawn over the app, on its own state, and thrown away when it closes.
                     Box(Modifier.fillMaxSize().background(Paper)) {
                         DemoTourScreen(
-                            onClose = { addBook ->
+                            onClose = { addBook, sample ->
                                 tourOpen = false
+                                sample?.let(primary::keepSampleBook)
                                 if (addBook) dispatch("catalog:openFile")
                             },
                             // The sample page is set by the reader's own text page, with the
@@ -935,6 +937,7 @@ class ReadingActivity : FragmentActivity() {
                             page = { page, pageModifier -> TourBookPage(page, pageModifier) },
                             reading = state,
                             library = { tourState, libraryModifier -> PrototypeLibrary(tourState, libraryModifier) },
+                            leaving = tourLeaving,
                         )
                     }
                 }

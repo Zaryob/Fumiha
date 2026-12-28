@@ -144,6 +144,8 @@ data class DemoTour(
     val showNonce: Int = 0,
     /** Whether the reader has written on the page with their own hand. */
     val inked: Boolean = false,
+    /** The page the last mark was made on, or 0. */
+    val marked: Int = 0,
 ) {
     val finished get() = step >= DEMO_TOUR_END
 
@@ -165,8 +167,9 @@ data class DemoTour(
         } else this
         else -> {
             val next = state.reduce(action)
-            if (!finished && demoTourStepDone(step, next)) copy(state = next, done = step)
-            else copy(state = next)
+            val marked = markedOn(next)
+            if (!finished && demoTourStepDone(step, next)) copy(state = next, done = step, marked = marked)
+            else copy(state = next, marked = marked)
         }
     }
 
@@ -192,7 +195,17 @@ data class DemoTour(
 
     /** Plays a step's still states. What the tour does itself never counts as done by hand. */
     fun show(groups: List<List<String>>): DemoTour =
-        groups.fold(this) { tour, group -> tour.copy(state = group.fold(tour.state) { s, a -> s.reduce(a) }) }
+        groups.fold(this) { tour, group ->
+            val next = group.fold(tour.state) { s, a -> s.reduce(a) }
+            tour.copy(state = next, marked = tour.markedOn(next))
+        }
+
+    /** The page the mark in [next] lies on: this one when it has just been made. */
+    private fun markedOn(next: UiState): Int = when (next.s("r.hl")) {
+        "" -> 0
+        state.s("r.hl") -> marked
+        else -> state.i("r.page")
+    }
 }
 
 /** Whether the reader has done what [step] asks, looking only at the tour's own state. */

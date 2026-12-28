@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.state
 
+import io.github.zaryob.fumiha.data.isSampleBook
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
@@ -29,7 +30,10 @@ data class DemoBook(
     val positionLabel: String = "",
     /** Whether its file is on another device: it is shown with what was synced of it, and cannot be opened here. */
     val elsewhere: Boolean = false,
-)
+) {
+    /** The book the guided tour left here, which is not one of the reader's own. */
+    val sample: Boolean get() = isSampleBook(filename)
+}
 
 data class DemoShelf(val n: String, val ids: List<Int>, val catalogId: Long? = null)
 data class CatalogFolder(val id: String, val name: String, val parent: String?, val bookCount: Int)
@@ -263,8 +267,10 @@ data class UiState internal constructor(
     val elsewhere: List<DemoBook> get() = if (syncs) catalog?.elsewhere.orEmpty() else emptyList()
     /** Those of them the reader wants in the library, among this device's own. */
     val elsewhereShown: List<DemoBook> get() = if (b("lib.elsewhereHidden")) emptyList() else elsewhere
+    /** Whether the library has a book of the reader's own; the tour's sample book is not one. */
+    val hasOwnBooks: Boolean get() = books.any { !it.sample }
     /** Books read to the end on whichever device, so that each of them counts alike. */
-    val finishedBooks: Int get() = books.count { it.p == 100 } + if (syncs) catalog?.finishedElsewhere ?: 0 else 0
+    val finishedBooks: Int get() = books.count { it.p == 100 && !it.sample } + if (syncs) catalog?.finishedElsewhere ?: 0 else 0
     val leftHand get() = s("hand") == "left"
     /** The open book runs from right to left, so the page after this one lies to the left. */
     val rightToLeft get() = b("r.rtl")

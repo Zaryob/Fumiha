@@ -11,6 +11,7 @@
 		B9F297000000000000000010 /* NotebookWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F297000000000000000011 /* NotebookWindow.swift */; };
 		B9F297000000000000000012 /* NotebookWindowCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F297000000000000000013 /* NotebookWindowCoordinator.swift */; };
 		B9F300000000000000000001 /* ProfilePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F300000000000000000002 /* ProfilePhoto.swift */; };
+		B9FA00000000000000000001 /* SampleBookKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FA00000000000000000002 /* SampleBookKeeper.swift */; };
 		AD393E89F1EFB70E84F63151 /* BookSpeaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */; };
 		EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B323F5911C2E189A442B06BC /* PDFTextSource.swift */; };
 		D4E5F60718293A4B5C6D7E8F /* PdfPageRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D5E6F708192A3B4C5D6E7F /* PdfPageRenderer.swift */; };
@@ -169,6 +170,7 @@
 		B9F297000000000000000011 /* NotebookWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookWindow.swift; sourceTree = "<group>"; };
 		B9F297000000000000000013 /* NotebookWindowCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookWindowCoordinator.swift; sourceTree = "<group>"; };
 		B9F300000000000000000002 /* ProfilePhoto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfilePhoto.swift; sourceTree = "<group>"; };
+		B9FA00000000000000000002 /* SampleBookKeeper.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SampleBookKeeper.swift; sourceTree = "<group>"; };
 		EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookSpeaker.swift; sourceTree = "<group>"; };
 		B323F5911C2E189A442B06BC /* PDFTextSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PDFTextSource.swift; sourceTree = "<group>"; };
 		C4D5E6F708192A3B4C5D6E7F /* PdfPageRenderer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PdfPageRenderer.swift; sourceTree = "<group>"; };
@@ -287,6 +289,7 @@
 				B9F297000000000000000011 /* NotebookWindow.swift */,
 				B9F297000000000000000013 /* NotebookWindowCoordinator.swift */,
 				B9F300000000000000000002 /* ProfilePhoto.swift */,
+				B9FA00000000000000000002 /* SampleBookKeeper.swift */,
 				EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */,
 				B323F5911C2E189A442B06BC /* PDFTextSource.swift */,
 				C4D5E6F708192A3B4C5D6E7F /* PdfPageRenderer.swift */,
@@ -665,6 +668,7 @@
 				B9F297000000000000000010 /* NotebookWindow.swift in Sources */,
 				B9F297000000000000000012 /* NotebookWindowCoordinator.swift in Sources */,
 				B9F300000000000000000001 /* ProfilePhoto.swift in Sources */,
+				B9FA00000000000000000001 /* SampleBookKeeper.swift in Sources */,
 				AD393E89F1EFB70E84F63151 /* BookSpeaker.swift in Sources */,
 				EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */,
 				D4E5F60718293A4B5C6D7E8F /* PdfPageRenderer.swift in Sources */,

@@ -12,7 +12,7 @@
     <string name="phone_tour_menu_done_text">文字の大きさは「表示」、読み上げは「聴く」にあります。</string>
     <string name="phone_tour_mark_title">一文を長押しして、「ハイライト」をタップします。</string>
     <string name="phone_tour_mark_done">はじめてのハイライトです。</string>
-    <string name="phone_tour_mark_done_text">自分の本でも同じようにできます。</string>
+    <string name="phone_tour_mark_done_text">ツアーが終わったら、サンプルの本に残ります。</string>
     <string name="phone_tour_write_title">ペンはページに、ノートは自分のページに書きます。</string>
     <string name="phone_tour_write_text">どちらもメニューにあります。ツアーは設定からもう一度開けます。</string>
     <string name="phone_tour_add_book">最初の本を追加</string>

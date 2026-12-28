@@ -11,7 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
-import io.github.zaryob.fumiha.data.OPENED_BOOKS
+import io.github.zaryob.fumiha.data.holdsSingleBooks
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -251,7 +251,7 @@ internal fun accessibleBookLocation(context: Context, book: Book, source: String
     val preferred = book.location(source, folder)
     return (listOfNotNull(preferred) + book.locations)
         .firstOrNull {
-            it.source in grants || it.source.startsWith("file:") && readableFile(it.uri) || it.source == OPENED_BOOKS &&
+            it.source in grants || it.source.startsWith("file:") && readableFile(it.uri) || holdsSingleBooks(it.source) &&
                 (it.uri in grants || Uri.parse(it.uri).authority == "${context.packageName}.opened-books")
         }
 }

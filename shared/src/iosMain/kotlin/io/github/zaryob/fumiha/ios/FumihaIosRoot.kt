@@ -253,6 +253,10 @@ interface FumihaIosPlatform {
     fun loadPageThumbnailBytes(bookId: Int, page: Int): ByteArray?
     fun currentPdfTextLayout(bookId: Int, page: Int): IosPdfTextLayoutSnapshot?
     fun loadPdfFigureBytes(page: Int, left: Float, top: Float, right: Float, bottom: Float): ByteArray?
+    /** Takes the tour's [sample] book, whose file lies at [path], into the library with what is written in it. */
+    fun keepSampleBook(path: String, sample: io.github.zaryob.fumiha.data.SampleBook)
+    /** What is marked in the sample book [bookId] and quoted from it. */
+    fun sampleShelf(bookId: Int): io.github.zaryob.fumiha.data.SampleShelf?
     /** A flowing page for the tour's sample book, apart from the open book and its store. */
     fun createTourPageView(): UIView
     /**
@@ -1983,9 +1987,16 @@ private fun FumihaIosAppRoot(
     val state = controller.frontState()
     // A notebook opened over the pages is the touched book's own; beside the book it is the first reader's.
     val notebookReader = if (front !== controller && front.state.b("r.scrap.full")) front else controller
-    // The tour draws over the app on its own state; nothing here is replaced or written, and
-    // nothing remembers that it was seen.
+    // The tour draws over the app on its own state; all it leaves behind is its sample book.
     var tourOpen by remember { mutableStateOf(false) }
+    var tourLeaving by remember { mutableStateOf(false) }
+    val tourScope = androidx.compose.runtime.rememberCoroutineScope()
+    // While the sample book is the only one, the library's page says what is marked in it, as it is then.
+    val onlySample = controller.state.books.singleOrNull()?.takeIf { it.sample && controller.state.s("screen") == "library" }?.id
+    LaunchedEffect(onlySample) {
+        val shelf = onlySample?.let(platform::sampleShelf) ?: return@LaunchedEffect
+        controller.replaceState(controller.state.update("lib.sample" to shelf))
+    }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     val covers = remember(controller.coverRevision, platform) {
         CatalogCovers(controller.coverRevision) { id ->
@@ -2030,7 +2041,7 @@ private fun FumihaIosAppRoot(
         labels = state.b("labels"),
         leftHand = state.leftHand,
         // The library's one quiet way in; nothing else can start the tour.
-        dispatch = { action -> if (action == "tour") tourOpen = true else controller.front.dispatch(action) },
+        dispatch = { action -> if (action == "tour") { tourLeaving = false; tourOpen = true } else controller.front.dispatch(action) },
         motion = io.github.zaryob.fumiha.core.ui.motionAllowed(eInk = false, reduceMotion = state.b("opt.reduceMotion")),
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -2312,11 +2323,12 @@ private fun FumihaIosAppRoot(
             }
         }
         if (tourOpen) CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalInnerBacks provides controller.innerBacks) {
-            io.github.zaryob.fumiha.core.ui.InnerBackHandler { tourOpen = false }
+            io.github.zaryob.fumiha.core.ui.InnerBackHandler { tourLeaving = true }
             Box(Modifier.fillMaxSize().background(Paper)) {
                 DemoTourScreen(
-                    onClose = { addBook ->
+                    onClose = { addBook, sample ->
                         tourOpen = false
+                        if (sample != null) tourScope.launch { sampleBookPath(sample.language)?.let { platform.keepSampleBook(it, sample) } }
                         if (addBook) controller.dispatch("catalog:openFile")
                     },
                     // The sample page is set by the reader's own flowing page, with the person's
@@ -2330,11 +2342,24 @@ private fun FumihaIosAppRoot(
                             supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU",
                         )
                     },
+                    leaving = tourLeaving,
                 )
             }
         }
         }
     }
+}
+
+/** Lays the sample book's file in a folder of its own among the temporary files, for the library to take; null when it cannot be written. */
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+private suspend fun sampleBookPath(language: String): String? = withContext(Dispatchers.Default) {
+    val bytes = io.github.zaryob.fumiha.reader.sampleBookFile(language)
+    val folder = platform.Foundation.NSTemporaryDirectory() + "sample-" + platform.Foundation.NSUUID().UUIDString
+    platform.Foundation.NSFileManager.defaultManager.createDirectoryAtPath(folder, true, null, null)
+    val file = platform.posix.fopen("$folder/${io.github.zaryob.fumiha.data.SAMPLE_BOOK_FILE}", "wb") ?: return@withContext null
+    val written = bytes.usePinned { platform.posix.fwrite(it.addressOf(0), 1u, bytes.size.toULong(), file) }
+    val closed = platform.posix.fclose(file) == 0
+    "$folder/${io.github.zaryob.fumiha.data.SAMPLE_BOOK_FILE}".takeIf { closed && written == bytes.size.toULong() }
 }
 
 /** What the pen does to a page: after one of these, undoing belongs to the page it was done on. */
