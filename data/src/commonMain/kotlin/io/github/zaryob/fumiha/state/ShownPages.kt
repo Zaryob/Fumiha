@@ -30,7 +30,7 @@ fun UiState.shownPageOf(item: ReaderResult, kind: String): Int =
 /**
  * The bookmarks of the place shown. "r.bms" holds them by the numbers shown: the document's pages,
  * or a book's positions. "r.pos.here" has the ones that lie on the screen though it begins at
- * another number.
+ * another number, and "r.pos.far" those of them in the screen's later half.
  */
 val UiState.bookmarksHere: List<Int> get() {
     val shown = shownPage

@@ -140,6 +140,8 @@ actual fun formatRelativeDayTime(epochMillis: Long): String = DateUtils.getRelat
 // The book view's own style sheet sets two columns from 60em on, which is this many dp.
 internal actual val flowUprightTwoColumnsMinDp: Int? = 960
 
+internal actual val flowAutoSetsTwoColumns: Boolean = true
+
 internal actual val pdfReflows: Boolean = true
 
 internal actual val sharesBookFile: Boolean = true

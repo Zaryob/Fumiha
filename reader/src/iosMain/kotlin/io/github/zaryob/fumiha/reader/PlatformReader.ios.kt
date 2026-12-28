@@ -155,6 +155,8 @@ actual fun formatRelativeDayTime(epochMillis: Long): String {
 
 internal actual val flowUprightTwoColumnsMinDp: Int? = null
 
+internal actual val flowAutoSetsTwoColumns: Boolean = false
+
 internal actual val pdfReflows: Boolean = false
 
 internal actual val sharesBookFile: Boolean = false

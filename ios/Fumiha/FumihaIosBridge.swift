@@ -3224,7 +3224,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.bookScrapQuotes": [Any](),
             "r.pos": positions.map { [
                 "starts": $0.starts.map { Int32($0) }, "total": Int32($0.total), "at": Int32(opening.shownNumber),
-                "here": bookmarksOnScreen(opening, of: book),
+                "here": bookmarksOnScreen(opening, of: book), "far": bookmarksOnScreen(opening, of: book, secondHalf: true),
             ] as [String: Any] } ?? NSNull(),
         ].merging(paceFields(of: book)) { $1 })
         returnPlace = nil
@@ -4519,7 +4519,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let state = controller.currentState()
         guard state.i(path: "r.book", default: 0) == activeBookUiId else { return }
         var updates: [String: Any] = ["r.bms": book.bookmarks.sorted().map { Int32($0) }]
-        if positions != nil, let shown = readingPosition { updates["r.pos.here"] = bookmarksOnScreen(shown, of: book) }
+        if positions != nil, let shown = readingPosition {
+            updates["r.pos.here"] = bookmarksOnScreen(shown, of: book)
+            updates["r.pos.far"] = bookmarksOnScreen(shown, of: book, secondHalf: true)
+        }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
     }
 
@@ -4580,10 +4583,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return (Int32(place.page), target ?? .init(share: place.at))
     }
 
-    /// The bookmarks of the open EPUB that lie on the screen shown at [position].
-    private func bookmarksOnScreen(_ position: ReadingPosition, of book: Book) -> [Int32] {
-        book.bookmarks.sorted().filter { number in
-            bookmarkPlace(number, in: book).map { position.shows(page: $0.page, at: $0.at) } ?? false
+    /// The bookmarks of the open EPUB that lie on the screen shown at [position]; with [secondHalf]
+    /// only those in its later half, which is the second page where two stand across.
+    private func bookmarksOnScreen(_ position: ReadingPosition, of book: Book, secondHalf: Bool = false) -> [Int32] {
+        let start = secondHalf ? position.placeInChapter + 0.5 / Double(position.screens) - 0.0005 : 0
+        return book.bookmarks.sorted().filter { number in
+            bookmarkPlace(number, in: book).map { position.shows(page: $0.page, at: $0.at) && $0.at >= start } ?? false
         }.map { Int32($0) }
     }
 
@@ -5631,7 +5636,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             updates["r.parts"] = Int32(position.screens)
             if position.positions != nil {
                 updates["r.pos.at"] = Int32(position.shownNumber)
-                if let book = bookById[activeBookUiId] { updates["r.pos.here"] = bookmarksOnScreen(position, of: book) }
+                if let book = bookById[activeBookUiId] {
+                    updates["r.pos.here"] = bookmarksOnScreen(position, of: book)
+                    updates["r.pos.far"] = bookmarksOnScreen(position, of: book, secondHalf: true)
+                }
                 updates.merge(bookScreensNow(position)) { _, new in new }
             }
         }

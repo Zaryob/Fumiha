@@ -385,7 +385,7 @@ private fun SideBookPage(
                 // itself. With the pen out the page's handwriting comes to the front instead and
                 // takes the pen, handing a finger's tap back as an edge or the middle.
                 val penOut = state.b("r.pen.on") && !state.b("r.menu")
-                Box(Modifier.fillMaxSize().zIndex(1f)) { comparisonContent?.invoke(Modifier.fillMaxSize()) }
+                Box(Modifier.fillMaxSize().zIndex(1f)) { comparisonContent?.invoke(Modifier.fillMaxSize().sidePageRibbon(state)) }
                 Box(
                     Modifier.fillMaxSize().zIndex(if (penOut) 0f else 2f).testTag("side-page")
                         .pointerInput(backward) {

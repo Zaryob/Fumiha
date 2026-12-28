@@ -69,7 +69,6 @@ import io.github.zaryob.fumiha.core.ui.Choice
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -112,7 +111,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
-import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.pdfSpread
@@ -292,13 +290,12 @@ internal fun ReaderBookPane(
         documentSurface.registerOverlayBounds(inkBounds)
             // Where a chapter is one page of the book, "r.turns" counts the turns made inside it.
             // An EPUB on Android says where it is only after its page has turned; its turns are counted as they are made.
-            .pageTurn(if (state.value("r.turned") != null) state.i("r.turned") else state.i("r.page") + state.i("r.turns"), if (LocalPageTurnsItself.current) "none" else state.s("r.turnAnim", "none"), state.b("r.rtl")),
+            .pageTurn(if (state.value("r.turned") != null) state.i("r.turned") else state.i("r.page") + state.i("r.turns"), if (LocalPageTurnsItself.current) "none" else state.s("r.turnAnim", "none"), state.b("r.rtl"))
+            // Inside the turn, so that a bookmarked page takes its ribbon with it.
+            .pageRibbon(state),
     )
-    else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
-    else FixedPage(state, book, livePan, pageSurface)
-    // A bookmarked page of a real book wears a ribbon at its corner on a phone, where the bookmark
-    // is set from the menu and nothing else would say it was taken.
-    if (live && state.bookmarksHere.isNotEmpty() && phoneReader()) PageRibbon(documentSurface)
+    else if (flow) FlowPage(state, pageSurface.pageRibbon(state), onMarks = { marks = it })
+    else FixedPage(state, book, livePan, pageSurface.pageRibbon(state))
     val notebookPen = LocalNotebookPen.current
     val notebookPanelOpen = sharedPen && notebookPen?.panelOpen == true
     // One rule for every page a pen is out on: there a finger writes, and turns nothing.
@@ -1420,24 +1417,6 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
                     disabled = draftText.isBlank(),
                 )
             }
-        }
-    }
-}
-
-/** The ribbon of a bookmarked page: in the book's colour, hanging from the head of the page near its outer corner. */
-@Composable
-private fun PageRibbon(page: Modifier) {
-    val cloth = io.github.zaryob.fumiha.core.ui.Accent
-    Box(page.testTag("reader-page-ribbon")) {
-        Canvas(Modifier.align(Alignment.TopEnd).padding(end = 18.dp).size(18.dp, 28.dp)) {
-            drawPath(Path().apply {
-                moveTo(0f, 0f)
-                lineTo(size.width, 0f)
-                lineTo(size.width, size.height)
-                lineTo(size.width / 2, size.height * .72f)
-                lineTo(0f, size.height)
-                close()
-            }, cloth)
         }
     }
 }

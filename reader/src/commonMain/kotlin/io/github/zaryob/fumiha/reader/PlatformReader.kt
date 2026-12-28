@@ -64,6 +64,9 @@ internal expect fun windowHeightPx(): Int
  */
 internal expect val flowUprightTwoColumnsMinDp: Int?
 
+/** Whether "automatic" columns set a wide flowing page in two on this platform. */
+internal expect val flowAutoSetsTwoColumns: Boolean
+
 /** Whether the words of a PDF page can be set anew here; where they cannot, the choice is not offered. */
 internal expect val pdfReflows: Boolean
 
