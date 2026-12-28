@@ -106,8 +106,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.engine.SpokenNames
 import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.state.NEW_NOTE
+import io.github.zaryob.fumiha.state.NOTE_KEPT
+import io.github.zaryob.fumiha.state.NOTE_LENGTH
 import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.noteDraft
 import io.github.zaryob.fumiha.state.penMarkTools
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_marker_pen
@@ -249,9 +253,6 @@ fun SharedReaderToolDialog(
         "licenses" -> if (state.s("r.tool.licenseKind") == "fumiha") Res.string.tools_license_title else Res.string.tools_licenses_title
         else -> return
     }
-    var note by remember(tool, text, state.s("r.tool.id")) {
-        mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
-    }
     if (mode == "selection" || mode == "annotation") {
         val scrim = if (dismissOnBackgroundTap) {
             Modifier.clickable(
@@ -309,8 +310,8 @@ fun SharedReaderToolDialog(
             tool = tool,
             text = text,
             title = stringResource(titleRes),
-            note = note,
-            onNoteChange = { note = it },
+            note = state.noteDraft(),
+            onNoteChange = { dispatch("noteText:$it") },
             dispatch = dispatch,
             modifier = if (sheet) Modifier
                 .fillMaxWidth()
@@ -600,7 +601,7 @@ fun SharedReaderToolCard(
                 ) {
                     BasicTextField(
                         note,
-                        { onNoteChange(it.take(4_000)) },
+                        { onNoteChange(it.take(NOTE_LENGTH)) },
                         Modifier.fillMaxWidth(),
                         textStyle = TextStyle(color = Ink, fontSize = 15.sp),
                         cursorBrush = SolidColor(Ink),
@@ -1434,7 +1435,8 @@ private fun PhoneNotePage(
     val face = io.github.zaryob.fumiha.core.ui.UiFont
     val line = io.github.zaryob.fumiha.core.ui.Accent
     val frame = io.github.zaryob.fumiha.core.ui.HairlineStrong
-    var byHand by remember(state.s("r.tool.id")) { mutableStateOf(false) }
+    // Kept through a turned screen, and through the note being kept while the app is away.
+    var byHand by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val box = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(byHand) { if (!byHand) runCatching { box.requestFocus() } }
     val written = note.isNotBlank() || state.noteCardInk().isNotEmpty()
@@ -1491,7 +1493,7 @@ private fun PhoneNotePage(
             if (note.isEmpty()) Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face)
             BasicTextField(
                 note,
-                { onNoteChange(it.take(4_000)) },
+                { onNoteChange(it.take(NOTE_LENGTH)) },
                 Modifier.fillMaxSize().focusRequester(box).testTag("note-text"),
                 textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face),
                 cursorBrush = SolidColor(Ink),

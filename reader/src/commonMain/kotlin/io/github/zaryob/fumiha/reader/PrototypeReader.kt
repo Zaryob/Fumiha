@@ -113,6 +113,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.encodeFormText
@@ -1105,6 +1106,8 @@ private fun ReadingScreen(
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 val phoneNotices = live && phoneReader()
+                // Only a phone says so; elsewhere the word is taken away, not to come up later on a folded screen.
+                if (live && !phoneNotices && state.s(NOTE_KEPT).isNotEmpty()) LaunchedEffect(Unit) { dispatch("set:$NOTE_KEPT:") }
                 if (phoneNotices && state.s(NOTE_KEPT).isNotEmpty() && !toolOpen && !state.b("r.menu") && toastNoteId.isEmpty() && !fullNotebook) {
                     PhoneNoteKept(state, Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp))
                 }

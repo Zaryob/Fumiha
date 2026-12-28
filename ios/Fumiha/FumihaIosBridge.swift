@@ -313,6 +313,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             Task { @MainActor in
                 self?.finishReadingSession()
                 if let bridge = self {
+                    // The app may not come back to a note that was being written.
+                    _ = bridge.controller.keepOpenNote(tell: false)
                     bridge.persistCurrentBookPosition(from: bridge.controller.currentState())
                     // What was read and marked here reaches the other devices when the app is left.
                     if bridge.besideOf == nil { bridge.syncNow(quiet: true) }
@@ -2505,7 +2507,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
              "translateDownload", "translateSelDownload", "copyTranslation":
             return handleTranslationAction(command: command, payload: payload, state: state)
 
-        case "markSelection", "noteTool", "saveMark", "annotationInspect", "annotationEdit",
+        case "markSelection", "saveMark", "annotationInspect", "annotationEdit",
              "annotationGo", "annotationDelete", "annotationDeleteBatch",
              "removedRestore", "removedDismiss",
              "copySelection", "findSelection", "shareSelection", "scrapAdd",
@@ -6668,14 +6670,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if wasTranslating && state.s(path: "r.split", default: "") == "translate" {
                 translateCurrentPage(allowDownload: false)
             }
-            return true
-
-        case "noteTool":
-            let mode = state.s(path: "r.tool.mode", default: "")
-            let nextMode = mode == "annotation" ? "annotationNote" : "selectionNote"
-            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                "r.tool.mode": nextMode,
-            ]))
             return true
 
         case "markSelection", "saveMark":

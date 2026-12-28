@@ -150,7 +150,11 @@ import io.github.zaryob.fumiha.state.restoreReaderTabs
 import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.noteLeftBy
+import io.github.zaryob.fumiha.state.toldAfter
+import io.github.zaryob.fumiha.state.unkeptNote
 import io.github.zaryob.fumiha.state.applyEraseInkAtPayload
 import io.github.zaryob.fumiha.state.circleHighlightTools
 import io.github.zaryob.fumiha.state.decodeStudyInk
@@ -1600,6 +1604,8 @@ internal class ReadingModel(
         // Whatever is asked for other than more writing may take the page away: it says first what its notes stand by.
         if (command !in INK_WRITES && command != "undo" && command != "redo" && command != "messageOver") anchorWaitingInk()
         val payload = action.substringAfter(':', "")
+        // However a note is left, what was written in it stays.
+        state.noteLeftBy(action)?.let { note -> keepOpenNote(tell = note.toldAfter(action)) }
         // What the columns were before the book was laid in two, to go back to when the second closes.
         if (action == "set:r.a.cols:2" && state.s("r.a.cols", "auto") != "2") columnsBeforeSpread = state.s("r.a.cols", "auto")
         when (command) {
@@ -1813,10 +1819,6 @@ internal class ReadingModel(
             "saveMark", "saveUnderline" -> saveMark(payload, if (command == "saveUnderline") "underline" else "highlight")
             "markSelection" -> if (payload in ANNOTATION_STYLES) {
                 if (state.s("r.tool.mode") == "annotation") restyleMark(payload) else saveMark("", payload)
-            }
-            "noteTool" -> when (state.s("r.tool.mode")) {
-                "selection" -> state = state.update("r.tool.mode" to "selectionNote")
-                "annotation" -> state = state.update("r.tool.mode" to "annotationNote")
             }
             "annotationInspect" -> inspectMark(payload)
             "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openTarget(it.target) }
@@ -5256,6 +5258,21 @@ internal class ReadingModel(
         write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
     }
 
+    /**
+     * Keeps what was written in the open note as its Done does, and leaves the note open. With [tell]
+     * the page says so once the note is put away.
+     */
+    fun keepOpenNote(tell: Boolean = false) {
+        val note = state.unkeptNote() ?: return
+        val before = annotations.mapTo(HashSet()) { it.id }
+        if (note.mark == null) saveMark(note.text, "highlight") else editMark(note.text)
+        val kept = note.mark ?: annotations.firstOrNull { it.id !in before }?.id ?: return
+        if (annotations.none { it.id == kept }) return
+        inspectMark(kept)
+        state = state.reduce("noteTool")
+        if (tell) state = state.update(NOTE_KEPT to kept)
+    }
+
     private fun findSelection() {
         val query = draftSelection?.text?.trim()?.take(120).orEmpty()
         dismissTool()
@@ -8371,6 +8388,7 @@ internal class ReadingModel(
         closeComparison()
         finishReadingSession()
         stopSpeech()
+        keepOpenNote()
         flushReaderEdits()
         coverage = ReadingCoverage()
         displayedCoverage = null

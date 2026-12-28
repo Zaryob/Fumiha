@@ -92,7 +92,12 @@ import io.github.zaryob.fumiha.state.PdfTextWord
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.StudyEntryView
+import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.noteLeftBy
+import io.github.zaryob.fumiha.state.toldAfter
+import io.github.zaryob.fumiha.state.unkeptNote
+import io.github.zaryob.fumiha.state.writingNote
 import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.BackLayer
 import io.github.zaryob.fumiha.state.backLayer
@@ -1072,7 +1077,29 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         }
     }
 
+    /**
+     * Keeps what was written in the open note as its Done does, and leaves the note open. With [tell]
+     * the page says so once the note is put away. False when it could not be written down.
+     */
+    fun keepOpenNote(tell: Boolean): Boolean {
+        val note = state.unkeptNote() ?: return true
+        fun marks() = state.list("r.annotations").filterIsInstance<io.github.zaryob.fumiha.state.ReaderResult>().map { it.id }
+        val before = marks()
+        // Its mark is gone, or no words are left to mark: there is nothing to keep it on.
+        if (if (note.mark == null) state.s("r.tool.text").isBlank() else note.mark !in before) return true
+        platform.handleAction(note.action, state)
+        if (state.writingNote()) return false
+        val kept = note.mark ?: marks().firstOrNull { it !in before } ?: return true
+        platform.handleAction("annotationInspect:$kept", state)
+        state = state.reduce("noteTool")
+        if (tell) state = state.update(NOTE_KEPT to kept)
+        return true
+    }
+
     private fun performAction(action: String) {
+        // However a note is left, what was written in it stays. One that could not be written down stays open.
+        val left = state.noteLeftBy(action)
+        if (left != null && !keepOpenNote(tell = left.toldAfter(action))) return
         // Anything done before the library is drawn leaves the sync question for the next launch.
         if (!action.startsWith("sync:")) syncOfferGate.touched()
         // A second page of a book laid out for the page is the second column of the same layout.

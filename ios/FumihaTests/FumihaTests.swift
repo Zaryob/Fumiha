@@ -1972,6 +1972,25 @@ final class FumihaTests: XCTestCase {
         let edited = bridge.controller.currentState().list(path: "r.annotations").compactMap { $0 as? ReaderResult }
         XCTAssertEqual(edited.first?.note, "Güncellenmiş kenar notu")
 
+        // Back keeps what was typed as Done does, and so does the app going away, which leaves the note open.
+        func note() -> String? {
+            bridge.controller.currentState().list(path: "r.annotations").compactMap { $0 as? ReaderResult }.first?.note
+        }
+        bridge.controller.dispatch(action: "annotationInspect:\(saved.id)")
+        bridge.controller.dispatch(action: "noteTool")
+        bridge.controller.dispatch(action: "noteText:Geri: kaldı")
+        bridge.controller.dispatch(action: "back")
+        XCTAssertEqual(note(), "Geri: kaldı")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "")
+        bridge.controller.dispatch(action: "annotationInspect:\(saved.id)")
+        bridge.controller.dispatch(action: "noteTool")
+        bridge.controller.dispatch(action: "noteText:Güncellenmiş kenar notu")
+        XCTAssertTrue(bridge.controller.keepOpenNote(tell: false))
+        XCTAssertEqual(note(), "Güncellenmiş kenar notu")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "annotationNote")
+        bridge.controller.dispatch(action: "back")
+        XCTAssertEqual(note(), "Güncellenmiş kenar notu")
+
         let db = try store.database()
         let bookKey = try XCTUnwrap(db.books().first?.id)
         let fields = try db.readerAttachments(bookId: bookKey, kind: "annotation")

@@ -981,7 +981,12 @@ class ReadingActivity : FragmentActivity() {
         onyxNotificationOpen = false
         onyxFloatMenuOpen = false
         updateNativePenFocus()
-        if (!isChangingConfigurations) model.stopPdfOcr()
+        if (!isChangingConfigurations) {
+            model.stopPdfOcr()
+            // The app may not come back to a note that was being written.
+            primary.keepOpenNote()
+            primary.beside?.keepOpenNote()
+        }
         primary.flushReaderEdits()
         // What was read and marked here reaches the other devices when the app is left.
         if (!isChangingConfigurations) primary.syncDrive(quiet = true, leaving = true)

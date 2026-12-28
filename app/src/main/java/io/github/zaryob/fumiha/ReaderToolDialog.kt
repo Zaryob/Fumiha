@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -33,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.noteDraft
 import io.github.zaryob.fumiha.reader.SharedReaderToolCard
 import io.github.zaryob.fumiha.reader.SharedRelinkDialog
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -62,9 +60,6 @@ internal fun ReaderToolDialog(
         "licenses" -> if (state.s("r.tool.licenseKind") == "fumiha") R.string.tools_license_title else R.string.tools_licenses_title
         "relink" -> ReaderR.string.tools_relink_title
         else -> return
-    }
-    var note by remember(tool, text, state.s("r.tool.id")) {
-        mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
     if (mode == "selection" || mode == "annotation") {
         SelectionLayer(state, selection, existing = mode == "annotation", dragHandle = dragHandle, dispatch = dispatch)
@@ -144,8 +139,8 @@ internal fun ReaderToolDialog(
                 tool = tool,
                 text = text,
                 title = stringResource(title),
-                note = note,
-                onNoteChange = { note = it },
+                note = state.noteDraft(),
+                onNoteChange = { dispatch("noteText:$it") },
                 dispatch = dispatch,
                 modifier = if (sheet) Modifier
                     .fillMaxWidth()

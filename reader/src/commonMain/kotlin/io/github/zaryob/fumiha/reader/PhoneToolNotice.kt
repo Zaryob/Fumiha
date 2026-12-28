@@ -9,13 +9,11 @@ import androidx.compose.ui.Modifier
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
+import io.github.zaryob.fumiha.state.NEW_NOTE
+import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.UiState
 import org.jetbrains.compose.resources.stringResource
-
-/** Where the note page leaves word of the note it has just kept: the mark's id, or [NEW_NOTE] for words marked with it. */
-internal const val NOTE_KEPT = "r.noteKept"
-internal const val NEW_NOTE = "new"
 
 /** The mark a kept note belongs to: a new one is the last that was made. */
 internal fun keptNoteMark(kept: String, marks: List<ReaderResult>): String? =

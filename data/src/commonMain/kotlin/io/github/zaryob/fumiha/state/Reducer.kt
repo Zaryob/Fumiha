@@ -513,6 +513,16 @@ internal class Reducer(private var state: UiState) {
             "liveOpen" -> openLiveNote(payload, "text")
             "liveMode" -> save("r.live.mode", if (first == "ink") "ink" else "text")
             "liveText" -> save("r.live.text", payload)
+            // The menu of the chosen words, or of a mark, gives way to the note to them.
+            "noteTool" -> {
+                val marked = text("r.tool.mode") == "annotation"
+                if (marked || text("r.tool.mode") == "selection") {
+                    save("r.tool.mode", if (marked) "annotationNote" else "selectionNote")
+                    save(NOTE_DRAFT, if (marked) text("r.tool.note") else "")
+                    save(NOTE_INK_BEFORE, list("r.tool.ink"))
+                }
+            }
+            "noteText" -> save(NOTE_DRAFT, payload.take(NOTE_LENGTH))
             // The handwriting pads: "live" for the live note, "note" for a highlight's note card.
             "liveInk", "noteInk" -> {
                 val key = padInkKey(command)
