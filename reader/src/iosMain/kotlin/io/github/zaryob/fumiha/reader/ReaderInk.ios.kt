@@ -405,8 +405,8 @@ internal actual fun InkLayer(
         val rawColor = strokeInkShown(entry.kind, entry.color, colorScreen, nightMode, highlightsInGrey)
         val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
         val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
-        val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
-        val multiplyOnPage = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color)
+        val multiplyStroke = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color) && inkMultipliesOntoPage(entry.kind)
+        val multiplyOnPage = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color)
         val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
         val displayWidth = if (entry.pageWidth > 0f && projection != null) {
             entry.pageWidth / READER_INK_WIDTH * projection.width

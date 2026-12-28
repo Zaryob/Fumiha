@@ -214,6 +214,20 @@ internal fun inkForDarkPaper(hex: String): String {
     return if ((ink.luminance() + 0.05f) / (NightLook.lift.luminance() + 0.05f) < LOST_INK_CONTRAST) "#1E1D1B" else hex
 }
 
+/** The least each of its three parts must have for an ink to count as white, which light paper swallows. */
+private const val WHITE_INK_PART = 0.86f
+
+/**
+ * The colour the ink of [tool] is drawn from on a light page: black for white ink, which would be
+ * lost there, as [inkForDarkPaper] has it the other way round; its own for any other. A highlighter
+ * keeps its colour: it is a veil over the page and not writing.
+ */
+fun inkForLightPaper(tool: String, hex: String): String {
+    if (tool == "marker") return hex
+    val ink = parsePaperInkColor(hex, Color.Black)
+    return if (minOf(ink.red, ink.green, ink.blue) >= WHITE_INK_PART) "#1E1D1B" else hex
+}
+
 /**
  * The colour a notebook's ink kept as [hex] has on a page, [dark] or light. Only what is shown
  * changes; the stroke keeps its own colour, and a file is written in it.
@@ -222,10 +236,13 @@ fun notebookInkShown(
     hex: String, colorScreen: Boolean, dark: Boolean,
     /** Black-and-white e-ink shows it, where a highlighter's ink, kept see-through, has its grey. */
     mono: Boolean = false,
+    /** For a file: on its light paper every ink has the colour it is kept in. */
+    asKept: Boolean = false,
 ): Color {
     val own = parsePaperInkColor(hex)
     if (mono && own.alpha < 1f) highlighterGrey("marker", hex, dark)?.let { return it.copy(alpha = own.alpha) }
-    if (!dark) return own
+    // Kept see-through, it is a highlighter's.
+    if (!dark) return if (asKept || own.alpha < 1f) own else parsePaperInkColor(inkForLightPaper("", hex))
     val solid = hex.trim().removePrefix("#").let { if (it.length == 8) it.takeLast(6) else it }
     return resolveDisplayInkColor(inkForDarkPaper("#$solid"), colorScreen, nightMode = true).copy(alpha = own.alpha)
 }
@@ -241,16 +258,22 @@ internal fun isWhiteInkHex(hex: String): Boolean = hex.uppercase() in setOf("#FF
 internal fun isWhiteInkColor(color: Color): Boolean =
     color == Color.White || color == Color(0xFFF2EFE9)
 
+/** Whether a stroke of [tool] kept as [hex] is shown white on a light page, where multiplying it onto the page would lose it. */
+internal fun staysWhiteOnLightPaper(tool: String, hex: String): Boolean = isWhiteInkHex(inkForLightPaper(tool, hex))
+
 internal fun bakedInkCount(strokes: List<StrokeData>, nightMode: Boolean): Int =
-    if (nightMode) strokes.size else strokes.indexOfFirst { isWhiteInkHex(it.color) }.takeIf { it >= 0 } ?: strokes.size
+    if (nightMode) strokes.size else strokes.indexOfFirst { staysWhiteOnLightPaper(it.kind, it.color) }.takeIf { it >= 0 } ?: strokes.size
 
 /**
  * The colour a stroke of [tool] kept as [hex] is drawn in. On black-and-white e-ink ([mono]) each
- * highlighter has a grey of its own; everything else is as [resolveDisplayInkColor] has it. Only
- * what is shown changes: the stroke keeps its colour for a screen that has colours, and for a file.
+ * highlighter has a grey of its own; everything else is as [resolveDisplayInkColor] has it, with
+ * white writing dark on a light page. Only what is shown changes: the stroke keeps its colour for
+ * a screen that has colours, for a night page, and for a file, which is drawn [asKept].
  */
-internal fun strokeInkShown(tool: String, hex: String, colorScreen: Boolean, nightMode: Boolean, mono: Boolean): Color =
-    (if (mono) highlighterGrey(tool, hex, nightMode) else null) ?: resolveDisplayInkColor(hex, colorScreen, nightMode)
+internal fun strokeInkShown(
+    tool: String, hex: String, colorScreen: Boolean, nightMode: Boolean, mono: Boolean, asKept: Boolean = false,
+): Color = (if (mono) highlighterGrey(tool, hex, nightMode) else null)
+    ?: resolveDisplayInkColor(if (nightMode || asKept) hex else inkForLightPaper(tool, hex), colorScreen, nightMode)
 
 internal fun resolveDisplayInkColor(hex: String, colorScreen: Boolean, nightMode: Boolean): Color {
     val upper = hex.trim().uppercase()

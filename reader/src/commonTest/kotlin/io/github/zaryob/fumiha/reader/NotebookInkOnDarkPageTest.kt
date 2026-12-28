@@ -42,7 +42,7 @@ class NotebookInkOnDarkPageTest {
 
     @Test
     fun aLightPageShowsTheInkAsItIsKept() {
-        for ((hex, name) in penPalette16 + ("#661E1D1B" to "marker") + ("#222222" to "grey")) for (colorScreen in listOf(true, false)) {
+        for ((hex, name) in penPalette16.dropLast(1) + ("#661E1D1B" to "marker") + ("#222222" to "grey")) for (colorScreen in listOf(true, false)) {
             assertEquals(parsePaperInkColor(hex), notebookInkShown(hex, colorScreen, dark = false), name)
             for (tool in listOf("pen", "marker", "pencil")) {
                 assertEquals(parsePaperInkColor(notebookInkColor(tool, hex)), notebookLiveInk(tool, hex, colorScreen, dark = false), "$name $tool")

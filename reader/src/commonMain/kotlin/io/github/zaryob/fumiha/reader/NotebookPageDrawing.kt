@@ -114,9 +114,9 @@ fun DrawScope.drawNotebookPage(page: ScrapPage, template: String, image: ImageBi
     clipRect {
         with(printer.paper) { drawPaper(page.template ?: template, image, scale) }
         page.strokes.forEach { stroke ->
-            drawScrapStroke(stroke, scale, colorScreen = true, page) { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
+            drawScrapStroke(stroke, scale, colorScreen = true, page, asKept = true, drawNativeStroke = { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
                 drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash, compact = true)
-            }
+            })
         }
         page.items.forEach { item -> if (item.isQuote) drawQuoteCard(item, scale, printer) else drawTextBox(item, scale, printer) }
     }
@@ -208,11 +208,11 @@ internal fun DrawScope.drawNotebookStroke(
     if (samples.isEmpty()) return
     val safeW = sheetWidth.coerceAtLeast(1f)
     val safeH = sheetHeight.coerceAtLeast(1f)
-    val rawColor: Color = strokeInkShown(kind, if (dark) inkForDarkPaper(color) else color, colorScreen, nightMode = dark, mono = mono)
+    val rawColor: Color = strokeInkShown(kind, if (dark) inkForDarkPaper(color) else color, colorScreen, nightMode = dark, mono = mono, asKept = compact)
     val displayWidth = (width / safeW * size.width).coerceAtLeast(1f)
     val widthDp = displayWidth / density
     val drawColor = rawColor.copy(alpha = if (dark && kind == "marker") DARK_PAPER_MARKER_OPACITY else inkStrokeOpacity(kind, widthDp))
-    val multiplyStroke = !dark && !isWhiteInkHex(color) && inkMultipliesOntoPage(kind)
+    val multiplyStroke = !dark && !(if (compact) isWhiteInkHex(color) else staysWhiteOnLightPaper(kind, color)) && inkMultipliesOntoPage(kind)
     val displayed = samples.map { sample ->
         Offset(sample.x / safeW * size.width, sample.y / safeH * size.height) to sample.pressure
     }

@@ -1737,7 +1737,8 @@ class ReadingActivity : FragmentActivity() {
         // Beside the book the notebook's bar is the one pen menu, and its pen writes on the page
         // too. The notebook leads: its bar chose the brush the engine holds.
         val bookTarget = if (bookBeside && penLink?.penPicked == true) {
-            sharedBookPenTarget(model.state, bookRegion, hasModal, notePen(model.state, sheet, density))
+            sharedBookPenTarget(model.state, bookRegion, hasModal,
+                notePen(model.state, sheet, density, dark = model.state.readingBackground() == "night"))
         } else null
         // The second notebook's sheet is a target of its own: the same pen in hand, its own bounds.
         val besideTarget = if (besideNotebook != null && besideSheet != null) {
@@ -1874,7 +1875,7 @@ class ReadingActivity : FragmentActivity() {
 
     private fun notePen(
         state: UiState, surface: androidx.compose.ui.geometry.Rect, density: Float,
-        /** The pen writes on a dark page, where black is shown light; the stroke keeps the pen's own colour. */
+        /** The pen writes on a dark page, where black is shown light, and not on a light one, where white is shown dark; the stroke keeps the pen's own colour. */
         dark: Boolean = false,
     ): NotePen {
         val tool = state.notePenTool()
@@ -1882,7 +1883,8 @@ class ReadingActivity : FragmentActivity() {
         // On black-and-white e-ink a highlighter writes in the grey its saved stroke has.
         val grey = if (io.github.zaryob.fumiha.core.ui.highlightsInGrey) io.github.zaryob.fumiha.reader.highlighterGrey(tool, color, dark) else null
         val argb = grey?.toArgb() ?: if (dark) io.github.zaryob.fumiha.reader.notebookInkShown(color, state.color, dark = true).toArgb() else runCatching {
-            val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
+            val shown = io.github.zaryob.fumiha.reader.inkForLightPaper(tool, color)
+            val hex = if (shown.length == 4) "#" + shown.drop(1).map { "$it$it" }.joinToString("") else shown
             android.graphics.Color.parseColor(hex)
         }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
         if (tool == "eraser") {
@@ -2016,7 +2018,8 @@ class ReadingActivity : FragmentActivity() {
             night && upperColor in setOf("#000", "#000000", "#1E1D1B") -> android.graphics.Color.rgb(0xEC, 0xEA, 0xE4)
             night && upperColor in setOf("#555", "#555555") -> android.graphics.Color.rgb(0xB8, 0xB5, 0xAE)
             else -> runCatching {
-                val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
+                val shown = if (night) color else io.github.zaryob.fumiha.reader.inkForLightPaper(kind, color)
+                val hex = if (shown.length == 4) "#" + shown.drop(1).map { "$it$it" }.joinToString("") else shown
                 android.graphics.Color.parseColor(hex)
             }.getOrDefault(if (night) android.graphics.Color.rgb(0xEC, 0xEA, 0xE4) else android.graphics.Color.rgb(30, 29, 27))
         }
@@ -2057,7 +2060,7 @@ class ReadingActivity : FragmentActivity() {
         }?.let { paper ->
             val area = sideArea!!
             pageTarget(state.i("r.compare.book"), state.i("r.compare.page", 1),
-                io.github.zaryob.fumiha.boox.paperOnScreen(paper, area), area, night = false, side = true)
+                io.github.zaryob.fumiha.boox.paperOnScreen(paper, area), area, night = nightPage, side = true)
         }
         val targets = listOfNotNull(target, sideTarget)
         val overlays = io.github.zaryob.fumiha.boox.penExcludedAreas(areas, sidePageWritable = sideTarget != null)

@@ -990,6 +990,8 @@ internal fun DrawScope.drawScrapStroke(
     /** The page is a dark one, for which [drawNativeStroke] was made as well. */
     dark: Boolean = false,
     drawNativeStroke: DrawScope.(String, String, Float, List<InkSample>, Boolean, Float, Float, String) -> Unit,
+    /** For a file, where every ink has the colour it is kept in. */
+    asKept: Boolean = false,
 ) {
     if (stroke.kind.isNotEmpty()) {
         // The page's drawing gives each tip its own strength, so the stored see-through part is left out.
@@ -998,7 +1000,7 @@ internal fun DrawScope.drawScrapStroke(
         return
     }
     // Saved before notebooks kept the pen: a plain line, as it has always looked.
-    val color = notebookInkShown(stroke.color, colorScreen, dark)
+    val color = notebookInkShown(stroke.color, colorScreen, dark, asKept = asKept)
     val width = (stroke.width * scale).coerceAtLeast(1f)
     if (stroke.points.size == 1) {
         val (x, y) = stroke.points.first()

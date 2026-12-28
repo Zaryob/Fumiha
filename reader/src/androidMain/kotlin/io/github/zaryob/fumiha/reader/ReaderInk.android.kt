@@ -544,7 +544,7 @@ internal actual fun InkLayer(
         if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
         val previous = baked
         val drawnFor = inkPage
-        // The picture holds the ink up to the first white; see the drawing below for the rest.
+        // The picture holds the ink up to the first white highlighter; see the drawing below for the rest.
         val cut = bakedInkCount(inkedStrokes, nightMode)
         val next = withContext(InkBakery) {
             bakeInk(previous, inked.subList(0, cut), inkedStrokes.subList(0, cut),
@@ -595,15 +595,15 @@ internal actual fun InkLayer(
                 // night page Multiply would darken all ink into black, so SrcOver is used instead.
                 drawImage(layer.display, blendMode = if (nightMode) BlendMode.SrcOver else BlendMode.Multiply)
                 // Strokes saved since the picture was made are drawn as they are until it catches up;
-                // after an erase or undo the earlier picture shows for that moment. White vanishes in a
-                // picture multiplied onto the page, so the picture stops at the first white, and the
+                // after an erase or undo the earlier picture shows for that moment. A white highlighter vanishes
+                // in a picture multiplied onto the page, so the picture stops at the first one, and the
                 // ink from there on is drawn in the order it was written: white covering what is under
                 // it, the rest multiplied as the picture is, so a colour written over white shows and
                 // print under it stays black.
                 if (inked.size > held && grown) {
                     clipToPaper {
                         inkedStrokes.subList(held, inkedStrokes.size).forEach {
-                            if (nightMode || isWhiteInkHex(it.color)) drawEntry(it, isPreview = false, isLassoPreview = false)
+                            if (nightMode || staysWhiteOnLightPaper(it.kind, it.color)) drawEntry(it, isPreview = false, isLassoPreview = false)
                             else multiplied { drawEntry(it, isPreview = false, isLassoPreview = false) }
                         }
                     }
@@ -686,7 +686,7 @@ private fun DrawScope.drawStrokeEntry(
     val rawColor = strokeInkShown(entry.kind, entry.color, colorScreen, nightMode, mono)
     val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
     val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
-    val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
+    val multiplyStroke = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color) && inkMultipliesOntoPage(entry.kind)
     val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
     val displayWidth = if (entry.pageWidth > 0f && projection != null) {
         entry.pageWidth / READER_INK_WIDTH * projection.width
