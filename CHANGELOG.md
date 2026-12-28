@@ -4,6 +4,17 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.8 — 2026-12-28
+
+- A book closes onto its cover when it is left for the library: the cover shuts over the page and goes to the book's place on the shelf, in 600 ms.
+- Back shows what lies underneath: a page of the library, the settings or the notebooks goes off the one it was opened over. On Android 14 and later and on iPhone and iPad the page follows the finger of the back gesture, and letting go early leaves it where it was.
+- A notebook opened beside the book comes in from the edge in 340 ms and leaves in 260 ms; on a phone the pages under the tab strip push one another.
+- Where two pages of a PDF or comic stand side by side, the bookmark button is marked when either has a bookmark, and a tap takes the bookmarks of both off.
+- A text box left open on the page keeps its words on that page when the voice reading aloud turns it.
+- The rows of a tablet's book list are there from the first frame when the library is shown.
+- On black-and-white e-ink a highlighter of any colour draws the grey of its own lightness. Yellow, blue, green and pink keep the greys they had.
+- On e-ink, with "Reduce motion" on, or when the device asks for less motion, nothing here moves.
+
 ## v1.3.7 — 2026-12-28
 
 - Coming back to the library, covers that were already shown are drawn with their pictures on the first frame. They used to be drawn bare for a moment.
