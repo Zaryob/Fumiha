@@ -131,6 +131,8 @@ import io.github.zaryob.fumiha.state.orderPdfText
 import io.github.zaryob.fumiha.state.readerPenPresetKeys
 import io.github.zaryob.fumiha.state.snapMarkToPdfTextLines
 import io.github.zaryob.fumiha.state.shownPage
+import io.github.zaryob.fumiha.state.whileFinished
+import io.github.zaryob.fumiha.state.withBookFinished
 import io.github.zaryob.fumiha.library.BookOpening
 import io.github.zaryob.fumiha.library.CalibreDialogState
 import io.github.zaryob.fumiha.library.CatalogCovers
@@ -1053,6 +1055,17 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         if (reading && !quiet && first.state.s("screen") != "reader") pictureLeftPages()
     }
 
+    /** Whether a book that is finished now closes over its page: not beside another one, nor when its page is on its way out under a finger. */
+    fun finishedBookCloses(): Boolean = leader == null && beside == null && state.s("screen") == "reader" &&
+        !io.github.zaryob.fumiha.library.BookOpening.leavesQuietly && state.books.any { it.id == state.i("r.book") }
+
+    /** Has the cover of the book just finished close over its last page; [by] is what it was being left with, or empty. */
+    fun closeFinishedBook(day: String, read: io.github.zaryob.fumiha.data.BookRead?, by: String) {
+        notebookHost.scrapbook.putPenAway()
+        pictureLeftPages()
+        state = state.withBookFinished(day, read, by)
+    }
+
     /** What Back closes now, with what only this side knows: the notebook's pen and the sync question. */
     private fun backLayerNow(): BackLayer {
         val notebook = notebookHost.scrapbook
@@ -1151,7 +1164,8 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         return true
     }
 
-    private fun performAction(action: String) {
+    private fun performAction(asked: String) {
+        val action = state.whileFinished(asked) ?: return
         // However the page is left, what was being written over it stays. The list of voices closes before it.
         if (voices == null || action != "back") {
             val drafts = state.draftsLeftBy(action)

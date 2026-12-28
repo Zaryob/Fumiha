@@ -216,6 +216,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     /** Reading time per day between the calendar days in [dayBoundaries], oldest first, on every device. */
     fun readingDays(dayBoundaries: List<Long>): List<Long> = readableDatabase.readingLog().daysMillis(dayBoundaries)
 
+    fun bookRead(book: Book): BookRead {
+        val zone = java.time.ZoneId.systemDefault()
+        return readableDatabase.readingLog().bookRead(BackupBookKey(book).file) { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toEpochDay() }
+    }
+
     /** The name this device reads under in the log, made up the first time. */
     private fun SQLiteDatabase.syncDevice(): String {
         rows("SELECT id FROM sync_device LIMIT 1") { getString(0) }.firstOrNull()?.let { return it }

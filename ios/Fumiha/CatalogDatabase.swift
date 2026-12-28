@@ -603,6 +603,18 @@ final class CatalogDatabase: @unchecked Sendable {
         return try queue.sync { try reading().log.daysMillis(boundaries: boundaries).map(\.int64Value) }
     }
 
+    /// What reading a book took: the days it was read on and the time, on every device.
+    func bookRead(bookId: String, calendar: Calendar = .current) throws -> BookRead? {
+        try queue.sync {
+            let (log, ids) = try reading()
+            guard let file = ids.first(where: { $0.value.contains(bookId) })?.key else { return nil }
+            return log.bookRead(book: file) { moment in
+                let day = calendar.startOfDay(for: Date(timeIntervalSince1970: Double(moment.int64Value) / 1000))
+                return KotlinLong(value: Int64(day.timeIntervalSince1970))
+            }
+        }
+    }
+
     private func reading() throws -> (log: ReadingLog, ids: [BookFile: [String]]) {
         if let knownReading { return knownReading }
         var ids: [BookFile: [String]] = [:]

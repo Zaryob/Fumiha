@@ -27,6 +27,9 @@ data class ReadSpan(val start: Long, val end: Long) {
     val millis: Long get() = end - start
 }
 
+/** On how many days a book was read, and for how long in all. */
+data class BookRead(val days: Int, val millis: Long)
+
 /** When one book was read on one device: stretches in order, none touching the next. */
 data class ReadTime(val device: String, val book: BookFile, val spans: List<ReadSpan>)
 
@@ -69,6 +72,12 @@ class ReadingLog private constructor(val times: List<ReadTime>) {
             }
         }
         return days.toList()
+    }
+
+    /** What was read of [book] on every device; [dayOf] tells the day a moment lies in where the reader is. */
+    fun bookRead(book: BookFile, dayOf: (Long) -> Long): BookRead {
+        val spans = byBook[book].orEmpty()
+        return BookRead(spans.map { dayOf(it.start) }.distinct().size, spans.sumOf { it.millis })
     }
 
     /** Time read in each book, ever. */

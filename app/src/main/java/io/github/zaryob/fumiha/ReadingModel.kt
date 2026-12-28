@@ -12,6 +12,8 @@ import io.github.zaryob.fumiha.state.LastMove
 import io.github.zaryob.fumiha.state.bookEnds
 import io.github.zaryob.fumiha.state.moveOf
 import io.github.zaryob.fumiha.state.onLastPage
+import io.github.zaryob.fumiha.state.whileFinished
+import io.github.zaryob.fumiha.state.withBookFinished
 import io.github.zaryob.fumiha.state.BookScreens
 import io.github.zaryob.fumiha.state.epubInkLinesScript
 import io.github.zaryob.fumiha.state.epubInkPlacesScript
@@ -904,7 +906,7 @@ internal class ReadingModel(
     private fun updateReadingSession() {
         // Of two books side by side, only the one touched last is being read.
         val read = leader?.besideFront ?: !besideFront
-        val book = readingBook.takeIf { read && readerForeground && document != null && state.s("screen") == "reader" }
+        val book = readingBook.takeIf { read && readerForeground && document != null && state.s("screen") == "reader" && !state.b("r.finished") }
         if (book?.id == readingSession?.book) return
         finishReadingSession()
         if (book != null) readingSession = ReadingSession(book.id, System.currentTimeMillis(), SystemClock.elapsedRealtime())
@@ -1343,7 +1345,7 @@ internal class ReadingModel(
 
     fun dispatch(action: String) {
         try {
-            dispatchAction(action)
+            state.whileFinished(action)?.let(::dispatchAction)
         } finally {
             persistTabs()
             updateCoverage()
@@ -3813,6 +3815,36 @@ internal class ReadingModel(
         finishedBook = open.id
         flushPosition()
         write { repository.progress(open, BOOK_FINISHED) }
+        // One that is being left has the way it is left by kept with it, by whoever asked.
+        if (move != LastMove.ToLibrary) closeFinishedBook()
+        return true
+    }
+
+    /**
+     * Has the cover of the book just finished close over its last page; [by] is what it was being left with. False where
+     * the book does not close: beside another one, and when its page is on its way out under a finger.
+     */
+    private fun closeFinishedBook(by: String = ""): Boolean {
+        val book = readingBook ?: return false
+        if (leader != null || beside != null || state.s("screen") != "reader" || BookOpening.leavesQuietly) return false
+        if (state.books.none { it.id == state.i("r.book") }) return false
+        finishReadingSession()
+        viewModelScope.launch {
+            // The words under the cover come with it, unless the library is slow to say what they are.
+            val read = try {
+                withTimeoutOrNull(FINISHED_READ_WAIT_MS) { repository.bookRead(book) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            if (finishedBook != book.id || state.s("screen") != "reader" || beside != null) return@launch
+            stopSpeech()
+            scrapbook.putPenAway()
+            val locale = getApplication<Application>().resources.configuration.locales[0]
+            val day = java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMM"), locale)
+            state = state.withBookFinished(LocalDate.now().format(day), read, by)
+        }
         return true
     }
 
@@ -7289,7 +7321,7 @@ internal class ReadingModel(
     }
 
     private fun updateCoverage() {
-        val visible = readerForeground && state.s("screen") == "reader" && !state.b("r.menu") &&
+        val visible = readerForeground && state.s("screen") == "reader" && !state.b("r.menu") && !state.b("r.finished") &&
             state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null && pdfOcr == null
         val text = pdfText
         val range = if (text == null) displayedCoverage
@@ -7328,7 +7360,8 @@ internal class ReadingModel(
     private fun reduce(action: String) {
         val before = state
         val next = before.reduce(action)
-        finishBook(before.moveOf(action, next))
+        // A book finished by leaving it closes first, and is left from there.
+        if (finishBook(before.moveOf(action, next)) && closeFinishedBook(by = action)) return
         state = next
         // Saving the profile, a new photo or a removed one is a whole-profile write for the sync;
         // the time is taken here, where the wall clock lives, not in the shared reducer.
@@ -9710,6 +9743,8 @@ private const val EPUB_CIRCLE_BOXES_SCRIPT = """(function (loop) {
 })(/*LOOP*/)"""
 
 /** Before a book's id: the preference that keeps how many positions a reflowed book has. */
+/** How long a finished book waits for what reading it took before its cover closes. */
+private const val FINISHED_READ_WAIT_MS = 300L
 private const val BOOK_LENGTH = "book.length."
 
 /** What was being written over a book's page when the app was left, by the book's id. */

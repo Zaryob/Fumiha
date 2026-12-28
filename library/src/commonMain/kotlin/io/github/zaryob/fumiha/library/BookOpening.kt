@@ -141,6 +141,9 @@ object BookOpening {
         BookClosing.quiet = true
     }
 
+    /** The open book is being left by [leaveQuietly]. */
+    val leavesQuietly: Boolean get() = BookClosing.quiet
+
     /** The reader has laid out and drawn the first page of the book with [id]: the cover may go. */
     fun pageShown(id: Int) {
         shown = PageShown(id, TimeSource.Monotonic.markNow())
@@ -254,11 +257,12 @@ internal fun turnedCover(from: Rect, window: Size, grown: Float, leftHalf: Float
 @Composable
 internal fun Modifier.keptForOpening(): Modifier = keptIn(BookOpening.shelf)
 
-/** Plays the opening and the closing of a book and of a notebook over [state]'s screen. */
+/** Plays the opening and the closing of a book and of a notebook over [state]'s screen, and stands a finished book there. */
 @Composable
 fun BookOpeningOverlay(state: UiState) {
     NotebookOpeningOverlay(state)
     BookClosingOverlay(state)
+    BookFinishingOverlay(state)
     val opening = BookOpening.opening ?: return
     if (!LocalMotion.current) {
         BookOpening.end()

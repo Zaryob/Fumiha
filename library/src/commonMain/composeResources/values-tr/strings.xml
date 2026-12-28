@@ -174,4 +174,12 @@
     <string name="lib_profile_no_book">Henüz kitap yok</string>
     <string name="lib_select_first">Önce kitap seç</string>
     <string name="lib_profile_genre_full">En çok %1$d tür eklenebilir. Yenisi için birini kaldır.</string>
+    <plurals name="lib_finish_days">
+        <item quantity="one">%1$d günde</item>
+        <item quantity="other">%1$d günde</item>
+    </plurals>
+    <string name="lib_finish_hours_minutes">%1$d saat %2$d dakikada</string>
+    <string name="lib_finish_hours">%1$d saatte</string>
+    <string name="lib_finish_minutes">%1$d dakikada</string>
+    <string name="lib_finish_read">%1$s, %2$s okudun.</string>
 </resources>

@@ -94,6 +94,8 @@ fun UiState.backLayer(notebookPen: Boolean = false, syncOffer: Boolean = false):
     return when {
         s("receive.host").isNotEmpty() -> BackLayer.NearbyReceive
         screen == "reader" && !b("r.err") -> when {
+            // A finished book stands closed over everything of its page: Back leaves it.
+            b("r.finished") -> BackLayer.Book
             b("r.exitConfirm") -> BackLayer.ExitQuestion
             b("r.live.open") -> BackLayer.NoteCard
             tool.isNotEmpty() && tool !in SELECTION_TOOLS -> BackLayer.ToolCard

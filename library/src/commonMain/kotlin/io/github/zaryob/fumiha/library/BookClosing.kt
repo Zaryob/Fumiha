@@ -39,7 +39,8 @@ internal data class BookSpot(
 
 internal fun UiState.bookSpot(): BookSpot {
     val screen = s("screen")
-    val open = screen == "reader" && catalog != null && !b("r.err") && !b("r.loading")
+    // A finished book has closed already, before it is left.
+    val open = screen == "reader" && catalog != null && !b("r.err") && !b("r.loading") && !b("r.finished")
     return BookSpot(i("r.book").takeIf { open && it > 0 }, screen, "reader" in strings("stack"), open && rightToLeft,
         within = listOf("lib.source", "lib.dir", "lib.shelf", "sheet").joinToString("/") { value(it).toString() })
 }
@@ -103,6 +104,8 @@ internal object BookClosing {
     fun moved(was: BookSpot, now: BookSpot, state: UiState, motion: Boolean) {
         val still = quiet || !motion || BookOpening.opening != null || !bookCloses(was, now)
         quiet = false
+        // The cover of a book just finished closes over the page that is kept here.
+        if (state.s("screen") == "reader" && state.b("r.finished")) return end()
         val book = if (still) null else (state.books + state.recent).firstOrNull { it.id == was.book }
         if (book == null) {
             end()

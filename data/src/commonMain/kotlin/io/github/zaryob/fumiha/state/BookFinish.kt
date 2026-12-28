@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.state
 
+import io.github.zaryob.fumiha.data.BookRead
+
 /** How the reader goes on from the page in view, as far as the end of a book is concerned. */
 enum class LastMove {
     /** A turn to the page after it, however it was asked for. */
@@ -49,3 +51,30 @@ fun UiState.moveOf(action: String, next: UiState): LastMove =
     // "libDirect" is a link's, a widget's, and the way out of a book that is still opening.
     if (s("screen") == "reader" && next.s("screen") in listOf("library", "search") && action != "libDirect") LastMove.ToLibrary
     else LastMove.Elsewhere
+
+/** Asks for the page or for something on it: under the closed cover of a finished book there is no page. */
+private val PAGE_COMMANDS = setOf(
+    "turn", "unturn", "jump", "ch", "zone", "zact", "epubSeek", "epubPage", "backpos", "forwardpos", "escape",
+    "bm", "find", "noteNewPage", "split", "noteCiteJump",
+)
+
+/**
+ * The open book has just been finished, and its closed cover stands over the page until it is left.
+ * [by] is what was asked for when the book was being left already, and is what leaving it then does;
+ * [day] is today as the cover's stamp writes it, and [read] how long the book took, where that is known.
+ */
+fun UiState.withBookFinished(day: String, read: BookRead?, by: String = ""): UiState = update(
+    "r.finished" to true, "r.finishedBy" to by, "r.finishedDay" to day,
+    "r.finishedDays" to (read?.days ?: 0), "r.finishedMillis" to (read?.millis ?: 0L),
+    "r.menu" to false, "r.panel" to null, "r.more" to null, "r.goto" to false, "r.exitConfirm" to false,
+    "r.ttsOptions" to false, "r.sel" to null, "r.pen.on" to false, "r.pen.sub" to null,
+)
+
+/** What [action] comes to while the closed cover of a finished book stands on the screen; null when it comes to nothing there. */
+fun UiState.whileFinished(action: String): String? = when {
+    s("screen") != "reader" || !b("r.finished") -> action
+    // Nothing is asked again and nothing under the cover is closed first: every way out leads to the library at once.
+    action == "back" || action == "lib" || action == "exitDocumentConfirm" -> s("r.finishedBy").ifEmpty { "exitDocumentConfirm" }
+    action.substringBefore(':') in PAGE_COMMANDS -> null
+    else -> action
+}

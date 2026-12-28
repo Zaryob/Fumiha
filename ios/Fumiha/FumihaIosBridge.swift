@@ -3078,7 +3078,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             rememberPageRegions()
             persistCurrentBookPosition(from: state)
-            finishBook(state.moveOf(action: action, next: state.reduce(action: action)))
+            // A book finished by leaving it closes first, and is left from there.
+            if finishBook(state.moveOf(action: action, next: state.reduce(action: action)), by: action) { return true }
             controller.reduceAction(action: action)
             keepTabs()
             let nextState = controller.currentState()
@@ -3144,9 +3145,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return true
     }
 
-    /// Marks the open book finished, as the library's own switch does, if `move` is what ends it.
+    /// Marks the open book finished, as the library's own switch does, if `move` is what ends it, and
+    /// closes its cover over the page. `action` is what it was being left with. False where no cover closes.
     @discardableResult
-    private func finishBook(_ move: LastMove) -> Bool {
+    private func finishBook(_ move: LastMove, by action: String = "") -> Bool {
         guard activeOpenedDocument != nil, let book = bookById[activeBookUiId],
               BookFinishKt.bookEnds(move: move, onLastPage: controller.currentState().onLastPage(),
                                     progress: book.progress.map { KotlinInt(value: Int32($0)) }) else { return false }
@@ -3159,6 +3161,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         bookById[activeBookUiId]?.progress = Int(BookFinishKt.BOOK_FINISHED)
         // Of two books side by side the first reader keeps the library.
         (besideOf ?? self).refreshCatalog()
+        guard controller.finishedBookCloses() else { return false }
+        speaker.stop()
+        finishReadingSession()
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        let day = DateFormatter()
+        day.locale = Locale(identifier: language)
+        day.setLocalizedDateFormatFromTemplate("dMMM")
+        controller.closeFinishedBook(day: day.string(from: Date()), read: try? store.database().bookRead(bookId: book.id), by: action)
         return true
     }
 

@@ -1,18 +1,12 @@
 package io.github.zaryob.fumiha.reader
 
-import androidx.compose.ui.draw.drawBehind
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.clothWaves
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.intoEdges
-import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.PI
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -203,44 +197,4 @@ private object AboveTheMiddle : Arrangement.Vertical {
             y += size
         }
     }
-}
-
-/** The weave of the cloth: rows of waves, each lying over the one above it, in the thinnest shade of [thread]. */
-private fun Modifier.clothWaves(thread: Color): Modifier = drawBehind {
-    val wide = 36.dp.toPx()
-    val step = 9.dp.toPx()
-    val line = Stroke(1.dp.toPx())
-    val faint = thread.copy(alpha = 0.16f)
-    val half = wide / 2
-    var row = 0
-    while (row * step < size.height + half) {
-        val y = row * step + half
-        var x = if (row % 2 == 0) 0f else half
-        while (x < size.width + half) {
-            // Only the part of each wave that the two below it leave bare is drawn: an arc over its middle.
-            for (ring in 0..2) {
-                val r = half * (1f - ring * 0.27f)
-                val open = waveOpening(r, half, step)
-                drawArc(faint, 270f - open, open * 2, useCenter = false, topLeft = Offset(x - r, y - r), size = Size(r * 2, r * 2), style = line)
-            }
-            x += wide
-        }
-        row++
-    }
-}
-
-/**
- * How far to each side of its top, in degrees, a ring of radius [r] shows before the wave of radius
- * [reach] under it, half a wave along and one [step] down, covers it.
- */
-private fun waveOpening(r: Float, reach: Float, step: Float): Float {
-    var degrees = 0f
-    while (degrees < 90f) {
-        val turn = degrees * PI.toFloat() / 180f
-        val dx = r * sin(turn) - reach
-        val dy = -r * cos(turn) - step
-        if (dx * dx + dy * dy < reach * reach) break
-        degrees += 3f
-    }
-    return degrees
 }

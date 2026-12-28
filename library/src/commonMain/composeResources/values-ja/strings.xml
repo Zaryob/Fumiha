@@ -164,4 +164,11 @@
     <string name="lib_profile_no_book">まだ本がありません</string>
     <string name="lib_select_first">先に本を選択</string>
     <string name="lib_profile_genre_full">ジャンルは%1$d件までです。追加するには1件削除してください。</string>
+    <plurals name="lib_finish_days">
+        <item quantity="other">%1$d日間</item>
+    </plurals>
+    <string name="lib_finish_hours_minutes">%1$d時間%2$d分</string>
+    <string name="lib_finish_hours">%1$d時間</string>
+    <string name="lib_finish_minutes">%1$d分</string>
+    <string name="lib_finish_read">%1$s、合計%2$sで読みました。</string>
 </resources>

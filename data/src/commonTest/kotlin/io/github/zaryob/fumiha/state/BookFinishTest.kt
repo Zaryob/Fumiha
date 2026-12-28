@@ -1,9 +1,11 @@
 package io.github.zaryob.fumiha.state
 
+import io.github.zaryob.fumiha.data.BookRead
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class BookFinishTest {
@@ -102,5 +104,34 @@ class BookFinishTest {
         assertEquals(LastMove.Elsewhere, move("turn:1"))
         // Going about in the library is no leaving of a book.
         assertEquals(LastMove.Elsewhere, move("lib", state.update("screen" to "notes")))
+    }
+
+    @Test
+    fun aFinishedBookStandsClosedUntilItIsLeft() {
+        val menu = reading(8, 8, "r.menu" to true, "opt.exitConfirm" to true, "r.split" to "text")
+        assertEquals("turn:1", menu.whileFinished("turn:1"))
+        val closed = menu.withBookFinished("26 Ara", BookRead(6, 13_200_000))
+        assertFalse(closed.b("r.menu"))
+        assertEquals("26 Ara", closed.s("r.finishedDay"))
+        assertEquals(6, closed.i("r.finishedDays"))
+        // The page under the cover is not there to be turned.
+        for (action in listOf("turn:1", "turn:-1", "zone:5", "escape", "jump:3")) assertEquals(null, closed.whileFinished(action), action)
+        // Back leads to the library at once, past the notebook beside the page and past the question.
+        for (action in listOf("back", "lib")) {
+            val left = closed.reduce(assertNotNull(closed.whileFinished(action)))
+            assertEquals("library", left.s("screen"), action)
+            assertFalse(left.b("r.finished"))
+        }
+        assertEquals(BackLayer.Book, closed.backLayer())
+    }
+
+    @Test
+    fun aBookFinishedOnItsWayOutIsLeftTheWayThatWasAskedFor() {
+        val closed = reading(8, 8).withBookFinished("26 Ara", read = null, by = "tabclose:1")
+        val left = closed.reduce(assertNotNull(closed.whileFinished("back")))
+        assertEquals("library", left.s("screen"))
+        assertTrue(left.readerTabs().isEmpty())
+        // Opened again it begins without the cover over it.
+        assertFalse(closed.reduce("open:1").b("r.finished"))
     }
 }

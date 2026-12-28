@@ -174,4 +174,12 @@
     <string name="lib_profile_no_book">No book yet</string>
     <string name="lib_select_first">Choose a book first</string>
     <string name="lib_profile_genre_full">No more than %1$d genres. Remove one to add another.</string>
+    <plurals name="lib_finish_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="lib_finish_hours_minutes">%1$d h %2$d min</string>
+    <string name="lib_finish_hours">%1$d h</string>
+    <string name="lib_finish_minutes">%1$d min</string>
+    <string name="lib_finish_read">You read it in %2$s, over %1$s.</string>
 </resources>

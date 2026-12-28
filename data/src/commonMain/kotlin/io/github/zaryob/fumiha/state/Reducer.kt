@@ -697,6 +697,7 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun go(screen: String) {
+        save("r.finished", false)
         save("stack", list("stack") + text("screen"))
         save("screen", screen)
         save("sheet", null)
@@ -712,7 +713,7 @@ internal class Reducer(private var state: UiState) {
         save("lib.shelf", null)
         save("lib.page", 0)
         save("stack", emptyList<String>())
-        mapOf("menu" to false, "panel" to null, "sel" to null, "tts" to false, "err" to false, "exitConfirm" to false)
+        mapOf("menu" to false, "panel" to null, "sel" to null, "tts" to false, "err" to false, "exitConfirm" to false, "finished" to false)
             .forEach { (key, value) -> save("r.$key", value) }
     }
 
@@ -898,6 +899,7 @@ internal class Reducer(private var state: UiState) {
         keepTab(id)
         save("r.err", false)
         save("r.exitConfirm", false)
+        save("r.finished", false)
         save("r.sel", null)
         if (switchingBook) {
             save("r.notes.q", "")
