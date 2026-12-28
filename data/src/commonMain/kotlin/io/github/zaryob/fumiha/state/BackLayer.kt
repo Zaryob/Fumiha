@@ -80,6 +80,10 @@ fun BackLayer.edgeSwipe(innerOver: Boolean?): EdgeSwipe {
     }
 }
 
+/** Whether what Back closes is a question or a choice that rose from the foot of the screen, which a Back gesture draws down again. */
+val BackLayer.closesSheet: Boolean
+    get() = this == BackLayer.FolderQuestion || this == BackLayer.ExitQuestion || this == BackLayer.SpeechOptions
+
 /** What a book's page is marked, cut or read for: each is ended by Back before the book is left. */
 private val PAGE_TASKS = listOf("r.scrap.full", "r.scrap.highlights", "r.pdf.cropSelect", "r.pdf.regionSelect", "r.pdf.select")
 

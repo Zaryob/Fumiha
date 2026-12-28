@@ -141,7 +141,7 @@ internal fun PhoneButtonRow(content: @Composable RowScope.() -> Unit) {
 /** A sheet risen from the foot of the screen, inside a [FootSheet]; a touch anywhere else puts it away. */
 @Composable
 internal fun PhoneNotebookSheet(tag: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    PlatformBackHandler(onBack = close)
+    PlatformBackHandler(showsBeneath = true, onBack = close)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().phoneTap(onClick = close))
         Column(

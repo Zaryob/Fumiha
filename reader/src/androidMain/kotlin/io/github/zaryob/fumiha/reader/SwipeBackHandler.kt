@@ -36,8 +36,8 @@ fun SwipeBackHandler(enabled: Boolean = true, swipe: BackSwipe?, follows: () -> 
             }
 
             override fun handleOnBackProgressed(backEvent: BackEventCompat) {
-                if (swipe == null || refused || backEvent.progress <= 0f && !swipe.active) return
-                if (!swipe.active) {
+                if (swipe == null || refused || backEvent.progress <= 0f && !swipe.underWay) return
+                if (!swipe.underWay) {
                     if (!asked()) {
                         refused = true
                         return

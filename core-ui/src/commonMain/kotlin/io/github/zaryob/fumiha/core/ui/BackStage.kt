@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -53,7 +54,31 @@ class BackSwipe {
     var fromRight by mutableStateOf(false)
         private set
 
+    /** What lies open over the screens that follow this gesture, the last one on top: each has a gesture of its own to follow. */
+    private val over = mutableListOf<BackSwipe>()
+    /** The one of them that follows the gesture under way. */
+    private var follows: BackSwipe? = null
+
+    /** Whether a gesture is under way, whoever follows it. */
+    val underWay: Boolean get() = follows?.underWay ?: active
+
+    /** From now on, and until [close], a gesture is followed by [page] and not by what lies under it. */
+    fun open(page: BackSwipe) {
+        over += page
+    }
+
+    fun close(page: BackSwipe) {
+        over -= page
+        if (follows === page) follows = null
+        page.end()
+    }
+
     fun begin(fromRight: Boolean = false) {
+        end()
+        over.lastOrNull()?.let {
+            follows = it
+            return it.begin(fromRight)
+        }
         this.fromRight = fromRight
         progress = 0f
         lean = 0f
@@ -61,6 +86,7 @@ class BackSwipe {
     }
 
     fun move(progress: Float, lean: Float) {
+        follows?.let { return it.move(progress, lean) }
         if (!active) return
         this.progress = progress.coerceIn(0f, 1f)
         this.lean = lean
@@ -68,12 +94,26 @@ class BackSwipe {
 
     /** The finger is gone, whether Back follows or not. */
     fun end() {
+        follows?.end()
+        follows = null
         active = false
     }
 }
 
 /** The Back gesture the screens drawn here follow, where the platform has one. */
 val LocalBackSwipe = staticCompositionLocalOf<BackSwipe?> { null }
+
+/** The gesture for what is [open] over the screens here, which follows it in their place; null where the platform has none. */
+@Composable
+fun openBackSwipe(open: Boolean): BackSwipe? {
+    val whole = LocalBackSwipe.current ?: return null
+    val own = remember(whole) { BackSwipe() }
+    if (open) DisposableEffect(whole, own) {
+        whole.open(own)
+        onDispose { whole.close(own) }
+    }
+    return own
+}
 
 /** How much of the page's way a finger has gone that [moved] so many dp over a window [width] dp wide. */
 fun backProgress(moved: Float, width: Float): Float =
@@ -275,7 +315,7 @@ fun BackStage(
     stage.update(place, under, swipe, moves)
     LaunchedEffect(stage, swipe?.active == true, stage.shown) { if (swipe?.active != true) stage.fallBack() }
     LaunchedEffect(stage, stage.leaving) { if (stage.leaving != null) stage.leave() }
-    val touched = if (!moves) Modifier else Modifier.pointerInput(stage) {
+    val touched = if (stage.leaving == null) Modifier else Modifier.pointerInput(stage) {
         awaitPointerEventScope {
             while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) stage.stop()
         }

@@ -101,6 +101,7 @@ import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.backLeavesBook
 import io.github.zaryob.fumiha.state.changesScreen
+import io.github.zaryob.fumiha.state.closesSheet
 import io.github.zaryob.fumiha.state.closesOnly
 import io.github.zaryob.fumiha.state.draftsLeftBy
 import io.github.zaryob.fumiha.state.draftsPutAway
@@ -1168,13 +1169,13 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
 
     /** The finger has come [x] points in from the edge and [y] down, over a view [width] points wide. */
     fun edgeBackMoved(x: Double, y: Double, width: Double) {
-        if (!backSwipe.active) {
+        if (!backSwipe.underWay) {
             when (edgeSwipeNow()) {
                 // A page inside the screen that shows nothing of what it lies on closes where it lies.
                 EdgeSwipe.InnerPage -> if (innerBacks.top?.showsBeneath != true) return
                 EdgeSwipe.Layer -> if (voices != null) return
                     else if (backLeavesBook()) pictureLeftPages()
-                    else if (!backLayerNow().changesScreen) return
+                    else if (!backLayerNow().let { it.changesScreen || it.closesSheet }) return
                 EdgeSwipe.Nothing -> return
             }
             backSwipe.begin()
@@ -2044,6 +2045,7 @@ private fun FumihaIosAppRoot(
             io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
             LocalCatalogCovers provides covers,
             LocalProfilePhoto provides profilePhoto,
+            io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides controller.backSwipe,
             LocalNotebookPane provides { mod, placement ->
                 val besideNotebook = controller.notebookBeside
                 val beneath = io.github.zaryob.fumiha.library.LocalStateBeneath.current
@@ -2149,17 +2151,13 @@ private fun FumihaIosAppRoot(
                             } else null,
                         )
                     }
-                    else -> CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides controller.backSwipe) {
-                        PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
-                    }
+                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
                 }
                 // Until its first page is drawn a flowing book is an empty sheet: its cover stands there with the way out.
                 if (opening != null) CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalDispatch provides { controller.giveUpOpening() }) {
                     io.github.zaryob.fumiha.reader.OpeningScreen(opening, Modifier.consumeBackgroundTaps())
                 } else if (awaited) io.github.zaryob.fumiha.reader.OpeningScreen(state, Modifier.consumeBackgroundTaps())
-                CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides controller.backSwipe) {
-                    io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
-                }
+                io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
                 io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                 io.github.zaryob.fumiha.library.SyncOfferDialog(state, controller.syncOfferGate)
                 front.voices?.let {

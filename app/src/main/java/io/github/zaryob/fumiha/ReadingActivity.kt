@@ -161,6 +161,7 @@ import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.changesScreen
 import io.github.zaryob.fumiha.state.ReaderShortcut
+import io.github.zaryob.fumiha.state.closesSheet
 import io.github.zaryob.fumiha.state.readerShortcutAction
 import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.DemoStroke
@@ -557,7 +558,7 @@ class ReadingActivity : FragmentActivity() {
             io.github.zaryob.fumiha.reader.SwipeBackHandler(
                 enabled = model.backLayer() != io.github.zaryob.fumiha.state.BackLayer.Leave,
                 swipe = backSwipe,
-                follows = { model.backLayer().changesScreen || model.backLeavesBook() },
+                follows = { model.backLayer().let { it.changesScreen || it.closesSheet } || model.backLeavesBook() },
             ) { dispatch("back") }
             val overlayBounds = remember { mutableStateMapOf<String, BooxRect>() }
             val refreshDocument = model.document.takeIf { state.s("screen") == "reader" }
@@ -676,6 +677,7 @@ class ReadingActivity : FragmentActivity() {
                             NotebookPairPane(primary, besideNotebook, modifier, ::dispatchOnNotebook)
                         } else ScrapbookPane(reader, reader.state, placement, modifier, ::dispatch)
                     },
+                    io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides backSwipe,
                     LocalNativeStylusInput provides nativeStylusActive,
                     io.github.zaryob.fumiha.reader.LocalFingerBesidePen provides fingerBesidePen(state),
                     io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
@@ -828,16 +830,13 @@ class ReadingActivity : FragmentActivity() {
                                 CompositionLocalProvider(
                                     LocalCatalogCovers provides covers,
                                     LocalProfilePhoto provides profilePhoto,
-                                    io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides backSwipe,
                                 ) {
                                     PrototypeLibrary(state)
                                 }
                             }
                         }
                         io.github.zaryob.fumiha.reader.HeldPageOverlay(primary.state, primary.heldPage) { primary.heldPage = null }
-                        CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides backSwipe) {
-                            io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
-                        }
+                        io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                         io.github.zaryob.fumiha.library.SyncOfferDialog(state, primary.syncOfferGate)
                         val dragQuote = primary.activeScrapDragQuote()

@@ -105,8 +105,13 @@ class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer
     internal var at = Offset.Zero
     internal var veil: Color? = null
 
+    /** The Back gesture that draws the panel down, and how much of its way is left while the panel comes back up from there. */
+    internal var swipe: BackSwipe? = null
+    internal var kept by mutableFloatStateOf(0f)
+    private val drawnDown: Float get() = swipe?.let { drawnDown(it.progress, if (it.active) 1f else kept) } ?: 0f
+
     /** How far below its place the panel in view is drawn, as a share of its whole way. */
-    internal val comingDown: Float get() = riseFrom * (1f - FootMotion.risen(riseMs))
+    internal val comingDown: Float get() = maxOf(riseFrom * (1f - FootMotion.risen(riseMs)), drawnDown)
 
     /** The same of the panel that is leaving. */
     internal fun goneDown(panel: Gone): Float = panel.from + (1f - panel.from) * FootMotion.left(leaveMs)
@@ -134,6 +139,7 @@ class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer
             drawn = false
             veil = null
         } else gone = null
+        kept = 0f
         riseFrom = turnsBack ?: 1f
         riseMs = if (move.comes) 0f else FootMotion.END.toFloat()
         leaveMs = 0f
@@ -192,6 +198,20 @@ fun rememberFootPanel(level: Int, moves: Boolean = true): FootPanel {
     return panel
 }
 
+/** How far down a finger [progress] of its way has a panel, of the way it goes to be gone, with [kept] of that left after it let go. */
+internal fun drawnDown(progress: Float, kept: Float): Float = 0.5f * progress * kept
+
+/** Lets the panel follow a Back gesture down while it is [open] and Back would close it. */
+@Composable
+fun FootPanel.FollowsBack(open: Boolean) {
+    val swipe = openBackSwipe(open && LocalMotion.current)
+    this.swipe = swipe
+    LaunchedEffect(this, swipe?.active == true) {
+        if (swipe?.active == true) kept = 1f
+        else if (kept > 0f) animate(kept, 0f, animationSpec = tween(Motion.SHORT, easing = Motion.Enter)) { left, _ -> kept = left }
+    }
+}
+
 /** What is on its way out, drawn [under] the panel that takes its place or over the page it uncovers. It takes no touch. */
 @Composable
 fun FootPanel.Leaving(under: Boolean) {
@@ -214,6 +234,7 @@ fun FootPanel.Leaving(under: Boolean) {
 @Composable
 fun FootSheet(open: Boolean, content: @Composable () -> Unit) {
     val panel = rememberFootPanel(if (open) FootLevel.SHEET else FootLevel.NONE)
+    panel.FollowsBack(open)
     if (open) CompositionLocalProvider(LocalFootPanel provides panel, content = content)
     panel.Leaving(under = false)
 }

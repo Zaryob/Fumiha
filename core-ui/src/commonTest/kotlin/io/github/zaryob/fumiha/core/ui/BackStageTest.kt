@@ -124,4 +124,37 @@ class BackStageTest {
         stage.show(library, null, moves = false)
         assertNull(stage.leaving)
     }
+
+    @Test fun aGestureIsFollowedByWhatWasOpenedLast() {
+        val screens = BackSwipe()
+        val page = BackSwipe()
+        val sheet = BackSwipe()
+        screens.open(page)
+        screens.open(sheet)
+        screens.begin()
+        screens.move(0.5f, 0f)
+        assertTrue(screens.underWay)
+        assertFalse(screens.active)
+        assertFalse(page.active)
+        assertEquals(0.5f, sheet.progress)
+        screens.end()
+        assertFalse(sheet.active)
+        assertFalse(screens.underWay)
+        screens.close(sheet)
+        screens.begin()
+        assertTrue(page.active)
+        // Closed under the finger, it lets go of it.
+        screens.close(page)
+        assertFalse(page.active)
+        assertFalse(screens.underWay)
+        screens.begin()
+        assertTrue(screens.active)
+    }
+
+    @Test fun aSheetIsDrawnDownWithTheFingerAndComesBackUp() {
+        assertEquals(0f, drawnDown(0f, 1f))
+        assertEquals(0.5f, drawnDown(1f, 1f))
+        assertEquals(0.25f, drawnDown(1f, 0.5f))
+        assertEquals(0f, drawnDown(1f, 0f))
+    }
 }
