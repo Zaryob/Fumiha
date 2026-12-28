@@ -13,6 +13,10 @@ fun touchZonePreset(preset: String, leftHand: Boolean, custom: List<String> = em
     return if (leftHand) mirrorTouchZones(rightHand) else rightHand
 }
 
+/** Where a layout of the reader's own starts, and what its picture shows until there is one: the classic one with a bookmark in the last corner. */
+fun touchZoneExample(leftHand: Boolean): List<String> =
+    touchZonePreset("custom", leftHand, touchZonePreset("classic", false).toMutableList().also { it[8] = "bm" })
+
 fun touchZoneIndex(xFraction: Float, yFraction: Float): Int {
     val column = (xFraction.coerceIn(0f, 1f) * 3).toInt().coerceAtMost(2)
     val row = (yFraction.coerceIn(0f, 1f) * 3).toInt().coerceAtMost(2)

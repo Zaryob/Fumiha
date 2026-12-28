@@ -75,6 +75,7 @@ import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.touchZoneExample
 import io.github.zaryob.fumiha.state.touchZonePreset
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -102,7 +103,6 @@ internal val zoneSigns = linkedMapOf(
 private val zoneLayouts = listOf("classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel")
 
 /** What the picture of the reader's own layout shows until there is one: the classic one with a corner changed. */
-private val customExample = touchZonePreset("classic", false).toMutableList().also { it[8] = "bm" }.toList()
 
 /** The nine zones as the areas they make: neighbours, beside or under each other, that do the same. */
 internal fun zoneAreas(zones: List<String>): List<List<Int>> {
@@ -248,7 +248,7 @@ private fun ZoneMap(
 private fun layoutZones(state: UiState, key: String, zones: List<String>): List<String> = when {
     key != "custom" -> touchZonePreset(key, state.leftHand)
     state.s("zp") == "custom" -> zones
-    else -> touchZonePreset("custom", state.leftHand, customExample)
+    else -> touchZoneExample(state.leftHand)
 }
 
 @Composable
@@ -359,7 +359,7 @@ private fun PhoneZoneActions(zones: List<String>, selected: Int) = Column(Modifi
                 Icon(sign, Modifier.size(23.dp), Ink)
                 Text(zoneActionName(key, phone = true), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
                     fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, fontFamily = UiFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (chosen) Icon("check", Modifier.size(22.dp), Ink)
+                if (chosen) Icon("done", Modifier.size(22.dp), Ink)
             }
         }
     }

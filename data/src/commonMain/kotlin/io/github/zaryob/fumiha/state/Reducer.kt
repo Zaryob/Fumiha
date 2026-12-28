@@ -1168,6 +1168,7 @@ internal class Reducer(private var state: UiState) {
 
     private fun put(path: String, newValue: Any?) {
         val oldLeft = left
+        val oldPreset = text("zp")
         val value = if (path == "r.page" && newValue is Number) {
             newValue.toDouble().roundToInt().coerceIn(1, state.document.pages).also {
                 if (abs(it - page) > 1) save("r.prev", page)
@@ -1207,8 +1208,10 @@ internal class Reducer(private var state: UiState) {
             "hand", "zp" -> {
                 val custom = list("zones").filterIsInstance<String>()
                 val preset = text("zp")
+                // Choosing one's own layout from a ready-made one starts at the layout its picture shows.
                 val zones = if (preset == "custom") {
-                    if (left != oldLeft) mirrorTouchZones(custom) else custom
+                    if (path == "zp" && oldPreset != "custom") touchZoneExample(left)
+                    else if (left != oldLeft) mirrorTouchZones(custom) else custom
                 } else touchZonePreset(preset, left)
                 save("zones", zones)
                 save("zsel", null)

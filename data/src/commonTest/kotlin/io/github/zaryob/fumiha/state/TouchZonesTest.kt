@@ -34,6 +34,15 @@ class TouchZonesTest {
         assertEquals(custom, mirrorTouchZones(mirrored))
     }
 
+    @Test fun aLayoutOfOnesOwnStartsAtTheOneItsPictureShows() {
+        val own = initialCatalogState().reduce("set:zp:all").reduce("set:zp:custom")
+        assertEquals(touchZoneExample(false), own.strings("zones"))
+        // Chosen again, or with the other hand, it stays the reader's.
+        val changed = own.reduce("zsel:0").reduce("zset:refresh")
+        assertEquals("refresh", changed.reduce("set:zp:custom").strings("zones")[0])
+        assertEquals("refresh", changed.reduce("set:hand:left").strings("zones")[2])
+    }
+
     @Test fun rightToLeftBookTurnsForwardOnTheLeft() {
         val book = initialCatalogState().update("r.rtl" to true)
         assertEquals("next", book.readerZones()[touchZoneIndex(0.1f, 0.5f)])
