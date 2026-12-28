@@ -89,25 +89,23 @@ fun Modifier.appearSoftly(rise: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
 
 /**
  * How a new page comes in when [page] changes: "slide", the page that was read sliding off the one
- * under it, or "curl", the page rolled over as a sheet of paper is, or nothing at all. What moves is a
- * picture of the page that was read, taken as a finger touches it or once it has rested: moving the
- * page itself, a web view in an EPUB, made the turn stutter on a mid-range phone, and an edge swept
- * over the new page after it had come was only a dark bar crossing it. Without a picture the new page
- * is simply there. [rightToLeft] books turn the other way.
+ * under it, or nothing at all; a page that curls is a [PageCurl]. What moves is a picture of the page
+ * that was read, taken as a finger touches it or once it has rested: moving the page itself, a web
+ * view in an EPUB, made the turn stutter on a mid-range phone, and an edge swept over the new page
+ * after it had come was only a dark bar crossing it. Without a picture the new page is simply there.
+ * [rightToLeft] books turn the other way.
  */
 @Composable
 fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier {
-    if (!LocalMotion.current || style !in setOf("slide", "curl")) return this
+    if (!LocalMotion.current || style != "slide") return this
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val turn = androidx.compose.runtime.remember { PageTurn(page) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (turn.page != page) {
         turn.forward = (page > turn.page) != rightToLeft
-        turn.back = page < turn.page
-        turn.coming = null
         turn.page = page
         // The old page covers the new one from the first frame on, before its words change under it.
-        turn.leaving = turn.picture?.also { turn.paper = paperOf(it) }
+        turn.leaving = turn.picture
         turn.held = true
         turn.picture = null
     }
@@ -117,11 +115,8 @@ fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier 
             turn.held = false
             // The old page holds still while the new one is drawn, which is the heavy part.
             kotlinx.coroutines.delay(PAGE_DRAW_MS)
-            // Going back, the page before comes down over the one that was read: it needs a picture too.
-            if (style == "curl" && turn.back) turn.coming = turn.pictureOf(layer)
-            turn.progress.animateTo(1f, tween(if (style == "curl") Motion.LONG else Motion.MEDIUM, easing = Motion.Standard))
+            turn.progress.animateTo(1f, tween(Motion.MEDIUM, easing = Motion.Standard))
             turn.leaving = null
-            turn.coming = null
         }
         kotlinx.coroutines.delay(PAGE_REST_MS)
         turn.take(layer)
@@ -141,17 +136,6 @@ fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier 
         val old = turn.leaving ?: return@drawWithContent
         val p = if (turn.held) 0f else turn.progress.value
         val forward = turn.forward
-        if (style == "curl") {
-            val coming = turn.coming
-            if (coming != null) {
-                drawImage(old)
-                drawRolledPage(coming, 1f - p, boundLeft = !rightToLeft, turn.paper)
-            } else if (turn.back) {
-                // Its picture is still being taken, or could not be.
-                if (p == 0f) drawImage(old) else drawRolledPage(old, p, boundLeft = rightToLeft, turn.paper)
-            } else drawRolledPage(old, p, boundLeft = !rightToLeft, turn.paper)
-            return@drawWithContent
-        }
         val shift = size.width * p * if (forward) -1f else 1f
         val left = if (forward) 0f else shift
         val right = if (forward) size.width + shift else size.width
@@ -177,11 +161,6 @@ fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier 
 private class PageTurn(var page: Int) {
     val progress = androidx.compose.animation.core.Animatable(1f)
     var forward = true
-    /** To an earlier page of the book, whichever way that lies. */
-    var back = false
-    /** The page gone back to, which comes down over the one that was read. */
-    var coming by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
-    var paper = Color.White
     /** The leaving page has not begun to move. */
     var held = false
     var picture: androidx.compose.ui.graphics.ImageBitmap? = null

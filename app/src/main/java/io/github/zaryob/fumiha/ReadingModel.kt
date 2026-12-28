@@ -1656,7 +1656,7 @@ internal class ReadingModel(
                     if (jumpEpub(epub, place)) state = state.update("r.menu" to false, "r.panel" to null, "r.goto" to false)
                 } else navigate("epubSeek:${io.github.zaryob.fumiha.reader.typedPageShare(page, state.document.pages)}")
             }
-            "turn", "jump", "ch", "backpos", "forwardpos", "bookmarkGo", "epubSeek" -> navigate(action)
+            "turn", "unturn", "jump", "ch", "backpos", "forwardpos", "bookmarkGo", "epubSeek" -> navigate(action)
             "bookMap" -> showBookMap()
             "closeBookMap" -> bookMap = null
             "bookMapEntry" -> payload.toIntOrNull()?.let { bookMap?.entries?.getOrNull(it) }?.let(::jumpFromMap)
@@ -3600,7 +3600,7 @@ internal class ReadingModel(
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
                     "r.epub" to (opened is EpubDocument),
-                    "r.rtl" to rightToLeft(opened), "r.turned" to (if (opened is EpubDocument) 0 else null),
+                    "r.rtl" to rightToLeft(opened), "r.turned" to (if (opened is EpubDocument) 0 else null), "r.turnAsked" to null,
                     "r.flowChoice" to ((opened as? EpubDocument)?.flowChoice == true),
                     // The pace is taken once, as the book opens: time spent in it over how much of it has been seen.
                     "r.paceMs" to pace?.first,
@@ -3720,9 +3720,13 @@ internal class ReadingModel(
         pdfSelectionJob?.cancel()
         val command = action.substringBefore(':')
         if (command == "backpos" || command == "forwardpos") return retrace(forward = command == "forwardpos")
+        // A page let go of before it was over: an EPUB turns back the way it came, and any other book has
+        // the page it was on, which a turn back need not reach where two pages are in view.
+        val unturned = action.takeIf { command == "unturn" }?.split(':')?.getOrNull(1)?.toIntOrNull()
+        if (unturned != null && document is EpubDocument) return navigate("turn:${-(action.substringAfterLast(':').toIntOrNull() ?: return)}")
         val delta = action.substringAfterLast(':').toIntOrNull() ?: 0
         val seeking = command == "epubSeek" || command == "set"
-        val jumping = command != "turn" && !following
+        val jumping = command != "turn" && unturned == null && !following
         val epub = document as? EpubDocument
         if (epub != null) {
             val navigator = epubNavigator ?: return
@@ -3734,8 +3738,11 @@ internal class ReadingModel(
                     voiceMove = voice
                     val moved = when {
                         epub.vertical -> {
+                            state = state.update("r.turnAsked" to "asked")
                             viewModelScope.launch {
-                                if (!navigator.turnVerticalPage(forward = delta > 0) { place -> onEpubPosition(epub, place) }) {
+                                val came = navigator.turnVerticalPage(forward = delta > 0) { place -> onEpubPosition(epub, place) }
+                                state = state.update("r.turnAsked" to if (came) "came" else "none")
+                                if (!came) {
                                     personMove = false
                                     voiceMove = false
                                 }
@@ -3781,6 +3788,7 @@ internal class ReadingModel(
             val page = state.i("r.page")
             val navigation = when {
                 command == "bookmarkGo" -> "jump:$delta"
+                unturned != null -> "jump:$unturned"
                 // A voice reads one page after the other; a hand turns the two that are in view.
                 command == "turn" && state.pdfSpread() -> {
                     if (delta > 0 && page >= state.document.pages - 1) return
@@ -3816,7 +3824,7 @@ internal class ReadingModel(
                     (pagedVisualPages!!.indexOfFirst { targetOffset <= it.last }.takeIf { it >= 0 } ?: pagedVisualPages!!.lastIndex) + 1
                 } else delta
                 "jump:$resolvedPage"
-            } else action
+            } else if (unturned != null) "jump:$unturned" else action
             val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
             if (jumping) leavePlace(seeking = seeking)

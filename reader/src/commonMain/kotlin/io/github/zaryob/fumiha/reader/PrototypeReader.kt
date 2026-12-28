@@ -136,6 +136,10 @@ import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.CurlPart
+import io.github.zaryob.fumiha.core.ui.PageCurlSheet
+import io.github.zaryob.fumiha.core.ui.curlDrags
+import io.github.zaryob.fumiha.core.ui.curlPart
 import io.github.zaryob.fumiha.core.ui.pageTurn
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.motionSpec
@@ -286,14 +290,16 @@ internal fun ReaderBookPane(
     val documentSurface = if (live) {
         pageSurface.padding(bottom = pageFooter + if (cropping) CROP_SHEET_ROOM else 0.dp)
     } else pageSurface
-    if (pageContent != null) pageContent(
-        documentSurface.registerOverlayBounds(inkBounds)
-            // Where a chapter is one page of the book, "r.turns" counts the turns made inside it.
-            // An EPUB on Android says where it is only after its page has turned; its turns are counted as they are made.
-            .pageTurn(if (state.value("r.turned") != null) state.i("r.turned") else state.i("r.page") + state.i("r.turns"), if (LocalPageTurnsItself.current) "none" else state.s("r.turnAnim", "none"), state.b("r.rtl"))
-            // Inside the turn, so that a bookmarked page takes its ribbon with it.
-            .pageRibbon(state),
-    )
+    val curl = rememberReaderCurl(state, book.fixed, penOut || sharedPenOut)
+    if (pageContent != null) CompositionLocalProvider(LocalPageCurl provides curl) {
+        pageContent(
+            documentSurface.registerOverlayBounds(inkBounds)
+                .pageTurn(state.turnKey(), if (LocalPageTurnsItself.current) "none" else state.s("r.turnAnim", "none"), state.b("r.rtl"))
+                // Inside the turn, so that a bookmarked page takes its ribbon with it.
+                .pageRibbon(state)
+                .curlPart(curl, CurlPart.PAGE),
+        )
+    }
     else if (flow) FlowPage(state, pageSurface.pageRibbon(state), onMarks = { marks = it })
     else FixedPage(state, book, livePan, pageSurface.pageRibbon(state))
     val notebookPen = LocalNotebookPen.current
@@ -426,7 +432,7 @@ internal fun ReaderBookPane(
                     dispatch("reader:select:${start.x}:${start.y}:${at.x}:${at.y}")
                 }
             }
-        } else Modifier)
+        } else Modifier).then(if (curl != null && !menu) Modifier.curlDrags(curl) else Modifier)
         ZoneSemantics(state, zones)
     }
     val activeBoxStart = drawBoxStart
@@ -457,7 +463,8 @@ internal fun ReaderBookPane(
         (bookPen || sharedPen || state.ink().isNotEmpty() || state.carriedInk().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
         InkLayer(
             state,
-            if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(),
+            // The writing on a page goes with it when it turns; with the pen out it stays the pen's alone.
+            if (live) documentSurface.clipToBounds().curlPart(curl.takeUnless { bookPen || sharedPen }, CurlPart.INK) else Modifier.fillMaxSize(),
             // Beside a notebook the open panel is the notebook bar's: the tap folds that one.
             onFingerTap = fingerTapWithPen(
                 fingerWrites, state.penToolsOpen() || notebookPanelOpen,
@@ -467,6 +474,7 @@ internal fun ReaderBookPane(
             bookPen = bookPen,
         )
     }
+    if (curl != null) PageCurlSheet(curl, documentSurface.clipToBounds())
 }
 
 @Composable

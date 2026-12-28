@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import androidx.compose.ui.geometry.Offset
+import io.github.zaryob.fumiha.core.ui.PageCurl
 import kotlin.math.abs
 
 /**
@@ -45,6 +47,9 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     /** Whether a swipe may turn the page now: not while a selection or a tool holds the page. */
     var swipeAllowed: () -> Boolean = { true }
 
+    /** The sheet the page is while it is turned as paper: it follows a drag, and settles by itself how that ends. */
+    var curl: PageCurl? = null
+
     /** Whether [x] lies beside the page, where it is drawn to the side: the chapter's own view takes no touch there. */
     var besidePage: (x: Float) -> Boolean = { false }
 
@@ -60,6 +65,33 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     private var swiping = false
     private var stylus = false
     private var beside = false
+    /** The page has gone along with this drag, so its end is no swipe. */
+    private var curling = false
+
+    /** Hands a drag that has just been judged a swipe to the page, if it curls. */
+    private fun pull(ev: MotionEvent) {
+        curling = curl?.grab(Offset(downX, downY), Offset(ev.x, ev.y), ev.eventTime, height.toFloat()) == true
+    }
+
+    /** Moves the page with the finger, or lets go of it. True while the drag is the page's. */
+    private fun curled(ev: MotionEvent): Boolean {
+        if (!curling) return false
+        when {
+            ev.actionMasked == MotionEvent.ACTION_UP -> curl?.release(ev.eventTime)
+            ev.actionMasked == MotionEvent.ACTION_CANCEL || ev.pointerCount > 1 -> curl?.letFall()
+            else -> {
+                curl?.move(Offset(ev.x, ev.y), ev.eventTime)
+                return true
+            }
+        }
+        curling = false
+        swiping = false
+        // The rest of a touch that lost its page is nobody's.
+        spent = ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL
+        return true
+    }
+
+    private var spent = false
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -68,9 +100,13 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
                 downY = ev.y
                 downAt = ev.eventTime
                 swiping = false
+                spent = false
+                if (curling) curl?.letFall()
+                curling = false
                 val tool = ev.getToolType(0)
                 stylus = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
                 beside = !stylus && besidePage(ev.x)
+                if (!stylus) curl?.touched()
                 if (beside) return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -82,6 +118,7 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
                         dx = ev.x - downX, dy = ev.y - downY, slop = slop.toFloat(),
                         heldMs = ev.eventTime - downAt, longPressMs = longPressMs,
                     ) != 0
+                    if (swiping) pull(ev)
                 }
             }
         }
@@ -90,6 +127,7 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (stylus) return false
+        if (spent || curled(ev)) return true
         if (beside) return touchBeside(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_UP -> {
@@ -112,6 +150,11 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     /** A finger that came down beside the page swipes and taps as it does on the page. */
     private fun touchBeside(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> if (ev.pointerCount == 1 && !swiping && swipeAllowed() && swipeDirection(
+                    ev.x - downX, ev.y - downY, slop.toFloat(), ev.eventTime - downAt, longPressMs) != 0) {
+                swiping = true
+                pull(ev)
+            }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> beside = false
             MotionEvent.ACTION_UP -> {
                 beside = false

@@ -2729,6 +2729,8 @@ class ReadingActivity : FragmentActivity() {
             model.keepEpubLetter(document, view, epubSize.width, epubSize.height)
         }
         val host = container ?: return
+        val curl = io.github.zaryob.fumiha.reader.LocalPageCurl.current
+        androidx.compose.runtime.SideEffect { host.curl = curl }
         DisposableEffect(host, model) {
             epubHosts[model] = host
             onDispose { epubHosts.remove(model, host) }
