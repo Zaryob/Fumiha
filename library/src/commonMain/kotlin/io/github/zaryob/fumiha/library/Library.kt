@@ -128,6 +128,7 @@ import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.state.notebookAreaColour
 import io.github.zaryob.fumiha.state.notebookCover
+import io.github.zaryob.fumiha.state.removedNotebook
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
@@ -234,8 +235,9 @@ private fun FumihaRailShell(
         val beside = tab != null && phoneLibraryOnSide()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             content(Modifier.fillMaxSize().then(if (beside) Modifier.besideHomeBar() else Modifier))
-            // The library's own pages have a place for it; on the others it stands over the bar just the same.
-            if (tab != null && screen != "library") PhoneRemovedNotice(
+            // The library's own pages have a place for it; on the others it stands over the bar just the same,
+            // where a notebook deleted since does not have that place.
+            if (tab != null && screen != "library" && (screen != "notes" || state.removedNotebook() == null)) PhoneRemovedNotice(
                 state, Modifier.align(Alignment.BottomCenter).then(if (beside) Modifier.besideHomeBar() else Modifier).padding(bottom = 8.dp))
             if (tab != null && beside) PhoneSideHomeBar(tab, Modifier.align(homeBarEdge()))
         }

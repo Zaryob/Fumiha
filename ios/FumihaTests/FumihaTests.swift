@@ -3649,6 +3649,15 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(bridge.controller.currentState().deletedNotebooks().first?.id, nbId)
         bridge.controller.dispatch(action: "noteRestore:\(nbId)")
         XCTAssertTrue(bridge.controller.currentState().studyNotebooks().contains(where: { $0.id == nbId }))
+        XCTAssertNil(bridge.controller.currentState().removedNotebook())
+
+        // Put back right after it was deleted, it keeps its own time and with it its place in the list.
+        let changedAt = bridge.controller.currentState().studyNotebooks().first(where: { $0.id == nbId })?.updatedAt
+        bridge.controller.dispatch(action: "noteDelete:\(nbId)")
+        XCTAssertEqual(bridge.controller.currentState().removedNotebook()?.id, nbId)
+        bridge.controller.dispatch(action: "notePutBack")
+        XCTAssertNil(bridge.controller.currentState().removedNotebook())
+        XCTAssertEqual(bridge.controller.currentState().studyNotebooks().first(where: { $0.id == nbId })?.updatedAt, changedAt)
         bridge.controller.dispatch(action: "noteDelete:\(nbId)")
         bridge.controller.dispatch(action: "notePurge:\(nbId)")
         XCTAssertFalse(bridge.controller.currentState().deletedNotebooks().contains(where: { $0.id == nbId }))

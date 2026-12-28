@@ -454,6 +454,11 @@ class LibraryRepository private constructor(private val context: Context) {
         mutex.withLock { database.binStudyNotebook(notebookId, if (binned) System.currentTimeMillis() else null) }
     }
 
+    /** Takes back a deletion made a moment ago; see [io.github.zaryob.fumiha.state.notebookBackTime] for [updatedAt]. */
+    internal suspend fun putStudyNotebookBack(notebookId: String, updatedAt: Long) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.putStudyNotebookBack(notebookId, updatedAt) }
+    }
+
     internal suspend fun binnedStudyNotebooks(): List<StudyNotebook> = withContext(Dispatchers.IO) {
         mutex.withLock {
             database.emptyNotebookBin(System.currentTimeMillis() - NOTEBOOK_BIN_DAYS * 86_400_000L)

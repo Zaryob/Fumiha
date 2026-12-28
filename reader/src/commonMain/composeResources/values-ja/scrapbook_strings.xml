@@ -131,6 +131,7 @@
     <string name="scrap_name_clear">名前を消す</string>
     <string name="scrap_cover_change">表紙を変える</string>
     <string name="scrap_delete_keeps">削除したノートに%1$d日間残ります</string>
+    <string name="scrap_deleted_named">「%1$s」を削除しました。削除したノートに%2$d日間残ります</string>
     <string name="scrap_paper_recent">最近</string>
     <string name="scrap_paper_where">どこに使いますか？</string>
     <string name="scrap_orientation">向き</string>

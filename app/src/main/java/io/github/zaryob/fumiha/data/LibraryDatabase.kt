@@ -969,6 +969,15 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         update("study_notebooks", values, "id = ?", arrayOf(notebookId))
     }
 
+    /** Takes a notebook back out of the deleted ones, last changed at [updatedAt]. */
+    fun putStudyNotebookBack(notebookId: String, updatedAt: Long) = writableDatabase.transaction {
+        val values = ContentValues().apply {
+            put("deleted_at", 0L)
+            put("updated_at", updatedAt)
+        }
+        update("study_notebooks", values, "id = ?", arrayOf(notebookId))
+    }
+
     fun binnedStudyNotebooks(): List<StudyNotebook> = readableDatabase.readStudyNotebooks(binned = true)
 
     /** Removes for good what was deleted before [before]. */

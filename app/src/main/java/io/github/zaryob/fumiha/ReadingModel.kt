@@ -7,7 +7,13 @@ import io.github.zaryob.fumiha.state.translationAwaits
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.REMOVED_BOOKS_MS
 import io.github.zaryob.fumiha.state.puttingBack
+import io.github.zaryob.fumiha.state.REMOVED_NOTEBOOK_MS
+import io.github.zaryob.fumiha.state.notebookBackTime
+import io.github.zaryob.fumiha.state.offeringNotebook
+import io.github.zaryob.fumiha.state.puttingNotebookBack
 import io.github.zaryob.fumiha.state.removedBooks
+import io.github.zaryob.fumiha.state.removedNotebook
+import io.github.zaryob.fumiha.state.withoutNotebookOffer
 import io.github.zaryob.fumiha.state.removing
 import io.github.zaryob.fumiha.state.placeOfScreen
 import io.github.zaryob.fumiha.state.BOOK_FINISHED
@@ -2191,6 +2197,7 @@ internal class ReadingModel(
             "noteDelete" -> {
                 val targetId = payload.trim()
                 if (targetId.isNotEmpty()) {
+                    val before = state
                     // It can be brought back for a while, so what was just written goes with it.
                     if (scrapbook.notebookId == targetId) scrapbook.close()
                     reduce(action)
@@ -2198,21 +2205,27 @@ internal class ReadingModel(
                     val lastOne = state.studyNotebooks().isEmpty()
                     write {
                         scrapbook.awaitWrites()
+                        val changedAt = repository.studyNotebooks().firstOrNull { it.id == targetId }?.updatedAt
+                        removedNotebookTimes = changedAt?.let { it to System.currentTimeMillis() }
                         repository.binStudyNotebook(targetId, binned = true)
                         loadNotebookBin()
                         if (!lastOne) refreshStudyNotebooks(nextId)
                     }
                     // The last notebook gone, a new one opens, ready to write in.
                     if (lastOne) openFreshNotebook()
+                    offerNotebookBack(targetId, before)
                 }
             }
+            io.github.zaryob.fumiha.reader.NOTEBOOK_PUT_BACK -> putNotebookBack()
             "noteRestore" -> write {
+                state = state.withoutNotebookOffer(payload)
                 repository.binStudyNotebook(payload, binned = false)
                 loadNotebookBin()
                 refreshStudyNotebooks(state.s("notes.active").ifEmpty { null })
                 loadNotebookPreviews()
             }
             "notePurge" -> {
+                state = state.withoutNotebookOffer(payload)
                 scrapbook.forget(payload)
                 write {
                     // The pages of a PDF made into this notebook are of no use once it is gone.
@@ -8162,6 +8175,38 @@ internal class ReadingModel(
         removedBooksTimer?.cancel()
         state = state.puttingBack(removed)
         write { repository.unhide(books) }
+    }
+
+    private var removedNotebookTimer: Job? = null
+
+    /** When the notebook deleted last had been changed, and when it was deleted. */
+    private var removedNotebookTimes: Pair<Long, Long>? = null
+
+    /** Offers for a while to put back the notebook [id], deleted in the state [before]. */
+    private fun offerNotebookBack(id: String, before: UiState) {
+        removedNotebookTimer?.cancel()
+        state = state.offeringNotebook(id, before)
+        removedNotebookTimer = viewModelScope.launch {
+            delay(REMOVED_NOTEBOOK_MS)
+            state = state.update("notes.removed" to null)
+        }
+    }
+
+    private fun putNotebookBack() {
+        val removed = state.removedNotebook() ?: return
+        removedNotebookTimer?.cancel()
+        // What was written meanwhile on the page in sight is kept, as when the list is opened from it.
+        scrapbook.finishEditing()
+        scrapbook.flush()
+        state = state.puttingNotebookBack(removed)
+        write {
+            val now = System.currentTimeMillis()
+            val (changedAt, deletedAt) = removedNotebookTimes ?: (now to now)
+            repository.putStudyNotebookBack(removed.id, notebookBackTime(changedAt, deletedAt, drive.lastSync, driveWork?.isActive == true, now))
+            loadNotebookBin()
+            refreshStudyNotebooks(state.s("notes.active").ifEmpty { null })
+            loadNotebookPreviews()
+        }
     }
 
     private fun closeSheet() {

@@ -134,6 +134,7 @@
     <string name="scrap_name_clear">Clear the name</string>
     <string name="scrap_cover_change">Change its cover</string>
     <string name="scrap_delete_keeps">Kept for %1$d days in Deleted notebooks</string>
+    <string name="scrap_deleted_named">“%1$s” deleted, kept for %2$d days in Deleted notebooks</string>
     <string name="scrap_paper_recent">Recent</string>
     <string name="scrap_paper_where">Where should it go?</string>
     <string name="scrap_orientation">Direction</string>

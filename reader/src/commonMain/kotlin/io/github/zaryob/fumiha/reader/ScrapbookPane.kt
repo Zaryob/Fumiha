@@ -181,7 +181,15 @@ fun ScrapbookPane(
     // Beside a book everything is marked in the book's colour, and on the shelf in the colour the library has there.
     val own = placement == "pair" || placement == "overlay" || placement == "window" || placement == "full" && !state.b("notes.browse")
     CompositionLocalProvider(LocalCloth provides notebookPageCloth(host, state, own)) {
-        NotebookPane(host, state, placement, modifier, dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)
+        if (!offersNotebookBack(placement, pairOnTop)) {
+            NotebookPane(host, state, placement, modifier, dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)
+        } else Box(modifier) {
+            NotebookPane(host, state, placement, Modifier.fillMaxSize(), dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)
+            val menu = (pairFrame ?: LocalNotebookPen.current?.frame)?.menu == true || pairMenu
+            if (notebookOfferInSight(state, placement, menu)) {
+                RemovedNotebookNotice(state, placement, Modifier.align(Alignment.BottomCenter), dispatch)
+            }
+        }
     }
 }
 

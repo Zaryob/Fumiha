@@ -275,6 +275,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var removedBookIds: [String] = []
     private var removedBooksTimer: Task<Void, Never>?
     var removedBooksStay: Duration = .milliseconds(RemovedBooksKt.REMOVED_BOOKS_MS)
+    /// When the notebook deleted last had been changed and when it was deleted, and what ends the offer to put it back.
+    private var removedNotebookTimes: (changed: Int64, deleted: Int64) = (0, 0)
+    private var removedNotebookTimer: Task<Void, Never>?
     private var catalogNoteTargets: [String: (bookUiId: Int32, page: Int, location: String)] = [:]
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
@@ -2499,7 +2502,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
-        case "noteCreate", "noteRename", "noteTemplate", "noteCover", "noteDelete", "noteRestore", "notePurge",
+        case "noteCreate", "noteRename", "noteTemplate", "noteCover", "noteDelete", "notePutBack", "noteRestore", "notePurge",
              "noteSelect", "noteOpen", "notesIndex", "notebookOpen",
              "noteAddEntry", "noteAddSketch", "noteEntryEdit", "noteEntryDelete", "noteEntryMove",
              "noteCiteJump", "noteReturn", "liveSave", "liveToSplit", "exportStudyNote":
@@ -3926,18 +3929,26 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "noteDelete":
             let id = payload.isEmpty ? state.s(path: "notes.active", default: "") : payload
             guard !id.isEmpty else { return true }
+            let before = controller.currentState()
             // Its window closes and drops what it held; the deleted notebook must not come back.
             NotebookWindowCoordinator.shared.notebookDeleted(id)
             if controller.scrapbookNotebookId() == id {
                 controller.closeScrapbook()
             }
+            let changedAt = (try? db.studyNotebooks(binned: false))?.first { $0.id == id }?.updatedAt
             try? db.softDeleteStudyNotebook(id: id, deletedAt: nowMs)
             controller.reduceAction(action: "noteDelete:\(id)")
             refreshStudyNotebooks()
+            offerNotebookBack(id, changedAt: changedAt ?? nowMs, deletedAt: nowMs, before: before)
+            return true
+
+        case "notePutBack":
+            putNotebookBack(db: db, now: nowMs)
             return true
 
         case "noteRestore":
             guard !payload.isEmpty else { return true }
+            controller.replaceState(next: controller.currentState().withoutNotebookOffer(id: payload))
             try? db.restoreStudyNotebook(id: payload, updatedAt: nowMs)
             NotebookWindowCoordinator.shared.notebookRestored(payload)
             refreshStudyNotebooks(preferredActiveId: payload)
@@ -3945,6 +3956,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "notePurge":
             guard !payload.isEmpty else { return true }
+            controller.replaceState(next: controller.currentState().withoutNotebookOffer(id: payload))
             NotebookWindowCoordinator.shared.notebookDeleted(payload)
             controller.forgetScrapbook(notebookId: payload)
             try? db.permanentlyDeleteStudyNotebook(id: payload)
@@ -5741,6 +5753,31 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         store.finishRemovals()
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
             state: controller.currentState(), updates: ["lib.removed": NSNull()]))
+    }
+
+    /// Offers for a while to put back the notebook deleted in the state `before`; it is among the deleted ones all the same.
+    private func offerNotebookBack(_ id: String, changedAt: Int64, deletedAt: Int64, before: UiState) {
+        removedNotebookTimer?.cancel()
+        removedNotebookTimes = (changedAt, deletedAt)
+        controller.replaceState(next: controller.currentState().offeringNotebook(id: id, before: before))
+        removedNotebookTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(RemovedNotebookKt.REMOVED_NOTEBOOK_MS))
+            guard let self, !Task.isCancelled else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: self.controller.currentState(), updates: ["notes.removed": NSNull()]))
+        }
+    }
+
+    private func putNotebookBack(db: CatalogDatabase, now: Int64) {
+        guard let removed = controller.currentState().removedNotebook() else { return }
+        removedNotebookTimer?.cancel()
+        // What was written meanwhile on the page in sight is kept, as when the list is opened from it.
+        controller.flushScrapbook()
+        let synced = [icloud.lastSync, drive.lastSync].compactMap { $0 }.max().map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0
+        try? db.restoreStudyNotebook(id: removed.id, updatedAt: RemovedNotebookKt.notebookBackTime(
+            before: removedNotebookTimes.changed, deletedAt: removedNotebookTimes.deleted, lastSync: synced, syncing: syncing, now: now))
+        controller.replaceState(next: controller.currentState().puttingNotebookBack(removed: removed))
+        refreshStudyNotebooks(preferredActiveId: controller.currentState().s(path: "notes.active", default: ""))
     }
 
     private func targetUiIds(in state: UiState) -> [Int32] {

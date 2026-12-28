@@ -295,7 +295,7 @@ private fun ShelfPager(page: Int, pages: Int, go: (Int) -> Unit) {
 }
 
 private val SHELF_PAD = 24.dp
-private val SHELF_FOOTER = 48.dp
+internal val SHELF_FOOTER = 48.dp
 
 /** A word that is a button, as the library's bar and headings have them. */
 @Composable
