@@ -677,6 +677,8 @@ internal class ReadingModel(
     var selectionDragging by mutableStateOf(false)
     private var pendingRelink: PendingRelink? = null
     private var pendingDeepLink: Pair<String, Int?>? = null
+    /** A book to be opened and read aloud, waiting for the library to name it. */
+    private var pendingListen: String? = null
     private var dictionaryWrite: Job? = null
     private var dictionaryLookup: Job? = null
     private var dictionarySourcesLoad: Job? = null
@@ -1212,6 +1214,17 @@ internal class ReadingModel(
         open(match.value, match.key, citationPage = page)
     }
 
+    /** Opens a book from a link and reads it aloud from where it was left, as the app icon's Listen asks. */
+    fun listenDeepLink(bookId: String) {
+        val match = books.entries.firstOrNull { (_, b) -> b.id == bookId }
+        if (match == null) {
+            pendingListen = bookId
+            return
+        }
+        pendingListen = null
+        open(match.value, match.key, onOpened = { startSpeech() })
+    }
+
     fun openFile(uri: Uri, mime: String?) {
         fileWork?.cancel()
         fileWork = viewModelScope.launch {
@@ -1228,6 +1241,37 @@ internal class ReadingModel(
             } catch (_: Exception) {
                 report(app.getString(R.string.tools_open_file_error))
             }
+        }
+    }
+
+    /**
+     * Books chosen all at once in Android's file picker. One of them opens as a single choice always
+     * has; several join the library and are counted in one message, with none of them opened. Each
+     * file is kept as the single one is, with its read permission held for later openings.
+     */
+    fun addBooks(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) return openFile(uris.first(), null)
+        fileWork?.cancel()
+        fileWork = viewModelScope.launch {
+            val app = getApplication<Application>()
+            report(app.getString(R.string.tools_files_adding))
+            var added = 0
+            for (uri in uris) {
+                try {
+                    repository.openFile(uri, null)
+                    added++
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // A file that cannot be read does not keep the others out of the library.
+                }
+            }
+            updateCatalog(repository.library.value, loading = false)
+            report(
+                if (added == 0) app.getString(R.string.tools_open_file_error)
+                else app.getString(R.string.tools_files_added, added),
+            )
         }
     }
 
@@ -7444,12 +7488,12 @@ internal class ReadingModel(
             return
         }
         nearbyOffer = link
-        state = state.update("receive.host" to link.host)
+        state = state.update("receive.host" to link.host, "receive.device" to link.device)
     }
 
     private fun refuseNearby() {
         nearbyOffer = null
-        state = state.update("receive.host" to "")
+        state = state.update("receive.host" to "", "receive.device" to "")
     }
 
     private fun takeNearby() {
@@ -8332,6 +8376,16 @@ internal class ReadingModel(
         if (leader == null) syncTabs()
         updateOpenTimeLeft()
         pendingDeepLink?.let { (bookId, page) -> openDeepLink(bookId, page) }
+        pendingListen?.let(::listenDeepLink)
+        publishShortcuts()
+    }
+
+    /** Holds what a long press on the app's icon offers in step with the library; see [AppShortcuts]. */
+    private fun publishShortcuts() {
+        val lastRead = shortcutBook(repository.library.value.books)
+        val notebookId = state.s("notes.active").ifEmpty { preferences.getString("notes.lastNotebook", null).orEmpty() }
+            .takeIf { id -> knownNotebooks.any { it.id == id } }
+        AppShortcuts.publish(getApplication(), lastRead?.id, notebookId)
     }
 
     /** A book of another device as the library shows it. It is not among [books], so nothing here can open it. */
@@ -8648,6 +8702,7 @@ internal class ReadingModel(
             // The notebook the app opens next time is the first page's, not the one beside it.
             val pairLeader = leader?.takeIf { it.notebookBeside === this@ReadingModel }
             if (pairLeader == null) preferences.edit().putString("notes.lastNotebook", activeId).apply()
+            publishShortcuts()
             activeNotebook?.template?.id?.takeIf(::isCustomTemplateId)?.let(::warmCustomTemplateBitmap)
             // One notebook is never open on both pages, so two readers never write the same pages:
             // asked of the first reader, the page beside gives way; asked of the second, it closes.

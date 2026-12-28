@@ -89,12 +89,14 @@ fun NearbyShareDialog(state: UiState) {
 
 /**
  * Before a book is taken from a nearby device: a link can be opened by any page or app, so the
- * reader says where the book would come from and takes it only when told to.
+ * reader says where the book would come from and takes it only when told to. The sender's own
+ * name for itself is said when it came with the code; an address says nothing of whose it is.
  */
 @Composable
 fun NearbyReceiveDialog(state: UiState) {
     val host = state.s("receive.host")
-    if (phonePages()) return FootSheet(host.ifEmpty { null }) { PhoneNearbyReceive(it) }
+    val device = state.s("receive.device")
+    if (phonePages()) return FootSheet(host.ifEmpty { null }) { PhoneNearbyReceive(host, device) }
     if (host.isEmpty()) return
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     Box(
@@ -108,7 +110,8 @@ fun NearbyReceiveDialog(state: UiState) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             LibraryText(stringResource(Res.string.nearby_take_title), size = 19, bold = true, serif = true)
-            LibraryText(stringResource(Res.string.nearby_take_help, host), size = 14, color = Ink)
+            val text = if (device.isEmpty()) Res.string.nearby_take_help else Res.string.nearby_take_help_named
+            LibraryText(stringResource(text, device.ifEmpty { host }), size = 14, color = Ink)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for ((label, action) in listOf(Res.string.nearby_refuse to "share:refuse", Res.string.nearby_take to "share:take")) {
                     Box(

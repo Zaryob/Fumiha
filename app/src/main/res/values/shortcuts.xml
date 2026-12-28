@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What holding the app's icon offers; see AppShortcuts. -->
+    <string name="shortcut_continue">Continue</string>
+    <string name="shortcut_notebook">Last notebook</string>
+    <string name="shortcut_listen">Listen</string>
+</resources>

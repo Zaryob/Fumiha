@@ -91,6 +91,7 @@
     <string name="phone_offer_both">読んだ位置とメモはあなたのiCloudまたはGoogle Driveに残ります。あとで設定からも接続できます。</string>
     <string name="phone_nearby_help">もう一方の端末のカメラをコードに向けてください。本は同じWi-Fiで直接届き、サーバーを通りません。</string>
     <string name="phone_nearby_take_help">%1$sの端末が送っています。自分でコードを読み取った場合だけ受け取ってください。</string>
+    <string name="phone_nearby_take_help_named">「%1$s」が送っています。自分でコードを読み取った場合だけ受け取ってください。</string>
     <plurals name="phone_folder_count">
         <item quantity="other">%1$dフォルダー</item>
     </plurals>

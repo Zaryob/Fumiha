@@ -91,6 +91,7 @@
     <string name="phone_offer_both">Your place and notes stay in your own iCloud or Google Drive. You can also connect later in Settings.</string>
     <string name="phone_nearby_help">Point the other device’s camera at the code. The book passes directly over the same Wi-Fi, through no server.</string>
     <string name="phone_nearby_take_help">The device at %1$s is sending it. Take it if you scanned the code yourself.</string>
+    <string name="phone_nearby_take_help_named">“%1$s” is sending it. Take it if you scanned the code yourself.</string>
     <plurals name="phone_folder_count">
         <item quantity="one">%1$d folder</item>
         <item quantity="other">%1$d folders</item>

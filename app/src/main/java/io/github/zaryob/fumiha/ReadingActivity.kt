@@ -361,8 +361,8 @@ class ReadingActivity : FragmentActivity() {
     private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
         if (files.isNotEmpty()) model.importDictionary(files)
     }
-    private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) primary.openFile(uri, null)
+    private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) primary.addBooks(files)
     }
     private val relinkPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) primary.relinkFile(uri)
@@ -947,7 +947,12 @@ class ReadingActivity : FragmentActivity() {
                 val bookId = data.getQueryParameter("bookId").orEmpty()
                 // A link without a page, as from the home screen card, opens where the reader left off.
                 val page = data.getQueryParameter("page")?.toIntOrNull()?.takeIf { it > 0 }
-                if (bookId.isNotEmpty()) primary.openDeepLink(bookId, page)
+                when {
+                    bookId.isEmpty() -> Unit
+                    // The app icon's Listen opens the book and goes on reading it aloud.
+                    data.getQueryParameter("listen") == "1" -> primary.listenDeepLink(bookId)
+                    else -> primary.openDeepLink(bookId, page)
+                }
             }
             // The home screen widgets: the library, a notebook, all notebooks, or a new one.
             data.scheme == "fumiha" && data.host == "library" -> {

@@ -104,6 +104,7 @@
     <string name="nearby_done">Done</string>
     <string name="nearby_take_title">Take a book from a nearby device?</string>
     <string name="nearby_take_help">The device at %1$s is offering a book. Take it only if you opened this code yourself.</string>
+    <string name="nearby_take_help_named">“%1$s” is offering a book. Take it only if you opened this code yourself.</string>
     <string name="nearby_take">Take</string>
     <string name="nearby_refuse">Not now</string>
     <string name="nearby_help_hotspot">There is no Wi-Fi here, so this device opened a network of its own. Point the other device's camera at this code: it joins that network and takes the book. It never passes through a server.</string>

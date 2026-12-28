@@ -66,6 +66,8 @@
     <string name="tools_opened_files">Opened files</string>
     <string name="tools_open_file_loading">Opening book…</string>
     <string name="tools_open_file_error">Could not open this PDF or EPUB file.</string>
+    <string name="tools_files_adding">Adding books…</string>
+    <string name="tools_files_added">%1$d books added</string>
     <string name="tools_note_hint">Note (optional)</string>
     <string name="tools_highlight">Highlight</string>
     <string name="tools_underline">Underline</string>

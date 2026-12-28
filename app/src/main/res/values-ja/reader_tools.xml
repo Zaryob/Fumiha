@@ -67,6 +67,8 @@
     <string name="tools_opened_files">開いたファイル</string>
     <string name="tools_open_file_loading">本を開いています…</string>
     <string name="tools_open_file_error">この PDF または EPUB ファイルを開けませんでした。</string>
+    <string name="tools_files_adding">本を追加しています…</string>
+    <string name="tools_files_added">%1$d冊の本を追加しました</string>
     <string name="tools_note_hint">メモ（任意）</string>
     <string name="tools_highlight">ハイライト</string>
     <string name="tools_underline">下線</string>

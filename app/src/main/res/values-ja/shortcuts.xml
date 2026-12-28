@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_continue">続きを読む</string>
+    <string name="shortcut_notebook">最後のノート</string>
+    <string name="shortcut_listen">聞く</string>
+</resources>

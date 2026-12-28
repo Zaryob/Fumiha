@@ -91,6 +91,7 @@
     <string name="phone_offer_both">Kaldığın yer ve notların kendi iCloud’unda ya da Google Drive’ında durur. Sonra Ayarlar’dan da bağlanabilirsin.</string>
     <string name="phone_nearby_help">Öbür cihazın kamerasını koda tut. Kitap aynı Wi-Fi’den doğrudan geçer, hiçbir sunucuya uğramaz.</string>
     <string name="phone_nearby_take_help">%1$s adresindeki cihaz gönderiyor. Kodu sen okuttuysan al.</string>
+    <string name="phone_nearby_take_help_named">“%1$s” gönderiyor. Kodu sen okuttuysan al.</string>
     <plurals name="phone_folder_count">
         <item quantity="one">%1$d klasör</item>
         <item quantity="other">%1$d klasör</item>

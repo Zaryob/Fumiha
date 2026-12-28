@@ -7,6 +7,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.provider.Settings
 import android.util.Base64
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -34,10 +35,10 @@ import org.json.JSONObject
  * A book sent straight from one device to another on the same Wi-Fi; it never goes through a server.
  *
  * The sender listens on the local network, announces itself by mDNS as [SERVICE_TYPE] and shows a
- * QR code of a fumiha://receive link holding its address, its port, its service name and a key made
- * for this one sending. The receiver, which reads the code with its camera, connects and the book
- * comes in frames sealed with AES-256-GCM under that key: only a device that saw the code can read
- * it, and a changed byte is caught. iOS speaks the same; see NearbyShare.swift.
+ * QR code of a fumiha://receive link holding its address, its port, its service name, the name it
+ * goes by and a key made for this one sending. The receiver, which reads the code with its camera,
+ * connects and the book comes in frames sealed with AES-256-GCM under that key: only a device that
+ * saw the code can read it, and a changed byte is caught. iOS speaks the same; see NearbyShare.swift.
  *
  * The receiver opens with [GREETING]; the sender answers with [SALT] random bytes, and every frame
  * after is sealed under a key of this connection alone, drawn from the code's key and those bytes
@@ -63,6 +64,8 @@ internal object NearbyShare {
         val service: String,
         val wifi: String = "",
         val passphrase: String = "",
+        /** The sender's own name for itself; empty from a build that was not told it. */
+        val device: String = "",
     )
 
     fun parse(uri: Uri?): Link? {
@@ -74,14 +77,31 @@ internal object NearbyShare {
         return Link(
             host, port, key, uri.getQueryParameter("s").orEmpty(),
             uri.getQueryParameter("w").orEmpty(), uri.getQueryParameter("x").orEmpty(),
+            uri.getQueryParameter("d").orEmpty(),
         )
     }
 
-    fun link(host: String, port: Int, key: ByteArray, service: String, hotspot: HotspotInfo? = null): String =
+    fun link(
+        host: String,
+        port: Int,
+        key: ByteArray,
+        service: String,
+        hotspot: HotspotInfo? = null,
+        device: String = "",
+    ): String =
         "fumiha://receive?h=$host&p=$port&k=" +
             Base64.encodeToString(key, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP) +
             "&s=" + Uri.encode(service) +
+            (device.takeIf(String::isNotEmpty)?.let { "&d=" + Uri.encode(it) } ?: "") +
             (hotspot?.let { "&w=" + Uri.encode(it.ssid) + "&x=" + Uri.encode(it.passphrase) } ?: "")
+
+    /**
+     * The name this phone is known by, which the other device is shown with the code: the one the
+     * reader gave it, or the model it is when nobody has named it.
+     */
+    fun deviceName(context: Context): String =
+        runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }
+            .getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: Build.MODEL
 
     data class HotspotInfo(val ssid: String, val passphrase: String, val host: String)
 
@@ -248,7 +268,7 @@ internal object NearbyShare {
                     }
                 }
             }
-            return link(host, socket.localPort, key, service, spot)
+            return link(host, socket.localPort, key, service, spot, deviceName(context))
         }
 
         fun stop() {
