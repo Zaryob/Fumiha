@@ -645,6 +645,8 @@ fun initialCatalogState(): UiState {
         ),
         "zp" to "classic",
         "zones" to touchZonePreset("classic", false),
+        // The reader's own layout while a ready-made one is in use; empty until there is one.
+        "ownZones" to emptyList<String>(),
         "profile" to mapOf(
             "name" to "", "bio" to "", "genres" to emptyList<String>(), "current" to "",
             "accent" to PROFILE_ACCENT_DEFAULT, "photo" to "", "photoRev" to 0,

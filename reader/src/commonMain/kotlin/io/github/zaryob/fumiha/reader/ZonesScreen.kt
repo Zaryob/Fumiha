@@ -75,7 +75,7 @@ import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.UiState
-import io.github.zaryob.fumiha.state.touchZoneExample
+import io.github.zaryob.fumiha.state.ownTouchZones
 import io.github.zaryob.fumiha.state.touchZonePreset
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -245,11 +245,8 @@ private fun ZoneMap(
 }
 
 /** The layout [key] as its picture shows it: the reader's own one as it is, once there is one. */
-private fun layoutZones(state: UiState, key: String, zones: List<String>): List<String> = when {
-    key != "custom" -> touchZonePreset(key, state.leftHand)
-    state.s("zp") == "custom" -> zones
-    else -> touchZoneExample(state.leftHand)
-}
+private fun layoutZones(state: UiState, key: String): List<String> =
+    if (key == "custom") state.ownTouchZones() else touchZonePreset(key, state.leftHand)
 
 @Composable
 private fun PhoneZonesHeading(title: String, end: @Composable () -> Unit = {}) =
@@ -275,7 +272,7 @@ private fun PhoneZones(state: UiState, zones: List<String>) = Column(Modifier.fi
             Box(Modifier.padding(start = 20.dp).fillMaxHeight(), contentAlignment = Alignment.Center) { PhoneZoneMap(zones, size) }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 PhoneZonesHint()
-                PhoneZoneLayouts(state, zones)
+                PhoneZoneLayouts(state)
             }
         } else {
             // Upright the map is a phone; an opened one is as wide for its height as the screen is.
@@ -286,7 +283,7 @@ private fun PhoneZones(state: UiState, zones: List<String>) = Column(Modifier.fi
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 PhoneZonesHint()
                 PhoneZoneMap(zones, size, Modifier.align(Alignment.CenterHorizontally))
-                PhoneZoneLayouts(state, zones)
+                PhoneZoneLayouts(state)
             }
         }
     }
@@ -305,7 +302,7 @@ private fun PhoneZoneMap(zones: List<String>, size: DpSize, modifier: Modifier =
 }
 
 @Composable
-private fun PhoneZoneLayouts(state: UiState, zones: List<String>) {
+private fun PhoneZoneLayouts(state: UiState) {
     Text(stringResource(Res.string.reader_zones_layouts), Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
         color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,7 +312,7 @@ private fun PhoneZoneLayouts(state: UiState, zones: List<String>) {
                 Modifier.weight(1f).heightIn(min = 112.dp).zoneButton(chosen, "set:zp:$key", Role.RadioButton).padding(horizontal = 4.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
             ) {
-                ZoneSketch(layoutZones(state, key, zones), 37.dp, 64.dp)
+                ZoneSketch(layoutZones(state, key), 37.dp, 64.dp)
                 WholeWords(tr(label), Modifier.fillMaxWidth(), fontSize = 14,
                     fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium, textAlign = TextAlign.Center)
             }
@@ -389,7 +386,7 @@ private fun TabletZones(state: UiState, zones: List<String>, selected: Int?) = B
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // The picture lies as the tablet does.
-                        ZoneSketch(layoutZones(state, key, zones), if (onSide) 48.7.dp else 32.2.dp, if (onSide) 37.4.dp else 41.7.dp,
+                        ZoneSketch(layoutZones(state, key), if (onSide) 48.7.dp else 32.2.dp, if (onSide) 37.4.dp else 41.7.dp,
                             line = 1.3.dp, edge = 1.7.dp)
                         Text(tr(label), Modifier.weight(1f, fill = false), color = Ink, fontSize = 15.7.sp, lineHeight = 19.sp,
                             fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium, fontFamily = UiFont,

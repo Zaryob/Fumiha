@@ -43,6 +43,56 @@ class TouchZonesTest {
         assertEquals("refresh", changed.reduce("set:hand:left").strings("zones")[2])
     }
 
+    /** A layout of one's own with its first two zones changed. */
+    private fun ownLayout() = initialCatalogState().reduce("set:zp:custom")
+        .reduce("zsel:0").reduce("zset:refresh").reduce("zsel:1").reduce("zset:toc")
+
+    @Test fun changesUnderOnesOwnLayoutStayInIt() {
+        val own = ownLayout()
+        assertEquals("custom", own.s("zp"))
+        assertEquals(listOf("refresh", "toc") + touchZoneExample(false).drop(2), own.strings("zones"))
+        assertEquals(own.strings("zones"), own.ownTouchZones())
+    }
+
+    @Test fun aReadyMadeLayoutLeavesOnesOwnAsItWas() {
+        val own = ownLayout()
+        var state = own
+        for (preset in listOf("classic", "one", "all")) {
+            state = state.reduce("set:zp:$preset")
+            assertEquals(touchZonePreset(preset, false), state.strings("zones"))
+            assertEquals(own.strings("zones"), state.ownTouchZones())
+            assertEquals(own.strings("zones"), state.reduce("set:zp:custom").strings("zones"))
+        }
+        // What is changed after coming back is kept in its turn.
+        val again = state.reduce("set:zp:custom").reduce("zsel:4").reduce("zset:goto")
+        assertEquals("goto", again.reduce("set:zp:one").reduce("set:zp:custom").strings("zones")[4])
+    }
+
+    @Test fun onesOwnLayoutComesBackForTheHandInUse() {
+        val own = ownLayout().strings("zones")
+        val left = ownLayout().reduce("set:zp:one").reduce("set:hand:left")
+        assertEquals(touchZonePreset("one", true), left.strings("zones"))
+        assertEquals(mirrorTouchZones(own), left.ownTouchZones())
+        assertEquals(mirrorTouchZones(own), left.reduce("set:zp:custom").strings("zones"))
+        assertEquals(own, left.reduce("set:hand:right").reduce("set:zp:custom").strings("zones"))
+        // The same hand chosen again turns nothing round.
+        assertEquals(mirrorTouchZones(own), left.reduce("set:hand:left").reduce("set:zp:custom").strings("zones"))
+    }
+
+    @Test fun withoutALayoutOfOnesOwnTheFirstOneIsTheExampleForTheHandInUse() {
+        val left = initialCatalogState().reduce("set:zp:all").reduce("set:hand:left")
+        assertEquals(touchZoneExample(true), left.ownTouchZones())
+        assertEquals(touchZoneExample(true), left.reduce("set:zp:custom").strings("zones"))
+    }
+
+    @Test fun aLayoutFromBeforeItWasKeptApartIsKeptToo() {
+        val zones = listOf("prev", "menu", "next", "bm", "none", "fplus", "refresh", "prevch", "nextch")
+        val earlier = initialCatalogState().update("zp" to "custom", "zones" to zones, "ownZones" to emptyList<String>())
+        assertEquals(zones, earlier.ownTouchZones())
+        assertEquals(zones, earlier.reduce("set:zp:classic").reduce("set:zp:custom").strings("zones"))
+        assertEquals(mirrorTouchZones(zones), earlier.reduce("set:hand:left").strings("zones"))
+    }
+
     @Test fun rightToLeftBookTurnsForwardOnTheLeft() {
         val book = initialCatalogState().update("r.rtl" to true)
         assertEquals("next", book.readerZones()[touchZoneIndex(0.1f, 0.5f)])

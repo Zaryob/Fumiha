@@ -17,6 +17,13 @@ fun touchZonePreset(preset: String, leftHand: Boolean, custom: List<String> = em
 fun touchZoneExample(leftHand: Boolean): List<String> =
     touchZonePreset("custom", leftHand, touchZonePreset("classic", false).toMutableList().also { it[8] = "bm" })
 
+/**
+ * The layout of the reader's own: the zones in use while it is chosen, and what was kept of it while a
+ * ready-made one is. Until there is one, the layout it starts at.
+ */
+fun UiState.ownTouchZones(): List<String> =
+    if (s("zp") == "custom") strings("zones") else strings("ownZones").ifEmpty { touchZoneExample(leftHand) }
+
 fun touchZoneIndex(xFraction: Float, yFraction: Float): Int {
     val column = (xFraction.coerceIn(0f, 1f) * 3).toInt().coerceAtMost(2)
     val row = (yFraction.coerceIn(0f, 1f) * 3).toInt().coerceAtMost(2)

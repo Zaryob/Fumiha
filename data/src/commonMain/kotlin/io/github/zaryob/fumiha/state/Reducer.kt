@@ -1206,14 +1206,14 @@ internal class Reducer(private var state: UiState) {
                 save("sheet", null)
             }
             "hand", "zp" -> {
-                val custom = list("zones").filterIsInstance<String>()
+                // One's own layout is in the zones while it is in use and kept apart otherwise, always
+                // for the hand in use.
+                val kept = list(if (oldPreset == "custom") "zones" else "ownZones").filterIsInstance<String>()
+                val own = if (left != oldLeft) mirrorTouchZones(kept) else kept
                 val preset = text("zp")
-                // Choosing one's own layout from a ready-made one starts at the layout its picture shows.
-                val zones = if (preset == "custom") {
-                    if (path == "zp" && oldPreset != "custom") touchZoneExample(left)
-                    else if (left != oldLeft) mirrorTouchZones(custom) else custom
-                } else touchZonePreset(preset, left)
-                save("zones", zones)
+                save("ownZones", own)
+                // The first time, one's own layout starts at the one its picture shows.
+                save("zones", if (preset == "custom") own.ifEmpty { touchZoneExample(left) } else touchZonePreset(preset, left))
                 save("zsel", null)
             }
             "r.pdf.manual" -> {

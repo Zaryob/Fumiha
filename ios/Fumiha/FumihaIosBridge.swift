@@ -5171,6 +5171,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pen.dash": state.s(path: "r.pen.dash", default: "solid"),
             "zp": state.s(path: "zp", default: "classic"),
             "zones": state.strings(path: "zones"),
+            "ownZones": state.strings(path: "ownZones"),
             "r.speed": state.n(path: "r.speed", default: 1.0),
             "r.sleep": Int(state.i(path: "r.sleep", default: 0)),
             "r.tool.voice": state.s(path: "r.tool.voice", default: "device"),

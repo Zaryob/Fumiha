@@ -7192,7 +7192,7 @@ internal class ReadingModel(
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
-        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
+        val stored = listOf("hand", "zp", "zones", "ownZones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
             "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "r.a.enc", "r.hlc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
@@ -7605,7 +7605,7 @@ internal class ReadingModel(
         val defaults = initialCatalogState()
         val hand = preferences.getString("hand", "right")
         val preset = preferences.getString("zp", "classic")
-        val zones = preferences.getString("zones", null)?.let { raw ->
+        fun savedZones(key: String) = preferences.getString(key, null)?.let { raw ->
             runCatching { JSONArray(raw).let { array -> List(array.length()) { array.getString(it) } } }.getOrNull()
         }
         val tools = preferences.getString("r.qb", null)?.let { raw ->
@@ -7634,7 +7634,8 @@ internal class ReadingModel(
             "r.pen.slot" to preferences.getInt("r.pen.slot", 0)
                 .coerceIn(0, preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.state.PEN_SLOT_DEFAULT)
                     .coerceIn(io.github.zaryob.fumiha.state.PEN_SLOT_MIN, io.github.zaryob.fumiha.state.PEN_SLOT_MAX) - 1),
-            "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
+            "hand" to hand, "zp" to preset, "zones" to (savedZones("zones") ?: defaults.strings("zones")),
+            "ownZones" to savedZones("ownZones").orEmpty(),
             "profile.name" to (preferences.getString("profile.name", "") ?: ""),
             "profile.bio" to (preferences.getString("profile.bio", "") ?: ""),
             "profile.genres" to (profileGenres ?: emptyList<String>()),
