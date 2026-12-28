@@ -48,6 +48,13 @@ enum class BackLayer {
     Leave,
 }
 
+/**
+ * Whether Back can lead from here to another screen of the library, and not only close what lies over
+ * it. Only then does a Back gesture show the screen underneath.
+ */
+val BackLayer.changesScreen: Boolean
+    get() = this == BackLayer.Sheet || this == BackLayer.Folder || this == BackLayer.Source || this == BackLayer.Screen
+
 /** The filters of the library, as `lib.f.<name>` keeps them. */
 internal val libraryFilterGroups = listOf("status", "fmt", "tag", "series", "author")
 

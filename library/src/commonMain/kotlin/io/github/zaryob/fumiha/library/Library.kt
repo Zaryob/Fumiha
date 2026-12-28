@@ -169,6 +169,16 @@ fun PrototypeLibrary(
     Box(if (state.notebookSpot().notebook != null) touched.keptForClosing() else touched.keptForOpening()) {
     MessageTimeout(state.s("msg"))
     MessageTimeout(state.s("dictionaryImportStatus"), "dictionaryMessageOver")
+    LibraryBackStage(state, Modifier.fillMaxSize()) { LibraryScreen(it, supportedFormats) }
+    NearbyShareDialog(state)
+    if (phoneLibrary()) PhoneFolderQuestion(state) else FolderScanOffer(state)
+    }
+    }
+}
+
+/** The one screen [state] names, with the bars that go with it. */
+@Composable
+private fun LibraryScreen(state: UiState, supportedFormats: String) {
     FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
         when (state.s("screen")) {
             "search" -> Box(contentMod) {
@@ -189,10 +199,6 @@ fun PrototypeLibrary(
             "settings" -> SettingsScreen(state, contentMod)
             else -> ShelfKeeper { if (phoneLibrary()) PhoneLibrary(state, contentMod, supportedFormats) else LibraryHome(state, contentMod, supportedFormats) }
         }
-    }
-    NearbyShareDialog(state)
-    if (phoneLibrary()) PhoneFolderQuestion(state) else FolderScanOffer(state)
-    }
     }
 }
 
