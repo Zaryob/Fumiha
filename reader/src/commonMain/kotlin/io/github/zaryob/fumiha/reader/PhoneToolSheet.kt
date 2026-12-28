@@ -294,7 +294,7 @@ private fun SavedPenFrames(pen: PhonePen, removable: Boolean) = Row(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
             Icon(if (preset.tool == "marker") "highlighter" else penTipIcon(preset.tool), Modifier.size(24.dp), Ink)
-            InkLine(state.writtenInk(preset.color), 26.dp)
+            InkLine(penMarkColour(preset.tool, preset.color, state.writtenInk(preset.color)), 26.dp)
         }
     }
     if (count < PEN_SLOT_MAX) {

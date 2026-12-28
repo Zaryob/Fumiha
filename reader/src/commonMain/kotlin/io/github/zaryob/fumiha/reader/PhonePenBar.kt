@@ -290,7 +290,7 @@ private fun SavedPens(pen: PhonePen, upright: Boolean) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${preset.width}", color = Ink, fontSize = stripTextSize(12), lineHeight = stripTextSize(13), fontWeight = FontWeight.SemiBold,
                     fontFamily = UiFont, maxLines = 1)
-                InkLine(state.writtenInk(preset.color), 16.dp)
+                InkLine(penMarkColour(preset.tool, preset.color, state.writtenInk(preset.color)), 16.dp)
             }
         }
     }

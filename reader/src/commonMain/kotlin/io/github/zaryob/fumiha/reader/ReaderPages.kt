@@ -88,6 +88,19 @@ internal fun UiState.choosesHighlight(): Boolean = color || highlightsInGrey
 /** Highlight [index] as this screen shows it, its own [colour] or its grey. */
 internal fun highlightSwatch(index: Int, colour: Color): Color = if (highlightsInGrey) highlightGrey(index) else colour
 
+/** The highlighter colours that are a highlight colour too, each with the number of that highlight. */
+private val highlighterHighlights = mapOf("#D4A017" to 0, "#2E5E8E" to 1, "#3D7051" to 2, "#B44B7D" to 3, "#B5527A" to 3)
+
+/**
+ * The line that tells a saved pen's colour in the pen row, [shown] on a screen with colours. On
+ * black-and-white e-ink a highlighter has the grey of the highlight of its colour, or yellow and
+ * blue would both be black; every other pen is marked in [shown] there as well.
+ */
+internal fun penMarkColour(tool: String, hex: String, shown: Color, grey: Boolean = highlightsInGrey): Color {
+    if (!grey || tool != "marker") return shown
+    return highlighterHighlights[hex.trim().uppercase()]?.let { highlightGrey(it) } ?: shown
+}
+
 /**
  * What lies behind the words of a mark in a list, in [look]. A light ground takes the highlight as it
  * is; on a dark one the words are light, so the highlight is darkened as it is on a night page.

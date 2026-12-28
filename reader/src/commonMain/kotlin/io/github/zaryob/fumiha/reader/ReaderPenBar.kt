@@ -1202,7 +1202,7 @@ private fun PenSlotButton(state: UiState, index: Int, inHand: Boolean = true, on
     val selected = inHand && index == state.i("r.pen.slot") && state.s("r.pen.tool") == preset.tool
     val label = stringResource(Res.string.reader_pen_preset, index + 1)
     val detail = stringResource(Res.string.reader_pen_slot_state, penTipLabel(preset.tool), preset.width)
-    val lineColor = state.displayInk(preset.color)
+    val lineColor = penMarkColour(preset.tool, preset.color, state.displayInk(preset.color))
     Column(
         Modifier
             .width(LocalBarCell.current)
