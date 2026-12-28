@@ -1174,7 +1174,7 @@ internal fun ChapterProgressRail(
         val tickHeight = if (tablet) 16.dp.toPx() else 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
         // The plain rail is grey under a white page's menu, and a faint ink under a night page's.
-        drawRect(if (plain) ink.copy(alpha = if (castsShadow) 0.16f else 0.34f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
+        drawRect(if (plain) ink.copy(alpha = if (castsShadow) 0.16f else 0.34f) else if (tablet && castsShadow) ink.copy(alpha = 0.16f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         if (readColor != null) {
             val thick = if (plain || tablet) 6.dp.toPx() else 4.dp.toPx()
             val read = travel * fraction
