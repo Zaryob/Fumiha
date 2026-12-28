@@ -4,6 +4,27 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.0 — 2026-12-28
+
+On a tablet:
+
+- A colour tablet and an iPad wear the look of the phone: each book's cloth colours its bands, chosen rows and buttons in the library, the notebooks, the reader's menu and its pages, settings, search, statistics and the profile.
+- Book and notebook covers, the page of a book being opened and the page line in the reader's menu are drawn at the sizes of the design.
+- A chapter that ends on a single column in a two-column page has that column in the middle.
+
+On e-ink:
+
+- An e-ink phone and an e-ink tablet have the same layout as a colour screen. A colour e-ink screen keeps the colours; a black-and-white one shows each cloth as a grey and the four highlight colours as four greys. Shadows and motion stay off.
+- A blue highlight is listed as blue in the notes list, and the colour filter is in the order yellow, blue, green, pink.
+
+On a phone:
+
+- With more than one book open, the library's top band can be swiped from one open book to the next, and "4 open" in the heading lists them. In a book, the book's name in the menu opens the same list; a book in it can be opened or closed from there.
+
+Everywhere:
+
+- Tap zones are set on a map of the page: tap a zone, then choose what it does from a list. Each ready-made layout has its picture, and "Custom" starts from the layout in its picture.
+
 ## v1.2.10 — 2026-12-27
 
 On a folding phone:
