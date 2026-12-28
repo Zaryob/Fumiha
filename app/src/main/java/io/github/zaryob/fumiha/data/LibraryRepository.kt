@@ -359,6 +359,11 @@ class LibraryRepository private constructor(private val context: Context) {
         database.updateBooks(books, ContentValues().apply { put("hidden", 1) })
     }
 
+    /** Shows [books] again, with all that was kept of them. */
+    suspend fun unhide(books: Set<String>) = change {
+        database.updateBooks(books, ContentValues().apply { put("hidden", 0) })
+    }
+
     suspend fun restoreHidden() = change { database.restoreHidden() }
 
     suspend fun markOpened(id: String) = change { database.markOpened(id, System.currentTimeMillis()) }

@@ -1,4 +1,8 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.state.REMOVED_BOOKS_MS
+import io.github.zaryob.fumiha.state.puttingBack
+import io.github.zaryob.fumiha.state.removedBooks
+import io.github.zaryob.fumiha.state.removing
 import io.github.zaryob.fumiha.state.placeOfScreen
 import io.github.zaryob.fumiha.state.BookScreens
 import io.github.zaryob.fumiha.state.epubInkLinesScript
@@ -7759,6 +7763,8 @@ internal class ReadingModel(
             }
             "restore" -> write { repository.restoreHidden() }
             "hide" -> write { repository.hide(selected); closeSheet() }
+            "remove" -> removeBooks(chosen, selected)
+            "putBack" -> putBooksBack()
             "move" -> write { repository.move(selected, action.substringAfter(':').toLongOrNull()); closeSheet() }
             "newShelf", "newShelfWith" -> {
                 val name = action.substringAfter(':').trim()
@@ -7795,6 +7801,36 @@ internal class ReadingModel(
             }
             "favorite" -> action.substringAfter(':').toIntOrNull()?.let(::book)?.let { write { repository.favorite(it) } }
         }
+    }
+
+    private var removedBookIds: Set<String> = emptySet()
+    private var removedBooksTimer: Job? = null
+
+    /** Takes [books] out of the library without a question, and offers for a while to put them back. */
+    private fun removeBooks(chosen: List<Int>, books: Set<String>) {
+        val removed = state.removing(chosen)
+        closeSheet()
+        if (books.isEmpty()) return
+        removedBooksTimer?.cancel()
+        state = state.update("lib.removed" to null)
+        write {
+            repository.hide(books)
+            removedBookIds = books
+            state = state.update("lib.removed" to removed, "msg" to null)
+            removedBooksTimer?.cancel()
+            removedBooksTimer = viewModelScope.launch {
+                delay(REMOVED_BOOKS_MS)
+                state = state.update("lib.removed" to null)
+            }
+        }
+    }
+
+    private fun putBooksBack() {
+        val removed = state.removedBooks() ?: return
+        val books = removedBookIds
+        removedBooksTimer?.cancel()
+        state = state.puttingBack(removed)
+        write { repository.unhide(books) }
     }
 
     private fun closeSheet() {
