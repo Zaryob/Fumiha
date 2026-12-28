@@ -1,6 +1,12 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -15,7 +21,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.drawsColour
@@ -24,6 +32,8 @@ import io.github.zaryob.fumiha.core.ui.windowAllowsTwoPages
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.pdfSpread
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /** How large a bookmark's ribbon is, and how far it hangs from the page's right edge. */
 internal class RibbonSize(val width: Dp, val height: Dp, val end: Dp)
@@ -82,18 +92,77 @@ internal fun ribbonColour(cloth: Color, ink: Color, colours: Boolean, darkPage: 
     else -> cloth
 }
 
+/** How far above its place a ribbon that is not there waits, in dp: clear of the page with its shadow. */
+internal const val RIBBON_AWAY = -60f
+
+/** How far past its place a ribbon comes down before it settles, in dp. */
+private const val RIBBON_PAST = 6f
+
+private const val RIBBON_DOWN_MS = 280
+private const val RIBBON_UP_MS = 120
+
+/**
+ * How long a page must have been shown before a ribbon moves on it. A bookmark that turns up sooner
+ * was read with the page and not put on by hand.
+ */
+private val RibbonRest = 250.milliseconds
+
+/** The way of a ribbon, in dp from its place: down past it and back when it is [put] on, straight up when taken off. */
+internal fun ribbonWay(put: Boolean): FiniteAnimationSpec<Float> =
+    if (put) keyframes {
+        durationMillis = RIBBON_DOWN_MS
+        RIBBON_AWAY at 0 using Motion.Enter
+        RIBBON_PAST at RIBBON_DOWN_MS * 7 / 10 using Motion.Standard
+    } else tween(RIBBON_UP_MS, easing = Motion.Exit)
+
+/** Where a ribbon hangs on one page as long as that page is shown; see [ribbonWay]. */
+private class RibbonDrop(marked: Boolean) {
+    val at = Animatable(place(marked))
+    private val since = TimeSource.Monotonic.markNow()
+
+    suspend fun go(marked: Boolean) {
+        val target = place(marked)
+        when {
+            at.value == target -> at.snapTo(target)
+            since.elapsedNow() < RibbonRest -> at.snapTo(target)
+            // Put back on while it was still leaving, it comes down from where it had got to.
+            marked && at.value > RIBBON_AWAY -> at.animateTo(target, tween(RIBBON_DOWN_MS, easing = Motion.Enter))
+            else -> at.animateTo(target, ribbonWay(marked))
+        }
+    }
+
+    private fun place(marked: Boolean) = if (marked) 0f else RIBBON_AWAY
+}
+
+/**
+ * How far from its place the ribbon of a page is, in dp. It moves only while the same [place] of
+ * the book is shown: another page has its ribbon, or none, from its first frame on.
+ */
+@Composable
+private fun ribbonDrop(marked: Boolean, place: Any): () -> Float {
+    if (!LocalMotion.current) return { if (marked) 0f else RIBBON_AWAY }
+    val drop = remember(place) { RibbonDrop(marked) }
+    LaunchedEffect(drop, marked) { drop.go(marked) }
+    return { drop.at.value }
+}
+
+/** What tells one page shown from another; a bookmark put on or taken off changes none of it. */
+internal fun UiState.ribbonPlace(): List<Any?> = listOf(
+    i("r.book"), b("r.loading"), i("r.page"), i("r.turned"), i("r.turns"), i("r.part"), i("r.parts"), i("r.pos.at"),
+    pdfSpread(), s("r.a.cols", "auto"),
+)
+
 /**
  * Hangs a ribbon in the book's colour from the head of a bookmarked page. It is drawn over the page
  * and goes with it when the page is turned; it takes no touch and no room.
  */
 @Composable
 internal fun Modifier.pageRibbon(state: UiState): Modifier {
-    val window = LocalWindowLayout.current
     val flow = state.b("r.epub") && state.i("r.pdf.grid") <= 1
     val columns = state.s("r.a.cols", "auto")
-    val smallest = window.smallestWidthDp
-    return ribbons(state) { width, height ->
-        state.ribbonPages(flow && flowColumnsAcross(columns, width, height, smallest, flowAutoSetsTwoColumns, flowUprightTwoColumnsMinDp))
+    val smallest = LocalWindowLayout.current.smallestWidthDp
+    return ribbons(state, state.i("r.book"), state.ribbonPlace(), state.ribbonPages(flow)) { width, height ->
+        !flow || flowColumnsAcross(columns, width, height, smallest, flowAutoSetsTwoColumns, flowUprightTwoColumnsMinDp)
     }
 }
 
@@ -101,32 +170,42 @@ internal fun Modifier.pageRibbon(state: UiState): Modifier {
 @Composable
 internal fun Modifier.sidePageRibbon(state: UiState): Modifier {
     val page = state.i("r.compare.page", 1)
+    val book = state.i("r.compare.book").takeIf { it > 0 } ?: state.i("r.book")
     val marked = page in state.ints("r.compare.bookmarks") || (state.sideSameBook() && page in state.ints("r.bms"))
-    return ribbons(state, state.i("r.compare.book").takeIf { it > 0 } ?: state.i("r.book")) { _, _ -> RibbonPages(marked) }
+    return ribbons(state, book, listOf(book, page), RibbonPages(marked)) { _, _ -> false }
 }
 
+/**
+ * Draws the ribbons of [pages], told apart as two pages. Whether these do stand [across] depends on
+ * the size of the view; where they do not, both are the one page there is.
+ */
 @Composable
 private fun Modifier.ribbons(
     state: UiState,
-    book: Int = state.i("r.book"),
-    pages: (width: Float, height: Float) -> RibbonPages,
+    book: Int,
+    place: Any,
+    pages: RibbonPages,
+    across: (width: Float, height: Float) -> Boolean,
 ): Modifier {
     val look = if (phoneLayout()) PhoneRibbon else TabletRibbon
     val dark = state.pagePaper().luminance() < 0.3f
     val colour = ribbonColour(bookCloth(book).color, if (dark) state.pageInkColor() else Color.Black, drawsColour, dark)
     val shadow = castsShadow
     val rightToLeft = state.rightToLeft
+    val first = ribbonDrop(pages.first, place)
+    val second = ribbonDrop(pages.second, place)
     return drawWithContent {
         drawContent()
-        val shown = pages(size.width / density, size.height / density)
-        if (!shown.first && !shown.second) return@drawWithContent
-        clipRect {
-            for (second in listOf(false, true)) {
-                if (if (second) !shown.second else !shown.first) continue
-                val left = ribbonLeft(size.width, look.width.toPx(), look.end.toPx(), shown.across, second, rightToLeft)
-                drawRibbon(Offset(left, 0f), look, colour, shadow)
-            }
+        val two = pages.across && across(size.width / density, size.height / density)
+        fun ribbon(drop: Float, later: Boolean) {
+            if (drop <= RIBBON_AWAY) return
+            val left = ribbonLeft(size.width, look.width.toPx(), look.end.toPx(), two, later, rightToLeft)
+            clipRect { drawRibbon(Offset(left, drop.dp.toPx()), look, colour, shadow) }
         }
+        if (two) {
+            ribbon(first(), later = false)
+            ribbon(second(), later = true)
+        } else ribbon(maxOf(first(), second()), later = false)
     }
 }
 

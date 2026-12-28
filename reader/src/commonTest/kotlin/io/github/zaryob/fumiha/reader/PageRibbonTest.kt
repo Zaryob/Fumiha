@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.graphics.Color
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.state.DemoBook
@@ -7,6 +9,7 @@ import io.github.zaryob.fumiha.state.initialCatalogState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class PageRibbonTest {
@@ -66,5 +69,36 @@ class PageRibbonTest {
         assertEquals(cloth, ribbonColour(cloth, Color.Black, colours = true, darkPage = false))
         assertEquals(Color.Black, ribbonColour(cloth, Color.Black, colours = false, darkPage = false))
         assertTrue(ribbonColour(cloth, Color.White, colours = true, darkPage = true).red > cloth.red)
+    }
+
+    private fun way(put: Boolean) = if (put) TargetBasedAnimation(ribbonWay(true), Float.VectorConverter, RIBBON_AWAY, 0f)
+        else TargetBasedAnimation(ribbonWay(false), Float.VectorConverter, 0f, RIBBON_AWAY)
+
+    private fun TargetBasedAnimation<Float, *>.at(ms: Int) = getValueFromNanos(ms * 1_000_000L)
+
+    @Test fun theRibbonComesDownPastItsPlaceAndSettles() {
+        val down = way(put = true)
+        assertEquals(280, down.durationNanos / 1_000_000)
+        assertEquals(RIBBON_AWAY, down.at(0))
+        assertEquals(6f, down.at(196), 0.1f)
+        assertTrue(down.at(240) in 0f..6f)
+        assertEquals(0f, down.at(280))
+        // It comes in quickly: more than half the way in the first quarter of the time.
+        assertTrue(down.at(70) > RIBBON_AWAY / 2)
+    }
+
+    @Test fun theRibbonIsPulledBackUp() {
+        val up = way(put = false)
+        assertEquals(120, up.durationNanos / 1_000_000)
+        assertTrue(up.at(60) > RIBBON_AWAY / 2)
+        assertEquals(RIBBON_AWAY, up.at(120))
+    }
+
+    @Test fun aBookmarkLeavesThePlaceAsItIsAndATurnDoesNot() {
+        val marked = flowing.update("r.bms" to listOf(3))
+        assertEquals(flowing.ribbonPlace(), marked.ribbonPlace())
+        assertNotEquals(marked.ribbonPlace(), marked.update("r.page" to 4).ribbonPlace())
+        assertNotEquals(marked.ribbonPlace(), marked.update("r.part" to 2).ribbonPlace())
+        assertNotEquals(marked.ribbonPlace(), marked.update("r.book" to 2).ribbonPlace())
     }
 }
