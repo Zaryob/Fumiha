@@ -67,6 +67,8 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.topRule
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.LeadsOn
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
 import kotlinx.coroutines.delay
@@ -95,7 +97,7 @@ internal fun Modifier.nearer(by: Dp = 12.dp): Modifier = layout { measurable, co
 /** A wide button of a sheet: grey, or filled with ink where it is the one that is meant. */
 @Composable
 internal fun PhoneSheetButton(label: String, main: Boolean, tag: String, modifier: Modifier = Modifier, onTouch: () -> Unit) = Box(
-    modifier.heightIn(min = 52.dp).background(if (main) Ink else PaperTint).testTag(tag)
+    modifier.heightIn(min = 52.dp).background(if (main) Ink else PaperTint).eInkAlone(main = main).testTag(tag)
         .clickable(role = Role.Button, onClick = onTouch).padding(horizontal = 8.dp, vertical = 6.dp),
     contentAlignment = Alignment.Center,
 ) {
@@ -127,7 +129,7 @@ internal fun PhoneNoDictionary(systemDictionary: Boolean, onTranslate: () -> Uni
                 Text(file, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
                 Text(stringResource(Res.string.reader_word_dictionary_kinds), color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont)
             }
-            Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont)
+            LeadsOn { Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont) }
         }
     }
 }
@@ -299,13 +301,13 @@ internal fun PhoneLanguagePair(
     }
     val swap = stringResource(Res.string.reader_translate_swap)
     language("src", src)
-    Box(Modifier.size(width = 52.dp, height = 48.dp).semantics { contentDescription = swap }.clickable(role = Role.Button, onClick = onSwap),
+    Box(Modifier.size(width = 52.dp, height = 48.dp).semantics { contentDescription = swap }.eInkAlone().clickable(role = Role.Button, onClick = onSwap),
         contentAlignment = Alignment.Center) { Icon("swap", Modifier.size(20.dp), ink) }
     language("dst", dst)
     if (onAgain != null) {
         val again = stringResource(Res.string.reader_translate_refresh)
         Spacer(Modifier.weight(1f))
-        Box(Modifier.size(48.dp).testTag("side-translate-again").semantics { contentDescription = again }.clickable(role = Role.Button, onClick = onAgain),
+        Box(Modifier.size(48.dp).testTag("side-translate-again").semantics { contentDescription = again }.eInkAlone().clickable(role = Role.Button, onClick = onAgain),
             contentAlignment = Alignment.Center) { Icon("refresh", Modifier.size(20.dp), ink) }
     }
 }

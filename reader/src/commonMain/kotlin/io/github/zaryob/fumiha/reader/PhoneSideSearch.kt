@@ -40,6 +40,7 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.reader.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -53,7 +54,7 @@ internal fun PhoneSideSearchHead(close: String, field: @Composable RowScope.() -
     MirroredRow(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 6.dp).testTag("index-head"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         field()
         Box(
-            Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.action(close, role = Role.Button),
+            Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.eInkAlone().action(close, role = Role.Button),
             contentAlignment = Alignment.Center,
         ) { Icon("close", Modifier.size(20.dp), Ink) }
     }

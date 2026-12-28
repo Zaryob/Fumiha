@@ -70,6 +70,7 @@ import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_split_close_notebook
 import io.github.zaryob.fumiha.reader.resources.reader_split_close_tab
@@ -210,7 +211,7 @@ internal fun PhoneSplitClose(modifier: Modifier, onClose: () -> Unit) {
     val shut = stringResource(Res.string.reader_split_close_notebook)
     Box(
         modifier.padding(top = 4.dp, end = 6.dp).size(48.dp).registerOverlayBounds("splitClose").testTag("phone-split-close")
-            .semantics { contentDescription = shut }.clickable(role = Role.Button, onClick = onClose),
+            .semantics { contentDescription = shut }.eInkAlone().clickable(role = Role.Button, onClick = onClose),
         contentAlignment = Alignment.Center,
     ) { Icon("close", Modifier.size(20.dp), Ink) }
 }

@@ -56,7 +56,7 @@ fun DeviceVoicesPage(
         ) {
             val back = stringResource(Res.string.reader_trail_back)
             Box(Modifier.size(48.dp).semantics { contentDescription = back }
-                .clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
+                .eInkAlone().clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
                 Icon("back", Modifier.size(20.dp), Ink)
             }
             Text(stringResource(Res.string.tools_offline_voices), Modifier.weight(1f), color = Ink,

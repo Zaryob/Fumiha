@@ -171,6 +171,12 @@ import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.disabledAlpha
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.EInkFrameLine
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -1482,18 +1488,20 @@ internal fun openBookTabs(state: UiState): List<DemoBook> =
 
 @Composable
 private fun ReaderTitleRow(state: UiState, title: String, detail: String, open: List<DemoBook>) {
+    val eInk = LocalEInk.current
     MirroredRow(
+        // On e-ink the bar is cells from its head to the line at its foot, which they leave in sight.
         Modifier
             .fillMaxWidth()
-            .heightIn(min = MenuTopBarHeight)
-            .padding(horizontal = 8.dp, vertical = TopBarPadding),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .then(if (eInk) Modifier.height(MenuTopBarHeight).padding(bottom = EInkFrameLine)
+            else Modifier.heightIn(min = MenuTopBarHeight).padding(horizontal = 8.dp, vertical = TopBarPadding)),
+        horizontalArrangement = Arrangement.spacedBy(if (eInk) 0.dp else 4.dp),
     ) {
         ReaderTopAction("back", "Kitaplık", "lib")
-        if (open.isNotEmpty()) ReaderTabs(open, state.i("r.book"), detail, Modifier.weight(1f))
+        if (open.isNotEmpty()) ReaderTabs(open, state.i("r.book"), detail, if (eInk) Modifier.weight(1f).fillMaxHeight().eInkCell() else Modifier.weight(1f))
         else Text(
             title,
-            Modifier.weight(1f).padding(horizontal = 4.dp),
+            if (eInk) Modifier.weight(1f).fillMaxHeight().eInkCell().wrapContentHeight().padding(horizontal = 14.dp) else Modifier.weight(1f).padding(horizontal = 4.dp),
             color = Ink,
             fontFamily = io.github.zaryob.fumiha.core.ui.TitleFont,
             fontWeight = FontWeight.Bold,
@@ -1530,6 +1538,7 @@ private fun ReaderLabelledAction(
     /** Down the side bar: seven of them share the height of a phone on its side. */
     tight: Boolean = false,
 ) {
+    val cell = LocalEInk.current && !tight
     Column(
         Modifier
             .heightIn(min = if (tight) 46.dp else 48.dp)
@@ -1537,14 +1546,15 @@ private fun ReaderLabelledAction(
             .testTag(tag)
             // The word under the icon names the button; without it the name is kept for reading out.
             .then(if (labelled) Modifier else Modifier.semantics { contentDescription = label })
+            .then(if (cell) Modifier.fillMaxHeight().widthIn(min = 64.dp).eInkCell() else Modifier)
             .action(action, role = Role.Button)
-            .padding(horizontal = if (tight) 1.dp else 4.dp),
+            .padding(horizontal = if (tight) 1.dp else if (cell) 10.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, Modifier.size(if (tight) 20.dp else 22.dp), Ink)
         if (labelled) Text(label, color = Ink, fontSize = stripTextSize(if (tight) 10 else 11), lineHeight = stripTextSize(if (tight) 12 else 13),
-            fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+            fontWeight = buttonWeight(FontWeight.Medium), maxLines = 1, softWrap = false)
     }
 }
 
@@ -1557,7 +1567,7 @@ private fun ReaderTopAction(
     val display = tr(label)
     Box(
         Modifier
-            .size(48.dp)
+            .then(if (LocalEInk.current) Modifier.width(56.dp).fillMaxHeight().eInkCell() else Modifier.size(48.dp))
             .semantics { contentDescription = display }
             .action(action, role = Role.Button),
         contentAlignment = Alignment.Center,
@@ -2118,7 +2128,7 @@ internal fun PhoneSpeechOptions(state: UiState) {
         MirroredRow(Modifier.fillMaxWidth().height(52.dp)) {
             Text(stringResource(Res.string.reader_speech_title), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
                 fontWeight = FontWeight.ExtraBold, fontFamily = face, maxLines = 1)
-            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.action("tog:r.ttsOptions", role = Role.Button), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.eInkAlone().action("tog:r.ttsOptions", role = Role.Button), contentAlignment = if (LocalEInk.current) Alignment.Center else Alignment.CenterEnd) {
                 Icon("close", Modifier.size(20.dp), Ink)
             }
         }
@@ -2126,12 +2136,12 @@ internal fun PhoneSpeechOptions(state: UiState) {
             Text(stringResource(Res.string.tools_speech_speed), Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = face)
             val slower = stringResource(Res.string.tools_speech_slower)
             val faster = stringResource(Res.string.tools_speech_faster)
-            Box(Modifier.size(48.dp).alpha(if (speed <= .5) .35f else 1f).semantics { contentDescription = slower }
-                .action("ttsSpeed:${speed - .1}", enabled = speed > .5, role = Role.Button), contentAlignment = Alignment.Center) { Icon("minus", Modifier.size(20.dp), Ink) }
+            Box(Modifier.size(48.dp).alpha(if (speed <= .5) disabledAlpha(.35f) else 1f).semantics { contentDescription = slower }
+                .eInkAlone(disabled = !(speed > .5)).action("ttsSpeed:${speed - .1}", enabled = speed > .5, role = Role.Button), contentAlignment = Alignment.Center) { Icon("minus", Modifier.size(20.dp), Ink) }
             Text(speedText(speed).replace('.', currentDecimalSeparator()), Modifier.widthIn(min = 52.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                 fontFamily = face, textAlign = TextAlign.Center, maxLines = 1)
-            Box(Modifier.size(48.dp).alpha(if (speed >= 3.0) .35f else 1f).semantics { contentDescription = faster }
-                .action("ttsSpeed:${speed + .1}", enabled = speed < 3.0, role = Role.Button), contentAlignment = Alignment.Center) { Icon("plus", Modifier.size(20.dp), Ink) }
+            Box(Modifier.size(48.dp).alpha(if (speed >= 3.0) disabledAlpha(.35f) else 1f).semantics { contentDescription = faster }
+                .eInkAlone(disabled = !(speed < 3.0)).action("ttsSpeed:${speed + .1}", enabled = speed < 3.0, role = Role.Button), contentAlignment = Alignment.Center) { Icon("plus", Modifier.size(20.dp), Ink) }
         }
         Text(stringResource(Res.string.reader_speech_stop_when), Modifier.padding(top = 12.dp, bottom = 8.dp), color = Ink, fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold, fontFamily = face)

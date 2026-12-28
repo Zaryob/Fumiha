@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -128,12 +129,19 @@ private object NoIndication : IndicationNodeFactory {
  * it was the moment it is let go: nothing fades in or out.
  */
 private object PressTone : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = PressToneNode(interactionSource)
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource) { drawRect(PressedTone) }
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = 1
 }
 
-private class PressToneNode(private val interactions: InteractionSource) : Modifier.Node(), DrawModifierNode {
+/** On e-ink a button is black with white words for as long as it is pressed: one redraw as the finger comes down, one as it goes. */
+internal object EInkPress : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource) { drawEInkPress() }
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = 2
+}
+
+private class PressNode(private val interactions: InteractionSource, private val mark: DrawScope.() -> Unit) : Modifier.Node(), DrawModifierNode {
     private var pressed = false
 
     override fun onAttach() {
@@ -154,13 +162,13 @@ private class PressToneNode(private val interactions: InteractionSource) : Modif
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (pressed) drawRect(PressedTone)
+        if (pressed) mark()
     }
 }
 
-/** How a row shows that it is pressed. E-ink shows nothing: a tone there is one more refresh. */
+/** How a row or a button shows that it is pressed: a tone darker, and black with white words on e-ink. */
 @Composable
-fun pressTone(): Indication? = if (LocalEInk.current) null else PressTone
+fun pressTone(): Indication? = if (LocalEInk.current) EInkPress else PressTone
 
 /** The window's narrow side, the boundary [WindowLayout.isLargeScreen] keeps for these tablets. */
 private const val LARGE_SCREEN_UI_SCALE = 1.15f

@@ -86,6 +86,9 @@ import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.ReaderResult
@@ -209,7 +212,7 @@ private fun PhoneIndexHead(title: String, close: String?, heavy: Boolean = false
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
         if (close != null) Box(
-            Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.action(close, role = Role.Button),
+            Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.eInkAlone().action(close, role = Role.Button),
             contentAlignment = Alignment.Center,
         ) { Icon("close", Modifier.size(22.dp), Ink) }
     }
@@ -218,7 +221,7 @@ private fun PhoneIndexHead(title: String, close: String?, heavy: Boolean = false
 /** A word in the head of a page that does one thing to the whole list. */
 @Composable
 private fun PhoneHeadWord(label: String, action: String, tag: String = "") {
-    Box(Modifier.height(48.dp).then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).action(action, role = Role.Button).padding(horizontal = 12.dp),
+    Box(Modifier.height(48.dp).then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).eInkAlone().action(action, role = Role.Button).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center) {
         Text(label, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1)
     }
@@ -268,7 +271,7 @@ private fun PhoneSideIndexHead(title: String, close: String, mark: SlidingMark, 
         tabs()
         Spacer(Modifier.weight(1f))
         Box(
-            Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.action(close, role = Role.Button),
+            Modifier.size(48.dp).testTag("index-close").semantics { contentDescription = shut }.eInkAlone().action(close, role = Role.Button),
             contentAlignment = Alignment.Center,
         ) { Icon("close", Modifier.size(20.dp), Ink) }
     }
@@ -423,7 +426,7 @@ private fun PhoneRemovedCard(text: String) {
             Text(tr("Geri al"), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont,
                 textDecoration = TextDecoration.Underline, maxLines = 1)
         }
-        Box(Modifier.size(44.dp, 48.dp).semantics { contentDescription = shut }.action("removedDismiss", role = Role.Button),
+        Box(Modifier.size(44.dp, 48.dp).semantics { contentDescription = shut }.eInkAlone().action("removedDismiss", role = Role.Button),
             contentAlignment = Alignment.Center) { Icon("close", Modifier.size(18.dp), Ink) }
     }
 }
@@ -539,7 +542,7 @@ private fun PhoneFootButton(
         else -> Ink
     }
     MirroredRow(
-        modifier.height(52.dp).background(if (filled && !disabled) Ink else PaperTint).action(action, enabled = !disabled, role = Role.Button)
+        modifier.height(52.dp).background(if (filled && !disabled) Ink else PaperTint).eInkAlone(disabled = disabled, main = filled).action(action, enabled = !disabled, role = Role.Button)
             .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
     ) {
@@ -668,11 +671,11 @@ private fun PhoneFilterHeading(label: String) {
 @Composable
 private fun PhoneFilterChip(label: String, action: String, chosen: Boolean) {
     Box(
-        Modifier.height(44.dp).border(if (chosen) 3.dp else 1.dp, if (chosen) Accent else HairlineStrong)
+        Modifier.height(eInkTouchSize(44.dp)).border(if (chosen) 3.dp else 1.dp, if (chosen) Accent else HairlineStrong).eInkAlone(chosen)
             .semantics { selected = chosen }.action(action, role = Role.Checkbox).padding(horizontal = if (chosen) 10.dp else 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+        Text(label, color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = if (chosen) FontWeight.Bold else buttonWeight(FontWeight.Medium),
             fontFamily = UiFont, maxLines = 1)
     }
 }

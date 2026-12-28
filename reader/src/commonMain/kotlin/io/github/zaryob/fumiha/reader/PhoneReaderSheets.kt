@@ -93,6 +93,16 @@ import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.thinWays
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.eInkCells
+import io.github.zaryob.fumiha.core.ui.eInkListRow
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
+import io.github.zaryob.fumiha.core.ui.EInkSwitch
+import io.github.zaryob.fumiha.core.ui.LeadsOn
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -191,7 +201,7 @@ internal fun PhoneSheetHead(title: String, close: String) {
     MirroredRow(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 20.dp, end = 6.dp)) {
         Text(title, Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont,
             letterSpacing = (-0.2).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.size(48.dp).testTag("sheet-close").semantics { contentDescription = shut }.action(close, role = Role.Button),
+        Box(Modifier.size(48.dp).testTag("sheet-close").semantics { contentDescription = shut }.eInkAlone().action(close, role = Role.Button),
             contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
     }
 }
@@ -203,12 +213,12 @@ internal fun PhonePageTitle(title: String, back: String?, close: String, small: 
     val backward = tr("Geri")
     MirroredRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (back == null) 20.dp else 6.dp, end = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (back != null) Box(Modifier.size(48.dp).semantics { contentDescription = backward }.action(back, role = Role.Button),
+        if (back != null) Box(Modifier.size(48.dp).semantics { contentDescription = backward }.eInkAlone().action(back, role = Role.Button),
             contentAlignment = Alignment.Center) { Icon("back", Modifier.size(20.dp), Ink) }
         Text(title, Modifier.weight(1f), color = Ink, fontSize = if (small) 19.sp else 24.sp, lineHeight = if (small) 25.sp else 30.sp,
             fontWeight = if (small) FontWeight.ExtraBold else FontWeight.Black, fontFamily = UiFont, letterSpacing = (-0.4).sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
-        Box(Modifier.size(48.dp).testTag("page-close").semantics { contentDescription = shut }.action(close, role = Role.Button),
+        Box(Modifier.size(48.dp).testTag("page-close").semantics { contentDescription = shut }.eInkAlone().action(close, role = Role.Button),
             contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
     }
 }
@@ -230,15 +240,17 @@ private fun OpenBooks(state: UiState, book: DemoBook, low: Boolean = false) {
     val open = state.openBooks()
         // The book on the screen heads the list.
         .sortedByDescending { it.id == book.id }
+    val eInk = LocalEInk.current
     open.forEachIndexed { index, other ->
         val here = other.id == book.id
         val shut = stringResource(Res.string.reader_books_shut, other.t)
         MirroredRow(
             Modifier.fillMaxWidth().heightIn(min = if (low) 66.dp else 72.dp)
-                .then(if (index == open.lastIndex) Modifier else Modifier.bottomRule(1.dp, Hairline)).padding(end = 8.dp),
+                .then(if (index == open.lastIndex) Modifier else Modifier.bottomRule(1.dp, Hairline)).then(if (eInk) Modifier.eInkListRow(here, last = index == open.lastIndex).height(IntrinsicSize.Min) else Modifier.padding(end = 8.dp)),
         ) {
             MirroredRow(
-                Modifier.weight(1f).testTag("open-book-${other.id}").semantics { selected = here }
+                Modifier.weight(1f).then(if (eInk) Modifier.fillMaxHeight().eInkCell(paper = null) else Modifier)
+                    .testTag("open-book-${other.id}").semantics { selected = here }
                     .action(if (here) "set:r.menu:false" else "open:${other.id}", role = Role.Button)
                     .padding(start = 20.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -254,7 +266,11 @@ private fun OpenBooks(state: UiState, book: DemoBook, low: Boolean = false) {
                     )
                 }
             }
-            Box(Modifier.size(width = 44.dp, height = 48.dp).semantics { contentDescription = shut }.action("tabclose:${other.id}", role = Role.Button),
+            // The whole end of the row shuts the book on e-ink, so that a finger meant for the book does not.
+            if (eInk) Box(Modifier.width(76.dp).fillMaxHeight().eInkCell(paper = null).semantics { contentDescription = shut }.action("tabclose:${other.id}", role = Role.Button),
+                contentAlignment = Alignment.Center) {
+                Text(tr("Kapat"), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1)
+            } else Box(Modifier.size(width = 44.dp, height = 48.dp).semantics { contentDescription = shut }.action("tabclose:${other.id}", role = Role.Button),
                 contentAlignment = Alignment.Center) { Icon("close", Modifier.size(if (low) 20.dp else 18.dp), Ink) }
         }
     }
@@ -295,7 +311,7 @@ private fun ShareRows(state: UiState, book: DemoBook) {
 
 /** The mark at the end of a row that leads on. */
 @Composable
-private fun RowMark() = Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont)
+private fun RowMark() = LeadsOn { Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont) }
 
 /** How the book is read, without what it looks like: how the screen is held, the line at the foot, when the screen goes dark, and the touches. */
 @Composable
@@ -352,19 +368,20 @@ internal fun PhoneSheetPart(name: String, content: @Composable ColumnScope.() ->
 private fun PhoneWordSegment(choices: List<Choice>, modifier: Modifier) {
     val line = Accent
     val mark = rememberSlidingMark(choices.indexOfFirst { it.selected }.takeIf { it >= 0 }, of = choices.map { it.label })
-    Row(modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).height(IntrinsicSize.Min)) {
+    Row(modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).eInkCells().height(IntrinsicSize.Min)) {
         choices.forEachIndexed { index, choice ->
             Box(
-                Modifier.weight(choice.label.length + 5f).fillMaxHeight().heightIn(min = 46.dp)
+                Modifier.weight(choice.label.length + 5f).fillMaxHeight().heightIn(min = eInkTouchSize(46.dp))
                     .slidingMark(mark, index, choice.selected) {
                         drawRect(paleCloth(line))
                         footLine(line, 4.dp)
                     }
+                    .eInkCell(choice.selected)
                     .semantics { selected = choice.selected }.action(choice.action, role = Role.RadioButton).padding(horizontal = 2.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(choice.label, color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontFamily = UiFont, textAlign = TextAlign.Center, maxLines = 2,
-                    fontWeight = if (choice.selected) FontWeight.ExtraBold else FontWeight.Medium)
+                    fontWeight = if (choice.selected) FontWeight.ExtraBold else buttonWeight(FontWeight.Medium))
             }
         }
     }
@@ -397,7 +414,7 @@ internal fun PhoneSheetSwitch(label: String, note: String, on: Boolean, action: 
             Text(label, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
             if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont)
         }
-        Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
+        if (LocalEInk.current) EInkSwitch(on) else Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
             drawRoundRect(fill, cornerRadius = CornerRadius(size.height / 2))
             drawCircle(Color.White, size.height / 2 - 3.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, size.height / 2))
         }
@@ -407,11 +424,11 @@ internal fun PhoneSheetSwitch(label: String, note: String, on: Boolean, action: 
 /** One of the wide buttons at the foot of a phone's sheet or page; the one that is meant is filled with ink. */
 @Composable
 internal fun RowScope.PhoneFootButton(label: String, main: Boolean, tag: String, enabled: Boolean = true, onTouch: () -> Unit) = Box(
-    Modifier.weight(1f).heightIn(min = 52.dp).background(if (main && enabled) Ink else PaperTint).testTag(tag).semantics { role = Role.Button }
+    Modifier.weight(1f).heightIn(min = 52.dp).background(if (main && enabled) Ink else PaperTint).eInkAlone(disabled = !enabled, main = main).testTag(tag).semantics { role = Role.Button }
         .clickable(enabled = enabled, onClick = onTouch).padding(horizontal = 8.dp, vertical = 6.dp),
     contentAlignment = Alignment.Center,
 ) {
-    Text(label, color = if (!enabled) HairlineStrong else if (main) Paper else Ink, fontSize = 16.sp, lineHeight = 18.sp,
+    Text(label, color = if (!enabled) (if (LocalEInk.current) InkSecondary else HairlineStrong) else if (main) Paper else Ink, fontSize = 16.sp, lineHeight = 18.sp,
         fontWeight = if (main) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = UiFont, maxLines = 2, textAlign = TextAlign.Center,
         overflow = TextOverflow.Ellipsis)
 }

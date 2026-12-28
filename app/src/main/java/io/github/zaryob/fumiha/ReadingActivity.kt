@@ -648,6 +648,8 @@ class ReadingActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
                     io.github.zaryob.fumiha.core.ui.LocalEInk provides eInkScreen,
+                    androidx.compose.foundation.LocalIndication provides
+                        if (eInkScreen) io.github.zaryob.fumiha.core.ui.EInkPressIndication else androidx.compose.foundation.LocalIndication.current,
                     io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
                     LocalCustomTemplateBitmap provides { id ->
                         primary.templateBitmapRevision

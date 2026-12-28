@@ -80,6 +80,7 @@ import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.ownTouchZones
@@ -286,7 +287,7 @@ private fun layoutZones(state: UiState, key: String): List<String> =
 private fun PhoneZonesHeading(title: String, end: @Composable () -> Unit = {}) =
     MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val back = tr("Geri")
-        Box(Modifier.size(48.dp).semantics { contentDescription = back }.action("back"), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).semantics { contentDescription = back }.eInkAlone().action("back"), contentAlignment = Alignment.Center) {
             Icon("back", Modifier.size(22.dp), Ink)
         }
         Text(title, Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.4).sp,

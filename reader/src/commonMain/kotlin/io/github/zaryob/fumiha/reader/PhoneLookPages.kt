@@ -70,6 +70,11 @@ import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingFrame
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
+import io.github.zaryob.fumiha.core.ui.disabledAlpha
+import io.github.zaryob.fumiha.core.ui.EInkSwitch
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.state.UiState
@@ -225,7 +230,7 @@ private fun PhoneSideLook(state: UiState) {
         Box(Modifier.width(226.dp)) { PhoneTypeSizeRow(state, height = 48) }
         Box(Modifier.weight(1f)) { PhoneGroundTiles(state) }
         Box(
-            Modifier.size(48.dp).testTag("reader-look-close").semantics { contentDescription = shut }.action("panel:look", role = Role.Button),
+            Modifier.size(48.dp).testTag("reader-look-close").semantics { contentDescription = shut }.eInkAlone().action("panel:look", role = Role.Button),
             contentAlignment = Alignment.Center,
         ) { Icon("close", Modifier.size(20.dp), Ink) }
     }
@@ -346,7 +351,7 @@ internal fun PdfTextOffer(modifier: Modifier = Modifier, cropToo: Boolean = fals
         MirroredRow(Modifier.fillMaxWidth().height(46.dp).padding(start = 20.dp, end = 6.dp)) {
             Text(stringResource(Res.string.reader_pdf_small_type), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.action("pdfTextOffer:close", role = Role.Button),
+            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.eInkAlone().action("pdfTextOffer:close", role = Role.Button),
                 contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
         }
         MirroredRow(Modifier.fillMaxWidth().padding(start = 20.dp, top = 2.dp, end = 20.dp, bottom = 14.dp),
@@ -391,18 +396,18 @@ private fun PhonePageHead(title: String, back: String?, note: String) {
     val shut = tr("Kapat")
     MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back != null) Box(
-            Modifier.size(width = 36.dp, height = 48.dp).testTag("reader-look-back").semantics { contentDescription = backLabel }
-                .action(back, role = Role.Button),
-            contentAlignment = Alignment.CenterStart,
+            Modifier.size(width = eInkTouchSize(36.dp), height = 48.dp).testTag("reader-look-back").semantics { contentDescription = backLabel }
+                .eInkAlone().action(back, role = Role.Button),
+            contentAlignment = if (LocalEInk.current) Alignment.Center else Alignment.CenterStart,
         ) { Icon("back", Modifier.size(20.dp), Ink) }
         Text(title, Modifier.weight(1f), color = Ink, fontSize = if (back == null) 20.sp else 19.sp,
             fontWeight = if (back == null) FontWeight.ExtraBold else FontWeight.Bold,
             fontFamily = if (back == null) TitleFont else UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 13.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
         Box(
-            Modifier.size(width = 36.dp, height = 48.dp).testTag("reader-look-close").semantics { contentDescription = shut }
-                .action("panel:look", role = Role.Button),
-            contentAlignment = Alignment.CenterEnd,
+            Modifier.size(width = eInkTouchSize(36.dp), height = 48.dp).testTag("reader-look-close").semantics { contentDescription = shut }
+                .eInkAlone().action("panel:look", role = Role.Button),
+            contentAlignment = if (LocalEInk.current) Alignment.Center else Alignment.CenterEnd,
         ) { Icon("close", Modifier.size(20.dp), Ink) }
     }
 }
@@ -430,7 +435,7 @@ private fun PhoneTypeSizeRow(state: UiState, height: Int = 52, tight: Boolean = 
     MirroredRow(Modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(if (tight) 0.dp else 10.dp)) {
         @Composable
         fun letter(sign: String, delta: Int, type: Int, enabled: Boolean) = Box(
-            Modifier.weight(1f).height(height.dp).alpha(if (enabled) 1f else .4f).background(Paper).border(1.dp, HairlineStrong)
+            Modifier.weight(1f).height(height.dp).alpha(if (enabled) 1f else disabledAlpha(.4f)).background(Paper).border(1.dp, HairlineStrong).eInkAlone(disabled = !enabled)
                 .semantics { contentDescription = "$label $sign" }
                 .action("step:r.f.size:$delta:12:36", enabled = enabled, role = Role.Button),
             contentAlignment = Alignment.Center,
@@ -522,8 +527,8 @@ private fun PhoneStepRow(
         Text(title, Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
         @Composable
         fun stepButton(icon: String, sign: String, delta: Double, enabled: Boolean) = Box(
-            Modifier.size(48.dp).alpha(if (enabled) 1f else .35f).semantics { contentDescription = "$title $sign" }
-                .action("step:$path:$delta:$min:$max", enabled = enabled, role = Role.Button),
+            Modifier.size(48.dp).alpha(if (enabled) 1f else disabledAlpha(.35f)).semantics { contentDescription = "$title $sign" }
+                .eInkAlone(disabled = !enabled).action("step:$path:$delta:$min:$max", enabled = enabled, role = Role.Button),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, Modifier.size(20.dp), Ink) }
         stepButton("minus", "−", -step, value > min + step / 2)
@@ -643,7 +648,7 @@ private fun PhoneSwitchRow(label: String, path: String, on: Boolean) {
     ) {
         Text(label, Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
             fontFamily = UiFont)
-        Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
+        if (LocalEInk.current) EInkSwitch(on) else Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
             drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
             val knob = size.height / 2 - 4.dp.toPx()
             drawCircle(Color.White, knob, Offset(if (on) size.width - size.height / 2 else size.height / 2, size.height / 2))

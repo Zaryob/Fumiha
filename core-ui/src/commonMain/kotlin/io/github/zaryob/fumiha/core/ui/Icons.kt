@@ -143,19 +143,23 @@ internal val iconPaths = mapOf(
 internal const val ICON_GRID = 24f
 internal const val ICON_LINE = 1.7f
 
-private val vectors by lazy {
+private val vectors by lazy { iconVectors(ICON_LINE) }
+
+/** The same signs in a heavier line, for e-ink. */
+private val eInkVectors by lazy { iconVectors(EINK_ICON_LINE) }
+
+private fun iconVectors(line: Float): Map<String, ImageVector> =
     iconPaths.mapValues { (name, path) ->
         ImageVector.Builder(name, 24.dp, 24.dp, ICON_GRID, ICON_GRID)
             .addPath(
                 pathData = PathParser().parsePathString(path).toNodes(),
                 stroke = SolidColor(Ink),
-                strokeLineWidth = ICON_LINE,
+                strokeLineWidth = line,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             .build()
     }
-}
 
 @Composable
 fun Icon(
@@ -181,7 +185,8 @@ fun Icon(
         return
     }
     // A missing icon leaves its space empty instead of taking the app down with it.
-    val vector = vectors[name] ?: run {
+    val eInk = LocalEInk.current
+    val vector = (if (eInk) eInkVectors else vectors)[name] ?: run {
         logWarning("Unknown prototype icon: $name")
         Box(iconSpace)
         return
@@ -193,7 +198,7 @@ fun Icon(
             iconSpace.graphicsLayer { scaleX = -1f }
         } else {
             iconSpace
-        },
+        }.then(if (eInk) Modifier.eInkMarkSize(name) else Modifier),
         colorFilter = ColorFilter.tint(color),
     )
 }

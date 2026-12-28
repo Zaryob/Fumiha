@@ -58,6 +58,9 @@ import io.github.zaryob.fumiha.core.ui.outsideTap
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.thinWays
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -234,12 +237,12 @@ internal fun PhoneFilterPage(state: UiState) {
 private fun PhoneFilterWord(label: String, action: String, chosen: Boolean) {
     val line = Accent
     Box(
-        Modifier.height(46.dp).background(PaperTint).then(if (chosen) Modifier.drawBehind {
+        Modifier.height(eInkTouchSize(46.dp)).background(PaperTint).then(if (chosen) Modifier.drawBehind {
             drawRect(paleCloth(line))
             drawRect(line, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()))
-        } else Modifier).semantics { selected = chosen }.action(action).padding(horizontal = 14.dp),
+        } else Modifier).eInkAlone(chosen).semantics { selected = chosen }.action(action).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { PhoneLibText(label, 15, 18, if (chosen) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1) }
+    ) { PhoneLibText(label, 15, 18, if (chosen) FontWeight.ExtraBold else buttonWeight(FontWeight.Medium), maxLines = 1) }
 }
 
 /** What the books are ordered by. */

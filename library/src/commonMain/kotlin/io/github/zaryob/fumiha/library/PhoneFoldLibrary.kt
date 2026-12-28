@@ -38,6 +38,8 @@ import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.openBooks
@@ -129,13 +131,14 @@ private fun PhoneFoldBooks(state: UiState, shelf: PhoneShelfContents) {
     val narrowed = shelf.filtered.isNotEmpty()
     val shown = if (now == null || !shelf.covers || narrowed) shelf.books else shelf.books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
-        MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 10.dp).testTag("home-top-bar")) {
+        MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 10.dp).testTag("home-top-bar"),
+            horizontalArrangement = if (LocalEInk.current) Arrangement.spacedBy(8.dp) else Arrangement.Start) {
             PhoneLibText(stringResource(Res.string.lib_tab_books), 18, 22, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
             if (!shelf.loading) {
                 // The places themselves are before the fold, so this word is for how the books are shown.
-                Box(Modifier.height(48.dp).testTag("home-source").action("sheet:source", role = Role.Button).padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center) { PhoneLibText(tr("Sırala") + " ⌄", 15, 18, FontWeight.SemiBold, maxLines = 1) }
-                MirroredRow(Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 6.dp),
+                Box(Modifier.height(48.dp).testTag("home-source").eInkAlone().action("sheet:source", role = Role.Button).padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center) { PhoneOpensWord(tr("Sırala"), FontWeight.SemiBold) }
+                MirroredRow(Modifier.height(48.dp).testTag("home-add").eInkAlone().action("sheet:add", role = Role.Button).padding(horizontal = if (LocalEInk.current) 12.dp else 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Icon("plus", Modifier.size(20.dp), Ink)
                     PhoneLibText(stringResource(Res.string.lib_home_add), 15, 18, FontWeight.Bold, maxLines = 1)

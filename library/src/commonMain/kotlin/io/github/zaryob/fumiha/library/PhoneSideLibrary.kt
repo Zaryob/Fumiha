@@ -60,6 +60,11 @@ import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.buttonGap
+import io.github.zaryob.fumiha.core.ui.LeadsOn
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.StudyNotebookView
@@ -118,6 +123,7 @@ private fun ColumnScope.PhoneSideHomeTab(mark: SlidingMark, way: PhoneHomeWay) {
                 drawRect(paleCloth(line))
                 drawRect(line, size = Size(4.dp.toPx(), size.height))
             }
+            .eInkCell(paper = null)
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = way.onTouch),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -151,7 +157,7 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             MirroredRow(Modifier.fillMaxWidth().height(54.dp).padding(start = 18.dp, end = 8.dp).testTag("home-top-bar"),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(buttonGap(2.dp))) {
                 val several = open.size > 1 && !shelf.loading
                 // On a short phone the words leave no room for the name, and the page says by itself what it holds.
                 if (several && LocalWindowLayout.current.widthDp < 720) Spacer(Modifier.weight(1f))
@@ -159,7 +165,7 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
                 if (several) PhoneOpenWord(open.size, 8)
                 if (!shelf.loading) {
                     PhoneSourceWord(8)
-                    MirroredRow(Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 6.dp),
+                    MirroredRow(Modifier.height(48.dp).testTag("home-add").eInkAlone().action("sheet:add", role = Role.Button).padding(horizontal = if (LocalEInk.current) 12.dp else 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Icon("plus", Modifier.size(20.dp), Ink)
                         PhoneLibText(stringResource(Res.string.phone_lib_add_book), 15, 18, FontWeight.Bold, maxLines = 1)
@@ -207,7 +213,7 @@ private fun PhoneSideNotebook(notebook: StudyNotebookView) {
     ) {
         PhoneNotebookCover(notebook, 26, 35)
         PhoneLibText(notebook.title, 15, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
-        PhoneLibText("›", 18, 18, FontWeight.Medium)
+        LeadsOn { PhoneLibText("›", 18, 18, FontWeight.Medium) }
     }
 }
 

@@ -195,6 +195,8 @@ import io.github.zaryob.fumiha.core.ui.footLine
 import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkPress
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -401,7 +403,7 @@ fun SharedReaderToolCard(
                             primary = true, horizontalPadding = 12.dp, fontSize = 14)
                     }
                     Box(Modifier.size(48.dp).testTag("tool-close").semantics { contentDescription = shut }
-                        .clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
+                        .eInkAlone().clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
                         Icon("close", Modifier.size(20.dp), Ink)
                     }
                 }
@@ -816,7 +818,7 @@ fun SharedSelectionMenu(
                     }
                     .testTag("selection-listen")
                     .semantics { contentDescription = listen }
-                    .clickable(interactionSource = null, indication = null, role = Role.Button) { dispatch("ttsHere") },
+                    .clickable(interactionSource = null, indication = eInkPress(), role = Role.Button) { dispatch("ttsHere") },
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1265,7 +1267,7 @@ private fun PhoneSelectionSheet(
                     )
                 }
                 Box(Modifier.size(48.dp).testTag("selection-close").semantics { contentDescription = close }
-                    .clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
+                    .eInkAlone().clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
                     Icon("close", Modifier.size(20.dp), Ink)
                 }
             }
@@ -1388,7 +1390,7 @@ private fun PhoneSpokenNameSheet(state: UiState, dispatch: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.reader_name_how, name), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
                 fontWeight = FontWeight.ExtraBold, fontFamily = face, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.clickable(role = Role.Button) { dispatch("dismissTool") },
+            Box(Modifier.size(48.dp).semantics { contentDescription = shut }.eInkAlone().clickable(role = Role.Button) { dispatch("dismissTool") },
                 contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
         }
         Row(
@@ -1408,7 +1410,7 @@ private fun PhoneSpokenNameSheet(state: UiState, dispatch: (String) -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (reading.isNotBlank()) dispatch("ttsNameSave:$reading") }),
             )
-            if (reading.isNotEmpty()) Box(Modifier.size(48.dp).clickable(role = Role.Button) { reading = "" }, contentAlignment = Alignment.Center) {
+            if (reading.isNotEmpty()) Box(Modifier.size(48.dp).eInkAlone().clickable(role = Role.Button) { reading = "" }, contentAlignment = Alignment.Center) {
                 Icon("close", Modifier.size(18.dp), Ink)
             }
         }

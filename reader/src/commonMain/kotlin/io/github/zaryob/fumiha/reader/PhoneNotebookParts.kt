@@ -60,22 +60,32 @@ import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.eInkCells
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
+import io.github.zaryob.fumiha.core.ui.buttonGap
+import io.github.zaryob.fumiha.core.ui.EInkSwitch
+import io.github.zaryob.fumiha.core.ui.LeadsOn
+import io.github.zaryob.fumiha.core.ui.eInkPress
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.reader.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 // What the phone's notebook screens are put together from. A tablet and e-ink have none of it.
 
-/** A touch without a mark of its own, as the rows and words of these screens take it. */
+/** A touch without a mark of its own but on e-ink, as the rows and words of these screens take it. */
 @Composable
 internal fun Modifier.phoneTap(enabled: Boolean = true, role: Role = Role.Button, onClick: () -> Unit): Modifier =
-    clickable(interactionSource = null, indication = null, enabled = enabled, role = role, onClick = onClick)
+    clickable(interactionSource = null, indication = eInkPress(), enabled = enabled, role = role, onClick = onClick)
 
 /** The head of a page: the way back before its name, or the cross after it. */
 @Composable
 internal fun PhoneNotebookHead(title: String, back: (() -> Unit)? = null, close: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (back == null) 20.dp else 6.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(buttonGap(6.dp)),
     ) {
         if (back != null) PhoneSignButton("back", stringResource(Res.string.scrap_back), onClick = back)
         Text(title, Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.4).sp,
@@ -87,8 +97,13 @@ internal fun PhoneNotebookHead(title: String, back: (() -> Unit)? = null, close:
 
 /** A sign alone that is a button. */
 @Composable
-internal fun PhoneSignButton(icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(48.dp).semantics { contentDescription = label }.phoneTap(onClick = onClick), contentAlignment = Alignment.Center) {
+internal fun PhoneSignButton(
+    icon: String, label: String, modifier: Modifier = Modifier,
+    /** Whether it stands alone; inside a field it has no frame of its own on e-ink. */
+    alone: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(modifier.size(48.dp).semantics { contentDescription = label }.then(if (alone) Modifier.eInkAlone() else Modifier).phoneTap(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, Modifier.size(20.dp), Ink)
     }
 }
@@ -100,7 +115,7 @@ internal fun PhoneNotebookButton(
 ) {
     val ink = if (!enabled) InkSecondary else if (filled) Paper else Ink
     Row(
-        modifier.heightIn(min = 52.dp).background(if (filled && enabled) Ink else PaperTint).phoneTap(enabled, onClick = onClick)
+        modifier.heightIn(min = 52.dp).background(if (filled && enabled) Ink else PaperTint).eInkAlone(disabled = !enabled, main = filled).phoneTap(enabled, onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
     ) {
@@ -175,7 +190,7 @@ internal fun PhoneNotebookRow(
         }
         if (value.isNotEmpty()) Text(value, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal, fontFamily = UiFont,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (leads) Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont)
+        if (leads) LeadsOn { Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont) }
         if (chosen) Icon("done", Modifier.size(22.dp), Ink)
     }
 }
@@ -193,20 +208,21 @@ internal fun PhonePartRow(heading: String, parts: List<PhonePart>, last: Boolean
     ) {
         if (heading.isNotEmpty()) Text(heading, color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
         val mark = rememberSlidingMark(parts.firstOrNull { it.chosen }?.tag, of = parts.map { it.tag })
-        Row(Modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).height(IntrinsicSize.Min)) {
+        Row(Modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).eInkCells().height(IntrinsicSize.Min)) {
             parts.forEach { part ->
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp)
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = eInkTouchSize(46.dp))
                         .slidingMark(mark, part.tag, part.chosen) {
                             drawRect(Paper)
                             drawRect(paleCloth(accent))
                             footLine(accent, 4.dp)
                         }
+                        .eInkCell(part.chosen)
                         .testTag(part.tag).semantics { selected = part.chosen }.phoneTap(onClick = part.pick).padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(part.label, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont, textAlign = TextAlign.Center,
-                        fontWeight = if (part.chosen) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        fontWeight = if (part.chosen) FontWeight.ExtraBold else buttonWeight(FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -224,7 +240,7 @@ internal fun PhoneNotebookSwitch(label: String, on: Boolean, tag: String, last: 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(label, Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
-        Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
+        if (LocalEInk.current) EInkSwitch(on) else Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
             drawRoundRect(fill, cornerRadius = CornerRadius(size.height / 2))
             val middle = size.height / 2
             drawCircle(Color.White, middle - 3.dp.toPx(), Offset(if (on) size.width - middle else middle, middle))
@@ -239,7 +255,7 @@ internal fun PhoneNameField(name: String, onName: (String) -> Unit, tag: String,
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             NameInput(name, { onName(it.take(NOTEBOOK_NAME_LENGTH)) }, stringResource(Res.string.scrap_notebook_name), tag, focused, onDone, Modifier.fillMaxWidth())
         }
-        if (name.isNotEmpty()) PhoneSignButton("close", stringResource(Res.string.scrap_name_clear)) { onName("") }
+        if (name.isNotEmpty()) PhoneSignButton("close", stringResource(Res.string.scrap_name_clear), alone = false) { onName("") }
         else Spacer(Modifier.width(14.dp))
     }
 }

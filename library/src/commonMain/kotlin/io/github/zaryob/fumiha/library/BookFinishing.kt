@@ -56,6 +56,7 @@ import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.clothWaves
 import io.github.zaryob.fumiha.core.ui.coverDepth
 import io.github.zaryob.fumiha.core.ui.drawsColour
@@ -265,7 +266,7 @@ private fun BoxScope.FinishedWords(title: String, state: UiState, phone: Boolean
             PhoneText(read, if (phone) 16f else 19f, if (phone) 20f else 24f, Modifier.padding(top = 6.dp), FontWeight.Medium, align = TextAlign.Center)
         }
         Box(
-            Modifier.padding(top = 22.dp).heightIn(min = 54.dp).background(Ink).testTag("book-finished-leave").action("back").padding(horizontal = 24.dp),
+            Modifier.padding(top = 22.dp).heightIn(min = 54.dp).background(Ink).eInkAlone(main = true).testTag("book-finished-leave").action("back").padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) { PhoneText(tr("Kitaplığa dön"), 17f, 22f, weight = FontWeight.ExtraBold, color = Paper) }
     }

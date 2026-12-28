@@ -64,6 +64,7 @@ import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.eInkPress
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -636,7 +637,7 @@ private fun androidx.compose.foundation.layout.BoxScope.TranslationStatus(state:
         Row(
             Modifier.heightIn(min = PaneStatusHeight).testTag("side-translate-pair")
                 .semantics { contentDescription = pair }
-                .clickable(role = Role.Button, interactionSource = null, indication = null) { choosing = !choosing },
+                .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { choosing = !choosing },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("$pair ${if (choosing) "⌃" else "⌄"}", color = state.pageInkColor(), fontSize = 13.sp, maxLines = 1,

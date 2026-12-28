@@ -75,6 +75,9 @@ import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.thinWays
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.CatalogFolder
 import io.github.zaryob.fumiha.state.DemoBook
@@ -244,11 +247,12 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     val now = strip.firstOrNull().takeIf { covers && !narrowed }
     val shown = if (now == null) books else books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
-        MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar")) {
+        MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar"),
+            horizontalArrangement = if (LocalEInk.current) Arrangement.spacedBy(8.dp) else Arrangement.Start) {
             PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
             if (open.size > 1 && !shelf.first && !shelf.loading && !narrowed && !thinWays()) PhoneOpenWord(open.size)
             if (!shelf.first && !shelf.loading && !narrowed) MirroredRow(
-                Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 4.dp),
+                Modifier.height(48.dp).testTag("home-add").eInkAlone().action("sheet:add", role = Role.Button).padding(horizontal = if (LocalEInk.current) 12.dp else 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon("plus", Modifier.size(20.dp), Ink)
@@ -378,7 +382,7 @@ internal fun PhoneNow(book: DemoBook, color: Boolean, place: String, open: Strin
                     if (book.a.isNotBlank()) PhoneLibText(book.a, 14, 18, FontWeight.Medium, color = cloth.words, maxLines = 1)
                 }
                 if (menu) Box(
-                    Modifier.offset(y = (-10).dp).size(44.dp).semantics { contentDescription = about }.action("info:${book.id}", role = Role.Button),
+                    Modifier.offset(y = (-10).dp).size(eInkTouchSize(44.dp)).semantics { contentDescription = about }.eInkAlone(ink = cloth.words, paper = null).action("info:${book.id}", role = Role.Button),
                     contentAlignment = Alignment.Center,
                 ) { PhoneLibText("···", 20, 22, FontWeight.Bold, color = cloth.words) }
             }
@@ -413,7 +417,10 @@ internal fun PhoneNotebookRow(notebook: StudyNotebookView, what: String, tag: St
     ) {
         PhoneNotebookCover(notebook, 26, 35)
         PhoneLibText(notebook.title, 15, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
-        PhoneLibText("$what ›", 14, 18, FontWeight.Normal, maxLines = 1)
+        if (LocalEInk.current) {
+            PhoneLibText(what, 14, 18, FontWeight.Normal, maxLines = 1)
+            Icon("right", Modifier.size(22.dp), Ink)
+        } else PhoneLibText("$what ›", 14, 18, FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -451,10 +458,10 @@ private fun PhoneShelfHeading(state: UiState, filtered: String, height: Int) {
 internal fun PhoneSourceWord(side: Int) {
     val all = stringResource(Res.string.lib_tab_all)
     Box(
-        Modifier.height(48.dp).testTag("home-source").semantics { contentDescription = all }.action("sheet:source", role = Role.Button)
-            .padding(horizontal = side.dp),
+        Modifier.height(48.dp).testTag("home-source").semantics { contentDescription = all }.eInkAlone().action("sheet:source", role = Role.Button)
+            .padding(horizontal = if (LocalEInk.current) 14.dp else side.dp),
         contentAlignment = Alignment.Center,
-    ) { PhoneLibText("$all ⌄", 15, 18, FontWeight.SemiBold, maxLines = 1) }
+    ) { PhoneOpensWord(all, FontWeight.SemiBold) }
 }
 
 /** What is being done to the library now, and what the filter leaves while it is set. */

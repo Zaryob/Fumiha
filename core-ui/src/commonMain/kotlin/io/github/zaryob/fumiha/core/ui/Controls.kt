@@ -74,7 +74,9 @@ fun B(
     val display = tr(label)
     val iconOnly = io && icon != null && !LocalLabels.current
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
+    // On e-ink the press is drawn over the button, and nothing in it is set anew.
+    val eInk = LocalEInk.current
+    val pressed = !eInk && interactions.collectIsPressedAsState().value
     var showLabel by remember(display, action) { mutableStateOf(false) }
     val active = (selected || pressed) && !disabled
     val foreground = if (disabled) DisabledInk else Ink
@@ -104,11 +106,12 @@ fun B(
                     else -> Modifier
                 }
             )
+            .then(if (boxed || iconOnly) Modifier.eInkAlone(selected, disabled) else Modifier)
             .combinedClickable(
                 enabled = !disabled,
                 role = Role.Button,
                 interactionSource = interactions,
-                indication = null,
+                indication = eInkPress(),
                 onLongClick = if (iconOnly) ({ showLabel = true }) else null,
                 onClick = { dispatch(action) },
             )
@@ -125,7 +128,7 @@ fun B(
             Text(
                 display,
                 color = foreground,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (active) FontWeight.Bold else buttonWeight(FontWeight.Medium),
                 textAlign = TextAlign.Center,
                 fontSize = labelSize.sp,
                 lineHeight = (labelSize + 2).sp,
@@ -196,8 +199,7 @@ fun T(
     outlined: Boolean = true,
     /**
      * The one thing a screen is there to do. On a phone it is the only filled button, on a tablet a
-     * grey plane like the others with its words in bold, and on an e-ink tablet in a heavy frame as
-     * well. It is not read out as "selected".
+     * grey plane like the others with its words in bold, and on an e-ink tablet filled again. It is not read out as "selected".
      */
     primary: Boolean = false,
     /** A main button that is filled with ink on a tablet too: the way on from an empty library or a tour step. */
@@ -238,10 +240,11 @@ private fun TextControl(
 ) {
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
+    val eInk = LocalEInk.current
+    val pressed = !eInk && interactions.collectIsPressedAsState().value
     val active = (selected || primary || pressed) && !disabled
     val tablet = tabletLayout()
-    val main = if (primary && !disabled) mainButton(tablet, inkOnTablet, castsShadow) else null
+    val main = if (primary && !disabled) mainButton(tablet, inkOnTablet, eInk) else null
     val filled = main == MainButton.Ink
     val foreground = if (disabled) DisabledInk else if (filled) Paper else Ink
     // What is chosen is marked in the book's colour; what is only pressed, and the main button, in ink.
@@ -258,7 +261,6 @@ private fun TextControl(
             .then(
                 when {
                     grey -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark)
-                        .then(if (main == MainButton.FramedPlane) Modifier.eInkFrame() else Modifier)
                     onPlane != null -> Modifier.slidingMark(onPlane.first, onPlane.second, selected && !disabled, PaperTint) { clothGround(mark) }
                         .then(if (pressed && !disabled) Modifier.background(PressedTone) else Modifier)
                     outerBorder -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
@@ -273,11 +275,18 @@ private fun TextControl(
                     else -> Modifier
                 }
             )
+            .then(
+                when {
+                    onPlane != null -> Modifier.eInkCell(selected, disabled, ruled = false)
+                    outerBorder -> Modifier.eInkAlone(selected && !primary, disabled, main = filled)
+                    else -> Modifier
+                }
+            )
             .clickable(
                 enabled = !disabled,
                 role = Role.Button,
                 interactionSource = interactions,
-                indication = null,
+                indication = eInkPress(),
                 onClick = { dispatch(action) },
             )
             .semantics { if (selected) this.selected = true }
@@ -292,10 +301,13 @@ private fun TextControl(
         icon?.let {
             Box(Modifier.semantics { contentDescription = display }) { Icon(it, color = foreground) }
         }
-        Text(
+        // A step up or down is a sign as large as any other on e-ink, not the small character.
+        val step = if (!eInk) null else when (label) { "−" -> "minus"; "+" -> "plus"; else -> null }
+        if (step != null) Box(Modifier.semantics { contentDescription = display }) { Icon(step, color = foreground) }
+        else Text(
             display,
             color = foreground,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (active) FontWeight.Bold else buttonWeight(FontWeight.Medium),
             fontSize = fontSize.sp,
             maxLines = if (wrapLabel) Int.MAX_VALUE else 1,
             textAlign = if (wrapLabel) TextAlign.Center else TextAlign.Start,
@@ -384,6 +396,7 @@ private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: B
         modifier
             .plane()
             .slidingMarkRow(slide)
+            .eInkCells()
             .then(if (phone) Modifier.height(IntrinsicSize.Min) else Modifier),
     ) {
         options.forEachIndexed { index, choice ->
@@ -405,7 +418,7 @@ private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: B
                     Modifier
                         .width(1.dp)
                         .then(if (phone) Modifier.fillMaxHeight() else Modifier.height(48.dp))
-                        .background(if (tablet) Hairline else if (choice.disabled) DisabledInk else Ink),
+                        .background(if (tablet && !LocalEInk.current) Hairline else if (choice.disabled) DisabledInk else Ink),
                 )
             }
         }
@@ -435,6 +448,7 @@ fun Pager(action: String, page: Int, pages: Int, modifier: Modifier = Modifier) 
             Modifier
                 .widthIn(min = 48.dp)
                 .heightIn(min = 48.dp)
+                .eInkAlone(disabled = !prevEnabled)
                 .action("$action:-1", enabled = prevEnabled)
                 .semantics(mergeDescendants = true) { contentDescription = prevLabel },
             contentAlignment = Alignment.Center,
@@ -453,6 +467,7 @@ fun Pager(action: String, page: Int, pages: Int, modifier: Modifier = Modifier) 
             Modifier
                 .widthIn(min = 48.dp)
                 .heightIn(min = 48.dp)
+                .eInkAlone(disabled = !nextEnabled)
                 .action("$action:1", enabled = nextEnabled)
                 .semantics(mergeDescendants = true) { contentDescription = nextLabel },
             contentAlignment = Alignment.Center,
@@ -513,28 +528,29 @@ fun Chip(
 ) {
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
+    val pressed = !LocalEInk.current && interactions.collectIsPressedAsState().value
     val active = selected || pressed
     val display = tr(label)
     val mark = if (selected) Accent else Ink
     val tablet = tabletLayout()
-    val rule = ruleColour()
+    val rule = if (LocalEInk.current) Ink else ruleColour()
     Row(
         modifier
             .height(48.dp)
-            .then(if (tablet) Modifier.greyButton(selected, pressed, mark) else Modifier.background(Paper).border(if (active) 2.dp else 1.dp, mark)),
+            .then(if (tablet) Modifier.greyButton(selected, pressed, mark) else Modifier.background(Paper).border(if (active) 2.dp else 1.dp, mark))
+            .eInkAlone(selected),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .height(48.dp)
                 .widthIn(min = 48.dp)
-                .clickable(role = Role.Button, interactionSource = interactions, indication = null) { dispatch(action) }
+                .clickable(role = Role.Button, interactionSource = interactions, indication = eInkPress()) { dispatch(action) }
                 .semantics { if (selected) this.selected = true }
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(display, color = Ink, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            Text(display, color = Ink, fontWeight = if (active) FontWeight.Bold else buttonWeight(FontWeight.Medium), maxLines = 1)
         }
         if (removeAction != null) {
             val remove = tr("Kaldır")
@@ -591,23 +607,24 @@ private fun PlaneSegmentRow(options: List<Choice>, modifier: Modifier, equalWidt
     // The chosen one lies on a wash of the book's colour, as a chosen row of a list does.
     val wash = line.copy(alpha = 0.15f)
     val slide = rememberSegmentMark(options)
-    Row(modifier.background(PaperTint).slidingMarkRow(slide).height(IntrinsicSize.Min)) {
+    Row(modifier.background(PaperTint).slidingMarkRow(slide).eInkCells().height(IntrinsicSize.Min)) {
         options.forEachIndexed { index, choice ->
             Box(
                 (if (equalWidths) Modifier.weight(1f) else Modifier)
-                    .fillMaxHeight().heightIn(min = 46.dp)
+                    .fillMaxHeight().heightIn(min = eInkTouchSize(46.dp))
                     .slidingMark(slide, index, choice.selected) {
                         drawRect(Paper)
                         drawRect(wash)
                         footLine(line, 4.dp)
                     }
+                    .eInkCell(choice.selected, choice.disabled)
                     .semantics { selected = choice.selected }
                     .action(choice.action, enabled = !choice.disabled, role = androidx.compose.ui.semantics.Role.RadioButton)
                     .padding(horizontal = if (equalWidths) 4.dp else 16.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(tr(choice.label), color = if (choice.disabled) DisabledInk else Ink, fontSize = fontSize.sp, lineHeight = (fontSize + 3).sp,
-                    fontFamily = UiFont, fontWeight = if (choice.selected) FontWeight.ExtraBold else FontWeight.Medium,
+                    fontFamily = UiFont, fontWeight = if (choice.selected) FontWeight.ExtraBold else buttonWeight(FontWeight.Medium),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
             }
         }

@@ -85,6 +85,13 @@ import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.buttonGap
+import io.github.zaryob.fumiha.core.ui.EInkSwitch
+import io.github.zaryob.fumiha.core.ui.LeadsOn
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import kotlin.math.ceil
 
 /*
@@ -124,15 +131,25 @@ internal fun PhoneLibText(
 internal fun PhoneLibIconButton(icon: String, label: String, action: String, size: Dp = 22.dp, tag: String = "") {
     Box(
         Modifier.size(48.dp).then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)).semantics { contentDescription = label }
-            .action(action, role = Role.Button),
+            .eInkAlone().action(action, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, Modifier.size(size), Ink) }
+}
+
+/** The arrow after a word that opens a list: a character of the word's own size, and a drawn sign on e-ink. */
+@Composable
+internal fun PhoneOpensWord(word: String, weight: FontWeight) {
+    if (!LocalEInk.current) return PhoneLibText("$word ⌄", 15, 18, weight, maxLines = 1)
+    MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PhoneLibText(word, 15, 18, FontWeight.Bold, maxLines = 1)
+        Icon("down", Modifier.size(20.dp), Ink)
+    }
 }
 
 /** A word in a page's head that does one thing. */
 @Composable
 internal fun PhoneLibHeadWord(label: String, action: String) {
-    Box(Modifier.height(48.dp).action(action, role = Role.Button).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.height(48.dp).eInkAlone().action(action, role = Role.Button).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         PhoneLibText(label, 15, 18, FontWeight.Bold, maxLines = 1)
     }
 }
@@ -140,7 +157,7 @@ internal fun PhoneLibHeadWord(label: String, action: String) {
 /** The head of a page that is shut with a cross: its name in heavy type, and what is done with the whole of it. */
 @Composable
 internal fun PhoneCloseHead(title: String, close: String, actions: @Composable () -> Unit = {}) {
-    MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(buttonGap(6.dp))) {
         PhoneLibText(title, 24, 30, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.4)
         actions()
         PhoneLibIconButton("close", tr("Kapat"), close, tag = "phone-close")
@@ -164,6 +181,7 @@ internal fun PhoneBackHead(title: String, back: String, heavy: Boolean = false, 
 /** What is on or off, as a switch that fills with the book's colour while it is on. */
 @Composable
 internal fun PhoneSwitch(on: Boolean) {
+    if (LocalEInk.current) return EInkSwitch(on)
     val fill = if (on) Accent else InkTertiary
     Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
         drawRoundRect(fill, cornerRadius = CornerRadius(size.height / 2))
@@ -217,7 +235,7 @@ internal fun PhoneLibRow(
         when {
             on != null -> PhoneSwitch(on)
             chosen -> Icon("done", Modifier.size(22.dp), Ink)
-            leads -> PhoneLibText("›", 18, 18, FontWeight.Medium)
+            leads -> LeadsOn { PhoneLibText("›", 18, 18, FontWeight.Medium) }
         }
     }
 }
@@ -232,7 +250,7 @@ internal fun PhoneButton(
     val touch = if (onClick == null) Modifier.action(action, enabled = !disabled, role = Role.Button)
     else Modifier.clickable(interactionSource = null, indication = pressTone(), enabled = !disabled, role = Role.Button, onClick = onClick)
     MirroredRow(
-        modifier.height(52.dp).background(if (filled && !disabled) Ink else PaperTint).then(touch).padding(horizontal = 10.dp),
+        modifier.height(52.dp).background(if (filled && !disabled) Ink else PaperTint).eInkAlone(disabled = disabled, main = filled).then(touch).padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) Icon(icon, Modifier.size(20.dp), ink)
@@ -408,6 +426,8 @@ private fun RowScope.PhoneHomeTab(mark: SlidingMark, icon: String, label: String
     Column(
         Modifier.weight(1f).fillMaxHeight()
             .semantics { selected = chosen }
+            .eInkCell()
+            .then(if (LocalEInk.current && chosen) Modifier.background(paleCloth(line)) else Modifier)
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = onClick)
             .slidingMark(mark, icon, chosen) {
                 drawRect(line, Offset(16.dp.toPx(), 0f), Size(size.width - 32.dp.toPx(), 4.dp.toPx()))
@@ -416,6 +436,6 @@ private fun RowScope.PhoneHomeTab(mark: SlidingMark, icon: String, label: String
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, Modifier.size(24.dp), Ink)
-        PhoneLibText(label, 13, 16, if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        PhoneLibText(label, 13, 16, if (chosen) FontWeight.Bold else buttonWeight(FontWeight.Medium), maxLines = 1)
     }
 }

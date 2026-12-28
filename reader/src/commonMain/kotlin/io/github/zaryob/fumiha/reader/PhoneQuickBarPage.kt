@@ -63,6 +63,7 @@ import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.QUICK_TOOL_LIMIT
 import io.github.zaryob.fumiha.state.UiState
@@ -85,7 +86,7 @@ internal fun PhoneQuickBarPage(state: UiState, modifier: Modifier) {
     Column(modifier.fillMaxSize().background(Paper).testTag("reader-quick-settings")) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val back = tr("Geri")
-            Box(Modifier.size(48.dp).semantics { contentDescription = back }.action("back"), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).semantics { contentDescription = back }.eInkAlone().action("back"), contentAlignment = Alignment.Center) {
                 Icon("back", Modifier.size(22.dp), Ink)
             }
             Text(stringResource(Res.string.reader_quick_title), Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.4).sp,

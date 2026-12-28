@@ -60,6 +60,7 @@ import io.github.zaryob.fumiha.core.ui.slidingFrame
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkPress
 import io.github.zaryob.fumiha.data.NOTEBOOK_BIN_DAYS
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.NOTEBOOK_COVER_PAGE
@@ -186,7 +187,7 @@ private fun PhoneNotebookOnShelf(
     val openMenu = { dispatch("set:notes.menu:${notebook.id}") }
     Column(
         Modifier.width(cover).testTag("notebook-index-item").semantics { if (chosen) selected = true }.combinedClickable(
-            interactionSource = null, indication = null, role = Role.Button, onLongClickLabel = actionsLabel, onLongClick = openMenu,
+            interactionSource = null, indication = eInkPress(), role = Role.Button, onLongClickLabel = actionsLabel, onLongClick = openMenu,
         ) { dispatch("noteOpen:${notebook.id}") },
     ) {
         NotebookFace(host, state, notebook, preview, Modifier.width(cover).height(cover * NOTEBOOK_COVER_RATIO).notebookCoverPlace(notebook.id), soft = true)

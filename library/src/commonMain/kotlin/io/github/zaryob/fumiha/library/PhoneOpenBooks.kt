@@ -60,6 +60,13 @@ import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.wayColour
 import io.github.zaryob.fumiha.core.ui.waysStack
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.eInkListRow
+import io.github.zaryob.fumiha.core.ui.tr
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.notebook.StudyNotebookView
 import io.github.zaryob.fumiha.state.DemoBook
@@ -148,20 +155,22 @@ internal fun PhoneOpenStrip(books: List<DemoBook>, place: PagerState, modifier: 
 internal fun PhoneOpenWord(count: Int, side: Int = 10) {
     val about = pluralStringResource(Res.plurals.phone_lib_open_about, count, count)
     Box(
-        Modifier.height(48.dp).testTag("home-open").semantics { contentDescription = about }.action("sheet:open", role = Role.Button).padding(horizontal = side.dp),
+        Modifier.height(48.dp).testTag("home-open").semantics { contentDescription = about }.eInkAlone().action("sheet:open", role = Role.Button).padding(horizontal = side.dp),
         contentAlignment = Alignment.Center,
-    ) { PhoneLibText(stringResource(Res.string.phone_lib_open_count, count) + " ⌄", 15, 18, FontWeight.Bold, maxLines = 1) }
+    ) { PhoneOpensWord(stringResource(Res.string.phone_lib_open_count, count), FontWeight.Bold) }
 }
 
 /** The open books as a list: a touch opens one where it was left, its cross closes it and leaves it in the library. */
 @Composable
 internal fun PhoneOpenRows(state: UiState) {
     val books = state.openBooks()
+    val eInk = LocalEInk.current
     books.forEachIndexed { index, book ->
         val shut = stringResource(Res.string.phone_lib_open_shut, book.t)
-        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 66.dp).then(if (index == books.lastIndex) Modifier else Modifier.bottomRule(1.dp, Hairline)).padding(end = 8.dp)) {
+        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 66.dp).then(if (index == books.lastIndex) Modifier else Modifier.bottomRule(1.dp, Hairline))
+            .then(if (eInk) Modifier.eInkListRow(chosen = false, last = index == books.lastIndex).height(IntrinsicSize.Min) else Modifier.padding(end = 8.dp))) {
             MirroredRow(
-                Modifier.weight(1f).testTag("open-book-${book.id}")
+                Modifier.weight(1f).then(if (eInk) Modifier.fillMaxHeight().eInkCell(paper = null) else Modifier).testTag("open-book-${book.id}")
                     .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = phoneOpening(book, state.color, "list"))
                     .padding(start = 20.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -172,7 +181,12 @@ internal fun PhoneOpenRows(state: UiState) {
                     PhoneLibText(openWords(state, book), 13, 18, FontWeight.Normal, maxLines = 1)
                 }
             }
-            Box(
+            // The whole end of the row shuts the book on e-ink, so that a finger meant for the book does not.
+            if (eInk) Box(
+                Modifier.width(76.dp).fillMaxHeight().eInkCell(paper = null).testTag("open-book-shut-${book.id}").semantics { contentDescription = shut }
+                    .action("tabclose:${book.id}", role = Role.Button),
+                contentAlignment = Alignment.Center,
+            ) { PhoneLibText(tr("Kapat"), 15, 18, FontWeight.Bold, maxLines = 1) } else Box(
                 Modifier.size(44.dp, 48.dp).testTag("open-book-shut-${book.id}").semantics { contentDescription = shut }.action("tabclose:${book.id}", role = Role.Button),
                 contentAlignment = Alignment.Center,
             ) { Icon("close", Modifier.size(20.dp), Ink) }

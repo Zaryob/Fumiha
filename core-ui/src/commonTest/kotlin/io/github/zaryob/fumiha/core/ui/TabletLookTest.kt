@@ -7,21 +7,21 @@ import kotlin.test.assertEquals
 class TabletLookTest {
     @Test
     fun aPhoneFillsItWithInk() {
-        for (ink in listOf(false, true)) for (shadows in listOf(false, true)) {
-            assertEquals(MainButton.Ink, mainButton(tablet = false, inkOnTablet = ink, shadows = shadows))
+        for (ink in listOf(false, true)) for (eInk in listOf(false, true)) {
+            assertEquals(MainButton.Ink, mainButton(tablet = false, inkOnTablet = ink, eInk = eInk))
         }
     }
 
     @Test
-    fun aTabletLaysItOnThePlaneAndEInkFramesIt() {
-        assertEquals(MainButton.Plane, mainButton(tablet = true, inkOnTablet = false, shadows = true))
-        assertEquals(MainButton.FramedPlane, mainButton(tablet = true, inkOnTablet = false, shadows = false))
+    fun aTabletLaysItOnThePlaneAndEInkFillsIt() {
+        assertEquals(MainButton.Plane, mainButton(tablet = true, inkOnTablet = false, eInk = false))
+        assertEquals(MainButton.Ink, mainButton(tablet = true, inkOnTablet = false, eInk = true))
     }
 
     @Test
     fun aButtonThatAsksForInkHasItOnEveryScreen() {
-        for (shadows in listOf(false, true)) {
-            assertEquals(MainButton.Ink, mainButton(tablet = true, inkOnTablet = true, shadows = shadows))
+        for (eInk in listOf(false, true)) {
+            assertEquals(MainButton.Ink, mainButton(tablet = true, inkOnTablet = true, eInk = eInk))
         }
     }
 }

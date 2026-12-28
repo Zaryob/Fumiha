@@ -171,6 +171,12 @@ import io.github.zaryob.fumiha.core.ui.settlesInPlace
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkPress
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import androidx.compose.foundation.layout.wrapContentHeight
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -409,6 +415,11 @@ internal fun MenuPageHalves(
     }
 }
 
+/** The page's number on e-ink stands in a frame, since a touch on it asks for another. */
+@Composable
+internal fun Modifier.eInkPlace(): Modifier =
+    if (LocalEInk.current) eInkAlone().height(44.dp).wrapContentHeight().padding(horizontal = 12.dp) else this
+
 /** The panels that are the look page or one of its own sub-pages. */
 internal val lookPanels = setOf("look", "layout", "display", "refresh")
 
@@ -419,10 +430,11 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
             .fillMaxHeight()
             .testTag(tag)
             .semantics { selected = active; contentDescription = label }
+            .eInkCell(active, paper = null)
             .action(action)
             // The open page's button is framed, so which one is open does not rest on a bolder word. On a
             // colour tablet it lies on the book's pale cloth.
-            .then(if (active && tabletLayout()) Modifier.chosenCloth(Accent) else if (active) Modifier.drawBehind {
+            .then(if (LocalEInk.current) Modifier else if (active && tabletLayout()) Modifier.chosenCloth(Accent) else if (active) Modifier.drawBehind {
                 val stroke = 2.dp.toPx()
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(Ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
@@ -443,7 +455,7 @@ internal fun MenuStripButton(icon: String, label: String, action: String, active
             color = Ink,
             fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13),
             lineHeight = stripTextSize(15),
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (active) FontWeight.Bold else buttonWeight(FontWeight.Medium),
             maxLines = 1,
             softWrap = false,
             textAlign = TextAlign.Center,
@@ -475,8 +487,11 @@ internal fun MenuListRow(
         Text(label, Modifier.weight(1f).padding(end = 12.dp, top = 6.dp, bottom = 6.dp), color = Ink, fontSize = 15.sp,
             fontWeight = if (phoneLayout()) FontWeight.SemiBold
             else if (tabletLayout()) FontWeight.Medium else null)
-        Text(trailing, Modifier.widthIn(max = 180.dp), color = InkSecondary, fontSize = 14.sp,
+        // The mark that the row leads on is a drawn arrow on e-ink, after what the row is set to.
+        val arrow = LocalEInk.current && trailing.endsWith("›")
+        Text(if (arrow) trailing.dropLast(1).trimEnd() else trailing, Modifier.widthIn(max = 180.dp), color = InkSecondary, fontSize = 14.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (arrow) Icon("right", Modifier.padding(start = 8.dp).size(22.dp), Ink)
     }
 }
 
@@ -907,12 +922,12 @@ private fun SideReadingControls(state: UiState) {
                     .heightIn(min = 44.dp)
                     .testTag("reader-position")
                     .semantics(mergeDescendants = true) { stateDescription = typeHint }
-                    .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
+                    .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { typing = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${state.s("r.compare.title")} · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp,
                     fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$shown / $count", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
+                Text("$shown / $count", Modifier.eInkPlace(), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                     maxLines = 1, softWrap = false)
             }
         }
@@ -997,12 +1012,12 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                         .heightIn(min = 44.dp)
                         .testTag("reader-position")
                         .semantics(mergeDescendants = true) { stateDescription = typeHint }
-                        .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
+                        .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { typing = true },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (chapterText.isNotEmpty()) Text("$chapterText · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp,
                         fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(place, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1,
+                    Text(place, Modifier.eInkPlace(), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 1,
                         softWrap = false)
                 }
             }

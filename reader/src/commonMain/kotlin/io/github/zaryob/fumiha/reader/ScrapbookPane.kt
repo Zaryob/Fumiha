@@ -143,6 +143,7 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.eInkPress
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.max
@@ -458,7 +459,7 @@ private fun NotebookPane(
                             // The line itself is a way into the menu, as a book's is.
                             Modifier.weight(1f).fillMaxHeight().testTag("scrapbook-status-menu")
                                 .semantics { contentDescription = menuLabel }
-                                .clickable(role = Role.Button, interactionSource = null, indication = null) {
+                                .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) {
                                     if (frame.menu) frame.close() else openMenu("")
                                 },
                             contentAlignment = Alignment.CenterStart,
@@ -467,7 +468,7 @@ private fun NotebookPane(
                                 Modifier.heightIn(min = NotebookStatusHeight).testTag("scrapbook-title")
                                     .then(
                                         if (placement == "window") Modifier
-                                        else Modifier.clickable(role = Role.Button, interactionSource = null, indication = null) {
+                                        else Modifier.clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) {
                                             frame.close()
                                             choosing = !choosing
                                         },
@@ -512,7 +513,7 @@ private fun NotebookPane(
                         Text("${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}",
                             Modifier.heightIn(min = NotebookStatusHeight).widthIn(min = if (narrow) 36.dp else 44.dp).testTag("scrapbook-page")
                                 .semantics { contentDescription = actionsLabel }
-                                .clickable(enabled = book.loaded, role = Role.Button, interactionSource = null, indication = null) {
+                                .clickable(enabled = book.loaded, role = Role.Button, interactionSource = null, indication = eInkPress()) {
                                     if (frame.menu && frame.panel == "pages") frame.close() else openMenu("pages")
                                 }
                                 .wrapContentHeight(Alignment.CenterVertically),

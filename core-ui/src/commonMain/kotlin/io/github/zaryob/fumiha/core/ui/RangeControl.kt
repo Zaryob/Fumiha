@@ -131,7 +131,7 @@ fun Control(
                 )
                 if (valueWords != null) WholeWords(
                     valueWords(quantize(live, min, max, step)),
-                    Modifier.width(76.dp).height(48.dp).plane().padding(horizontal = 3.dp)
+                    Modifier.width(76.dp).height(48.dp).plane().eInkAlone().padding(horizontal = 3.dp)
                         .semantics { contentDescription = description },
                     fontSize = 15, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, leading = 2,
                 ) else BasicTextField(
@@ -141,6 +141,7 @@ fun Control(
                         .width(76.dp)
                         .height(48.dp)
                         .plane()
+                        .eInkAlone()
                         .onFocusChanged {
                             if (fieldFocused && !it.isFocused) applyField()
                             fieldFocused = it.isFocused

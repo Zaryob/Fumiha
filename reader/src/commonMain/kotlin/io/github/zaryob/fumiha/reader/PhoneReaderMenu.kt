@@ -90,6 +90,13 @@ import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.settlesInPlace
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.eInkCells
+import io.github.zaryob.fumiha.core.ui.EInkRow
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkPress
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.ReaderResult
@@ -293,6 +300,7 @@ internal fun PhoneReaderMenu(
         if (strip && opened && !onSide) PhoneFoldStrip(state, panel, lookOpen = false, penShown, ink, if (night) NightStrip else PaperTint, corner)
         else if (strip) MirroredRow(
             Modifier.fillMaxWidth().background(if (night) NightStrip else PaperTint)
+                .eInkCells(EInkRow.Strip, ink, if (night) null else Paper)
                 .padding(start = corner / 2, end = corner / 2, bottom = corner)
                 .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 64.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -457,7 +465,7 @@ private fun PhoneMenuPlace(
                     .heightIn(min = if (lying) 46.dp else 48.dp)
                     .testTag("reader-position")
                     .semantics(mergeDescendants = true) { stateDescription = typeHint }
-                    .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true }
+                    .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { typing = true }
                     .padding(top = lowered * 2),
                 contentAlignment = Alignment.Center,
             ) {
@@ -591,7 +599,8 @@ private fun PhoneBookName(book: DemoBook, ink: Color, modifier: Modifier) {
     ) {
         Text(book.t, Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
             fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(" ⌄", color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, softWrap = false)
+        if (LocalEInk.current) Icon("down", Modifier.size(18.dp), ink)
+        else Text(" ⌄", color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
 }
 
@@ -617,9 +626,13 @@ private fun PhoneActionRow(
     val more = stringResource(Res.string.reader_menu_more)
     val size = if (thin) 15.sp else stripTextSize(15)
     val measurer = rememberTextMeasurer()
-    val wordStyle = TextStyle(fontSize = size, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+    val wordStyle = TextStyle(fontSize = size, fontWeight = buttonWeight(FontWeight.SemiBold), fontFamily = UiFont)
+    // On e-ink they are cells from edge to edge: the way back takes what the others leave, as the gap after it did.
+    val eInk = LocalEInk.current
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).padding(start = if (thin) 10.dp else 7.dp, end = if (thin) 10.dp else 6.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).then(
+        if (eInk) Modifier.eInkCells(EInkRow.Ruled, ink, null) else Modifier.padding(start = if (thin) 10.dp else 7.dp, end = if (thin) 10.dp else 6.dp)
+    )) {
         val step = with(density) {
             fun wide(word: String, style: TextStyle = wordStyle) = measurer.measure(word, style).size.width.toFloat()
             val pad = 16.dp.toPx()
@@ -635,8 +648,8 @@ private fun PhoneActionRow(
         }
         MirroredRow(Modifier.fillMaxWidth().fillMaxHeight(), horizontalArrangement = if (thin) Arrangement.SpaceBetween else Arrangement.Start) {
             if (!thin) {
-                PhoneAction(library, "lib", ink, size, icon = "back", word = step < 1, gap = 8.dp)
-                Spacer(Modifier.weight(1f))
+                PhoneAction(library, "lib", ink, size, icon = "back", word = step < 1, gap = 8.dp, modifier = if (eInk) Modifier.weight(1f) else Modifier)
+                if (!eInk) Spacer(Modifier.weight(1f))
             }
             PhoneAction(search, "find", ink, size, icon = "search".takeIf { step == 3 }, word = step < 3, light = thin, tag = "reader-menu-find")
             if (penShown) PhoneAction(pen, "penStart", ink, size, icon = "pen".takeIf { step == 3 }, word = step < 3, light = thin, tag = "reader-menu-pen")
@@ -655,14 +668,16 @@ private fun PhoneAction(
     tag: String = "",
     /** In plain type, where the ways out of the book are the heavier words of the menu. */
     light: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val line = Accent
     Row(
-        Modifier
+        modifier
             .fillMaxHeight()
             .then(if (word) Modifier else Modifier.width(48.dp))
             .then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
             .semantics { contentDescription = label; if (chosen) selected = true }
+            .eInkCell(chosen, ink = ink, paper = null)
             .action(action, role = Role.Button)
             .then(if (chosen) Modifier.drawBehind {
                 val thick = 4.dp.toPx()
@@ -674,7 +689,7 @@ private fun PhoneAction(
     ) {
         if (icon != null) Icon(icon, Modifier.size(if (action != "bm") 20.dp else if (light) 19.dp else 18.dp), ink)
         if (word) Text(label, color = ink, fontSize = type, lineHeight = 18.sp, fontFamily = UiFont,
-            fontWeight = if (chosen || action == "lib") FontWeight.Bold else if (light) FontWeight.Medium else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            fontWeight = if (chosen || action == "lib") FontWeight.Bold else if (light) FontWeight.Medium else buttonWeight(FontWeight.SemiBold), maxLines = 1, softWrap = false)
     }
 }
 
@@ -691,8 +706,9 @@ internal fun PhoneStripButton(
             .fillMaxHeight()
             .testTag(tag)
             .semantics { selected = active || marked; contentDescription = label }
+            .eInkCell(active || marked, ink = ink, paper = null)
             .action(action)
-            .then(if (active) Modifier.drawBehind {
+            .then(if (active && !LocalEInk.current) Modifier.drawBehind {
                 val stroke = 2.dp.toPx()
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
@@ -713,7 +729,7 @@ internal fun PhoneStripButton(
         } else Icon(icon, Modifier.size(23.dp), ink)
         Text(
             label, color = ink, fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13), lineHeight = stripTextSize(16),
-            fontFamily = UiFont, fontWeight = if (active || marked) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            fontFamily = UiFont, fontWeight = if (active || marked) FontWeight.Bold else buttonWeight(FontWeight.SemiBold), maxLines = 1, softWrap = false,
             textAlign = TextAlign.Center,
         )
     }
@@ -792,7 +808,7 @@ private fun PhonePlacePage(state: UiState) {
     MirroredRow(Modifier.fillMaxWidth().height(52.dp).testTag("place-head")) {
         Text(stringResource(Res.string.reader_more_place), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
             fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, letterSpacing = (-0.2).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.size(48.dp).semantics { contentDescription = shut }.action("panel:more", role = Role.Button), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).semantics { contentDescription = shut }.eInkAlone().action("panel:more", role = Role.Button), contentAlignment = Alignment.Center) {
             Icon("close", Modifier.size(20.dp), Ink)
         }
     }

@@ -83,6 +83,7 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkPress
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -176,7 +177,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                                         val label = stringResource(Res.string.scrap_new_notebook)
                                         Box(
                                             Modifier.weight(1f).testTag("notebook-index-new").semantics { contentDescription = label }
-                                                .clickable(interactionSource = null, indication = null, role = Role.Button) { dispatch("set:notes.view:new") },
+                                                .clickable(interactionSource = null, indication = eInkPress(), role = Role.Button) { dispatch("set:notes.view:new") },
                                             contentAlignment = Alignment.TopStart,
                                         ) { NotebookCoverBlank(label, Modifier.width(coverWidth).height(cover), frameColour(), if (tabletLayout()) Accent else Ink) }
                                         return@forEach
@@ -217,7 +218,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                                             Box(
                                                 Modifier.align(Alignment.TopEnd).size(48.dp).testTag("notebook-index-more")
                                                     .semantics { contentDescription = actionsLabel }
-                                                    .clickable(interactionSource = null, indication = null, role = Role.Button) {
+                                                    .clickable(interactionSource = null, indication = eInkPress(), role = Role.Button) {
                                                         dispatch("set:notes.menu:${notebook.id}")
                                                     },
                                                 contentAlignment = Alignment.TopEnd,
@@ -303,7 +304,7 @@ internal fun WordAction(label: String, modifier: Modifier = Modifier, strong: Bo
     Box(
         modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
             .then(if (strong) Modifier.strongWord(tint) else Modifier)
-            .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = eInkPress(), enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (strong) 14.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
@@ -449,7 +450,7 @@ internal fun CoverChoices(
                 val label = tr(name)
                 Column(
                     Modifier.widthIn(min = 48.dp).testTag("cover-pattern-$id").semantics { selected = chosen; contentDescription = label }
-                        .clickable(interactionSource = null, indication = null, role = Role.Button) { onPattern(id) },
+                        .clickable(interactionSource = null, indication = eInkPress(), role = Role.Button) { onPattern(id) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(Modifier.chosenFrame(chosen, 2.dp).padding(5.dp)) {
@@ -467,7 +468,7 @@ internal fun CoverChoices(
                 val cloth = io.github.zaryob.fumiha.core.ui.notebookCloth(hex).color
                 Box(
                     Modifier.size(52.dp).testTag("cover-color-${hex.drop(1)}").semantics { selected = chosen; contentDescription = label }
-                        .clickable(interactionSource = null, indication = null, role = Role.Button) { onColor(hex) }
+                        .clickable(interactionSource = null, indication = eInkPress(), role = Role.Button) { onColor(hex) }
                         .chosenFrame(chosen, 2.dp).padding(5.dp)
                         // On a tablet the cloths stand bare; only one as light as the paper keeps a line.
                         .background(cloth).then(if (!tabletLayout()) Modifier.border(1.dp, Ink) else if (cloth.luminance() > 0.7f) Modifier.border(1.dp, ruleColour()) else Modifier),

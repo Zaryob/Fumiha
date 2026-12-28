@@ -52,6 +52,7 @@ import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -173,7 +174,7 @@ internal fun PhoneBesideBooks(state: UiState, book: DemoBook) {
                 Text(stringResource(Res.string.reader_beside_choose_book), Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp,
                     fontWeight = FontWeight.Black, fontFamily = UiFont, letterSpacing = (-0.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.size(48.dp).testTag("page-close").semantics { contentDescription = shut }
-                    .clickable(role = Role.Button) { dispatch("compare:close") }, contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
+                    .eInkAlone().clickable(role = Role.Button) { dispatch("compare:close") }, contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
             }
             if (all.isEmpty()) {
                 BesideWords(stringResource(Res.string.reader_side_no_books))

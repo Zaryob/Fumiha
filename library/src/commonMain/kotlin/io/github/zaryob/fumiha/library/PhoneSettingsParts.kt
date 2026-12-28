@@ -74,6 +74,16 @@ import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.eInkCells
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
+import io.github.zaryob.fumiha.core.ui.buttonGap
+import io.github.zaryob.fumiha.core.ui.disabledAlpha
+import io.github.zaryob.fumiha.core.ui.EInkSwitch
+import io.github.zaryob.fumiha.core.ui.LeadsOn
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -123,7 +133,7 @@ internal fun PhoneHead(title: String, back: String? = "back", end: @Composable R
     val label = tr("Geri")
     MirroredRow(
         Modifier.fillMaxWidth().height(60.dp).background(Paper).padding(start = if (back == null) PhoneSide else 6.dp, end = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(buttonGap(6.dp)),
     ) {
         if (back != null) PhoneIconButton("back", label, back)
         BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -145,14 +155,14 @@ internal fun PhoneHead(title: String, back: String? = "back", end: @Composable R
 /** A place to touch with only an icon in it, as large as a finger needs. */
 @Composable
 internal fun PhoneIconButton(icon: String, label: String, action: String, modifier: Modifier = Modifier, enabled: Boolean = true) = Box(
-    modifier.size(48.dp).alpha(if (enabled) 1f else .35f).semantics { contentDescription = label }.action(action, enabled = enabled),
+    modifier.size(48.dp).alpha(if (enabled) 1f else disabledAlpha(.35f)).semantics { contentDescription = label }.eInkAlone(disabled = !enabled).action(action, enabled = enabled),
     contentAlignment = Alignment.Center,
 ) { Icon(icon, Modifier.size(22.dp), Ink) }
 
 /** A word at the end of a page's head that does something there. */
 @Composable
 internal fun PhoneHeadWord(label: String, action: String) = Box(
-    Modifier.height(48.dp).action(action).padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
+    Modifier.height(48.dp).eInkAlone().action(action).padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
 ) { PhoneText(label, 15f, 18f, weight = FontWeight.Bold, maxLines = 1) }
 
 /** The name over one part of a page, in the colour of the book being read. */
@@ -190,7 +200,7 @@ internal fun PhoneRow(
         if (icon != null) Icon(icon, Modifier.size(23.dp), Ink)
         PhoneRowWords(label, note, Modifier.weight(1f))
         if (value.isNotEmpty()) PhoneText(value, 15f, 18f, Modifier.widthIn(max = 170.dp), maxLines = 1)
-        if (end != null) end() else if (arrow) PhoneText("›", 18f, 18f, weight = FontWeight.Medium)
+        if (end != null) end() else if (arrow) LeadsOn { PhoneText("›", 18f, 18f, weight = FontWeight.Medium) }
     }
 }
 
@@ -216,7 +226,7 @@ internal fun PhoneSwitchRow(label: String, path: String, on: Boolean, note: Stri
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         PhoneRowWords(label, note, Modifier.weight(1f))
-        Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
+        if (LocalEInk.current) EInkSwitch(on) else Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
             drawRoundRect(fill, cornerRadius = CornerRadius(size.height / 2))
             drawCircle(Color.White, 12.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, size.height / 2))
         }
@@ -292,21 +302,22 @@ internal fun PhoneChoices(choices: List<PhoneChoice>, modifier: Modifier = Modif
         }
     }
     val mark = rememberSlidingMark(choices.indices.filter { choices[it].chosen }.singleOrNull(), of = choices.map { it.label })
-    Row(Modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).height(IntrinsicSize.Min)) {
+    Row(Modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).eInkCells().height(IntrinsicSize.Min)) {
         choices.forEachIndexed { index, choice ->
             Box(
-                Modifier.weight(parts[index]).fillMaxHeight().heightIn(min = 46.dp)
+                Modifier.weight(parts[index]).fillMaxHeight().heightIn(min = eInkTouchSize(46.dp))
                     .slidingMark(mark, index, choice.chosen) {
                         drawRect(Paper)
                         drawRect(paleCloth(line))
                         footLine(line, 4.dp)
                     }
+                    .eInkCell(choice.chosen)
                     .semantics { selected = choice.chosen }
                     .clickable(interactionSource = null, indication = pressTone(), role = Role.RadioButton, onClick = choice.onTouch)
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                PhoneText(names[index], type, 18f, weight = if (choice.chosen) FontWeight.ExtraBold else FontWeight.Medium, align = TextAlign.Center, maxLines = 2)
+                PhoneText(names[index], type, 18f, weight = if (choice.chosen) FontWeight.ExtraBold else buttonWeight(FontWeight.Medium), align = TextAlign.Center, maxLines = 2)
             }
         }
     }
@@ -315,7 +326,7 @@ internal fun PhoneChoices(choices: List<PhoneChoice>, modifier: Modifier = Modif
 /** The one thing a page is for, as a black bar; what stands beside it to turn it down is grey. */
 @Composable
 internal fun PhoneBigButton(label: String, action: String, modifier: Modifier = Modifier, icon: String? = null, plain: Boolean = false, enabled: Boolean = true) = Row(
-    modifier.heightIn(min = 52.dp).alpha(if (enabled) 1f else .45f).background(if (plain) PaperTint else Ink).action(action, enabled = enabled).padding(horizontal = 12.dp, vertical = 8.dp),
+    modifier.heightIn(min = 52.dp).alpha(if (enabled) 1f else disabledAlpha(.45f)).background(if (plain) PaperTint else Ink).eInkAlone(main = !plain).action(action, enabled = enabled).padding(horizontal = 12.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
     verticalAlignment = Alignment.CenterVertically,
 ) {

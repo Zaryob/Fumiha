@@ -145,6 +145,11 @@ import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.EInkCellLine
+import io.github.zaryob.fumiha.core.ui.EInkFrameLine
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -244,25 +249,42 @@ private fun HomeTopBar(state: UiState, screen: String) {
     // On a phone the app's name would push the notebooks off the bar, so the two entries stand there alone.
     val phone = LocalWindowLayout.current.isPhoneWidth
     val iconsOnly = phone && !homeWordsFit(state, screen)
+    // On e-ink the bar's names and words are cells from its head to the line at its foot.
+    val cells = LocalEInk.current && !phone
     MirroredRow(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .then(if (cells) Modifier.height(56.dp) else Modifier.heightIn(min = 52.dp))
             .background(Paper)
             .bottomLine(1.5.dp)
-            .padding(horizontal = if (phone) 14.dp else 22.dp)
+            .then(if (cells) Modifier.padding(bottom = EInkFrameLine) else Modifier.padding(horizontal = if (phone) 14.dp else 22.dp))
             .testTag("home-top-bar"),
-        horizontalArrangement = Arrangement.spacedBy(if (phone) 2.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else if (phone) 2.dp else 16.dp),
     ) {
-        if (!phone) LibraryText("Fumiha", size = 21, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
+        if (!phone) LibraryText("Fumiha", if (cells) Modifier.padding(horizontal = 22.dp) else Modifier, size = 21, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
         val mark = rememberSlidingMark(screen)
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).slidingMarkRow(mark),
-            horizontalArrangement = Arrangement.spacedBy(if (iconsOnly) 6.dp else 18.dp),
+            Modifier.weight(1f).then(if (cells) Modifier.fillMaxHeight().eInkCell() else Modifier).horizontalScroll(rememberScrollState()).slidingMarkRow(mark),
+            horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else if (iconsOnly) 6.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (cells) {
+                HomeCell(stringResource(Res.string.lib_rail_library), "lib", chosen = screen == "library")
+                HomeCell(stringResource(Res.string.lib_home_notebooks), "notesIndex", chosen = screen == "notes")
+                // The line after the last of the two.
+                Box(Modifier.width(EInkCellLine).fillMaxHeight().background(Ink))
+                return@Row
+            }
             CollectionTab(stringResource(Res.string.lib_rail_library), screen == "library", "lib", mark, "library")
             CollectionTab(stringResource(Res.string.lib_home_notebooks), screen == "notes", "notesIndex", mark, "notes")
+        }
+        if (cells) {
+            if (!live || state.books.isNotEmpty()) HomeCell(tr("Ara"), "go:search")
+            if (!live || screen == "library") HomeCell(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source")
+            val more = stringResource(Res.string.lib_home_more)
+            HomeCell(if (LocalLabels.current) more else "···", "sheet:home", chosen = state.s("sheet") == "home", said = more)
+            if (screen == "library") Box(Modifier.fillMaxHeight().eInkCell().padding(horizontal = 9.dp), contentAlignment = Alignment.Center) { ProfileAvatarButton(state) }
+            return@MirroredRow
         }
         if (!live || state.books.isNotEmpty()) {
             HomeWordAction("Ara", "go:search", icon = "search", asIcon = iconsOnly)
@@ -274,6 +296,14 @@ private fun HomeTopBar(state: UiState, screen: String) {
         if (screen == "library") ProfileAvatarButton(state)
     }
 }
+
+/** One name or word of the library's bar as e-ink has it: a cell as high as the bar. */
+@Composable
+private fun HomeCell(label: String, action: String, chosen: Boolean = false, said: String = label) = Box(
+    Modifier.fillMaxHeight().widthIn(min = 56.dp).eInkCell(chosen).action(action, role = Role.Button)
+        .semantics { contentDescription = said; if (chosen) selected = true }.padding(horizontal = 17.dp),
+    contentAlignment = Alignment.Center,
+) { LibraryText(label, size = 15, bold = true, color = Ink, maxLines = 1, softWrap = false) }
 
 /**
  * Whether the bar's words stand beside each other on this phone, in this language and type size.
@@ -934,12 +964,14 @@ private fun CollectionHeadingRow(
                 .widthIn(min = 48.dp)
                 .testTag("home-source")
                 .semantics { contentDescription = selectorLabel }
+                .eInkAlone()
                 .action("sheet:source", role = Role.Button)
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = if (LocalEInk.current) 16.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (LocalEInk.current) 8.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LibraryText("$selectorLabel ⌄", size = 14, bold = true, color = Ink, maxLines = 1, softWrap = false)
+            LibraryText(if (LocalEInk.current) selectorLabel else "$selectorLabel ⌄", size = 14, bold = true, color = Ink, maxLines = 1, softWrap = false)
+            if (LocalEInk.current) io.github.zaryob.fumiha.core.ui.Icon("down", Modifier.size(20.dp), Ink)
         }
     }
 }

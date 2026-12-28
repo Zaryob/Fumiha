@@ -42,6 +42,7 @@ import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.topRule
+import io.github.zaryob.fumiha.core.ui.eInkPress
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.UiState
@@ -112,7 +113,7 @@ private fun PhoneSideNotebook(host: NotebookHost, state: UiState, notebook: Stud
     val openMenu = { dispatch("set:notes.menu:${notebook.id}") }
     Column(
         Modifier.width(SIDE_COVER).testTag("notebook-index-item").semantics { if (chosen) selected = true }.combinedClickable(
-            interactionSource = null, indication = null, role = Role.Button, onLongClickLabel = actionsLabel, onLongClick = openMenu,
+            interactionSource = null, indication = eInkPress(), role = Role.Button, onLongClickLabel = actionsLabel, onLongClick = openMenu,
         ) { dispatch("noteOpen:${notebook.id}") },
     ) {
         NotebookFace(host, state, notebook, preview, Modifier.size(SIDE_COVER, SIDE_COVER * NOTEBOOK_COVER_RATIO).notebookCoverPlace(notebook.id), soft = true)

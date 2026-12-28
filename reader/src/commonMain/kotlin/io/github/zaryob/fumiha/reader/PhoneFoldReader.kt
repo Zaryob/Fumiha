@@ -41,6 +41,8 @@ import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkCells
+import io.github.zaryob.fumiha.core.ui.EInkRow
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -54,7 +56,7 @@ internal fun phoneOpened(): Boolean = phoneReader() && LocalWindowLayout.current
 /** The menu's strip on an opened phone: everything done with one touch and the ways to the menu's pages, in one row. */
 @Composable
 internal fun PhoneFoldStrip(state: UiState, panel: String, lookOpen: Boolean, penShown: Boolean, ink: Color, ground: Color, corner: Dp) = MirroredRow(
-    Modifier.fillMaxWidth().background(ground).padding(start = corner / 2, end = corner / 2, bottom = corner)
+    Modifier.fillMaxWidth().background(ground).eInkCells(EInkRow.Strip, ink, null).padding(start = corner / 2, end = corner / 2, bottom = corner)
         .height(if (LocalDensity.current.fontScale > 1.3f) 80.dp else 62.dp),
 ) {
     val cell = Modifier.weight(1f)

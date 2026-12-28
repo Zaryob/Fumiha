@@ -90,6 +90,8 @@ import io.github.zaryob.fumiha.core.ui.UndimmedOnEInk
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.paperTemplateName
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.buttonWeight
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -539,12 +541,13 @@ private fun ScopeButton(label: String, active: Boolean, tag: String, onClick: ()
     Box(
         Modifier.heightIn(min = 48.dp).clip(FlatShape)
             .choiceGround(active)
+            .eInkAlone(active)
             .testTag(tag).semantics { selected = active }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else buttonWeight(FontWeight.Medium), maxLines = 1)
     }
 }
 

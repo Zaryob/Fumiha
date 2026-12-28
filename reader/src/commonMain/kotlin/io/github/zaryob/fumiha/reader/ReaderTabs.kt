@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.MirroredRow
@@ -55,6 +56,12 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkPress
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.EInkTouch
+import androidx.compose.foundation.layout.fillMaxHeight
 import io.github.zaryob.fumiha.state.DemoBook
 import kotlinx.coroutines.launch
 
@@ -74,12 +81,13 @@ internal fun ReaderTabs(open: List<DemoBook>, reading: Int, detail: String, modi
     val hidden by remember(places) {
         derivedStateOf { hiddenTabs(places.values.map { it.first to it.second }, scroll.value, room) }
     }
+    val eInk = LocalEInk.current
     val cloth = openTabCloth()
     val narrow = with(LocalDensity.current) { 260.dp.toPx() }
     // Between two arrows on a phone three letters of the book before took their room from this one.
     fun peek(room: Int): Float = if (room < narrow) 0f else room * PEEK
     // On a phone the row is narrower than a long title: the title gives way, never the cross after it.
-    val titleRoom = with(LocalDensity.current) { (room - peek(room)).toDp() - 54.dp }.coerceIn(72.dp, 200.dp)
+    val titleRoom = with(LocalDensity.current) { (room - peek(room)).toDp() - (if (eInk) 62.dp else 54.dp) }.coerceIn(72.dp, 200.dp)
     val readingPlace = places[reading]
     // The book being read is whole in sight, with the edge of the one before it.
     // The row cannot be scrolled until its whole length is known: asked before that it stayed at its
@@ -134,7 +142,7 @@ private fun TabsArrow(count: Int, before: Boolean, onMove: () -> Unit) {
                 drawRect(rule, Offset(x, 8.dp.toPx()), Size(1.dp.toPx(), size.height - 16.dp.toPx()))
             }
             .semantics { contentDescription = "$label: $count" }
-            .combinedClickable(interactionSource = null, indication = null, role = Role.Button, onClick = onMove),
+            .combinedClickable(interactionSource = null, indication = eInkPress(), role = Role.Button, onClick = onMove),
         contentAlignment = Alignment.Center,
     ) {
         Text(if (before) "‹ $count" else "$count ›", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -154,8 +162,10 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
     val cloth = openTabCloth()
     val ink = if (selected && cloth != null) cloth.words else Ink
     val parting = if (cloth != null) lineColor else Ink
+    val eInk = LocalEInk.current
     MirroredRow(
-        modifier.height(52.dp).then(
+        if (eInk) modifier.fillMaxHeight().eInkCell(selected && cloth == null, paper = if (selected && cloth != null) cloth.color else Paper)
+        else modifier.height(52.dp).then(
             if (selected && cloth != null) Modifier.clothTab(cloth)
             else if (first) Modifier else Modifier.drawBehind {
                 drawRect(parting.copy(alpha = .35f), Offset(0f, 12.dp.toPx()), Size(1.dp.toPx(), size.height - 24.dp.toPx()))
@@ -168,7 +178,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
                 .widthIn(min = 64.dp)
                 .semantics { this.selected = selected; contentDescription = book.t }
                 .combinedClickable(
-                    interactionSource = null, indication = null, role = Role.Tab,
+                    interactionSource = null, indication = eInkPress(), role = Role.Tab,
                     onLongClick = { whole = true },
                 ) { if (!selected) dispatch("open:${book.id}") }
                 .padding(start = 10.dp, end = if (selected) 2.dp else 10.dp),
@@ -186,7 +196,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
                 Modifier.widthIn(max = width).then(if (selected) (if (cloth != null) Modifier else Modifier.bottomRule(line, lineColor)).padding(bottom = line) else Modifier),
                 color = ink,
                 fontFamily = TitleFont,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.Bold else buttonWeight(FontWeight.Normal),
                 fontSize = if (selected) 16.sp else 14.sp,
                 lineHeight = if (selected) 20.sp else 17.sp,
                 maxLines = if (selected) 1 else 2,
@@ -198,10 +208,10 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
             )
         }
         if (selected) Box(
-            Modifier.size(40.dp, 48.dp)
+            (if (eInk) Modifier.width(EInkTouch).fillMaxHeight().eInkCell(ink = ink, paper = null) else Modifier.size(40.dp, 48.dp))
                 .semantics { contentDescription = close }
                 .action("tabclose:${book.id}", role = Role.Button),
             contentAlignment = Alignment.Center,
-        ) { Icon("close", Modifier.size(14.dp), ink) }
+        ) { Icon("close", Modifier.size(if (eInk) 24.dp else 14.dp), ink) }
     }
 }

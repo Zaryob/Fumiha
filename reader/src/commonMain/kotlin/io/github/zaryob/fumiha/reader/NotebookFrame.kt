@@ -68,6 +68,8 @@ import io.github.zaryob.fumiha.core.ui.paperTemplateName
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkPress
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -135,7 +137,7 @@ internal fun NotebookMenu(
                 val backLabel = stringResource(if (placement == "overlay") Res.string.scrap_back_to_book else Res.string.scrap_back)
                 Box(
                     Modifier.size(48.dp).testTag("notebook-back").semantics { contentDescription = backLabel }
-                        .clickable(role = Role.Button, interactionSource = null, indication = null) {
+                        .eInkAlone().clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) {
                             frame.close()
                             dispatch(leave)
                         },
@@ -325,12 +327,12 @@ private fun NotebookPlace(book: ScrapbookController, title: String) {
             Row(
                 Modifier.weight(1f).heightIn(min = 44.dp).testTag("notebook-position")
                     .semantics(mergeDescendants = true) { contentDescription = typeHint }
-                    .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
+                    .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { typing = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("$title · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                     fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$shown / $count", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
+                Text("$shown / $count", Modifier.eInkPlace(), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont,
                     maxLines = 1, softWrap = false)
             }
         }
@@ -434,7 +436,7 @@ private fun PageTile(
         modifier.width(width)
             .border(if (current) 2.dp else 0.dp, if (current) frameColour() else androidx.compose.ui.graphics.Color.Transparent, RectangleShape)
             .semantics(mergeDescendants = true) { selected = current; contentDescription = spoken }
-            .clickable(role = Role.Button, interactionSource = null, indication = null, onClick = onClick)
+            .clickable(role = Role.Button, interactionSource = null, indication = eInkPress(), onClick = onClick)
             .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

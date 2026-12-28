@@ -20,23 +20,20 @@ import androidx.compose.ui.unit.dp
 /*
  * What a tablet draws where a phone has its own page. A place and a size are the same on every
  * tablet. What lies on top casts a shadow on a colour screen and stands in a thin frame of ink on
- * e-ink, and there the main button has a frame too, for a grey plane alone would not single it out.
+ * e-ink, and there the main button is filled with ink, for a grey plane alone would not single it out.
  */
 
 /** How a screen's main button is drawn. */
-internal enum class MainButton { Ink, FramedPlane, Plane }
+internal enum class MainButton { Ink, Plane }
 
 /**
  * Which of them a main button is. A phone fills it with ink. A tablet lays it on the grey plane of
- * the other buttons, on e-ink in a frame of ink, unless the button [inkOnTablet] asks for the ink.
+ * the other buttons, unless the button [inkOnTablet] asks for the ink; on [eInk] it is filled too.
  */
-internal fun mainButton(tablet: Boolean, inkOnTablet: Boolean, shadows: Boolean): MainButton = when {
-    !tablet || inkOnTablet -> MainButton.Ink
-    shadows -> MainButton.Plane
-    else -> MainButton.FramedPlane
-}
+internal fun mainButton(tablet: Boolean, inkOnTablet: Boolean, eInk: Boolean): MainButton =
+    if (!tablet || inkOnTablet || eInk) MainButton.Ink else MainButton.Plane
 
-/** A frame of ink on e-ink alone, for what neither its colour nor a shadow sets apart there: a main button, a notice over the page. */
+/** A frame of ink on e-ink alone, for what neither its colour nor a shadow sets apart there: a notice over the page. */
 fun Modifier.eInkFrame(line: Dp = 2.dp, colour: Color = Ink): Modifier = if (castsShadow) this else border(line, colour)
 
 /** How thick the line under what is chosen is, where it lies on the pale cloth. */

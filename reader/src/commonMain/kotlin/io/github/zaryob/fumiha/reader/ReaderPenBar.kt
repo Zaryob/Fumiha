@@ -139,6 +139,10 @@ import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.tr
 import androidx.compose.ui.geometry.CornerRadius
 import io.github.zaryob.fumiha.core.ui.PaperDeep
+import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.buttonWeight
+import io.github.zaryob.fumiha.core.ui.eInkPress
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import kotlin.math.roundToInt
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.State
@@ -150,6 +154,10 @@ private val BarShape = RoundedCornerShape(18.dp)
 private val BarItemGap = 4.dp
 private val BarItemShape = RoundedCornerShape(18.dp - BarItemGap)
 private val BarItem = 64.dp - BarItemGap * 2
+/** The bar and its buttons have square corners on e-ink, and a heavier frame. */
+private val barShape: androidx.compose.ui.graphics.Shape @Composable get() = if (LocalEInk.current) androidx.compose.ui.graphics.RectangleShape else BarShape
+private val barItemShape: androidx.compose.ui.graphics.Shape @Composable get() = if (LocalEInk.current) androidx.compose.ui.graphics.RectangleShape else BarItemShape
+private val barFrame: Dp @Composable get() = if (LocalEInk.current) 2.dp else 1.5.dp
 private val PanelShape = RoundedCornerShape(14.dp)
 private val BarThickness = 64.dp
 private val BarEdge = 8.dp
@@ -291,6 +299,7 @@ internal fun BoxScope.FloatingTools(
     val restCloth = if (penOn || open) null else io.github.zaryob.fumiha.core.ui.LocalCloth.current
     val fillModeLabel = if (penOn && tool == "fill") stringResource(Res.string.reader_pen_fill) else null
     val compact = LocalWindowLayout.current.isNarrowScreen
+    val eInk = LocalEInk.current
     val upper = savedY < .5f
     // Where the button was last laid out, so a drag starts from it and ends as a saved fraction.
     val geometry = remember { IntArray(4) }
@@ -329,12 +338,13 @@ internal fun BoxScope.FloatingTools(
                             drag = (drag ?: Offset.Zero) + amount
                         }
                     }
-                    .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
-                    .size(48.dp)
-                    .penButtonShadow(restCloth)
-                    .clip(CircleShape)
-                    .background(restCloth?.color ?: Paper)
-                    .penButtonRing(restCloth, if (penOn || open) 2.dp else 1.5.dp, restCloth?.deep ?: Ink)
+                    .then(if (eInk) Modifier.eInkPenButton(compact, penOn || open) else Modifier
+                        .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
+                        .size(48.dp)
+                        .penButtonShadow(restCloth)
+                        .clip(CircleShape)
+                        .background(restCloth?.color ?: Paper)
+                        .penButtonRing(restCloth, if (penOn || open) 2.dp else 1.5.dp, restCloth?.deep ?: Ink))
                     .semantics {
                         contentDescription = sphereLabel
                         if (fillModeLabel != null) stateDescription = fillModeLabel
@@ -343,11 +353,13 @@ internal fun BoxScope.FloatingTools(
                 contentAlignment = Alignment.Center,
             ) {
                 // With the pen on, the button shows the tool in hand.
+                val held = if (eInk) Paper else Ink
+                val rest = if (eInk) (if (open) Paper else Ink) else restCloth?.words ?: Ink
                 when {
-                    penOn && tool == "shapes" -> PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
-                    penOn -> Icon(penToolIcon(tool), Modifier.size(28.dp), Ink)
-                    penAllowed -> Icon("pen", Modifier.size(28.dp), restCloth?.words ?: Ink)
-                    else -> Box(Modifier.size(18.dp).clip(CircleShape).background(restCloth?.words ?: Ink))
+                    penOn && tool == "shapes" -> PenShapeGlyph(state.penShape(), held, Modifier.size(26.dp))
+                    penOn -> Icon(penToolIcon(tool), Modifier.size(28.dp), held)
+                    penAllowed -> Icon("pen", Modifier.size(28.dp), rest)
+                    else -> Box(Modifier.size(18.dp).clip(CircleShape).background(rest))
                 }
             }
             val area = viewportHeight - bottomInset
@@ -546,9 +558,9 @@ private fun PenStrip(
     val container = Modifier
         .registerOverlayBounds("penBar")
         .penBarStretches(barEnd(state, vertical, bottom = reversed))
-        .clip(BarShape)
+        .clip(barShape)
         .background(Paper)
-        .border(1.5.dp, Ink, BarShape)
+        .border(barFrame, Ink, barShape)
         .consumeBackgroundTaps()
     // With the pen in hand its bar takes the tool bar's place, so only one bar stands on the page.
     val slotCount = state.penSlotCount()
@@ -626,7 +638,7 @@ private fun PenStrip(
     val toggle: @Composable () -> Unit = {
         Box(
             Modifier.size(LocalBarCell.current, BarItem).semantics { contentDescription = restLabel; if (showAll) this.selected = true }
-                .clickable(role = Role.Button, interactionSource = null, indication = null) { showAll = !showAll },
+                .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { showAll = !showAll },
             contentAlignment = Alignment.Center,
         // Its own mark, so it is not taken for the "more" button that stands beside it.
         ) { Icon(if (showAll) "collapse" else "expand", Modifier.settlesOnPenBar().size(BarItem * 26 / 48), Ink) }
@@ -909,9 +921,9 @@ fun NotePenBar(
         val container = barModifier
             .registerOverlayBounds("notePenBar")
             .penBarStretches(barEnd(state, vertical, bottom = rise))
-            .clip(BarShape)
+            .clip(barShape)
             .background(Paper)
-            .border(1.5.dp, Ink, BarShape)
+            .border(barFrame, Ink, barShape)
             .consumeBackgroundTaps()
             .testTag("note-pen-bar")
             .slidingMarkRow(mark)
@@ -1026,23 +1038,32 @@ fun PenRoundButton(
     onClick: () -> Unit,
 ) {
     val compact = LocalWindowLayout.current.isNarrowScreen
+    val eInk = LocalEInk.current
     // Over a book, on a phone and a tablet, the button is in the book's own colour.
     val cloth = io.github.zaryob.fumiha.core.ui.LocalCloth.current
     Box(
         modifier
             .registerOverlayBounds("penButton", settled)
             .testTag("reader-pen")
-            .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
-            .size(48.dp)
-            .penButtonShadow(cloth)
-            .clip(CircleShape)
-            .background(cloth?.color ?: Paper)
-            .penButtonRing(cloth.takeUnless { active }, if (active) 2.dp else 1.5.dp, if (cloth != null && !active) cloth.deep else Ink)
+            .then(if (eInk) Modifier.eInkPenButton(compact, active) else Modifier
+                .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
+                .size(48.dp)
+                .penButtonShadow(cloth)
+                .clip(CircleShape)
+                .background(cloth?.color ?: Paper)
+                .penButtonRing(cloth.takeUnless { active }, if (active) 2.dp else 1.5.dp, if (cloth != null && !active) cloth.deep else Ink))
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon("pen", Modifier.size(28.dp), cloth?.words ?: Ink) }
+    ) { Icon("pen", Modifier.size(28.dp), if (eInk) (if (active) Paper else Ink) else cloth?.words ?: Ink) }
 }
+
+/** The same button on e-ink: square, filled while the pen is in hand, and larger on a tablet in the same room. */
+private fun Modifier.eInkPenButton(compact: Boolean, active: Boolean): Modifier = this
+    .padding(horizontal = if (compact) 4.dp else 10.dp, vertical = 10.dp)
+    .size(if (compact) 48.dp else 56.dp)
+    .background(if (active) Ink else Paper)
+    .border(2.dp, Ink)
 
 /** How wide the round pen button stands on the page, its own margin included. */
 val PenButtonWidth: Dp @Composable get() = if (LocalWindowLayout.current.isNarrowScreen) 56.dp else 76.dp
@@ -1118,9 +1139,9 @@ internal fun QuickToolStrip(
     val entries: List<@Composable () -> Unit> = shortcutEntries(state, penSupported, cell, penSection = false)
     val container = Modifier
         .registerOverlayBounds("quickBar")
-        .clip(BarShape)
+        .clip(barShape)
         .background(Paper)
-        .border(1.5.dp, Ink, BarShape)
+        .border(barFrame, Ink, barShape)
         .consumeBackgroundTaps()
         .testTag("reader-quick-bar")
     val items: @Composable () -> Unit = { (if (reversed) entries.asReversed() else entries).forEach { it() } }
@@ -1154,13 +1175,16 @@ private fun barScroll(foldAtEnd: Boolean): androidx.compose.foundation.ScrollSta
 
 @Composable
 private fun PenBarDivider(vertical: Boolean) {
+    // On e-ink the line goes from one side of the bar to the other, as between any two cells.
+    if (LocalEInk.current) return Box((if (vertical) Modifier.padding(vertical = 3.dp).size(BarItem, 1.dp) else Modifier.padding(horizontal = 3.dp).size(1.dp, BarItem)).background(Ink))
     if (vertical) Box(Modifier.padding(vertical = 3.dp).width(28.dp).height(1.dp).background(InkTertiary))
     else Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(28.dp).background(InkTertiary))
 }
 
 /** What is in hand on a bar is black with its mark in white: the one difference no panel can blur. */
+@Composable
 private fun Modifier.barSelection(selected: Boolean): Modifier = this
-    .clip(BarItemShape)
+    .clip(barItemShape)
     .background(if (selected) Ink else Color.Transparent)
 
 /** The same for the button [tool] of a pen bar, where the black slides on to what is taken next. */
@@ -1783,18 +1807,20 @@ private fun PenEraserPanel(state: UiState, hasInk: Boolean, clearAction: String)
 
 @Composable
 private fun PanelButton(label: String, filled: Boolean, tag: String, onClick: () -> Unit) {
+    val shape = if (LocalEInk.current) androidx.compose.ui.graphics.RectangleShape else ControlShape
     Box(
         Modifier
             .heightIn(min = 48.dp)
-            .clip(ControlShape)
+            .clip(shape)
             .background(if (filled) Ink else Color.Transparent)
-            .border(1.dp, if (filled) Ink else InkTertiary, ControlShape)
+            .border(1.dp, if (filled) Ink else InkTertiary, shape)
+            .eInkAlone(main = filled)
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (filled) Paper else Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (filled) Paper else Ink, fontSize = 15.sp, fontWeight = buttonWeight(FontWeight.SemiBold))
     }
 }
 
