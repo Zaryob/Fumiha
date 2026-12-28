@@ -53,4 +53,18 @@ class ShownPagesTest {
         assertEquals(listOf(8), screen.bookmarksHere)
         assertEquals(emptyList(), screen.update("r.page" to 4).bookmarksHere)
     }
+
+    @Test fun bothPagesOfASpreadAreBookmarkedTogether() {
+        val book = DemoBook(1, "T", "A", "", 1, "", 0, emptyList(), 0.0, "", 0, 0, 10, fixed = true)
+        val spread = pages.withCatalog(listOf(book), CatalogView())
+            .update("r.book" to 1, "r.landscape" to true, "r.pdf.spread" to true, "r.page" to 3)
+        // A bookmark on the page standing beside the one shown is one the button marks.
+        val right = spread.update("r.bms" to listOf(4))
+        assertEquals(listOf(4), right.bookmarksHere)
+        // With none here a tap puts one on the page shown, the left one.
+        assertEquals(listOf(3), spread.reduce("bm").ints("r.bms"))
+        // With one or both here a tap takes them both off.
+        assertEquals(emptyList(), right.reduce("bm").ints("r.bms"))
+        assertEquals(emptyList(), spread.update("r.bms" to listOf(3, 4)).reduce("bm").ints("r.bms"))
+    }
 }

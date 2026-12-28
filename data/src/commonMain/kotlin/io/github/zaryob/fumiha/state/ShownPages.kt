@@ -30,12 +30,14 @@ fun UiState.shownPageOf(item: ReaderResult, kind: String): Int =
 /**
  * The bookmarks of the place shown. "r.bms" holds them by the numbers shown: the document's pages,
  * or a book's positions. "r.pos.here" has the ones that lie on the screen though it begins at
- * another number, and "r.pos.far" those of them in the screen's later half.
+ * another number, and "r.pos.far" those of them in the screen's later half. Two pages of a fixed
+ * book standing across are both here.
  */
 val UiState.bookmarksHere: List<Int> get() {
     val shown = shownPage
     val onScreen = if (i("r.pos.total") > 0 && i("r.pos.at") == shown) ints("r.pos.here") else emptyList()
-    return ints("r.bms").filter { it == shown || it in onScreen }
+    val facing = if (pdfSpread()) listOf(shown + 1) else emptyList()
+    return ints("r.bms").filter { it == shown || it in onScreen || it in facing }
 }
 
 /** The document's page that holds the [shown] number. */
