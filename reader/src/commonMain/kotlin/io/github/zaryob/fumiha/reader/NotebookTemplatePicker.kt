@@ -228,7 +228,7 @@ internal fun NotebookTemplatePickerPane(
         else if (book.pageIndex == target.second) host.applyTemplateToCurrentPage(id)
         currentOnClose()
     }
-    PlatformBackHandler(onBack = onClose)
+    PlatformBackHandler(showsBeneath = true, onBack = onClose)
     Column(modifier.background(Paper).consumeBackgroundTaps().testTag("notebook-template-picker")) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import io.github.zaryob.fumiha.core.ui.BackPlace
+import io.github.zaryob.fumiha.core.ui.BackStage
+import io.github.zaryob.fumiha.core.ui.openBackSwipe
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,56 +103,67 @@ internal fun PhoneNewNotebook(
     var landscape by rememberSaveable { mutableStateOf(false) }
     var choosingPaper by rememberSaveable { mutableStateOf(false) }
     PlatformBackHandler(showsBeneath = true, onBack = onCancel)
-    if (choosingPaper) {
-        PhonePaperPage(
+    val form: @Composable () -> Unit = {
+        Column(Modifier.fillMaxSize().background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
+            PhoneNotebookHead(stringResource(Res.string.scrap_new_notebook), close = onCancel)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    NotebookCoverArt("", pattern, color, Modifier.width(69.dp).height(69.dp * NOTEBOOK_COVER_RATIO), soft = true)
+                    PhoneNameField(title, { title = it }, "notebook-create-title", Modifier.weight(1f))
+                }
+                PhoneCoverChoices(pattern, color, 48.dp, { pattern = it }, { color = it })
+                Box(Modifier.fillMaxWidth().topRule(1.dp, Hairline)) {
+                    PhoneNotebookRow(stringResource(Res.string.scrap_paper), Modifier.testTag("notebook-create-paper"), value = templateName(host, paper), leads = true) {
+                        choosingPaper = true
+                    }
+                }
+                PhonePartRow(stringResource(Res.string.scrap_orientation), listOf(
+                    PhonePart(stringResource(Res.string.scrap_orientation_portrait), !landscape, "notebook-orientation-portrait") { landscape = false },
+                    PhonePart(stringResource(Res.string.scrap_orientation_landscape), landscape, "notebook-orientation-landscape") { landscape = true },
+                ))
+                PhonePartRow(stringResource(Res.string.scrap_dated_page), listOf(
+                    PhonePart(stringResource(Res.string.scrap_dated_none), dated == null, "notebook-dated-none") { dated = null },
+                    PhonePart(stringResource(Res.string.scrap_dated_days, PLANNER_DAYS), dated == DatedPlanner.DAY, "notebook-dated-day") { dated = DatedPlanner.DAY },
+                    PhonePart(stringResource(Res.string.scrap_dated_weeks, PLANNER_WEEKS), dated == DatedPlanner.WEEK, "notebook-dated-week") { dated = DatedPlanner.WEEK },
+                ))
+                Spacer(Modifier.height(24.dp))
+            }
+            PhoneNotebookFoot {
+                PhoneButtonRow {
+                    PhoneNotebookButton(stringResource(Res.string.scrap_create), Modifier.weight(1f).testTag("notebook-create-confirm"), filled = true) {
+                        host.createNotebook(
+                            title = title,
+                            paperTemplate = paper,
+                            cloth = NotebookCover(pattern, color).encode(),
+                            firstPages = dated?.let { plannerPages(it, currentCalendarDate(), currentFirstDayOfWeekIso()) }.orEmpty()
+                                .map { ScrapPage(template = it, landscape = landscape) },
+                            landscape = landscape,
+                        )
+                        onCreated()
+                    }
+                }
+            }
+        }
+    }
+    BackStage(
+        place = if (choosingPaper) BackPlace("paper") else FormPlace,
+        under = { FormPlace.takeIf { choosingPaper } },
+        swipe = openBackSwipe(choosingPaper),
+        modifier = modifier,
+        beneath = form,
+    ) {
+        if (choosingPaper) PhonePaperPage(
             host = host, selected = paper, showCovers = false, landscape = landscape, close = { choosingPaper = false },
             onPick = { paper = it; choosingPaper = false }, onAddCustom = { onRequestCustomImport { paper = it; choosingPaper = false } },
-            onDeleted = { if (paper == it) paper = "dot" }, onNotebookMade = onCreated, modifier = modifier,
+            onDeleted = { if (paper == it) paper = "dot" }, onNotebookMade = onCreated, modifier = Modifier.fillMaxSize(),
         )
-        return
-    }
-    Column(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
-        PhoneNotebookHead(stringResource(Res.string.scrap_new_notebook), close = onCancel)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                NotebookCoverArt("", pattern, color, Modifier.width(69.dp).height(69.dp * NOTEBOOK_COVER_RATIO), soft = true)
-                PhoneNameField(title, { title = it }, "notebook-create-title", Modifier.weight(1f))
-            }
-            PhoneCoverChoices(pattern, color, 48.dp, { pattern = it }, { color = it })
-            Box(Modifier.fillMaxWidth().topRule(1.dp, Hairline)) {
-                PhoneNotebookRow(stringResource(Res.string.scrap_paper), Modifier.testTag("notebook-create-paper"), value = templateName(host, paper), leads = true) {
-                    choosingPaper = true
-                }
-            }
-            PhonePartRow(stringResource(Res.string.scrap_orientation), listOf(
-                PhonePart(stringResource(Res.string.scrap_orientation_portrait), !landscape, "notebook-orientation-portrait") { landscape = false },
-                PhonePart(stringResource(Res.string.scrap_orientation_landscape), landscape, "notebook-orientation-landscape") { landscape = true },
-            ))
-            PhonePartRow(stringResource(Res.string.scrap_dated_page), listOf(
-                PhonePart(stringResource(Res.string.scrap_dated_none), dated == null, "notebook-dated-none") { dated = null },
-                PhonePart(stringResource(Res.string.scrap_dated_days, PLANNER_DAYS), dated == DatedPlanner.DAY, "notebook-dated-day") { dated = DatedPlanner.DAY },
-                PhonePart(stringResource(Res.string.scrap_dated_weeks, PLANNER_WEEKS), dated == DatedPlanner.WEEK, "notebook-dated-week") { dated = DatedPlanner.WEEK },
-            ))
-            Spacer(Modifier.height(24.dp))
-        }
-        PhoneNotebookFoot {
-            PhoneButtonRow {
-                PhoneNotebookButton(stringResource(Res.string.scrap_create), Modifier.weight(1f).testTag("notebook-create-confirm"), filled = true) {
-                    host.createNotebook(
-                        title = title,
-                        paperTemplate = paper,
-                        cloth = NotebookCover(pattern, color).encode(),
-                        firstPages = dated?.let { plannerPages(it, currentCalendarDate(), currentFirstDayOfWeekIso()) }.orEmpty()
-                            .map { ScrapPage(template = it, landscape = landscape) },
-                        landscape = landscape,
-                    )
-                    onCreated()
-                }
-            }
-        }
+        else form()
     }
 }
+
+/** The form of a new notebook, which its papers are opened over. */
+private val FormPlace = BackPlace("form", page = false)
 
 /** Changes the paper of the open page, or of the whole notebook; where it goes is chosen at the foot of the papers. */
 @Composable
@@ -168,7 +182,7 @@ internal fun PhoneTemplatePicker(
         else if (book.pageIndex == target.second) host.applyTemplateToCurrentPage(id)
         currentOnClose()
     }
-    PlatformBackHandler(onBack = onClose)
+    PlatformBackHandler(showsBeneath = true, onBack = onClose)
     val toNotebook = wholeNotebook
     PhonePaperPage(
         host = host, selected = if (wholeNotebook) notebookTemplate else pageTemplate ?: notebookTemplate,
@@ -214,7 +228,7 @@ private fun PhonePaperPage(
     host: NotebookHost, selected: String, showCovers: Boolean, landscape: Boolean, close: () -> Unit, onPick: (String) -> Unit, onAddCustom: () -> Unit,
     onDeleted: (String) -> Unit, onNotebookMade: () -> Unit, modifier: Modifier, foot: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    PlatformBackHandler(onBack = close)
+    PlatformBackHandler(showsBeneath = true, onBack = close)
     var tapped by rememberSaveable { mutableStateOf<PaperTemplateCategory?>(PaperTemplateCategory.GENERAL) }
     var alone by rememberSaveable { mutableStateOf<PaperTemplateCategory?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
@@ -375,6 +389,8 @@ private fun PhonePdfPages(host: NotebookHost, pdf: PendingPdfTemplate, onNoteboo
     val progress = host.pdfNotebookProgress
     val back = { if (progress == null) host.dismissPdfTemplateChoice() }
     PlatformBackHandler(onBack = back)
+    // Nothing is drawn aside here, and the papers under it do not follow in its place.
+    openBackSwipe(open = true)
     var page by rememberSaveable(pdf.handle) { mutableStateOf(0) }
     Column(modifier.background(Paper).consumeBackgroundTaps().testTag("template-pdf-pages")) {
         PhoneNotebookHead(stringResource(Res.string.scrap_pdf_which_page), back = back)

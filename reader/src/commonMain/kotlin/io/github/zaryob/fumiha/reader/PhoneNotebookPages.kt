@@ -281,7 +281,7 @@ internal fun PhoneNotebookHighlights(
     grip: (@Composable (ScrapItem) -> Unit)?, onPick: (ScrapItem) -> Unit, close: () -> Unit,
 ) {
     val accent = Accent
-    PlatformBackHandler(onBack = close)
+    PlatformBackHandler(showsBeneath = true, onBack = close)
     Column(modifier.background(Paper).consumeBackgroundTaps().pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }) {
         PhoneNotebookHead(stringResource(Res.string.scrap_highlights_add), close = close)
         val mark = rememberSlidingMark(allBooks)

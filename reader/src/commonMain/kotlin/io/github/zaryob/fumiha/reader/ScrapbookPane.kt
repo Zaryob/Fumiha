@@ -181,12 +181,19 @@ fun ScrapbookPane(
     // Beside a book everything is marked in the book's colour, and on the shelf in the colour the library has there.
     val own = placement == "pair" || placement == "overlay" || placement == "window" || placement == NOTEBOOK_TAB || placement == "full" && !state.b("notes.browse")
     CompositionLocalProvider(LocalCloth provides notebookPageCloth(host, state, own)) {
-        if (!offersNotebookBack(placement, pairOnTop)) {
-            NotebookPane(host, state, placement, modifier, dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)
-        } else Box(modifier) {
-            NotebookPane(host, state, placement, Modifier.fillMaxSize(), dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)
-            val menu = (pairFrame ?: LocalNotebookPen.current?.frame)?.menu == true || pairMenu
-            if (notebookOfferInSight(state, placement, menu)) {
+        // A window of its own has no pen to share, so it keeps its menu itself.
+        val ownFrame = remember { NotebookFrameState() }
+        val frame = pairFrame ?: LocalNotebookPen.current?.frame ?: ownFrame
+        val alone = (placement == "full" || placement == NOTEBOOK_TAB) && own && !state.b("notes.elsewhere")
+        val pane: @Composable (Modifier) -> Unit = { place ->
+            if (alone) NotebookSheetStage(frame, place) {
+                NotebookPane(host, state, placement, Modifier.fillMaxSize(), dispatch, canOpenWindow, frame, pairMenu, pairOnTop)
+            } else NotebookPane(host, state, placement, place, dispatch, canOpenWindow, frame, pairMenu, pairOnTop)
+        }
+        if (!offersNotebookBack(placement, pairOnTop)) pane(modifier)
+        else Box(modifier) {
+            pane(Modifier.fillMaxSize())
+            if (notebookOfferInSight(state, placement, frame.menu || pairMenu)) {
                 RemovedNotebookNotice(state, placement, Modifier.align(Alignment.BottomCenter), dispatch)
             }
         }
@@ -197,7 +204,7 @@ fun ScrapbookPane(
 @Composable
 private fun NotebookPane(
     host: NotebookHost, state: UiState, placement: String, modifier: Modifier, dispatch: (String) -> Unit,
-    canOpenWindow: Boolean, pairFrame: NotebookFrameState?, pairMenu: Boolean, pairOnTop: Boolean,
+    canOpenWindow: Boolean, frame: NotebookFrameState, pairMenu: Boolean, pairOnTop: Boolean,
 ) {
     if (placement == QUOTE_NOTEBOOKS) {
         PhoneQuoteNotebooks(host, state, modifier, dispatch)
@@ -215,9 +222,6 @@ private fun NotebookPane(
         return
     }
     val penLink = LocalNotebookPen.current
-    // A window of its own has no pen to share, so it keeps its menu itself.
-    val ownFrame = remember { NotebookFrameState() }
-    val frame = pairFrame ?: penLink?.frame ?: ownFrame
     val paired = placement == "pair"
     if (placement == "menu" || placement == "menuTop") {
         if (frame.menu && !state.b("notes.elsewhere")) {
@@ -393,7 +397,7 @@ private fun NotebookPane(
                 val narrow = with(LocalDensity.current) { paneWidth.toDp() } < 340.dp
                 val step = if (narrow) Modifier.width(36.dp) else Modifier
                 val above = with(LocalDensity.current) { NotebookStatusHeight.roundToPx() }
-                Column(Modifier.fillMaxSize().onSizeChanged { paneWidth = it.width }) {
+                Column(Modifier.fillMaxSize().keptAsSheet().onSizeChanged { paneWidth = it.width }) {
                     val pending = book.pending
                     // A quote waiting to be placed says so over the sheet's head: nothing else is done until it has a place.
                     if (pending != null) {

@@ -55,6 +55,7 @@ import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.notebookCloth
 import io.github.zaryob.fumiha.core.ui.FootLevel
+import io.github.zaryob.fumiha.core.ui.FollowsBack
 import io.github.zaryob.fumiha.core.ui.LocalFootPanel
 import io.github.zaryob.fumiha.core.ui.Leaving
 import io.github.zaryob.fumiha.core.ui.rememberFootPanel
@@ -119,7 +120,7 @@ internal fun PhoneNotebookPage(
             val penBar = place?.let { pageFootRoom(it, LocalNotebookPen.current?.footBar) } ?: 0f
             val covered = maxOf(if (writing) penBar else 0f, if (writing && !typing) 0f else foot.toFloat())
             var view by remember { mutableStateOf(0) }
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().keptAsSheet()) {
                 if (highlights) ScrapbookHighlights(host, state, Modifier.weight(.42f).fillMaxHeight(), allowDrag = true,
                     onClose = { frame.highlights = false }, onPick = {})
                 Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { place = it.boundsInRoot() }.onSizeChanged { view = it.height }) {
@@ -160,6 +161,8 @@ internal fun PhoneNotebookPage(
             }) { onChoosing(false) } }
             val menuStands = frame.menu && !beside
             val rise = rememberFootPanel(if (menuStands) FootLevel.MENU else FootLevel.NONE)
+            // A page inside the menu only goes back to the menu, which stays.
+            rise.FollowsBack(menuStands && frame.sub.isEmpty())
             if (menuStands) CompositionLocalProvider(LocalFootPanel provides rise) {
                 Box(Modifier.fillMaxSize().phoneTap { frame.close() })
                 NotebookMenu(host, state, frame, placement, top = true, Modifier.align(Alignment.TopCenter), dispatch, canOpenWindow)
