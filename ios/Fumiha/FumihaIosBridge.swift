@@ -186,6 +186,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var offerBeforeTurn: Int32 = 0
     private weak var activePdfView: PDFView?
     private var activeBookUiId: Int32 = 0
+    /// The book being read from its file, and whether it is still wanted once that is done.
+    private var openings = OpeningTurns()
     private var activeOpenedDocument: OpenedBookDocument?
     private var activePdfDocument: PDFDocument? {
         if case let .pdf(doc) = activeOpenedDocument { return doc }
@@ -2409,8 +2411,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard let reader = besideBridge else { return true }
             let id = reader.activeBookUiId
             closeComparison(state: state)
-            if id > 0 { openBook(uiId: id) }
-            if !payload.isEmpty { controller.dispatch(action: payload) }
+            let next: @MainActor () -> Void = { [controller] in if !payload.isEmpty { controller.dispatch(action: payload) } }
+            if id > 0 { openBook(uiId: id, then: next) } else { next() }
             return true
 
         case "compareTurn":
@@ -2457,22 +2459,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let besideId = state.s(path: "notes.active", default: "")
             guard !besideId.isEmpty else { return true }
             controller.flushScrapbook()
+            let placeBeside: @MainActor () -> Void = { [weak self] in
+                guard let self, self.activeBookUiId == uiId,
+                      self.controller.currentState().s(path: "screen", default: "") == "reader" else { return }
+                let opened = self.controller.currentState()
+                if ["doc", "other"].contains(opened.s(path: "r.split", default: "")) { self.closeComparison(state: opened) }
+                self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: self.controller.currentState(), updates: [
+                    "r.split": "text",
+                    "r.scrap.full": false,
+                    "r.scrap.highlights": false,
+                    "r.pen.on": false,
+                    "r.menu": false,
+                ]))
+                self.refreshStudyNotebooks(preferredActiveId: besideId)
+                self.openNotebookInMain(besideId, reload: false)
+                // The book keeps the notebook it was opened with.
+                self.defaults.set(besideId, forKey: self.bookNotebookKey(book))
+            }
             let alreadyOpen = state.s(path: "screen", default: "") == "reader" && activeBookUiId == uiId
-            if !alreadyOpen { openBook(uiId: uiId) }
-            guard activeBookUiId == uiId, controller.currentState().s(path: "screen", default: "") == "reader" else { return true }
-            let opened = controller.currentState()
-            if ["doc", "other"].contains(opened.s(path: "r.split", default: "")) { closeComparison(state: opened) }
-            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
-                "r.split": "text",
-                "r.scrap.full": false,
-                "r.scrap.highlights": false,
-                "r.pen.on": false,
-                "r.menu": false,
-            ]))
-            refreshStudyNotebooks(preferredActiveId: besideId)
-            openNotebookInMain(besideId, reload: false)
-            // The book keeps the notebook it was opened with.
-            defaults.set(besideId, forKey: bookNotebookKey(book))
+            if alreadyOpen { placeBeside() } else { openBook(uiId: uiId, then: placeBeside) }
             return true
 
         case "notebookOpenWindow":
@@ -2654,14 +2659,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "openNote":
             guard let target = catalogNoteTargets[payload] else { return true }
-            openBook(uiId: target.bookUiId, initialPage: target.page > 0 ? target.page : nil, location: target.location)
-            // A flowing book opens at the words the note was put on, not at the head of their chapter.
-            if activeBookUiId == target.bookUiId,
-               let row = annotations.first(where: { "\(target.bookUiId):\($0.id)" == payload }), let place = flowTarget(of: row) {
-                pendingFlowTarget = (row.page, place)
-            } else if let row = annotations.first(where: { "\(target.bookUiId):\($0.id)" == payload }) {
-                lightWords(on: Int(row.page), boxes: row.boxes)
-            }
+            openBook(uiId: target.bookUiId, initialPage: target.page > 0 ? target.page : nil, location: target.location, then: { [weak self] in
+                guard let self, let row = self.annotations.first(where: { "\(target.bookUiId):\($0.id)" == payload }) else { return }
+                // A flowing book opens at the words the note was put on, not at the head of their chapter.
+                if self.activeBookUiId == target.bookUiId, let place = self.flowTarget(of: row) {
+                    self.pendingFlowTarget = (row.page, place)
+                } else {
+                    self.lightWords(on: Int(row.page), boxes: row.boxes)
+                }
+            })
             return true
 
         case "pdfTonePreview":
@@ -3097,7 +3103,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             persistAndSyncReaderState()
             return true
 
+        case "openingCancel":
+            guard openings.isOpen else { return true }
+            dropOpening()
+            // A reader that stood empty under the opening has nothing to go back to.
+            if state.s(path: "screen", default: "") == "reader", activeBookUiId != state.i(path: "r.book", default: 0) {
+                controller.dispatch(action: "libDirect")
+            }
+            return true
+
         case "go", "back", "tabclose", "lib", "libDirect", "exitDocumentConfirm":
+            // Whatever leads elsewhere gives up the book that is still being opened.
+            dropOpening()
             if command == "back" && state.b(path: "r.goto", default: false) {
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.goto": false]))
                 return true
@@ -3228,37 +3245,66 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return handled
     }
 
-    /// Opens a book where it was left, at [initialPage], or at [location], a place in the form both apps keep.
-    private func openBook(uiId: Int32, initialPage: Int? = nil, location: String = "") {
+    /// Opens a book where it was left, at [initialPage], or at [location], a place in the form both apps
+    /// keep. A large one is read while the screen says so; [then] runs once it is open, or would not
+    /// open, and never when it was given up.
+    private func openBook(uiId: Int32, initialPage: Int? = nil, location: String = "", then: @escaping @MainActor () -> Void = {}) {
         lastSeekAt = 0
         // One book is never open in both readers: asked of the reader that does not hold it, the
         // side book closes and the first reader shows the book alone.
         if let first = besideOf, first.activeBookUiId == uiId {
             first.showAlone(page: initialPage, location: location)
+            then()
             return
         }
         if let reader = besideBridge, reader.activeBookUiId == uiId {
             closeComparison(state: controller.currentState())
         }
-        guard var book = bookById[uiId] else { return }
-        readingPosition = nil
+        guard let book = bookById[uiId] else { return then() }
         let fileURL = store.bookFile(book)
         let resolvedFormat = BookFormat.companion.detect(name: fileURL.lastPathComponent, mime: "")
             ?? BookFormat.companion.detect(name: book.filename, mime: "")
             ?? .pdf
-        var opened: OpenedBookDocument
-        do {
-            let textEnc = controller.currentState().s(path: "r.a.enc", default: "UTF-8")
-            opened = try BookDocumentLoader.open(
-                url: fileURL,
-                format: resolvedFormat,
-                fallbackTitle: book.title,
-                textEncoding: textEnc
-            )
-        } catch {
-            showMessage(error.localizedDescription)
-            return
+        let textEnc = controller.currentState().s(path: "r.a.enc", default: "UTF-8")
+        let title = book.title
+        let turn = openings.ask()
+        BookLoading.start(read: {
+            try BookDocumentLoader.open(url: fileURL, format: resolvedFormat, fallbackTitle: title, textEncoding: textEnc)
+        }, waiting: { sayOpening(uiId) }, finished: { [weak self] outcome in
+            guard let self, self.openings.take(turn) else { return }
+            self.sayOpening(0)
+            switch outcome {
+            case let .success(opened): self.showOpened(opened, uiId: uiId, fileURL: fileURL, initialPage: initialPage, location: location)
+            case let .failure(error): self.showMessage(error.localizedDescription)
+            }
+            then()
+        })
+    }
+
+    /// Tells the screen which book is being opened; 0 for none. The state stays as it was until the
+    /// book is there. A book beside another says it in its own half.
+    private func sayOpening(_ uiId: Int32) {
+        if besideOf == nil {
+            controller.openingBook = uiId
+        } else {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: ["r.loading": uiId > 0]
+            ))
         }
+    }
+
+    /// The book being opened is not wanted any more: what is read of it is dropped when it is ready.
+    private func dropOpening() {
+        guard openings.isOpen else { return }
+        openings.giveUp()
+        sayOpening(0)
+    }
+
+    /// Puts the book that has been read into the reader.
+    private func showOpened(_ read: OpenedBookDocument, uiId: Int32, fileURL: URL, initialPage: Int?, location: String) {
+        guard var book = bookById[uiId] else { return }
+        var opened = read
+        readingPosition = nil
 
         if case var .flow(flow) = opened {
             flow.flow = defaults.string(forKey: flowKey(book)) ?? "auto"
@@ -4093,9 +4139,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let resolvedUiId = Int32(rawBook) ?? idByBookKey[rawBook] ?? 0
             if resolvedUiId > 0, let book = bookById[resolvedUiId],
                FileManager.default.fileExists(atPath: store.bookFile(book).path) {
-                openBook(uiId: resolvedUiId)
-                controller.reduceAction(action: "jump:\(page)")
-                persistAndSyncReaderState()
+                openBook(uiId: resolvedUiId, then: { [weak self] in
+                    guard let self, self.activeBookUiId == resolvedUiId else { return }
+                    self.controller.reduceAction(action: "jump:\(page)")
+                    self.persistAndSyncReaderState()
+                })
             } else {
                 let entryTitle = (try? db.studyEntries(notebookId: noteId))?.first(where: { $0.id == entryId })?.bookTitle ?? ""
                 let bookTitle = !entryTitle.isEmpty ? entryTitle : (bookById[resolvedUiId]?.title ?? "")
@@ -4962,10 +5010,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.compare.book": id,
             "r.compare.title": book.title,
         ]))
-        reader.openBook(uiId: id)
-        // What the second book opened with is its look as it found it; only what is changed on it from here is saved.
-        reader.persistPreferences()
-        countTouchedBookOnly()
+        reader.openBook(uiId: id, then: { [weak self, weak reader] in
+            // What the second book opened with is its look as it found it; only what is changed on it from here is saved.
+            reader?.persistPreferences()
+            self?.countTouchedBookOnly()
+        })
     }
 
     /// A page that is put beside the book for the first time closes the pen, as it changes what
@@ -5017,6 +5066,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     /// The second reader is let go: what it has to save is saved, and its book is closed.
     private func leaveBeside() {
+        dropOpening()
         keepOpenDrafts()
         let state = controller.currentState()
         controller.flushScrapbook()
@@ -8409,8 +8459,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
            let book = bookById[uiId],
            FileManager.default.fileExists(atPath: store.bookFile(book).path) {
             if uiId != activeBookUiId || controller.currentState().s(path: "screen", default: "") != "reader" {
-                openBook(uiId: uiId, initialPage: page, location: location)
-                lightQuote(location, on: page)
+                openBook(uiId: uiId, initialPage: page, location: location, then: { [weak self] in
+                    guard let self, self.activeBookUiId == uiId else { return }
+                    self.lightQuote(location, on: page)
+                    self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: self.controller.currentState(), updates: [
+                        "r.scrap.full": false,
+                    ]))
+                })
+                return
             } else if let asked = BookLocator(location), let place = activeFlow?.place(of: asked) {
                 jump(to: Int32(place.page), target: flowTarget(of: asked, at: place.at))
                 persistAndSyncReaderState()
@@ -8506,19 +8562,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         _ = handleAnnotationAction(command: "dismissTool", payload: "", state: controller.currentState())
         let noteTitle = controller.currentState().studyNotebooks().first(where: { $0.id == request.noteId })?.title ?? ""
-        openBook(uiId: uiId, initialPage: request.page, location: request.location)
-        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
-            "r.scrap.full": false,
-            "r.returnNote": [
-                "noteId": request.noteId,
-                "noteTitle": noteTitle,
-                "page": Int32(request.page),
-                "entryId": request.entryId,
-                "scrapPage": Int32(request.scrapPage ?? 0),
-                "returnToOverlay": false,
-            ],
-        ]))
-        showMessage(String(localized: "The source book was linked again."))
+        openBook(uiId: uiId, initialPage: request.page, location: request.location, then: { [weak self] in
+            guard let self else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: self.controller.currentState(), updates: [
+                "r.scrap.full": false,
+                "r.returnNote": [
+                    "noteId": request.noteId,
+                    "noteTitle": noteTitle,
+                    "page": Int32(request.page),
+                    "entryId": request.entryId,
+                    "scrapPage": Int32(request.scrapPage ?? 0),
+                    "returnToOverlay": false,
+                ],
+            ]))
+            self.showMessage(String(localized: "The source book was linked again."))
+        })
     }
 
     private func loadCalibreFeed(url: URL, rememberAddress: Bool) {

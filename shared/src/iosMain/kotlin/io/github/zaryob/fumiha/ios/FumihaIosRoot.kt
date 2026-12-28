@@ -1071,6 +1071,11 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         state = state.withBookFinished(day, read, by)
     }
 
+    /** The book being opened is given up; the screen it was asked from is still there. */
+    internal fun giveUpOpening() {
+        platform.handleAction("openingCancel", state)
+    }
+
     /** What Back closes now, with what only this side knows: the notebook's pen and the sync question. */
     private fun backLayerNow(): BackLayer {
         val notebook = notebookHost.scrapbook
@@ -1087,8 +1092,8 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     private fun edgeSwipeNow(): EdgeSwipe =
         if (voices != null) EdgeSwipe.Layer else backLayerNow().edgeSwipe(innerOver = innerBacks.top?.over)
 
-    /** Whether a swipe in from the screen's left edge has anything to close. */
-    fun canEdgeBack(): Boolean = edgeSwipeNow() != EdgeSwipe.Nothing
+    /** Whether a swipe in from the screen's left edge has anything to close; nothing while a book is being opened. */
+    fun canEdgeBack(): Boolean = openingBook == 0 && edgeSwipeNow() != EdgeSwipe.Nothing
 
     /** The swipe from the edge as the library's screens follow it. */
     internal val backSwipe = io.github.zaryob.fumiha.core.ui.BackSwipe()
@@ -1408,6 +1413,10 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
 
     /** The flowing book whose page has been drawn since the reader opened, or 0. */
     internal var drawnBook by mutableStateOf(0)
+
+    /** The book being read from its file, which the screen says until it is there; 0 for none. */
+    var openingBook by mutableStateOf(0)
+
 
     fun epubScreen(signature: String, screen: Int) {
         if (!state.b("r.epub")) return
@@ -1937,9 +1946,11 @@ private fun FumihaIosAppRoot(
     io.github.zaryob.fumiha.core.ui.useLook(eInk = false)
     val phone = isPhoneScreen()
     val awaited = phone && pageAwaited(controller, state)
+    // A large book takes a while to be read. Until then the screen it was asked from stays as it is, under its cover.
+    val opening = controller.openingBook.takeIf { it != 0 }?.let { state.update("r.book" to it) }
     // On a phone the page's own ground goes on under the clock and behind the home bar.
     val readerShown = phone && state.s("screen") == "reader" && !state.b("r.scrap.full")
-    PhoneStatusText(light = phone && (awaited && openingIsDark(state) || !awaited && readerShown && state.isNightMode()))
+    PhoneStatusText(light = phone && if (opening != null) openingIsDark(opening) else (awaited && openingIsDark(state) || !awaited && readerShown && state.isNightMode()))
     val screen = if (phone) phoneScreen() else null
     PrototypeTheme(
         labels = state.b("labels"),
@@ -2070,7 +2081,9 @@ private fun FumihaIosAppRoot(
                     }
                 }
                 // Until its first page is drawn a flowing book is an empty sheet: its cover stands there with the way out.
-                if (awaited) io.github.zaryob.fumiha.reader.OpeningScreen(state, Modifier.consumeBackgroundTaps())
+                if (opening != null) CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalDispatch provides { controller.giveUpOpening() }) {
+                    io.github.zaryob.fumiha.reader.OpeningScreen(opening, Modifier.consumeBackgroundTaps())
+                } else if (awaited) io.github.zaryob.fumiha.reader.OpeningScreen(state, Modifier.consumeBackgroundTaps())
                 io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
                 io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                 io.github.zaryob.fumiha.library.SyncOfferDialog(state, controller.syncOfferGate)

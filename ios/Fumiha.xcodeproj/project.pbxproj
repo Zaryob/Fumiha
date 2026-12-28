@@ -17,6 +17,8 @@
 		E1F2031425364758697A8B9C /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = F102132435465768798A9BAC /* ZipArchive.swift */; };
 		E2F30415263748596A7B8C9D /* BookDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2031425364758697A8B9CAD /* BookDocument.swift */; };
 		E3F405162738495A6B7C8D9E /* FlowWebReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30415263748596A7B8C9DAE /* FlowWebReaderView.swift */; };
+		B9F437000000000000000014 /* BookLoading.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F437000000000000000015 /* BookLoading.swift */; };
+		B9F437000000000000000016 /* BookLoadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F437000000000000000017 /* BookLoadingTests.swift */; };
 		E4F5061728394A5B6C7D8E9F /* IosTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F405162738495A6B7C8D9EAF /* IosTranslator.swift */; };
 		E5F60718293A4B5C6D7E8F90 /* DictionaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */; };
 		E6F708192A3B4C5D6E7F90A1 /* CalibreClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */; };
@@ -173,6 +175,8 @@
 		F102132435465768798A9BAC /* ZipArchive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
 		F2031425364758697A8B9CAD /* BookDocument.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookDocument.swift; sourceTree = "<group>"; };
 		F30415263748596A7B8C9DAE /* FlowWebReaderView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlowWebReaderView.swift; sourceTree = "<group>"; };
+		B9F437000000000000000015 /* BookLoading.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookLoading.swift; sourceTree = "<group>"; };
+		B9F437000000000000000017 /* BookLoadingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookLoadingTests.swift; sourceTree = "<group>"; };
 		F405162738495A6B7C8D9EAF /* IosTranslator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IosTranslator.swift; sourceTree = "<group>"; };
 		F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictionaryStore.swift; sourceTree = "<group>"; };
 		F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalibreClient.swift; sourceTree = "<group>"; };
@@ -289,6 +293,7 @@
 				F102132435465768798A9BAC /* ZipArchive.swift */,
 				F2031425364758697A8B9CAD /* BookDocument.swift */,
 				F30415263748596A7B8C9DAE /* FlowWebReaderView.swift */,
+				B9F437000000000000000015 /* BookLoading.swift */,
 				F405162738495A6B7C8D9EAF /* IosTranslator.swift */,
 				F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */,
 				F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */,
@@ -310,6 +315,7 @@
 			children = (
 				08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */,
 				B9F297000000000000000015 /* NotebookWindowTests.swift */,
+				B9F437000000000000000017 /* BookLoadingTests.swift */,
 				B9F298000000000000000015 /* FlowBookTests.swift */,
 			);
 			name = FumihaTests;
@@ -665,6 +671,7 @@
 				E1F2031425364758697A8B9C /* ZipArchive.swift in Sources */,
 				E2F30415263748596A7B8C9D /* BookDocument.swift in Sources */,
 				E3F405162738495A6B7C8D9E /* FlowWebReaderView.swift in Sources */,
+				B9F437000000000000000014 /* BookLoading.swift in Sources */,
 				E4F5061728394A5B6C7D8E9F /* IosTranslator.swift in Sources */,
 				E5F60718293A4B5C6D7E8F90 /* DictionaryStore.swift in Sources */,
 				E6F708192A3B4C5D6E7F90A1 /* CalibreClient.swift in Sources */,
@@ -707,6 +714,7 @@
 			files = (
 				F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */,
 				B9F297000000000000000014 /* NotebookWindowTests.swift in Sources */,
+				B9F437000000000000000016 /* BookLoadingTests.swift in Sources */,
 				B9F298000000000000000014 /* FlowBookTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
