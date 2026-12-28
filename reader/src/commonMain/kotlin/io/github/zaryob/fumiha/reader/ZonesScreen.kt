@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.ChosenClothLine
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.HighlightAmber
@@ -62,11 +63,13 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.SlidingMark
+import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.WholeWords
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.clothGround
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
@@ -80,6 +83,7 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.ownTouchZones
+import io.github.zaryob.fumiha.state.replacesOwnTouchZones
 import io.github.zaryob.fumiha.state.touchZonePreset
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -140,7 +144,33 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
         when {
             !phoneLayout() -> TabletZones(state, zones, selected)
             selected == null -> PhoneZones(state, zones)
-            else -> PhoneZoneActions(zones, selected)
+            else -> PhoneZoneActions(state, zones, selected)
+        }
+        OwnZonesQuestion(asked = selected != null && state.s("zask").isNotEmpty())
+    }
+}
+
+/** Asks before a change to a ready-made layout takes the place of the reader's own one. */
+@Composable
+private fun OwnZonesQuestion(asked: Boolean) {
+    val dispatch = LocalDispatch.current
+    val title = stringResource(Res.string.reader_zones_own_title)
+    val body = stringResource(Res.string.reader_zones_own_body)
+    val replace = stringResource(Res.string.reader_zones_own_replace)
+    if (phoneLayout()) FootSheet(asked) {
+        PhoneNotebookQuestion(title, body, replace, "zones-own", close = { dispatch("zask:no") }) {
+            dispatch("zask:yes")
+            // As after any other choice, the map shows what has become of it.
+            dispatch("back")
+        }
+    } else if (asked) Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = .25f))
+            .clickable(interactionSource = null, indication = null) { dispatch("zask:no") },
+        contentAlignment = Alignment.Center,
+    ) {
+        ReaderQuestionCard(title, body, Modifier.consumeBackgroundTaps().testTag("zones-own-card")) {
+            T(stringResource(Res.string.scrap_cancel), "zask:no")
+            T(replace, "zask:yes", primary = true)
         }
     }
 }
@@ -335,7 +365,7 @@ private fun Modifier.zoneButton(mark: SlidingMark, key: String, chosen: Boolean,
 
 /** Everything the zone [selected] can do, one under the other. A touch chooses and goes back to the map. */
 @Composable
-private fun PhoneZoneActions(zones: List<String>, selected: Int) = Column(Modifier.fillMaxSize()) {
+private fun PhoneZoneActions(state: UiState, zones: List<String>, selected: Int) = Column(Modifier.fillMaxSize()) {
     PhoneZonesHeading(stringResource(zoneNames[selected])) {
         Box(Modifier.padding(horizontal = 14.dp)) { ZoneSketch(zones, 31.dp, 50.dp, marked = selected) }
     }
@@ -355,7 +385,8 @@ private fun PhoneZoneActions(zones: List<String>, selected: Int) = Column(Modifi
                     .clickable(interactionSource = null, indication = pressTone(), role = Role.Button) {
                         // What the zone does already changes nothing, so the layout keeps its name.
                         if (!chosen) dispatch("zset:$key")
-                        dispatch("back")
+                        // Where the change is asked about first, the list stays under the question.
+                        if (!state.replacesOwnTouchZones(selected, key)) dispatch("back")
                     }
                     .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),

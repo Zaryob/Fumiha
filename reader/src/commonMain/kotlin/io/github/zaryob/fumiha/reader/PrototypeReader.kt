@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1183,32 +1184,11 @@ private fun ReadingScreen(
                             .registerOverlayBounds("exitConfirm"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(
-                            Modifier
-                                .widthIn(max = 420.dp)
-                                .fillMaxWidth(0.86f)
-                                .raisedBox(1.5.dp, CardShape)
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ReaderQuestionCard(
+                            stringResource(Res.string.reader_exit_confirm_title), stringResource(Res.string.reader_exit_confirm_body),
                         ) {
-                            Text(
-                                stringResource(Res.string.reader_exit_confirm_title),
-                                color = Ink,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                stringResource(Res.string.reader_exit_confirm_body),
-                                color = InkSecondary,
-                                fontSize = 14.sp,
-                            )
-                            MirroredRow(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                            ) {
-                                T(stringResource(Res.string.reader_exit_confirm_cancel), "exitDocumentCancel")
-                                T(stringResource(Res.string.reader_exit_confirm_leave), "exitDocumentConfirm", primary = true)
-                            }
+                            T(stringResource(Res.string.reader_exit_confirm_cancel), "exitDocumentCancel")
+                            T(stringResource(Res.string.reader_exit_confirm_leave), "exitDocumentConfirm", primary = true)
                         }
                     }
                 }
@@ -1346,6 +1326,19 @@ private fun ReaderSideBar(state: UiState) {
     ) {
         ReaderTopAction("back", "Kitaplık", "lib")
         ReaderBookActions(state, labelled = true, tight = true)
+    }
+}
+
+/** A question in the middle of a wide screen: what is asked, what it means, and the [answers] at its end. */
+@Composable
+internal fun ReaderQuestionCard(title: String, body: String, modifier: Modifier = Modifier, answers: @Composable RowScope.() -> Unit) {
+    Column(
+        modifier.widthIn(max = 420.dp).fillMaxWidth(0.86f).raisedBox(1.5.dp, CardShape).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(body, color = InkSecondary, fontSize = 14.sp)
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), content = answers)
     }
 }
 

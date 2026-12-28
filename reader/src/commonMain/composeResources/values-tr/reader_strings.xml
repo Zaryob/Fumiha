@@ -105,6 +105,9 @@
     <string name="reader_zone_ask">%1$s ne yapsın?</string>
     <string name="reader_zones_hint">Bir bölgeye dokun, ne yapacağını seç.</string>
     <string name="reader_zones_layouts">Hazır düzenler</string>
+    <string name="reader_zones_own_title">Özel düzenin değişsin mi?</string>
+    <string name="reader_zones_own_body">Bu değişiklik sakladığın Özel düzenin yerine geçer.</string>
+    <string name="reader_zones_own_replace">Değiştir</string>
     <string name="reader_zone_larger">Yazıyı büyüt</string>
     <string name="reader_zone_smaller">Yazıyı küçült</string>
     <string name="reader_zone_refresh">Ekranı yenile</string>

@@ -104,6 +104,9 @@
     <string name="reader_zone_ask">%1$sでは何をしますか？</string>
     <string name="reader_zones_hint">領域をタップして、動作を選びます。</string>
     <string name="reader_zones_layouts">用意された配置</string>
+    <string name="reader_zones_own_title">カスタム配置を置き換えますか？</string>
+    <string name="reader_zones_own_body">この変更で、保存してあるカスタム配置が上書きされます。</string>
+    <string name="reader_zones_own_replace">置き換える</string>
     <string name="reader_zone_larger">文字を大きく</string>
     <string name="reader_zone_smaller">文字を小さく</string>
     <string name="reader_zone_refresh">画面を更新</string>

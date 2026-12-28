@@ -651,17 +651,32 @@ internal class Reducer(private var state: UiState) {
                 save("r.sel", "foot")
                 save("r.menu", false)
             }
-            "zsel" -> save("zsel", delta)
-            "zset" -> {
-                val index = value("zsel") as? Number
-                if (index != null) {
-                    save("zones", list("zones").mapIndexed { i, value -> if (i == index.toInt()) first else value })
-                    save("zp", "custom")
-                }
+            "zsel" -> {
+                save("zsel", delta)
+                save("zask", null)
+            }
+            "zset" -> (value("zsel") as? Number)?.toInt()?.let { index ->
+                // A layout of one's own that is kept is not written over before the reader has said so.
+                if (state.replacesOwnTouchZones(index, first)) save("zask", first) else setZone(index, first)
+            }
+            // The answer to that question.
+            "zask" -> {
+                val index = (value("zsel") as? Number)?.toInt()
+                val asked = text("zask")
+                save("zask", null)
+                if (first == "yes" && index != null && asked.isNotEmpty()) setZone(index, asked)
             }
             "tpage" -> save("r.tocPage", (int("r.tocPage") + delta).coerceAtLeast(0))
         }
         return state.copy(fields = fields)
+    }
+
+    /** What the zone does already changes nothing, so the layout stays the one it is. */
+    private fun setZone(index: Int, action: String) {
+        val changed = state.touchZonesWith(index, action)
+        if (changed == state.strings("zones")) return
+        save("zones", changed)
+        save("zp", "custom")
     }
 
     private fun go(screen: String) {
@@ -735,6 +750,7 @@ internal class Reducer(private var state: UiState) {
                 text("screen") == "notes" && text("sheet").isNotEmpty() -> save("sheet", null)
                 text("screen") == "notes" && text("notes.view").isNotEmpty() -> save("notes.view", null)
                 text("screen") == "notes" && text("notes.menu").isNotEmpty() -> save("notes.menu", null)
+                text("screen") == "zones" && text("zask").isNotEmpty() -> save("zask", null)
                 text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
                 // A phone's page of settings goes back to the list it was opened from.
                 text("screen") == "settings" && text("set.page").isNotEmpty() -> save("set.page", menuPageAbove(text("set.page")))
@@ -1220,6 +1236,7 @@ internal class Reducer(private var state: UiState) {
                 // The first time, one's own layout starts at the one its picture shows.
                 save("zones", if (preset == "custom") own.ifEmpty { touchZoneExample(left) } else touchZonePreset(preset, left))
                 save("zsel", null)
+                save("zask", null)
             }
             "r.pdf.manual" -> {
                 save("r.pdf.zoom", "manual")

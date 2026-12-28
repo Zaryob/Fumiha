@@ -112,4 +112,54 @@ class TouchZonesTest {
         assertEquals(6, touchZoneIndex(0f, 1f))
         assertEquals(8, touchZoneIndex(1f, 1f))
     }
+
+    @Test fun onlyAChangeThatWouldLoseTheKeptLayoutReplacesIt() {
+        val ready = ownLayout().reduce("set:zp:classic")
+        assertEquals(true, ready.replacesOwnTouchZones(4, "goto"))
+        // What the zone does already is no change.
+        assertEquals(false, ready.replacesOwnTouchZones(4, "menu"))
+        // One's own layout is changed freely, and without a kept one there is nothing to lose.
+        assertEquals(false, ownLayout().replacesOwnTouchZones(4, "goto"))
+        assertEquals(false, initialCatalogState().replacesOwnTouchZones(4, "goto"))
+        // The change that makes the very layout that is kept.
+        val oneAway = initialCatalogState().reduce("set:zp:custom").reduce("set:zp:classic")
+        assertEquals(false, oneAway.replacesOwnTouchZones(8, "bm"))
+        assertEquals(true, oneAway.replacesOwnTouchZones(8, "toc"))
+    }
+
+    @Test fun aChangeToAReadyMadeLayoutAsksBeforeItReplacesOnesOwn() {
+        val ready = ownLayout().reduce("set:zp:one").reduce("zsel:4")
+        val asked = ready.reduce("zset:goto")
+        assertEquals("goto", asked.s("zask"))
+        for (kept in listOf(asked, asked.reduce("zask:no"), asked.reduce("back"))) {
+            assertEquals("one", kept.s("zp"))
+            assertEquals(ready.strings("zones"), kept.strings("zones"))
+            assertEquals(ready.strings("ownZones"), kept.strings("ownZones"))
+        }
+        assertEquals("", asked.reduce("zask:no").s("zask"))
+        val replaced = asked.reduce("zask:yes")
+        assertEquals("", replaced.s("zask"))
+        assertEquals("custom", replaced.s("zp"))
+        assertEquals(ready.touchZonesWith(4, "goto"), replaced.strings("zones"))
+        assertEquals(replaced.strings("zones"), replaced.reduce("set:zp:all").ownTouchZones())
+    }
+
+    @Test fun backPutsTheQuestionAwayBeforeTheZone() {
+        val back = ownLayout().reduce("go:zones").reduce("set:zp:one").reduce("zsel:4").reduce("zset:goto").reduce("back")
+        assertEquals("zones", back.s("screen"))
+        assertEquals("", back.s("zask"))
+        assertEquals(4, (back.value("zsel") as Number).toInt())
+    }
+
+    @Test fun whereNothingIsLostNothingIsAsked() {
+        val first = initialCatalogState().reduce("zsel:4").reduce("zset:goto")
+        assertEquals("", first.s("zask"))
+        assertEquals("custom", first.s("zp"))
+        // Touching what a zone does already leaves the ready-made layout and one's own alone.
+        val ready = ownLayout().reduce("set:zp:classic").reduce("zsel:4")
+        val same = ready.reduce("zset:menu")
+        assertEquals("", same.s("zask"))
+        assertEquals("classic", same.s("zp"))
+        assertEquals(ready.strings("ownZones"), same.strings("ownZones"))
+    }
 }

@@ -24,6 +24,21 @@ fun touchZoneExample(leftHand: Boolean): List<String> =
 fun UiState.ownTouchZones(): List<String> =
     if (s("zp") == "custom") strings("zones") else strings("ownZones").ifEmpty { touchZoneExample(leftHand) }
 
+/** The zones in use with the one at [index] doing [action]. */
+fun UiState.touchZonesWith(index: Int, action: String): List<String> =
+    strings("zones").mapIndexed { i, now -> if (i == index) action else now }
+
+/**
+ * True where giving the zone at [index] the [action] would put another layout in the place of the
+ * reader's own one that is kept: under a ready-made layout a change makes a layout of one's own of it.
+ */
+fun UiState.replacesOwnTouchZones(index: Int, action: String): Boolean {
+    val kept = strings("ownZones")
+    if (s("zp") == "custom" || kept.isEmpty()) return false
+    val changed = touchZonesWith(index, action)
+    return changed != strings("zones") && changed != kept
+}
+
 fun touchZoneIndex(xFraction: Float, yFraction: Float): Int {
     val column = (xFraction.coerceIn(0f, 1f) * 3).toInt().coerceAtMost(2)
     val row = (yFraction.coerceIn(0f, 1f) * 3).toInt().coerceAtMost(2)
