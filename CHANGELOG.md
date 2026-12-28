@@ -4,6 +4,14 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.6 — 2026-12-28
+
+- A note keeps what was typed however it is left: Back, a touch outside the card, "Close", rotation, or the app going away. It used to be kept only by "Done". After Back a phone shows "Note saved" with "Open".
+- A bookmarked page has a ribbon at its top right corner on tablets too, in every format, and on the page that holds the bookmark where two pages lie side by side. A phone's ribbon is 24 by 38 dp now. On a colour screen it comes down in 280 ms when the bookmark is put on and goes up in 120 ms when it is taken off.
+- With the page turn set to "Curl", the page curls under the finger that drags it on Android. Let go past the middle, or flick, and it turns; let go earlier and it falls back. A tap plays the whole turn in 450 ms. The iPhone and iPad keep their turn.
+- On Android a new page colour spreads over the page from the place that was tapped, in 450 ms. The text does not move.
+- On e-ink, with "Reduce motion" on, or when the device asks for less motion, none of these move.
+
 ## v1.3.5 — 2026-12-28
 
 The library's shelf moves on a colour screen. On e-ink, with "Reduce motion" on, or when the device asks for less motion, it is drawn at once as before.
