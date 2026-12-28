@@ -44,10 +44,10 @@
         <item quantity="one">%1$d book removed, its file stays</item>
         <item quantity="other">%1$d books removed, their files stay</item>
     </plurals>
-    <string name="phone_lib_deleted_one">“%1$s” deleted with its highlights and notes</string>
+    <string name="phone_lib_deleted_one">“%1$s” will be deleted with its notes</string>
     <plurals name="phone_lib_deleted_books">
-        <item quantity="one">%1$d book deleted with its highlights and notes</item>
-        <item quantity="other">%1$d books deleted with their highlights and notes</item>
+        <item quantity="one">%1$d book will be deleted with its notes</item>
+        <item quantity="other">%1$d books will be deleted with their notes</item>
     </plurals>
     <string name="phone_lib_rename_shelf">Rename</string>
     <string name="phone_lib_delete_shelf">Delete shelf</string>

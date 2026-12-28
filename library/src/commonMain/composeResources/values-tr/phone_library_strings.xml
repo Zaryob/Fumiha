@@ -44,10 +44,10 @@
         <item quantity="one">%1$d kitap kaldırıldı, dosyası duruyor</item>
         <item quantity="other">%1$d kitap kaldırıldı, dosyaları duruyor</item>
     </plurals>
-    <string name="phone_lib_deleted_one">“%1$s” vurguları ve notlarıyla silindi</string>
+    <string name="phone_lib_deleted_one">“%1$s” notlarıyla birlikte silinecek</string>
     <plurals name="phone_lib_deleted_books">
-        <item quantity="one">%1$d kitap vurguları ve notlarıyla silindi</item>
-        <item quantity="other">%1$d kitap vurguları ve notlarıyla silindi</item>
+        <item quantity="one">%1$d kitap notlarıyla birlikte silinecek</item>
+        <item quantity="other">%1$d kitap notlarıyla birlikte silinecek</item>
     </plurals>
     <string name="phone_lib_rename_shelf">Adını değiştir</string>
     <string name="phone_lib_delete_shelf">Rafı sil</string>

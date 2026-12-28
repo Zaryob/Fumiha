@@ -41,9 +41,9 @@
     <plurals name="phone_lib_removed_books">
         <item quantity="other">%1$d冊を外しました。ファイルは残っています</item>
     </plurals>
-    <string name="phone_lib_deleted_one">「%1$s」をハイライトやメモと一緒に削除しました</string>
+    <string name="phone_lib_deleted_one">「%1$s」はメモと一緒に削除されます</string>
     <plurals name="phone_lib_deleted_books">
-        <item quantity="other">%1$d冊をハイライトやメモと一緒に削除しました</item>
+        <item quantity="other">%1$d冊はメモと一緒に削除されます</item>
     </plurals>
     <string name="phone_lib_rename_shelf">名前を変更</string>
     <string name="phone_lib_delete_shelf">本棚を削除</string>
