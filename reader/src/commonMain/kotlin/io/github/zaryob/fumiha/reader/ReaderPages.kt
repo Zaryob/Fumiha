@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.layout
@@ -72,6 +73,7 @@ import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
 import kotlin.math.roundToInt
 
 /** The highlight colours by the number a mark keeps: yellow, blue, green, pink, as on the page and in the menu for chosen words. */
@@ -101,14 +103,21 @@ internal fun penMarkColour(tool: String, hex: String, shown: Color, grey: Boolea
 
 /**
  * The grey a highlighter of the colour [hex] writes in on black-and-white e-ink, the one its line in
- * the pen row has, or on a [night] page one that lights the page up. Null for every other pen, and
- * for a highlighter in a colour that is none of the highlights'. [hex] may be a notebook's, which
- * says how see-through the ink is as well.
+ * the pen row has, or on a [night] page one that lights the page up. The four highlights keep their
+ * own greys; any other colour takes the grey of its lightness on the same scale, never darker than
+ * the darkest of them. Null for every other pen. [hex] may be a notebook's, which says how see-through
+ * the ink is as well.
  */
 fun highlighterGrey(tool: String, hex: String, night: Boolean = false): Color? {
     if (tool != "marker") return null
+    val greys = if (night) HighlighterNightGreys else PenMarkGreys
     val solid = hex.trim().uppercase().let { if (it.length == 9) "#" + it.takeLast(6) else it }
-    return highlighterHighlights[solid]?.let { (if (night) HighlighterNightGreys else PenMarkGreys).getOrNull(it) }
+    highlighterHighlights[solid]?.let { return greys.getOrNull(it) }
+    val own = parsePaperInkColor(solid, Color.Unspecified)
+    if (!own.isSpecified) return null
+    val lightness = (0.213f * own.red + 0.715f * own.green + 0.072f * own.blue).coerceIn(0f, 1f)
+    val level = greys.last().red + lightness * (greys.first().red - greys.last().red)
+    return Color(level, level, level)
 }
 
 /**

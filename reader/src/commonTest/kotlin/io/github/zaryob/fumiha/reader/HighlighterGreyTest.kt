@@ -47,11 +47,31 @@ class HighlighterGreyTest {
             for (tool in listOf("", "pen", "brush", "ballpoint", "pencil", "charcoal", "calligraphy", "underline", "fill")) for (hex in highlighters + "#1E1D1B") {
                 assertEquals(resolveDisplayInkColor(hex, color, night), strokeInkShown(tool, hex, color, night, mono = true), "$tool $hex")
             }
-            for (hex in listOf("#1E1D1B", "#8C867C", "#B84336")) {
-                assertEquals(resolveDisplayInkColor(hex, color, night), strokeInkShown("marker", hex, color, night, mono = true), hex)
-            }
         }
         assertNull(highlighterGrey("pen", "#D4A017"))
+    }
+
+    @Test fun everyOtherHighlighterColourTakesTheGreyOfItsLightness() {
+        val light = mono("marker", "#F2EFE9")
+        val mid = mono("marker", "#B84336")
+        val dark = mono("marker", "#1E1D1B")
+        assertTrue(light.red > mid.red && mid.red > dark.red)
+        // On the four fixed greys' scale, and never darker than the darkest of them.
+        assertTrue(dark.red >= PenMarkGreys.last().red - 0.001f)
+        assertTrue(light.red <= PenMarkGreys.first().red + 0.001f)
+        for (hex in listOf("#F2EFE9", "#B84336", "#1E1D1B")) {
+            val shown = mono("marker", hex)
+            assertEquals(shown.red, shown.green)
+            assertEquals(shown.green, shown.blue)
+        }
+        // By night the greys stay within the night list's range.
+        for (hex in listOf("#F2EFE9", "#B84336", "#1E1D1B")) {
+            val shown = mono("marker", hex, night = true)
+            assertTrue(shown.red >= HighlighterNightGreys.last().red - 0.001f)
+            assertTrue(shown.red <= HighlighterNightGreys.first().red + 0.001f)
+        }
+        // A colour that cannot be read keeps the old way.
+        assertNull(highlighterGrey("marker", "not a colour"))
     }
 
     @Test fun aScreenWithColoursShowsTheirOwn() {

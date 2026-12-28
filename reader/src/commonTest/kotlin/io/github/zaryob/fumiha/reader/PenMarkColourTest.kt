@@ -33,6 +33,7 @@ class PenMarkColourTest {
     @Test fun otherPensAndOtherColoursStayAsTheyWere() {
         for (index in listOf(0, 3, 4)) assertEquals(shown, mark(index, grey = true))
         assertEquals(shown, penMarkColour("pen", "#D4A017", shown, grey = true))
-        assertEquals(shown, penMarkColour("marker", "#1E1D1B", shown, grey = true))
+        // Any colour a highlighter is kept in shows a grey of its own.
+        assertEquals(highlighterGrey("marker", "#1E1D1B"), penMarkColour("marker", "#1E1D1B", shown, grey = true))
     }
 }
