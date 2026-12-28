@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -396,7 +397,7 @@ private fun PhoneRestingPage(
             val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
             val color = state.s("r.pen.color", "#1E1D1B")
             NotebookInkSurface(
-                tool, notebookLiveInk(tool, color, state.color, look.dark), width, fingerOnly = book.nativePen,
+                tool, notebookLiveInk(tool, color, state.color, look.dark, highlightsInGrey), width, fingerOnly = book.nativePen,
                 passFingers = !fingerWrites && !book.penBarOpen,
                 onStart = {
                     link?.wrote(PEN_ON_NOTEBOOK)

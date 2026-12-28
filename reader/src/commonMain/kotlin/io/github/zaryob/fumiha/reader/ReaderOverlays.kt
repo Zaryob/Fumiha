@@ -487,7 +487,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
             val saved = remember(strokes) { strokes.map { it to parseInkSamples(it.pts) } }
             Canvas(Modifier.fillMaxSize().onSizeChanged { padSize = it }) {
                 saved.forEach { (stroke, samples) ->
-                    val inkColor = notebookInkShown(stroke.c, state.color, dark)
+                    val inkColor = notebookInkShown(stroke.c, state.color, dark, highlightsInGrey)
                     val width = stroke.w.takeIf { it > 0f }?.dp?.toPx() ?: LIVE_NOTE_INK_WIDTH.toPx()
                     val pts = samples.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) }
                     if (pts.size == 1) drawCircle(inkColor, width / 2, pts.first())
@@ -510,7 +510,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                 }
             }
             if (active && livePad?.nativePen != true) androidx.compose.runtime.key(prefix) {
-                LiveNoteInkSurface(penTool, notebookLiveInk(penTool, penInkHex, state.color, dark), penWidth) { samples, erasing ->
+                LiveNoteInkSurface(penTool, notebookLiveInk(penTool, penInkHex, state.color, dark, highlightsInGrey), penWidth) { samples, erasing ->
                     val pts = encodeInkSamples(samples)
                     if (erasing) {
                         val mode = state.eraseModeFor(penTool)

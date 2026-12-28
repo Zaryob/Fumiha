@@ -1843,7 +1843,9 @@ class ReadingActivity : FragmentActivity() {
     ): NotePen {
         val tool = state.notePenTool()
         val color = state.s("r.pen.color", "#1E1D1B")
-        val argb = if (dark) io.github.zaryob.fumiha.reader.notebookInkShown(color, state.color, dark = true).toArgb() else runCatching {
+        // On black-and-white e-ink a highlighter writes in the grey its saved stroke has.
+        val grey = if (io.github.zaryob.fumiha.core.ui.highlightsInGrey) io.github.zaryob.fumiha.reader.highlighterGrey(tool, color, dark) else null
+        val argb = grey?.toArgb() ?: if (dark) io.github.zaryob.fumiha.reader.notebookInkShown(color, state.color, dark = true).toArgb() else runCatching {
             val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
             android.graphics.Color.parseColor(hex)
         }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
@@ -1971,7 +1973,10 @@ class ReadingActivity : FragmentActivity() {
         val color = state.s("r.pen.color", "#1E1D1B")
         val nightPage = bookState.readingBackground() == "night"
         val upperColor = color.trim().uppercase()
-        fun inkArgb(night: Boolean) = when {
+        // On black-and-white e-ink a highlighter writes in the grey its saved stroke has.
+        fun highlighterArgb(night: Boolean) =
+            if (io.github.zaryob.fumiha.core.ui.highlightsInGrey) io.github.zaryob.fumiha.reader.highlighterGrey(kind, color, night)?.toArgb() else null
+        fun inkArgb(night: Boolean) = highlighterArgb(night) ?: when {
             night && upperColor in setOf("#000", "#000000", "#1E1D1B") -> android.graphics.Color.rgb(0xEC, 0xEA, 0xE4)
             night && upperColor in setOf("#555", "#555555") -> android.graphics.Color.rgb(0xB8, 0xB5, 0xAE)
             else -> runCatching {

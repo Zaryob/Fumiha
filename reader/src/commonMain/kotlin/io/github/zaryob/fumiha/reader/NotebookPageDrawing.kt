@@ -202,11 +202,13 @@ internal fun DrawScope.drawNotebookStroke(
     compact: Boolean = false,
     /** The sheet is a dark page: ink that would be lost on it is light. */
     dark: Boolean = false,
+    /** Black-and-white e-ink shows it, and not a file: the highlighters are greys. */
+    mono: Boolean = false,
 ) {
     if (samples.isEmpty()) return
     val safeW = sheetWidth.coerceAtLeast(1f)
     val safeH = sheetHeight.coerceAtLeast(1f)
-    val rawColor: Color = resolveDisplayInkColor(if (dark) inkForDarkPaper(color) else color, colorScreen, nightMode = dark)
+    val rawColor: Color = strokeInkShown(kind, if (dark) inkForDarkPaper(color) else color, colorScreen, nightMode = dark, mono = mono)
     val displayWidth = (width / safeW * size.width).coerceAtLeast(1f)
     val widthDp = displayWidth / density
     val drawColor = rawColor.copy(alpha = if (dark && kind == "marker") DARK_PAPER_MARKER_OPACITY else inkStrokeOpacity(kind, widthDp))

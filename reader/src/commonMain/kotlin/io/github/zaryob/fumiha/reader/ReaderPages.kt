@@ -97,8 +97,19 @@ private val highlighterHighlights = mapOf("#D4A017" to 0, "#2E5E8E" to 1, "#3D70
  * every other pen is marked in [shown] there as well.
  */
 internal fun penMarkColour(tool: String, hex: String, shown: Color, grey: Boolean = highlightsInGrey): Color {
-    if (!grey || tool != "marker") return shown
-    return highlighterHighlights[hex.trim().uppercase()]?.let { PenMarkGreys.getOrNull(it) } ?: shown
+    return if (grey) highlighterGrey(tool, hex) ?: shown else shown
+}
+
+/**
+ * The grey a highlighter of the colour [hex] writes in on black-and-white e-ink, the one its line in
+ * the pen row has, or on a [night] page one that lights the page up. Null for every other pen, and
+ * for a highlighter in a colour that is none of the highlights'. [hex] may be a notebook's, which
+ * says how see-through the ink is as well.
+ */
+fun highlighterGrey(tool: String, hex: String, night: Boolean = false): Color? {
+    if (tool != "marker") return null
+    val solid = hex.trim().uppercase().let { if (it.length == 9) "#" + it.takeLast(6) else it }
+    return highlighterHighlights[solid]?.let { (if (night) HighlighterNightGreys else PenMarkGreys).getOrNull(it) }
 }
 
 /**
@@ -107,6 +118,9 @@ internal fun penMarkColour(tool: String, hex: String, shown: Color, grey: Boolea
  * neighbouring greys of an e-ink screen cannot be told apart on it.
  */
 internal val PenMarkGreys = listOf(Color(0xFFBBBBBB), Color(0xFF888888), Color(0xFF555555), Color(0xFF333333))
+
+/** The same on a night page, where the ink is laid thinly over the page: from the lightest, and none so dark that it is lost there. */
+internal val HighlighterNightGreys = listOf(Color(0xFFE6E6E6), Color(0xFFB7B7B7), Color(0xFF888888), Color(0xFF585858))
 
 /**
  * What lies behind the words of a mark in a list, in [look]. A light ground takes the highlight as it

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import androidx.compose.runtime.SideEffect
 import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.paperLook
@@ -1372,7 +1373,7 @@ internal fun ScrapSheet(
                             book.penTouches++
                         },
                     ) else NotebookInkSurface(
-                        tool, notebookLiveInk(tool, color, state.color, look.dark), width,
+                        tool, notebookLiveInk(tool, color, state.color, look.dark, highlightsInGrey), width,
                         fingerOnly = book.nativePen,
                         passFingers = !fingerWrites && !book.penBarOpen,
                         onStart = {

@@ -218,16 +218,21 @@ internal fun inkForDarkPaper(hex: String): String {
  * The colour a notebook's ink kept as [hex] has on a page, [dark] or light. Only what is shown
  * changes; the stroke keeps its own colour, and a file is written in it.
  */
-fun notebookInkShown(hex: String, colorScreen: Boolean, dark: Boolean): Color {
+fun notebookInkShown(
+    hex: String, colorScreen: Boolean, dark: Boolean,
+    /** Black-and-white e-ink shows it, where a highlighter's ink, kept see-through, has its grey. */
+    mono: Boolean = false,
+): Color {
     val own = parsePaperInkColor(hex)
+    if (mono && own.alpha < 1f) highlighterGrey("marker", hex, dark)?.let { return it.copy(alpha = own.alpha) }
     if (!dark) return own
     val solid = hex.trim().removePrefix("#").let { if (it.length == 8) it.takeLast(6) else it }
     return resolveDisplayInkColor(inkForDarkPaper("#$solid"), colorScreen, nightMode = true).copy(alpha = own.alpha)
 }
 
 /** The colour the stroke being written on a notebook's page has under the pen. */
-internal fun notebookLiveInk(tool: String, hex: String, colorScreen: Boolean, dark: Boolean): Color {
-    val shown = notebookInkShown(notebookInkColor(tool, hex), colorScreen, dark)
+internal fun notebookLiveInk(tool: String, hex: String, colorScreen: Boolean, dark: Boolean, mono: Boolean = false): Color {
+    val shown = notebookInkShown(notebookInkColor(tool, hex), colorScreen, dark, mono)
     return if (dark && tool == "marker") shown.copy(alpha = DARK_PAPER_MARKER_OPACITY) else shown
 }
 
@@ -238,6 +243,14 @@ internal fun isWhiteInkColor(color: Color): Boolean =
 
 internal fun bakedInkCount(strokes: List<StrokeData>, nightMode: Boolean): Int =
     if (nightMode) strokes.size else strokes.indexOfFirst { isWhiteInkHex(it.color) }.takeIf { it >= 0 } ?: strokes.size
+
+/**
+ * The colour a stroke of [tool] kept as [hex] is drawn in. On black-and-white e-ink ([mono]) each
+ * highlighter has a grey of its own; everything else is as [resolveDisplayInkColor] has it. Only
+ * what is shown changes: the stroke keeps its colour for a screen that has colours, and for a file.
+ */
+internal fun strokeInkShown(tool: String, hex: String, colorScreen: Boolean, nightMode: Boolean, mono: Boolean): Color =
+    (if (mono) highlighterGrey(tool, hex, nightMode) else null) ?: resolveDisplayInkColor(hex, colorScreen, nightMode)
 
 internal fun resolveDisplayInkColor(hex: String, colorScreen: Boolean, nightMode: Boolean): Color {
     val upper = hex.trim().uppercase()

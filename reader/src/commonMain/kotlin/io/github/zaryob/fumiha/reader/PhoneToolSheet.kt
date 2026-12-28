@@ -266,7 +266,7 @@ internal fun PhonePenStyle(pen: PhonePen) {
     val rule = Hairline
     val removable = state.penSlotCount() > PEN_SLOT_MIN
     if (pen.marking) Box(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(stringResource(Res.string.reader_pen_sample), Modifier.background(state.writtenInk(state.s("r.pen.color")).copy(alpha = .45f))
+        Text(stringResource(Res.string.reader_pen_sample), Modifier.background(penMarkColour(pen.tool, state.s("r.pen.color"), state.writtenInk(state.s("r.pen.color"))).copy(alpha = .45f))
             .padding(horizontal = 22.dp, vertical = 4.dp), color = Ink, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
         if (removable) RemovePen(slot, Modifier.align(Alignment.CenterEnd))

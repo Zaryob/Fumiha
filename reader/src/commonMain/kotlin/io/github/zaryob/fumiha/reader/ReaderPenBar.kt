@@ -1315,7 +1315,8 @@ private fun PenStylePanel(state: UiState, twoColumns: Boolean) {
     val shown = draft ?: committed
 
     // What the pen writes like stands first and changes under the hand; what it is made of follows.
-    PenSampleStroke(tool, shown, state.displayInk(state.s("r.pen.color", "#1E1D1B")))
+    val hex = state.s("r.pen.color", "#1E1D1B")
+    PenSampleStroke(tool, shown, penMarkColour(tool, hex, state.displayInk(hex)))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("${penTipLabel(tool)}, $shown", Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.DisposableEffect
@@ -403,7 +404,7 @@ internal actual fun InkLayer(
 
     fun DrawScope.drawEntry(entry: StrokeData, isLassoPreview: Boolean) {
         if (entry.points.isEmpty()) return
-        val rawColor = resolveDisplayInkColor(entry.color, colorScreen, nightMode)
+        val rawColor = strokeInkShown(entry.kind, entry.color, colorScreen, nightMode, highlightsInGrey)
         val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
         val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
         val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
@@ -486,7 +487,7 @@ internal actual fun InkLayer(
         hoverAt?.takeIf { enabled && gesture.points.isEmpty() && tool != "eraser" }?.let { hover ->
             Canvas(Modifier.matchParentSize()) {
                 val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat()).dp.toPx().coerceAtLeast(2.dp.toPx())
-                val ink = resolveDisplayInkColor(state.s("r.pen.color", "#1E1D1B"), colorScreen, nightMode)
+                val ink = strokeInkShown(tool, state.s("r.pen.color", "#1E1D1B"), colorScreen, nightMode, highlightsInGrey)
                 drawPencilHover(hover, tool, width, ink, InkSecondary)
             }
         }
@@ -763,6 +764,6 @@ internal actual fun rememberNotebookStrokeDrawer(dark: Boolean): DrawScope.(
     dash: String,
 ) -> Unit = remember(dark) {
     { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
-        drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash, dark = dark)
+        drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash, dark = dark, mono = highlightsInGrey)
     }
 }

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.ink.AndroidInkSurface
 
 import io.github.zaryob.fumiha.ink.SoftwareInk
@@ -536,10 +537,11 @@ internal actual fun InkLayer(
 
     val colorScreen = state.color
     val nightMode = state.readingBackground() == "night"
+    val mono = highlightsInGrey
     fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
-        drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode)
+        drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode, mono = mono)
 
-    LaunchedEffect(inked, canvasSize, projection, colorScreen, nightMode, density) {
+    LaunchedEffect(inked, canvasSize, projection, colorScreen, nightMode, mono, density) {
         val size = canvasSize
         if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
         val previous = baked
@@ -548,7 +550,7 @@ internal actual fun InkLayer(
         val cut = bakedInkCount(inkedStrokes, nightMode)
         val next = withContext(InkBakery) {
             bakeInk(previous, inked.subList(0, cut), inkedStrokes.subList(0, cut),
-                InkBakeConfig(size, projection, colorScreen, nightMode, density.density), nativeRenderer)
+                InkBakeConfig(size, projection, colorScreen, nightMode, mono, density.density), nativeRenderer)
         }
         bakedFor = drawnFor
         if (next !== previous) {
@@ -581,7 +583,7 @@ internal actual fun InkLayer(
         Canvas(Modifier.matchParentSize()) {
             val layer = baked
             val fits = layer != null && layer.config.size == canvasSize && layer.config.projection == projection &&
-                layer.config.colorScreen == colorScreen && layer.config.nightMode == nightMode
+                layer.config.colorScreen == colorScreen && layer.config.nightMode == nightMode && layer.config.mono == mono
             val held = layer?.strokes?.size ?: 0
             val grown = layer != null && inked.size >= held && inked.subList(0, held) == layer.strokes
             // A page just turned to is still under the picture of the one before until its own is
@@ -647,7 +649,7 @@ internal actual fun InkLayer(
         if (freehand) androidx.compose.runtime.key(book, page) {
             val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
             val color = state.s("r.pen.color", "#1E1D1B")
-            val display = resolveDisplayInkColor(color, colorScreen, nightMode)
+            val display = strokeInkShown(tool, color, colorScreen, nightMode, mono)
             AndroidInkSurface(
                 tool = tool,
                 color = display.copy(alpha = if (tool == "marker") 0.4f else inkStrokeOpacity(tool, width)),
@@ -679,9 +681,11 @@ private fun DrawScope.drawStrokeEntry(
     isPreview: Boolean,
     isLassoPreview: Boolean,
     nightMode: Boolean = false,
+    /** Black-and-white e-ink shows it: the highlighters are greys. */
+    mono: Boolean = false,
 ) {
     if (entry.points.isEmpty()) return
-    val rawColor = resolveDisplayInkColor(entry.color, colorScreen, nightMode)
+    val rawColor = strokeInkShown(entry.kind, entry.color, colorScreen, nightMode, mono)
     val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
     val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
     val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
@@ -782,6 +786,8 @@ fun DrawScope.drawNotebookInk(
     dash: String = "",
     /** The sheet is a dark page: ink that would be lost on it is light. */
     dark: Boolean = false,
+    /** Black-and-white e-ink shows it: the highlighters are greys. */
+    mono: Boolean = false,
 ) {
     val sheet = InkProjection(0f, 0f, size.width, size.height)
     // A book page's drawing measures every sheet as an upright one; a sheet on its side is fitted to that.
@@ -794,7 +800,7 @@ fun DrawScope.drawNotebookInk(
     val renderer = nativeRenderer.takeUnless { dark && kind == "marker" }
     val shown = if (dark) inkForDarkPaper(color) else color
     drawStrokeEntry(StrokeData(widthDp, shown, fitted, kind, pageWidth = pageWidth, dash = dash), sheet, colorScreen, renderer,
-        isPreview = false, isLassoPreview = false, nightMode = dark)
+        isPreview = false, isLassoPreview = false, nightMode = dark, mono = mono)
 }
 
 @Composable
@@ -836,7 +842,7 @@ internal actual fun rememberNotebookStrokeDrawer(dark: Boolean): DrawScope.(
     val renderer = LocalNativeStrokeRenderer.current
     return remember(renderer, dark) {
         { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
-            drawNotebookInk(kind, color, width, samples, colorScreen, renderer, sheetWidth, sheetHeight, dash, dark)
+            drawNotebookInk(kind, color, width, samples, colorScreen, renderer, sheetWidth, sheetHeight, dash, dark, mono = highlightsInGrey)
         }
     }
 }
@@ -858,6 +864,7 @@ private data class InkBakeConfig(
     val projection: InkProjection?,
     val colorScreen: Boolean,
     val nightMode: Boolean,
+    val mono: Boolean,
     val density: Float,
 )
 
@@ -904,7 +911,7 @@ private suspend fun bakeInk(
             clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) {
                 for (index in from until strokes.size) {
                     context.ensureActive()
-                    drawStrokeEntry(strokes[index], projection, config.colorScreen, nativeRenderer, isPreview = false, isLassoPreview = false, nightMode = config.nightMode)
+                    drawStrokeEntry(strokes[index], projection, config.colorScreen, nativeRenderer, isPreview = false, isLassoPreview = false, nightMode = config.nightMode, mono = config.mono)
                 }
             }
         }
