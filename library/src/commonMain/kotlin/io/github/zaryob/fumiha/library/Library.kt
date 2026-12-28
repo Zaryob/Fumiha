@@ -131,7 +131,6 @@ import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
-import io.github.zaryob.fumiha.core.ui.TrackColour
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.tabletLayout
@@ -1125,22 +1124,8 @@ private fun BookGrid(
                                 }
                             }
                         }
-                        // How far the book is read, as a line in its own colour in the gap under the cover.
-                        // A book not begun has none.
-                        val read = if (book.elsewhere) 0 else book.p.coerceIn(0, 100)
-                        val cloth = bookCloth(book.id).color
-                        val track = TrackColour
                         Column(
-                            Modifier.fillMaxWidth().height(dimensions.captionHeight)
-                                .then(if (read > 0) Modifier.drawBehind {
-                                    val wide = cover.width.toPx()
-                                    // Held to the cover's own foot, which on a tablet is above the caption.
-                                    val foot = cover.height.roundToPx() - dimensions.coverHeight.roundToPx()
-                                    val top = Offset(0f, foot + 3.dp.toPx())
-                                    drawRect(track, top, Size(wide, 4.dp.toPx()))
-                                    drawRect(cloth, top, Size(wide * read / 100f, 4.dp.toPx()))
-                                } else Modifier)
-                                .padding(top = 7.dp),
+                            Modifier.fillMaxWidth().height(dimensions.captionHeight).padding(top = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             // The author follows the title at once; the caption's own height keeps the rows level.
