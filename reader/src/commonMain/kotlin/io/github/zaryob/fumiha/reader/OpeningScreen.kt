@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,11 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.ClothLook
@@ -115,6 +119,10 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
     }
     val tablet = tabletLayout()
     BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).then(if (tablet) Modifier.clothWaves(cloth.words) else Modifier).testTag("reader-opening")) {
+        if (tablet && maxHeight >= OpeningDrawnFrom * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
+            TabletOpening(title, author, opening, giveUp, cover, openingCoverHeight(maxHeight), cloth)
+            return@BoxWithConstraints
+        }
         // The cover keeps the smaller share of a short window, so the name and the way out stay in view.
         val artHeight = (maxHeight * 0.4f).coerceAtMost(238.dp)
         Column(
@@ -139,6 +147,60 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
                     .action("libDirect", role = Role.Button).padding(horizontal = 28.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(giveUp, color = if (tablet && cloth.words == Color.White) cloth.deep else ClothLook.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont) }
+        }
+    }
+}
+
+/**
+ * The opening page of a tablet. The words and the button take the room they need first and the cover
+ * what is left of it, up to [coverHeight], so nothing is cut in a low window or in large type.
+ */
+@Composable
+private fun TabletOpening(title: String, author: String, opening: String, giveUp: String, cover: ImageBitmap?, coverHeight: Dp, cloth: Cloth) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = AboveTheMiddle,
+    ) {
+        cover?.let { picture ->
+            Image(picture, null, contentScale = ContentScale.Fit,
+                modifier = Modifier.weight(1f, fill = false).heightIn(max = coverHeight)
+                    .aspectRatio(picture.width.coerceAtLeast(1).toFloat() / picture.height.coerceAtLeast(1)).coverDepth())
+            Spacer(Modifier.height(38.3.dp))
+        }
+        if (title.isNotEmpty()) Text(title, color = cloth.words, fontSize = 31.3.sp, lineHeight = 38.3.sp, fontWeight = FontWeight.ExtraBold,
+            fontFamily = TitleFont, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (title.isNotEmpty() && author.isNotEmpty()) Spacer(Modifier.height(3.5.dp))
+        if (author.isNotEmpty()) Text(author, color = cloth.words, fontSize = 18.3.sp, lineHeight = 26.1.sp, fontFamily = UiFont,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(22.6.dp))
+        Text(opening, color = cloth.words, fontSize = 18.3.sp, lineHeight = 26.1.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont,
+            textAlign = TextAlign.Center)
+        Spacer(Modifier.height(29.6.dp))
+        Box(
+            Modifier.widthIn(min = 191.dp).heightIn(min = 52.dp).background(Color.White).testTag("reader-opening-cancel")
+                .action("libDirect", role = Role.Button).padding(horizontal = 28.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(giveUp, color = if (cloth.words == Color.White) cloth.deep else ClothLook.ink, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont) }
+    }
+}
+
+/** The lowest window the tablet's opening page is laid out in, at the usual size of type; a lower one keeps the smaller type and cover. */
+internal val OpeningDrawnFrom = 480.dp
+
+/** How high the cover on a tablet's opening page may be in a window [window] high: as drawn upright, and the drawn share of a tablet on its side. */
+internal fun openingCoverHeight(window: Dp): Dp = (window * 0.367f).coerceAtMost(390.dp)
+
+/** Where a tablet's opening page starts when [free] is left over: its middle lies [lift] above the window's, and never past the top. */
+internal fun openingTop(free: Int, lift: Int): Int = (free / 2 - lift).coerceAtLeast(0)
+
+/** Stacks its parts with their middle a little above the middle of the window, as far as there is room. */
+private object AboveTheMiddle : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        var y = openingTop(totalSize - sizes.sum(), 60.dp.roundToPx())
+        sizes.forEachIndexed { index, size ->
+            outPositions[index] = y
+            y += size
         }
     }
 }
