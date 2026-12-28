@@ -136,7 +136,6 @@ import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.ClothEdge
 import io.github.zaryob.fumiha.core.ui.ChosenClothLine
-import io.github.zaryob.fumiha.core.ui.SliderClothRing
 import io.github.zaryob.fumiha.core.ui.SliderLine
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.tabletLayout
@@ -1170,23 +1169,24 @@ internal fun ChapterProgressRail(
         val radius = thumb.toPx()
         val travel = (size.width - 2 * radius).coerceAtLeast(0f)
         val y = size.height / 2f
-        val lineStroke = if (plain) 6.dp.toPx() else 1.5.dp.toPx()
-        val tickHeight = 11.dp.toPx()
+        val lineStroke = if (plain || tablet) 6.dp.toPx() else 1.5.dp.toPx()
+        val tickWidth = if (tablet) 2.dp.toPx() else 1.5.dp.toPx()
+        val tickHeight = if (tablet) 16.dp.toPx() else 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
         // The plain rail is grey under a white page's menu, and a faint ink under a night page's.
         drawRect(if (plain) ink.copy(alpha = if (castsShadow) 0.16f else 0.34f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         if (readColor != null) {
-            val thick = if (plain) 6.dp.toPx() else 4.dp.toPx()
+            val thick = if (plain || tablet) 6.dp.toPx() else 4.dp.toPx()
             val read = travel * fraction
             drawRect(readColor, Offset(if (reversed) radius + travel - read else radius, y - thick / 2f), Size(read, thick))
         }
         if (!plain) ticks.forEach { tick ->
             val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
-            drawRect(if (tablet) InkSecondary else ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
+            drawRect(if (tablet) InkSecondary else ink, Offset(x - tickWidth / 2f, y - tickHeight / 2f), Size(tickWidth, tickHeight))
         }
         if (marks.isNotEmpty()) {
             // Over the line, clear of the chapters' ticks: a bar for a highlight, a dot for a note, a ribbon for a bookmark.
-            val top = y - 16.dp.toPx()
+            val top = y - (if (tablet) 18.5.dp else 16.dp).toPx()
             marks.forEach { mark ->
                 val x = across(((mark.at - min) / span).coerceIn(0.0, 1.0).toFloat())
                 // On a phone and a tablet the marks are the drawn ones: a yellow dot for a highlight, an open square for a note, a diamond for a bookmark.
@@ -1232,10 +1232,16 @@ internal fun ChapterProgressRail(
             // Where the ring is ink on a night page, a white middle would leave no ring.
             drawCircle(if (currentLook.dark && !castsShadow) Paper else Color.White, radius, centre)
             drawCircle(readColor ?: ink, radius - 3.25.dp.toPx(), centre, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.5.dp.toPx()))
-        } else if (tablet) drawSliderThumb(Offset(across(fraction), y), radius, readColor ?: ink, SliderClothRing)
+        } else if (tablet) drawSliderThumb(Offset(across(fraction), y), RailThumbReach.toPx(), readColor ?: ink, RailThumbRing)
         else drawSliderThumb(Offset(across(fraction), y), radius)
     }
 }
+
+/** The radius given for the thumb of a tablet's page rail, whose ring reaches one further: 24 across, larger than on the other sliders. */
+private val RailThumbReach = 11.dp
+
+/** How thick the ring of that thumb is. */
+private val RailThumbRing = 5.65.dp
 
 /** The colour of a highlight's mark on the book's line. */
 internal val RailHighlight: Color get() = Color(0xFFE2B11B).onThisScreen()
