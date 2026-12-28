@@ -56,6 +56,7 @@ import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
 import io.github.zaryob.fumiha.core.ui.outsideTap
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.thinWays
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
@@ -330,7 +331,7 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
                 note = stringResource(Res.string.phone_lib_calibre_note), last = true)
         }
         "source" -> PhoneShowSheet(state, close, modifier)
-        "open" -> PhoneSheet(stringResource(Res.string.phone_lib_open_books), close, modifier) { PhoneOpenRows(state) }
+        "open" -> if (thinWays()) PhoneThinOpenSheet(state, close, modifier) else PhoneSheet(stringResource(Res.string.phone_lib_open_books), close, modifier) { PhoneOpenRows(state) }
         "elsewhere" -> state.elsewhere.firstOrNull { it.id == state.i("lib.book") }?.let { away ->
             PhoneSheet(away.t, close, modifier, foot = {
                 PhoneButtonRow {

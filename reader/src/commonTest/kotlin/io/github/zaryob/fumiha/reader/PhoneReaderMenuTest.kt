@@ -57,4 +57,21 @@ class PhoneReaderMenuTest {
         assertEquals(null, lineSpacingPreset(1.4))
         assertEquals(null, lineSpacingPreset(2.2))
     }
+
+    @Test fun withoutTheWayBackItsRoomIsTheOthers() {
+        fun step(available: Float) = phoneActionRowStep(available, library = 0f, bookmark = 80f, words = 150f, icon = 48f)
+        assertEquals(0, step(230f))
+        assertEquals(2, step(229f))
+        assertEquals(2, step(198f))
+        assertEquals(3, step(197f))
+    }
+
+    @Test fun theChapterGoesUnderTheNameWhereOneLineDoesNotHoldBoth() {
+        fun below(available: Float, chapter: Float = 90f, clock: Float = 70f) = phoneChapterBelow(available, name = 140f, chapter, clock, gap = 12f)
+        assertEquals(false, below(312f))
+        assertEquals(true, below(311f))
+        assertEquals(false, below(230f, clock = 0f))
+        // Without a chapter there is nothing to put under the name.
+        assertEquals(false, below(100f, chapter = 0f))
+    }
 }

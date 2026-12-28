@@ -187,7 +187,7 @@ fun chosenLine(otherwise: Dp): Dp =
     if (phoneLayout()) 4.dp else otherwise
 
 /** A soft shadow under a rectangle the size of what is drawn, moved by [x] and [y] and spread by [blur]. */
-private fun DrawScope.softShadow(x: Dp, y: Dp, blur: Dp, alpha: Float) {
+internal fun DrawScope.softShadow(x: Dp, y: Dp, blur: Dp, alpha: Float) {
     val steps = 6
     for (step in 0 until steps) {
         // Each layer is a little larger and all are equally faint, so the edge fades outwards.

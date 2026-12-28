@@ -497,6 +497,16 @@
     <string name="reader_books_here">s. %1$d / %2$d · buradasın</string>
     <string name="reader_books_here_share">%1$s · buradasın</string>
     <string name="reader_books_left">%1$s · %2$s kaldı</string>
+    <plurals name="reader_books_open">
+        <item quantity="one">%1$d açık kitap</item>
+        <item quantity="other">%1$d açık kitap</item>
+    </plurals>
+    <plurals name="reader_books_open_about">
+        <item quantity="one">%1$d açık kitap, listesini aç</item>
+        <item quantity="other">%1$d açık kitap, listesini aç</item>
+    </plurals>
+    <string name="reader_books_kept">Kapattığın kitap kitaplıkta kalır.</string>
+    <string name="reader_books_here_now">Buradasın · %1$s</string>
     <string name="reader_books_list">%1$s, açık kitaplar</string>
     <string name="reader_books_shut">%1$s kapat</string>
     <string name="reader_share_notebook">Kitabın defteri</string>

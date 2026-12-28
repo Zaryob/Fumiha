@@ -73,6 +73,7 @@ import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.thinWays
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.CatalogFolder
@@ -239,12 +240,13 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     val open = state.openBooks()
     val strip = state.stripBooks()
     val place = rememberStripPlace(strip)
+    val waysRow = libraryWays(thinWays(), open.size, state.lastNotebook() != null, covers)
     val now = strip.firstOrNull().takeIf { covers && !narrowed }
     val shown = if (now == null) books else books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar")) {
             PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
-            if (open.size > 1 && !shelf.first && !shelf.loading && !narrowed) PhoneOpenWord(open.size)
+            if (open.size > 1 && !shelf.first && !shelf.loading && !narrowed && !thinWays()) PhoneOpenWord(open.size)
             if (!shelf.first && !shelf.loading && !narrowed) MirroredRow(
                 Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -287,7 +289,12 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                         if (narrowed) item("heading") {
                             Column(Modifier.padding(top = 14.dp)) { PhoneShelfNotes(state, "") }
                         } else {
-                            if (covers) item("notebook") { PhoneLastNotebook(state) }
+                            when (waysRow) {
+                                LibraryWays.None -> Unit
+                                LibraryWays.Notebook -> item("notebook") { PhoneLastNotebook(state) }
+                                LibraryWays.Books -> item("notebook") { PhoneWaysRow(state, open, null) }
+                                LibraryWays.Both -> item("notebook") { PhoneWaysRow(state, open, state.lastNotebook()) }
+                            }
                             item("heading") { PhoneShelfHeading(state, filtered, if (covers) 50 else 52) }
                         }
                         if (!covers) item("rule") { Spacer(Modifier.fillMaxWidth().height(1.dp).background(Hairline)) }

@@ -102,6 +102,17 @@ import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.screenPages
 import io.github.zaryob.fumiha.state.shownPageOf
 import io.github.zaryob.fumiha.state.shownPages
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.offset
+import io.github.zaryob.fumiha.core.ui.CoverPile
+import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.LocalCloth
+import io.github.zaryob.fumiha.core.ui.ThinRule
+import io.github.zaryob.fumiha.core.ui.coverPileWidth
+import io.github.zaryob.fumiha.core.ui.thinWays
+import io.github.zaryob.fumiha.core.ui.wayColour
+import io.github.zaryob.fumiha.core.ui.waysStack
+import org.jetbrains.compose.resources.pluralStringResource
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
@@ -117,14 +128,25 @@ internal fun phoneReader(): Boolean = phoneLayout()
  * How far the menu's row of words is cut down to fit the width it has: 0 leaves every word, 1 shows
  * the way back to the shelf as its icon alone, 2 the bookmark too, and 3 leaves icons only.
  * [library] and [bookmark] are those two buttons with their words, [words] every other button
- * together, and [icon] the width of a button that is an icon alone.
+ * together, and [icon] the width of a button that is an icon alone. A row without the way back gives
+ * [library] no width.
  */
-internal fun phoneActionRowStep(available: Float, library: Float, bookmark: Float, words: Float, icon: Float): Int = when {
-    library + bookmark + words <= available -> 0
-    icon + bookmark + words <= available -> 1
-    icon * 2 + words <= available -> 2
-    else -> 3
+internal fun phoneActionRowStep(available: Float, library: Float, bookmark: Float, words: Float, icon: Float): Int {
+    val back = if (library == 0f) 0f else icon
+    return when {
+        library + bookmark + words <= available -> 0
+        back + bookmark + words <= available -> 1
+        back + icon + words <= available -> 2
+        else -> 3
+    }
 }
+
+/** Whether the chapter stands under the book's [name], the [clock] beside it, since the three do not fit one line with [gap] between the words and the clock. */
+internal fun phoneChapterBelow(available: Float, name: Float, chapter: Float, clock: Float, gap: Float): Boolean =
+    chapter > 0f && name + chapter + (if (clock > 0f) gap + clock else 0f) > available
+
+/** The covers beside the count of open books: the other ones, since the one being read is on the screen. */
+internal fun phoneOtherBooks(open: List<DemoBook>, reading: Int): List<DemoBook> = open.filter { it.id != reading }
 
 /**
  * Whether the page of the menu that is open is a sheet of its own, in the menu's place and down to
@@ -151,7 +173,7 @@ internal fun phoneMenuLevel(state: UiState): Int {
 /**
  * The reader's menu on a phone: one panel at the foot of the page. At rest it says which book and
  * chapter this is, holds what is done with one touch, the place in the book, and the four things
- * every book has. One of the menu's pages opens in the place of the first three rows. Nothing is
+ * every book has; in the thin form ([thinWays]) the ways out of the book stand over all of these. One of the menu's pages opens in the place of the first three rows. Nothing is
  * drawn over the head of the page, so the page never moves.
  */
 @Composable
@@ -212,7 +234,7 @@ internal fun PhoneReaderMenu(
             // Only two pages laid out together with a line under each have halves to say again; a notebook's bare sheet and two tabs have none.
             if (state.sideKind() == "doc" && !state.sideAcross() && !(state.besideReader() && selectionMenuIsSheet() && !opened)) MenuPageHalves(state, book)
             if (lying && !onSide) PhoneMenuPlace(state, book, penShown = false, ink = ink, lying = true)
-            else if (!onSide) PhoneMenuPlace(state, book, penShown, ink, opened = opened)
+            else if (!onSide) PhoneMenuPlace(state, book, penShown, ink, opened = opened, thin = thinWays())
             else {
                 // On its side the phone has these in its bar and in the strip.
                 if (!lying) PhoneActionRow(state, penShown = false, bookmark = false, ink = ink)
@@ -307,6 +329,8 @@ private fun PhoneMenuPlace(
     lying: Boolean = false,
     /** On an opened phone the way back and the chapter stand before the fold, the line through the book after it. */
     opened: Boolean = false,
+    /** The two ways out of the book stand at the top, and its name just over the line through it. */
+    thin: Boolean = false,
 ) {
     val epub = state.b("r.epub")
     val page = state.screenPage
@@ -373,14 +397,15 @@ private fun PhoneMenuPlace(
         if (state.b("r.statusClock")) Text(deviceStatusText(), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
             fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
-    if (!lying && !opened) MirroredRow(
+    if (thin) PhoneMenuWays(state, book, ink)
+    if (!lying && !opened && !thin) MirroredRow(
         Modifier.fillMaxWidth().height(36.dp).padding(start = 18.dp, end = 18.dp, top = 4.dp).testTag("reader-menu-title"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         named(Modifier.weight(1f).then(if (several) Modifier.fillMaxHeight() else Modifier))
         clock()
     }
-    if (!lying && !opened) PhoneActionRow(state, penShown, bookmark = true, ink = ink)
+    if (!lying && !opened) PhoneActionRow(state, penShown, bookmark = true, ink = ink, thin = thin)
     // The page follows the thumb once it rests for a moment, so the reader sees where they are
     // heading without the page being redrawn for every step of the drag.
     LaunchedEffect(preview) {
@@ -390,6 +415,8 @@ private fun PhoneMenuPlace(
     }
     var typing by remember(state.i("r.book")) { mutableStateOf(false) }
     val typeHint = stringResource(Res.string.reader_frame_type_page)
+    // In the thin form the row reaches up under the book's name, and what is seen of it stands that much lower.
+    val lowered = if (thin) 3.dp else 0.dp
     val placeRow: @Composable () -> Unit = { MirroredRow(
         // The box a number is typed in is drawn in ink on paper, whatever the page's colours are.
         Modifier.fillMaxWidth().background(if (typing) Paper else Color.Transparent).heightIn(min = if (lying) 46.dp else 48.dp)
@@ -402,7 +429,7 @@ private fun PhoneMenuPlace(
             InlinePageBox(page = shownPage, maxPage = count, epub = epub,
                 label = if (epub) stringResource(Res.string.reader_epub_position) else tr("Sayfa"), onDone = { typing = false })
         } else {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).offset(y = lowered)) {
                 ChapterProgressRail(
                     value = preview ?: position,
                     min = if (epub) 0.0 else 1.0,
@@ -430,7 +457,8 @@ private fun PhoneMenuPlace(
                     .heightIn(min = if (lying) 46.dp else 48.dp)
                     .testTag("reader-position")
                     .semantics(mergeDescendants = true) { stateDescription = typeHint }
-                    .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
+                    .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true }
+                    .padding(top = lowered * 2),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("$heading / $count", color = ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
@@ -439,6 +467,10 @@ private fun PhoneMenuPlace(
             if (lying) clock()
         }
     } }
+    if (thin) return Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (typing) 0.dp else (-12).dp)) {
+        PhoneMenuName(book.t, chapterText, moving = preview != null, clock = if (state.b("r.statusClock")) deviceStatusText() else "", ink)
+        placeRow()
+    }
     if (!opened) return placeRow()
     FoldHalves(
         align = Alignment.CenterVertically,
@@ -456,6 +488,97 @@ private fun PhoneMenuPlace(
         },
         second = { placeRow() },
     )
+}
+
+/** The second shade of words on the menu's ground: the look's own on paper, a paler [ink] on a night page. */
+private fun quietInk(ink: Color): Color = if (ink == Ink) InkSecondary else ink.copy(alpha = 0.72f)
+
+/**
+ * The two ways out of the book, over all the rest of the menu: back to the library, and to the
+ * other open books once there are any. They are words in the book's dark colour over a thin line,
+ * and stand one under the other where large type leaves no room for both.
+ */
+@Composable
+private fun PhoneMenuWays(state: UiState, book: DemoBook, ink: Color) {
+    val night = state.isNightMode()
+    val ground = if (night) state.pagePaper() else Paper
+    val color = wayColour(LocalCloth.current, ground, ink)
+    val open = state.openBooks()
+    val others = phoneOtherBooks(open, book.id)
+    val library = tr("Kitaplık")
+    val words = pluralStringResource(Res.plurals.reader_books_open, open.size, open.size)
+    val about = pluralStringResource(Res.plurals.reader_books_open_about, open.size, open.size)
+    val style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+    val measurer = rememberTextMeasurer()
+    val arrow = with(LocalDensity.current) { 19.sp.toDp() }
+    val back: @Composable () -> Unit = {
+        MirroredRow(
+            Modifier.heightIn(min = 48.dp).testTag("reader-menu-library").semantics { contentDescription = library }.action("lib", role = Role.Button)
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon("back", Modifier.size(arrow), color)
+            Text(library, color = color, style = style, maxLines = 1, softWrap = false)
+        }
+    }
+    val books: @Composable () -> Unit = {
+        MirroredRow(
+            Modifier.heightIn(min = 48.dp).testTag("reader-menu-books").semantics { contentDescription = about }
+                .action("panel:$OPEN_BOOKS_PANEL", role = Role.Button).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CoverPile(others, 17.dp, 24.dp, 5.dp, ground) { PhoneSmallCover(it.id, 17.dp, 24.dp, bare = true) }
+            Text(words, color = color, style = style, maxLines = 1, softWrap = false)
+        }
+    }
+    val several = open.size > 1
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 10.dp, top = 2.dp, end = 10.dp)) {
+        val stacked = several && with(LocalDensity.current) {
+            fun wide(text: String) = measurer.measure(text, style, softWrap = false).size.width + 1.dp.toPx()
+            waysStack(maxWidth.toPx(), (arrow + 24.dp).toPx() + wide(library), (coverPileWidth(others.size, 17.dp, 5.dp) + 26.dp).toPx() + wide(words))
+        }
+        if (stacked) Column { back(); books() }
+        else MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            back()
+            if (several) books()
+        }
+    }
+    Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(if (night) ink.copy(alpha = 0.2f) else ThinRule))
+}
+
+/**
+ * The book's name and the chapter's just over the line through the book. The chapter goes under the
+ * name where the two do not fit one line; while the thumb is [moving] through the chapters it stays
+ * on the line it is on, so that the menu keeps its height under the finger.
+ */
+@Composable
+private fun PhoneMenuName(name: String, chapter: String, moving: Boolean, clock: String, ink: Color) {
+    val quiet = quietInk(ink)
+    val style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont)
+    val nameStyle = style.copy(fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val resting = remember { arrayOf(chapter) }
+    if (!moving) resting[0] = chapter
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 18.dp, top = 2.dp, end = 18.dp).testTag("reader-menu-title")) {
+        val below = with(LocalDensity.current) {
+            fun wide(text: String, of: TextStyle) = if (text.isEmpty()) 0f else measurer.measure(text, of, softWrap = false).size.width + 1f
+            phoneChapterBelow(maxWidth.toPx(), wide(name, nameStyle), if (resting[0].isEmpty()) 0f else wide(" · ${resting[0]}", style), wide(clock, style), 12.dp.toPx())
+        }
+        @Composable
+        fun line(words: @Composable RowScope.() -> Unit) = MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, content = words)
+            if (clock.isNotEmpty()) Text(clock, color = quiet, style = style, maxLines = 1, softWrap = false)
+        }
+        if (below) Column {
+            Text(name, color = ink, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            line { Text(chapter, color = quiet, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else line {
+            // The name is whole wherever there is a chapter beside it; one passed under the thumb is cut short instead.
+            Text(name, if (chapter.isEmpty()) Modifier.weight(1f, fill = false) else Modifier, color = ink, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (chapter.isNotEmpty()) Text(" · $chapter", Modifier.weight(1f, fill = false), color = quiet, style = style, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 /** The name of the book being read while others are open too: a touch on it lists them. */
@@ -481,38 +604,44 @@ private const val PHONE_RAIL_MAX_TICKS = 40
  * an icon lose their word first, and in the last resort every one is its icon.
  */
 @Composable
-private fun PhoneActionRow(state: UiState, penShown: Boolean, bookmark: Boolean, ink: Color) {
+private fun PhoneActionRow(
+    state: UiState, penShown: Boolean, bookmark: Boolean, ink: Color,
+    /** The way back stands in a row of its own above this one, and the words here are lighter and spread over the whole row. */
+    thin: Boolean = false,
+) {
     val marked = state.bookmarksHere.isNotEmpty()
     val library = tr("Kitaplık")
     val search = tr("Ara")
     val pen = tr("Kalem")
     val mark = tr("Yer imi")
     val more = stringResource(Res.string.reader_menu_more)
-    val size = stripTextSize(15)
+    val size = if (thin) 15.sp else stripTextSize(15)
     val measurer = rememberTextMeasurer()
     val wordStyle = TextStyle(fontSize = size, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).padding(start = 7.dp, end = 6.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).padding(start = if (thin) 10.dp else 7.dp, end = if (thin) 10.dp else 6.dp)) {
         val step = with(density) {
             fun wide(word: String, style: TextStyle = wordStyle) = measurer.measure(word, style).size.width.toFloat()
             val pad = 16.dp.toPx()
             val words = listOfNotNull(search, pen.takeIf { penShown }, more).sumOf { (wide(it) + pad).toDouble() }.toFloat()
             phoneActionRowStep(
                 available = maxWidth.toPx(),
-                library = wide(library) + pad + 28.dp.toPx(),
+                library = if (thin) 0f else wide(library) + pad + 28.dp.toPx(),
                 // The bookmark's word is heavier on a page that has one: measured so, it fits either way.
                 bookmark = if (bookmark) wide(mark, wordStyle.copy(fontWeight = FontWeight.Bold)) + pad + 23.dp.toPx() else 0f,
                 words = words,
                 icon = 48.dp.toPx(),
             )
         }
-        MirroredRow(Modifier.fillMaxWidth().fillMaxHeight()) {
-            PhoneAction(library, "lib", ink, size, icon = "back", word = step < 1, gap = 8.dp)
-            Spacer(Modifier.weight(1f))
-            PhoneAction(search, "find", ink, size, icon = "search".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-find")
-            if (penShown) PhoneAction(pen, "penStart", ink, size, icon = "pen".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-pen")
-            if (bookmark) PhoneAction(mark, "bm", ink, size, icon = "bookmark", word = step < 2, gap = 5.dp, chosen = marked, tag = "reader-menu-bookmark")
-            PhoneAction(more, "panel:more", ink, size, icon = "more".takeIf { step == 3 }, word = step < 3, tag = "reader-menu-more")
+        MirroredRow(Modifier.fillMaxWidth().fillMaxHeight(), horizontalArrangement = if (thin) Arrangement.SpaceBetween else Arrangement.Start) {
+            if (!thin) {
+                PhoneAction(library, "lib", ink, size, icon = "back", word = step < 1, gap = 8.dp)
+                Spacer(Modifier.weight(1f))
+            }
+            PhoneAction(search, "find", ink, size, icon = "search".takeIf { step == 3 }, word = step < 3, light = thin, tag = "reader-menu-find")
+            if (penShown) PhoneAction(pen, "penStart", ink, size, icon = "pen".takeIf { step == 3 }, word = step < 3, light = thin, tag = "reader-menu-pen")
+            if (bookmark) PhoneAction(mark, "bm", ink, size, icon = "bookmark", word = step < 2, gap = 5.dp, chosen = marked, light = thin, tag = "reader-menu-bookmark")
+            PhoneAction(more, "panel:more", ink, size, icon = "more".takeIf { step == 3 }, word = step < 3, light = thin, tag = "reader-menu-more")
         }
     }
 }
@@ -524,6 +653,8 @@ private fun PhoneAction(
     /** The page has what this button sets: it stands on a line in the book's colour, in heavier type. */
     chosen: Boolean = false,
     tag: String = "",
+    /** In plain type, where the ways out of the book are the heavier words of the menu. */
+    light: Boolean = false,
 ) {
     val line = Accent
     Row(
@@ -541,9 +672,9 @@ private fun PhoneAction(
         horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, Modifier.size(if (action == "bm") 18.dp else 20.dp), ink)
+        if (icon != null) Icon(icon, Modifier.size(if (action != "bm") 20.dp else if (light) 19.dp else 18.dp), ink)
         if (word) Text(label, color = ink, fontSize = type, lineHeight = 18.sp, fontFamily = UiFont,
-            fontWeight = if (chosen || action == "lib") FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            fontWeight = if (chosen || action == "lib") FontWeight.Bold else if (light) FontWeight.Medium else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

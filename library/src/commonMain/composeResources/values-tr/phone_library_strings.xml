@@ -9,6 +9,11 @@
         <item quantity="other">%1$d kitap açık, listesini aç</item>
     </plurals>
     <string name="phone_lib_open_books">Açık kitaplar</string>
+    <plurals name="phone_lib_open_books_count">
+        <item quantity="one">%1$d açık kitap</item>
+        <item quantity="other">%1$d açık kitap</item>
+    </plurals>
+    <string name="phone_lib_open_kept">Kapattığın kitap kitaplıkta kalır.</string>
     <string name="phone_lib_open_bring">%1$s kitabını öne getir</string>
     <string name="phone_lib_open_shut">%1$s kitabını kapat</string>
     <string name="phone_lib_show_what">Ne gösterilsin?</string>

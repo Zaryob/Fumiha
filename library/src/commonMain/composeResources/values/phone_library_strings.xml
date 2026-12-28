@@ -9,6 +9,11 @@
         <item quantity="other">%1$d books open, show the list</item>
     </plurals>
     <string name="phone_lib_open_books">Open books</string>
+    <plurals name="phone_lib_open_books_count">
+        <item quantity="one">%1$d open book</item>
+        <item quantity="other">%1$d open books</item>
+    </plurals>
+    <string name="phone_lib_open_kept">A book you close stays in your library.</string>
     <string name="phone_lib_open_bring">Bring %1$s to the front</string>
     <string name="phone_lib_open_shut">Close %1$s</string>
     <string name="phone_lib_show_what">What to show?</string>

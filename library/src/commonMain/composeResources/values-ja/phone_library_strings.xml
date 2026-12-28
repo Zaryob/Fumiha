@@ -8,6 +8,10 @@
         <item quantity="other">%1$d冊を開いています。一覧を表示</item>
     </plurals>
     <string name="phone_lib_open_books">開いている本</string>
+    <plurals name="phone_lib_open_books_count">
+        <item quantity="other">開いている本 %1$d冊</item>
+    </plurals>
+    <string name="phone_lib_open_kept">閉じた本もライブラリに残ります。</string>
     <string name="phone_lib_open_bring">%1$sを前に出す</string>
     <string name="phone_lib_open_shut">%1$sを閉じる</string>
     <string name="phone_lib_show_what">何を表示しますか？</string>

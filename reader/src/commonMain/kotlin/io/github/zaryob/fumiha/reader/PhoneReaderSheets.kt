@@ -70,6 +70,8 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.OpenBookRow
+import io.github.zaryob.fumiha.core.ui.OpenBooksHead
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.Segment
@@ -88,6 +90,7 @@ import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.thinWays
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
@@ -138,10 +141,35 @@ internal const val OPEN_BOOKS_PANEL = "books"
 /** The open books as a sheet of their own. Its cross goes back to the page that is being read. */
 @Composable
 internal fun PhoneOpenBooksSheet(state: UiState, book: DemoBook, tallest: Dp) {
+    if (thinWays()) return PhoneThinOpenBooks(state, book, tallest)
     Column(Modifier.fillMaxWidth().heightIn(max = tallest).testTag("reader-menu-panel")) {
         PhoneSheetHead(stringResource(Res.string.reader_frame_open_books), "set:r.menu:false")
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = roundCornerRoom())) {
             OpenBooks(state, book, low = true)
+        }
+    }
+}
+
+/** The same list in its thin form, the book being read at its head. */
+@Composable
+private fun PhoneThinOpenBooks(state: UiState, book: DemoBook, tallest: Dp) {
+    val open = state.openBooks().sortedByDescending { it.id == book.id }
+    Column(Modifier.fillMaxWidth().heightIn(max = tallest).testTag("reader-menu-panel")) {
+        OpenBooksHead(stringResource(Res.string.reader_frame_open_books), stringResource(Res.string.reader_books_kept), "set:r.menu:false", "sheet-close")
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = roundCornerRoom())) {
+            open.forEachIndexed { index, other ->
+                val here = other.id == book.id
+                val place = if (!here) openBookPlace(state, other, here = false) else stringResource(
+                    Res.string.reader_books_here_now,
+                    if (book.fixed) stringResource(Res.string.tools_map_page, state.screenPage, state.screenPages.coerceAtLeast(1)) else percent(state.i("r.progress")),
+                )
+                OpenBookRow(
+                    other.t, place, here, last = index == open.lastIndex,
+                    touch = Modifier.testTag("open-book-${other.id}").semantics { selected = here }
+                        .action(if (here) "set:r.menu:false" else "open:${other.id}", role = Role.Button),
+                    shutLabel = stringResource(Res.string.reader_books_shut, other.t), shutAction = "tabclose:${other.id}", shutTag = "open-book-shut-${other.id}",
+                ) { PhoneSmallCover(other.id, 34.dp, 48.dp) }
+            }
         }
     }
 }
@@ -187,12 +215,13 @@ internal fun PhonePageTitle(title: String, back: String?, close: String, small: 
 
 /** A book's cover as small as a row of a list needs it; a book without one shows its own cloth. */
 @Composable
-internal fun PhoneSmallCover(id: Int, width: Dp = 38.dp, height: Dp = 53.dp) {
+internal fun PhoneSmallCover(id: Int, width: Dp = 38.dp, height: Dp = 53.dp, /** The cover alone, without the pages and the shadow under it. */ bare: Boolean = false) {
     val loader = LocalReaderCover.current
     val cover by produceState<ImageBitmap?>(null, loader, id) { value = loader?.load(id) }
     val picture = cover
-    if (picture == null) Box(Modifier.size(width, height).coverDepth().background(bookCloth(id).color))
-    else Image(picture, null, Modifier.size(width, height).coverDepth(), contentScale = ContentScale.Crop)
+    val body = Modifier.size(width, height).let { if (bare) it else it.coverDepth() }
+    if (picture == null) Box(body.background(bookCloth(id).color))
+    else Image(picture, null, body, contentScale = ContentScale.Crop)
 }
 
 /** The other open books, each a touch away, and a cross to close it without going to it. [low] rows are those of the sheet the book's name opens. */

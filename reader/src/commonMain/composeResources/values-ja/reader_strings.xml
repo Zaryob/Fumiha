@@ -492,6 +492,14 @@
     <string name="reader_books_here">%1$d / %2$dページ・いまここ</string>
     <string name="reader_books_here_share">%1$s・いまここ</string>
     <string name="reader_books_left">%1$s・残り%2$s</string>
+    <plurals name="reader_books_open">
+        <item quantity="other">開いている本 %1$d冊</item>
+    </plurals>
+    <plurals name="reader_books_open_about">
+        <item quantity="other">開いている本 %1$d冊、一覧を表示</item>
+    </plurals>
+    <string name="reader_books_kept">閉じた本もライブラリに残ります。</string>
+    <string name="reader_books_here_now">いまここ・%1$s</string>
     <string name="reader_books_list">%1$s、開いている本</string>
     <string name="reader_books_shut">%1$sを閉じる</string>
     <string name="reader_share_notebook">この本のノート</string>

@@ -498,6 +498,16 @@
     <string name="reader_books_here">p. %1$d of %2$d · you are here</string>
     <string name="reader_books_here_share">%1$s · you are here</string>
     <string name="reader_books_left">%1$s · %2$s left</string>
+    <plurals name="reader_books_open">
+        <item quantity="one">%1$d open book</item>
+        <item quantity="other">%1$d open books</item>
+    </plurals>
+    <plurals name="reader_books_open_about">
+        <item quantity="one">%1$d open book, show the list</item>
+        <item quantity="other">%1$d open books, show the list</item>
+    </plurals>
+    <string name="reader_books_kept">A book you close stays in your library.</string>
+    <string name="reader_books_here_now">You are here · %1$s</string>
     <string name="reader_books_list">%1$s, open books</string>
     <string name="reader_books_shut">Close %1$s</string>
     <string name="reader_share_notebook">The book’s notebook</string>

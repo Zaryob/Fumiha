@@ -1,9 +1,11 @@
 package io.github.zaryob.fumiha.library
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,33 +16,52 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.CoverPile
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.OpenBookRow
+import io.github.zaryob.fumiha.core.ui.OpenBooksHead
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
+import io.github.zaryob.fumiha.core.ui.coverPileWidth
 import io.github.zaryob.fumiha.core.ui.pressTone
+import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.wayColour
+import io.github.zaryob.fumiha.core.ui.waysStack
 import io.github.zaryob.fumiha.library.resources.*
+import io.github.zaryob.fumiha.notebook.StudyNotebookView
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.openBooks
@@ -158,3 +179,93 @@ internal fun PhoneOpenRows(state: UiState) {
         }
     }
 }
+
+/** What stands in the row under the book being read. */
+internal enum class LibraryWays { None, Notebook, Books, Both }
+
+/**
+ * That row's contents: the last notebook, where the library shows covers, and in the [thin] form
+ * the open books once there are several. A list of books has no notebook, so the open books stand alone there.
+ */
+internal fun libraryWays(thin: Boolean, open: Int, notebook: Boolean, covers: Boolean): LibraryWays {
+    val books = thin && open > 1
+    val written = covers && notebook
+    return when {
+        books && written -> LibraryWays.Both
+        books -> LibraryWays.Books
+        written -> LibraryWays.Notebook
+        else -> LibraryWays.None
+    }
+}
+
+private val PileCover = 20.4.dp
+private val PileLap = 6.dp
+
+/** The narrowest the notebook's half of the row may be: its cover and a short word of its name. */
+private val NotebookLeast = 126.dp
+
+/** The open books, and beside them the notebook last written in; one under the other where the words do not fit side by side. */
+@Composable
+internal fun PhoneWaysRow(state: UiState, open: List<DemoBook>, notebook: StudyNotebookView?) {
+    val words = pluralStringResource(Res.plurals.phone_lib_open_books_count, open.size, open.size)
+    val about = pluralStringResource(Res.plurals.phone_lib_open_about, open.size, open.size)
+    val color = wayColour(LocalCloth.current, Paper, Ink)
+    val style = TextStyle(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+    val measurer = rememberTextMeasurer()
+    val books: @Composable () -> Unit = {
+        MirroredRow(
+            Modifier.heightIn(min = 54.dp).testTag("home-open").semantics { contentDescription = about }.action("sheet:open", role = Role.Button)
+                .padding(start = 18.dp, end = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            CoverPile(open, PileCover, 28.8.dp, PileLap, Paper) { BookCover(it, state.color, Modifier.size(PileCover, 28.8.dp), tiny = true, padding = 2.dp, bare = true) }
+            Text(words, color = color, style = style, maxLines = 1, softWrap = false)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = notebook != null && with(LocalDensity.current) {
+            val pile = coverPileWidth(open.size, PileCover, PileLap) + 41.dp
+            waysStack(maxWidth.toPx(), pile.toPx() + measurer.measure(words, style, softWrap = false).size.width + 1.dp.toPx(), NotebookLeast.toPx())
+        }
+        if (notebook == null || stacked) Column {
+            Box(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline)) { books() }
+            if (notebook != null) Box(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline)) { NotebookWay(notebook, Modifier.fillMaxWidth(), start = 18) }
+        } else MirroredRow(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline)) {
+            books()
+            Box(Modifier.size(1.dp, 26.dp).background(Hairline))
+            NotebookWay(notebook, Modifier.weight(1f), start = 14)
+        }
+    }
+}
+
+/** The notebook last written in: its cover and its name. That it is the last one is said to those who hear the screen. */
+@Composable
+private fun NotebookWay(notebook: StudyNotebookView, modifier: Modifier, start: Int) {
+    val about = stringResource(Res.string.lib_home_last_notebook) + ": " + notebook.title
+    MirroredRow(
+        modifier.heightIn(min = 54.dp).testTag("home-last-notebook").semantics { contentDescription = about }
+            .action("noteOpen:${notebook.id}", role = Role.Button).padding(start = start.dp, end = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PhoneNotebookCover(notebook, 26, 35)
+        PhoneLibText(notebook.title, 15, 18, FontWeight.SemiBold, Modifier.weight(1f), maxLines = 2)
+    }
+}
+
+/** The list of the open books in its thin form: the same as the one inside a book. */
+@Composable
+internal fun PhoneThinOpenSheet(state: UiState, close: String, modifier: Modifier) =
+    Column(modifier.fillMaxWidth().risenEdge().background(Paper).clearOfHomeBar().testTag("phone-sheet")) {
+        OpenBooksHead(stringResource(Res.string.phone_lib_open_books), stringResource(Res.string.phone_lib_open_kept), close, "phone-close")
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            val books = state.openBooks()
+            books.forEachIndexed { index, book ->
+                OpenBookRow(
+                    book.t, openWords(state, book), here = false, last = index == books.lastIndex,
+                    touch = Modifier.testTag("open-book-${book.id}")
+                        .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = phoneOpening(book, state.color, "list")),
+                    shutLabel = stringResource(Res.string.phone_lib_open_shut, book.t), shutAction = "tabclose:${book.id}", shutTag = "open-book-shut-${book.id}",
+                ) { BookCover(book, state.color, with(BookOpening) { Modifier.size(34.dp, 48.dp).coverPlace(book.id, "list") }, tiny = true, padding = 3.dp) }
+            }
+        }
+    }
