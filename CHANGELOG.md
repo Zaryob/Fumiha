@@ -4,6 +4,12 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.1 — 2026-12-28
+
+- On a phone, removing a book from the library asks nothing: the book goes and "Undo" stands at the foot for ten seconds, and brings it back with its marks, notes and place. Tablets and e-ink still ask first.
+- With a book on its night page, the notes list shows each highlight darkened behind light words, as the page does.
+- A notebook opened from a book on its night page shows black ink, the highlighter and the paper's lines light on the dark page. The strokes keep their own colour, and a PDF made from the notebook is on white paper.
+
 ## v1.3.0 — 2026-12-28
 
 On a tablet:
