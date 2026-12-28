@@ -4,6 +4,41 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.9 — 2026-12-29
+
+Reading
+- A book is finished when its last page is turned forward, or when it is left for the library from its last page. The first time, its cover closes under a "Finished" stamp with the day and how long the reading took.
+- On a phone, "← Library" and "N open books" stand in a row of their own at the top of the reader's menu, and the library shows the open books beside the last notebook. The list of open books closes a book with the word "Close". E-ink phones keep the earlier menu.
+- After "Done" on a phone's pen bar the foot line ends in a "Pen" button that brings the bar back, in a book the pen was used in. With the bar folded a finger turns the page; a stylus still writes.
+- On a phone a book and its notebook have a tab each at the foot; "Stacked" is still a choice, and the default on e-ink.
+- "To notebook" puts a quote into the notebook without leaving the page, and says where with "Change" and "Open".
+- A fifth kind of mark, a frame round the chosen words.
+- After three days away from a book the foot line says "You were here", with a way to the chapter's start, until the first page turn.
+- A bookmark's ribbon is smaller where a phone's margins are narrow, so it does not cover the last word of the first line.
+- What was written in white shows dark on a light page. The stroke itself is kept white.
+
+Library and notebooks
+- After a notebook is deleted a bar offers "Undo" for 10 seconds. The notebook is among the deleted ones either way.
+- One of the reader's own highlights is shown each day on the notebooks screen of a phone; it can be switched off in Settings.
+- On Android several books can be chosen at once in the file picker; the question about a book from a nearby device names the sender; holding the app's icon offers Continue, Last notebook and Listen.
+- The question about syncing comes once the library has its first book.
+- On Android a chosen word can be handed to another app from the dictionary sheet.
+- The translation sheet says when a language pack is coming, has come, waits for Wi-Fi or has no internet, and each language shows the state of its pack.
+
+Going back
+- A Back gesture from the left edge draws an open book, a notebook's papers and highlights, or a sheet from the foot aside, with what lies underneath in view.
+
+iPhone and iPad
+- With the page turn set to "Curl" the page curls under the finger, as on Android; an iPhone new to the app starts with "Curl".
+- A new page colour spreads over the page from the place that was tapped.
+- A notebook opened beside the book comes in with the book's page in view.
+- A swipe back from the edge closes the page inside a screen first, such as the paper page of a new notebook.
+- A large book no longer freezes the screen while it opens, and "Cancel" works.
+- The bar after removing a book says that the book will be deleted with its notes.
+
+E-ink
+- Buttons have a black frame and square corners, neighbours are cells divided by a line, a pressed button turns black, the chosen one is bold over a thick line, and the switch is square.
+
 ## v1.3.8 — 2026-12-28
 
 - A book closes onto its cover when it is left for the library: the cover shuts over the page and goes to the book's place on the shelf, in 600 ms.
