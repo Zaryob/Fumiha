@@ -196,7 +196,8 @@ private fun NotebookPane(
     if (placement == "pen") {
         // The round button lies above both pages; it would stand on the sheet or the page a phone has opened over this one.
         if (phoneReader() && LocalNotebookPen.current?.frame?.asked?.isNotEmpty() == true) return
-        NotebookPagePen(host, state, modifier, dispatch, beside = true)
+        // The reader keeps the bar's motion, as its menu may stand in the bar's place.
+        NotebookPagePen(host, state, modifier, dispatch, beside = true, motion = LocalPenBarMotion.current ?: rememberPenBarMotion())
         return
     }
     val penLink = LocalNotebookPen.current
@@ -527,9 +528,13 @@ private fun NotebookPane(
                 }
                 // Alone on screen the notebook draws its own pen; beside a book the reader places the one pen,
                 // and beside another notebook the two share the one drawn across both.
-                if (!besideBook && !paired && !frame.menu && book.pending == null) {
+                val penBar = rememberPenBarMotion()
+                penBar.Leaving()
+                val penShown = !besideBook && !paired && !frame.menu && book.pending == null
+                if (!penShown) penBar.Stands(false)
+                if (penShown) {
                     NotebookPagePen(host, state, Modifier.fillMaxSize().padding(bottom = NotebookStatusHeight + corner), dispatch, beside = false,
-                        menu = rise.takeIf { !phone })
+                        menu = rise.takeIf { !phone }, motion = penBar)
                 }
             }
         }
@@ -660,6 +665,10 @@ fun NotebookPair(
             }
         }
         val rise = rememberFootPanel(if (menu) FootLevel.MENU else FootLevel.NONE)
+        val penBar = rememberPenBarMotion()
+        penBar.Leaving()
+        val penShown = !menu && inHand.pending == null && other.pending == null && frames.none { it.asked.isNotEmpty() }
+        if (!penShown) penBar.Stands(false)
         if (menu) CompositionLocalProvider(LocalFootPanel provides rise) {
             NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, frontSide.dispatch, canOpenWindow = false)
@@ -668,7 +677,7 @@ fun NotebookPair(
             PenButtonOverMenu(state, { topBarHeight }, { menuHeight }, NotebookStatusHeight + corner, rise) { place ->
                 NotebookMenuPen(frontSide.host, frontSide.state, place) { frames.forEach { it.close() } }
             }
-        } else if (inHand.pending == null && other.pending == null && frames.none { it.asked.isNotEmpty() }) {
+        } else if (penShown) {
             val books = sides.map { it.host.scrapbook }
             val undoOn = notebookPairStepTarget(written, front, books.map { it.canUndo })
             val redoOn = notebookPairStepTarget(written, front, books.map { it.canRedo })
@@ -682,7 +691,7 @@ fun NotebookPair(
             }
             NotebookPagePen(
                 frontSide.host, frontSide.state, Modifier.fillMaxSize().padding(bottom = NotebookStatusHeight + corner), inOrder,
-                beside = false, pairUndo = undoOn != null, pairRedo = redoOn != null, menu = rise,
+                beside = false, pairUndo = undoOn != null, pairRedo = redoOn != null, menu = rise, motion = penBar,
             )
         }
         rise.Leaving(under = false)
@@ -745,9 +754,13 @@ internal fun NotebookPagePen(
     pairRedo: Boolean? = null,
     /** The menu the button stood over, which it comes down with. */
     menu: FootPanel? = null,
+    /** The motion of the bar, kept by whatever the bar stands on. */
+    motion: PenBarMotion,
 ) {
     val book = host.scrapbook
-    if (!book.loaded || state.b("notes.elsewhere")) return
+    val here = book.loaded && !state.b("notes.elsewhere")
+    motion.Stands(here && book.penBarOpen)
+    if (!here) return
     val ground = LocalNotebookPen.current
     // Alone, the notebook has no page under it to undo on.
     val penLink = ground.takeIf { beside }
@@ -786,6 +799,7 @@ internal fun NotebookPagePen(
                 Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset(y = buttonTop)
                     .offset { drag?.let { IntOffset((it.x - restX).roundToInt(), (it.y - restY).roundToInt()) } ?: IntOffset.Zero }
                     .ridesOnPanel(menu)
+                    .penBarButton(motion, menu)
                     .pointerInput(right, state.fabY(), travelX, travelY) {
                         detectDragGestures(
                             onDragStart = { drag = Offset(restX, restY) },
@@ -841,7 +855,7 @@ internal fun NotebookPagePen(
             onDispose { ground?.footBar = null }
         }
         val barModifier = if (phone && ground != null) Modifier.onGloballyPositioned { ground.footBar = it.boundsInRoot() } else Modifier
-        CompositionLocalProvider(LocalDispatch provides inOrder) {
+        CompositionLocalProvider(LocalDispatch provides inOrder, LocalPenBarMotion provides motion) {
             NotePenBar(
                 state, vertical = !phone,
                 canUndo = pairUndo ?: if (penLink != null) undoOn != null else book.canUndo,

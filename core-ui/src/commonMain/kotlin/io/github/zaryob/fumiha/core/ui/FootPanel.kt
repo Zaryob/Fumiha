@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.core.ui
 
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -282,9 +283,15 @@ fun Modifier.ridesOnPanel(panel: FootPanel?, lifted: () -> Int = { 0 }): Modifie
     if (panel == null || !LocalMotion.current) return this
     val foot = remember { floatArrayOf(0f) }
     return onGloballyPositioned { foot[0] = it.positionInRoot().y + it.size.height }.drawWithContent {
-        val edge = panel.edge(PastFoot.toPx())
-        // Where a panel leaves no room over itself there was no button on its edge.
-        if (edge == null || panel.restEdge < size.height) return@drawWithContent drawContent()
-        translate(top = minOf(foot[0] + lifted(), edge) - foot[0]) { this@drawWithContent.drawContent() }
+        val ride = rideOnPanel(panel, foot[0], size.height, lifted)
+        if (ride == 0f) drawContent() else translate(top = ride) { this@drawWithContent.drawContent() }
     }
+}
+
+/** How far from its own place such a button is drawn now, for what moves with it: its lower edge is at [foot] in the root and it is [height] pixels high. */
+fun DrawScope.rideOnPanel(panel: FootPanel, foot: Float, height: Float, lifted: () -> Int = { 0 }): Float {
+    val edge = panel.edge(PastFoot.toPx())
+    // Where a panel leaves no room over itself there was no button on its edge.
+    if (edge == null || panel.restEdge < height) return 0f
+    return minOf(foot + lifted(), edge) - foot
 }

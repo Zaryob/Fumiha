@@ -944,6 +944,10 @@ private fun ReadingScreen(
                 // A page of the menu in a column down the side does not come from the foot.
                 moves = !sideBar || notebookMenu || sidePhone || !menuStands || state.s("r.panel").isEmpty(),
             )
+            // One pen bar for the page, the book's or the one of the notebook beside it. A menu, or the contents, stands in its place.
+            val penBar = rememberPenBarMotion()
+            penBar.Leaving()
+            if (sideContents || (contents && indexInPanel) || menuStands) penBar.Stands(false)
             menuRise.Leaving(under = true)
             if (sideContents) {
                 // Drawn over the page and the bar together, by the frame around them.
@@ -1052,20 +1056,24 @@ private fun ReadingScreen(
                 // draw: the same button in the same corner, with Select and Text at the bar's head.
                 if (notebookInView && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty()) {
                     // On an opened phone each page has a line of its own at the foot, and the bar lies over both.
-                    notebook?.invoke(Modifier.fillMaxSize().padding(bottom = if (phoneOpened()) 0.dp else footerHeight), "pen")
-                }
+                    CompositionLocalProvider(LocalPenBarMotion provides penBar) {
+                        notebook?.invoke(Modifier.fillMaxSize().padding(bottom = if (phoneOpened()) 0.dp else footerHeight), "pen")
+                    }
+                } else penBar.Stands(sidePen || (showFloating && (phonePen || (expanded && penAllowed))))
                 val phoneDock = if (tabletopActive) "bottom" else phonePenDock(state.s("r.pen.dock"), state.fabSide())
                 if (sidePen) {
                     // The strip itself is in the reader's bar; here is what opens beside it.
                     Box(Modifier.fillMaxSize(), contentAlignment = if (rtl) Alignment.BottomStart else Alignment.BottomEnd) {
-                        PhonePenBeside(bookPhonePen(state), minOf(viewportHeight, PhoneSideSheetHeight), null, Modifier.fillMaxHeight())
+                        CompositionLocalProvider(LocalPenBarMotion provides penBar) {
+                            PhonePenBeside(bookPhonePen(state), minOf(viewportHeight, PhoneSideSheetHeight), null, Modifier.fillMaxHeight(), alone = true)
+                        }
                     }
                 } else if (showFloating && phonePen) {
                     val bar = bookPhonePen(state)
-                    when (phoneDock) {
+                    CompositionLocalProvider(LocalPenBarMotion provides penBar) { when (phoneDock) {
                         "top", "bottom" -> PhonePenBar(bar, phoneDock, viewportHeight, Modifier.align(if (phoneDock == "top") Alignment.TopCenter else Alignment.BottomCenter))
                         else -> PhonePenUpright(bar, phoneDock, viewportHeight, Modifier.align(Alignment.Center))
-                    }
+                    } }
                 } else if (showFloating && expanded && penAllowed && !sideDock) {
                     val bottomPad = if (effectivePenDock == "bottom") footerHeight + 12.dp else 0.dp
                     val penAlignment = when (effectivePenDock) {
@@ -1077,7 +1085,9 @@ private fun ReadingScreen(
                     val penOffsetMod = Modifier.align(penAlignment).padding(bottom = bottomPad)
                     // A centred side bar keeps clear of the status footer on both ends.
                     val penRoom = if (effectivePenDock != "bottom") footerHeight * 2 else bottomPad
-                    PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
+                    CompositionLocalProvider(LocalPenBarMotion provides penBar) {
+                        PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
+                    }
                 } else if (showFloating && besidePages && split in listOf("other", "translate") && !threePanel && tabs == null) {
                     // The list a second book is chosen from and the page's translation are not
                     // written on: the pen button keeps to the book's own page and off their words.
@@ -1097,12 +1107,12 @@ private fun ReadingScreen(
                             bottomInset = if (!splitHorizontal && bookFirst) ownRow else footerHeight,
                             onBar = { penBarBounds = it },
                             viewportWidth = if (splitHorizontal) viewportWidth * share else viewportWidth,
-                            viewportHeight = if (splitHorizontal) viewportHeight else viewportHeight * share)
+                            viewportHeight = if (splitHorizontal) viewportHeight else viewportHeight * share, motion = penBar)
                     }
                 } else if (showFloating) {
                     FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
                         viewportWidth = viewportWidth, viewportHeight = viewportHeight, onBar = { penBarBounds = it },
-                        menu = menuRise.takeIf { !phoneMenu })
+                        menu = menuRise.takeIf { !phoneMenu }, motion = penBar)
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 val phoneNotices = live && phoneReader()

@@ -130,7 +130,10 @@ internal fun PhoneNotebookPage(
                 }
             }
             if (typing) PlatformBackHandler { endTyping(book) } else if (picked) PlatformBackHandler { book.selection = emptySet() }
-            if (writing && !beside) NotebookPagePen(host, state, Modifier.fillMaxSize(), dispatch, beside = false)
+            val barMotion = rememberPenBarMotion()
+            barMotion.Leaving()
+            if (writing && !beside) NotebookPagePen(host, state, Modifier.fillMaxSize(), dispatch, beside = false, motion = barMotion)
+            else barMotion.Stands(false)
             FootSheet(choosing) { PhoneNotebookChooser(host, state, frame, book.notebookId, dispatch, onNew = {
                 book.finishEditing()
                 onChoosing(false)

@@ -1,5 +1,11 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
+import io.github.zaryob.fumiha.core.ui.SlidingMark
+import io.github.zaryob.fumiha.core.ui.LocalMotion
+import androidx.compose.animation.animateColorAsState
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.runtime.CompositionLocalProvider
@@ -264,6 +270,8 @@ internal fun BoxScope.FloatingTools(
     onBar: (Rect?) -> Unit = {},
     /** The menu the button stood over, which it comes down with. */
     menu: FootPanel? = null,
+    /** The motion of the pen bar, kept by the page. */
+    motion: PenBarMotion,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val barPlace by rememberUpdatedState(onBar)
@@ -296,6 +304,7 @@ internal fun BoxScope.FloatingTools(
             Box(
                 Modifier
                     .ridesOnPanel(menu)
+                    .penBarButton(motion, menu)
                     // Named apart from the bar it opens: under one name only the one laid out last was
                     // kept from the pen engine, and the pen could not press the other.
                     .registerOverlayBounds("penButton", settled = drag == null)
@@ -345,8 +354,10 @@ internal fun BoxScope.FloatingTools(
             val sphereTop = (area - SphereSize) * savedY
             val room = if (upper) area - sphereTop - SphereSize else sphereTop
             if (penOpen) {
-                PenBar(state, Modifier.onGloballyPositioned { barPlace(it.boundsInRoot()) }, maxWidth = viewportWidth, maxHeight = room + BarEdge * 2,
-                    anchoredEnd = !upper)
+                CompositionLocalProvider(LocalPenBarMotion provides motion) {
+                    PenBar(state, Modifier.onGloballyPositioned { barPlace(it.boundsInRoot()) }, maxWidth = viewportWidth, maxHeight = room + BarEdge * 2,
+                        anchoredEnd = !upper)
+                }
             } else if (open) {
                 // The fold button sits where the bar meets the pen button.
                 val towardButton = if (horizontal) right else !upper
@@ -534,6 +545,7 @@ private fun PenStrip(
     val sub = state.penSub()
     val container = Modifier
         .registerOverlayBounds("penBar")
+        .penBarStretches(barEnd(state, vertical, bottom = reversed))
         .clip(BarShape)
         .background(Paper)
         .border(1.5.dp, Ink, BarShape)
@@ -550,7 +562,7 @@ private fun PenStrip(
     }
     val entries: List<@Composable () -> Unit> = slotButtons + listOf(
         { PenBarDivider(vertical) },
-        { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser") },
+        { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser", tool = "eraser") },
         // Undo is used far more than the special tools, so those are what a short bar scrolls away.
         { PenBarButton("undo", tr("Geri al"), undoAction, disabled = !hasUndo) },
         { PenBarButton("redo", stringResource(Res.string.reader_pen_redo), redoAction, disabled = !hasRedo) },
@@ -563,12 +575,14 @@ private fun PenStrip(
                 if (filling) "penTool:fill" else "penTool:shapes",
                 selected = shapesSelected,
                 modeLabel = if (filling) stringResource(Res.string.reader_pen_fill) else null,
+                tool = "shapes",
             ) {
-                if (filling) Icon("fill", Modifier.size(26.dp), Paper)
-                else PenShapeGlyph(state.penShape(), if (shapesSelected) Paper else Ink, Modifier.size(26.dp))
+                val sign = signInk(if (shapesSelected) Paper else Ink)
+                if (filling) Icon("fill", Modifier.size(26.dp), sign)
+                else PenShapeGlyph(state.penShape(), sign, Modifier.size(26.dp))
             }
         },
-        { PenBarButton("textbox", stringResource(Res.string.reader_pen_textbox), "penTool:textbox", selected = tool == "textbox") },
+        { PenBarButton("textbox", stringResource(Res.string.reader_pen_textbox), "penTool:textbox", selected = tool == "textbox", tool = "textbox") },
     )
     // These stay put at the pen button's end while the rest scrolls, so a short bar never cuts them.
     val pinned: List<@Composable () -> Unit> = buildList {
@@ -591,6 +605,12 @@ private fun PenStrip(
     var showAll by remember { mutableStateOf(false) }
     val slot = state.i("r.pen.slot")
     val penInHand = slot in 0 until slotCount && state.penPreset(slot).tool == tool
+    val mark = rememberSlidingMark(when {
+        penInHand -> slot
+        shapesSelected -> "shapes"
+        tool == "eraser" || tool == "textbox" -> tool
+        else -> null
+    })
     // The pen in hand is always one of the two, whichever of the slots it is in.
     val firstPens = (0 until slotCount).take(2).let { if (penInHand && slot !in it) it.dropLast(1) + slot else it }
     // Across a narrow phone not even those five fit beside the buttons that stay put: redo goes
@@ -598,7 +618,7 @@ private fun PenStrip(
     val room = if (vertical) 5 else frequentCellsThatFit(maxLength, pinned.size - 1)
     val pensShown = if (room >= 4) firstPens else firstPens.filter { it == (if (penInHand) slot else firstPens.first()) }
     val frequent = pensShown.map { slotButtons[it] } + listOfNotNull<@Composable () -> Unit>(
-        { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser") },
+        { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser", tool = "eraser") },
         { PenBarButton("undo", tr("Geri al"), undoAction, disabled = !hasUndo) },
         if (room >= 5) ({ PenBarButton("redo", stringResource(Res.string.reader_pen_redo), redoAction, disabled = !hasRedo) }) else null,
     )
@@ -609,7 +629,7 @@ private fun PenStrip(
                 .clickable(role = Role.Button, interactionSource = null, indication = null) { showAll = !showAll },
             contentAlignment = Alignment.Center,
         // Its own mark, so it is not taken for the "more" button that stands beside it.
-        ) { Icon(if (showAll) "collapse" else "expand", Modifier.size(BarItem * 26 / 48), Ink) }
+        ) { Icon(if (showAll) "collapse" else "expand", Modifier.settlesOnPenBar().size(BarItem * 26 / 48), Ink) }
     }
     val shown = when {
         !compact -> entries
@@ -633,9 +653,9 @@ private fun PenStrip(
     val cellEnds = remember { mutableStateOf(emptyList<Int>()) }
     val scroll = rememberScrollState()
     KeepInSight(scroll, cellEnds, inSight)
-    if (vertical) {
+    CompositionLocalProvider(LocalBarMark provides mark) { if (vertical) {
         Column(
-            container.width(BarThickness).heightIn(max = maxLength)
+            container.slidingMarkRow(mark).width(BarThickness).heightIn(max = maxLength)
                 // Opening the rest of the tools grows the bar instead of jumping to its new length.
                 .animateContentSize(motionSpec(Motion.SHORT, Motion.Standard))
                 .padding(vertical = BarItemGap),
@@ -656,7 +676,7 @@ private fun PenStrip(
         val cell = if (!compact) BarItem else ((maxLength - BarItemGap * 2 - 7.dp - 2.dp * (cells + 1)) / cells).coerceIn(BarCellLeast, BarItem)
         CompositionLocalProvider(LocalBarCell provides cell) {
             Row(
-                container.height(BarThickness).widthIn(max = maxLength).padding(horizontal = BarItemGap),
+                container.slidingMarkRow(mark).height(BarThickness).widthIn(max = maxLength).padding(horizontal = BarItemGap),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -668,7 +688,7 @@ private fun PenStrip(
                 if (reversed) ends()
             }
         }
-    }
+    } }
 }
 
 /**
@@ -820,7 +840,7 @@ fun NotePenBar(
             Box(
                 Modifier
                     .size(LocalBarCell.current, BarItem)
-                    .barSelection(erasing)
+                    .barSelection(erasing, "eraser")
                     .semantics { contentDescription = eraserLabel; if (erasing) selected = true }
                     .clickable(role = Role.Button) {
                         onTakePen()
@@ -831,7 +851,7 @@ fun NotePenBar(
                         }
                     },
                 contentAlignment = Alignment.Center,
-            ) { Icon("eraser", Modifier.size(26.dp), if (erasing) Paper else Ink) }
+            ) { Icon("eraser", Modifier.settlesOnPenBar().size(26.dp), signInk(if (erasing) Paper else Ink)) }
             if (shapes) {
                 val filling = penInHand && tool == "fill"
                 val drawing = filling || (penInHand && tool == "shapes")
@@ -839,7 +859,7 @@ fun NotePenBar(
                 Box(
                     Modifier
                         .size(LocalBarCell.current, BarItem)
-                        .barSelection(drawing)
+                        .barSelection(drawing, "shapes")
                         .testTag("note-pen-shapes")
                         .semantics { contentDescription = label; if (drawing) selected = true }
                         .clickable(role = Role.Button) {
@@ -850,8 +870,9 @@ fun NotePenBar(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (filling) Icon("fill", Modifier.size(26.dp), Paper)
-                    else PenShapeGlyph(state.penShape(), if (drawing) Paper else Ink, Modifier.size(26.dp))
+                    val sign = signInk(if (drawing) Paper else Ink)
+                    if (filling) Icon("fill", Modifier.settlesOnPenBar().size(26.dp), sign)
+                    else PenShapeGlyph(state.penShape(), sign, Modifier.settlesOnPenBar().size(26.dp))
                 }
             }
             if (!vertical) steps()
@@ -865,7 +886,7 @@ fun NotePenBar(
                     Modifier.size(LocalBarCell.current, BarItem).testTag("note-pen-close").semantics { contentDescription = closeLabel }
                         .clickable(role = Role.Button) { panel = null; onClose() },
                     contentAlignment = Alignment.Center,
-                ) { Icon("close", Modifier.size(BarItem * 26 / 48), Ink) }
+                ) { Icon("close", Modifier.settlesOnPenBar().size(BarItem * 26 / 48), Ink) }
             }
         }
         val cellEnds = remember { mutableStateOf(emptyList<Int>()) }
@@ -878,16 +899,25 @@ fun NotePenBar(
             shapes && (tool == "shapes" || tool == "fill") -> eraserAt + 1
             else -> state.i("r.pen.slot")
         })
+        val slot = state.i("r.pen.slot")
+        val mark = rememberSlidingMark(when {
+            !penInHand -> null
+            tool == "eraser" -> tool
+            tool == "shapes" || tool == "fill" -> "shapes"
+            else -> slot.takeIf { it in 0 until slots && state.penPreset(it).tool == tool }
+        })
         val container = barModifier
             .registerOverlayBounds("notePenBar")
+            .penBarStretches(barEnd(state, vertical, bottom = rise))
             .clip(BarShape)
             .background(Paper)
             .border(1.5.dp, Ink, BarShape)
             .consumeBackgroundTaps()
             .testTag("note-pen-bar")
+            .slidingMarkRow(mark)
         // Where the bar is longer than the screen, as on a small phone held sideways, it scrolls:
         // the eraser and the way back are at its far end.
-        if (vertical) {
+        CompositionLocalProvider(LocalBarMark provides mark) { if (vertical) {
             Column(container.width(BarThickness).padding(vertical = BarItemGap),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 pinnedHead()
@@ -909,7 +939,7 @@ fun NotePenBar(
                     close()
                 }
             }
-        }
+        } }
     }
     val options: @Composable () -> Unit = {
         panel?.let { kind ->
@@ -975,6 +1005,7 @@ fun PenBarWordButton(icon: String, label: String, selected: Boolean, tag: String
             .testTag(tag)
             .semantics(mergeDescendants = true) { if (selected) this.selected = true }
             .clickable(role = Role.Button, onClick = onClick)
+            .settlesOnPenBar()
             .padding(vertical = 4.dp, horizontal = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
@@ -1132,6 +1163,28 @@ private fun Modifier.barSelection(selected: Boolean): Modifier = this
     .clip(BarItemShape)
     .background(if (selected) Ink else Color.Transparent)
 
+/** The same for the button [tool] of a pen bar, where the black slides on to what is taken next. */
+@Composable
+private fun Modifier.barSelection(selected: Boolean, tool: Any): Modifier {
+    val mark = LocalBarMark.current
+    if (mark == null || !LocalMotion.current) return barSelection(selected)
+    return slidingMark(mark, tool, selected) { drawRoundRect(Ink, cornerRadius = CornerRadius((18.dp - BarItemGap).toPx())) }.clip(BarItemShape)
+}
+
+/** The black of the pen bar's buttons, on its way from one to another. */
+private val LocalBarMark = compositionLocalOf<SlidingMark?> { null }
+
+/** The colour of a button's sign, which turns while the black comes and goes under it, so that it is never lost on its own ground. */
+@Composable
+private fun signInk(ink: Color): Color =
+    if (LocalBarMark.current == null || !LocalMotion.current) ink else animateColorAsState(ink, motionSpec(Motion.SHORT, Motion.Standard)).value
+
+/** The end of a tablet's pen bar that is at the round button; a bar across the page has it on the button's side. */
+private fun barEnd(state: UiState, vertical: Boolean, bottom: Boolean): PenBarSide = when {
+    vertical -> if (bottom) PenBarSide.BOTTOM else PenBarSide.TOP
+    else -> if (state.fabSide() == "right") PenBarSide.RIGHT else PenBarSide.LEFT
+}
+
 /** In a settings panel a choice keeps its own colours, so it is framed heavily instead. */
 private fun Modifier.penSelection(selected: Boolean, shape: RoundedCornerShape = ControlShape): Modifier = this
     .clip(shape)
@@ -1148,19 +1201,22 @@ private fun PenBarButton(
     size: Dp = BarItem,
     length: Dp = if (size == BarItem) LocalBarCell.current else size,
     modeLabel: String? = null,
+    /** What the button takes in hand, for the black that slides to it. */
+    tool: String? = null,
     glyph: (@Composable () -> Unit)? = null,
 ) {
-    val fg = if (disabled) DisabledInk else if (selected) Paper else Ink
+    val fg = (if (disabled) DisabledInk else if (selected) Paper else Ink).let { if (tool == null) it else signInk(it) }
     Box(
         Modifier
             .size(length, size)
-            .barSelection(selected && !disabled)
+            .then(if (tool == null) Modifier.barSelection(selected && !disabled) else Modifier.barSelection(selected && !disabled, tool))
             .semantics {
                 contentDescription = label
                 if (selected) this.selected = true
                 if (modeLabel != null) stateDescription = modeLabel
             }
-            .action(action, enabled = !disabled, role = Role.Button),
+            .action(action, enabled = !disabled, role = Role.Button)
+            .settlesOnPenBar(),
         contentAlignment = Alignment.Center,
     ) {
         if (glyph != null) glyph() else Icon(icon, Modifier.size(size * 26 / 48), fg)
@@ -1212,22 +1268,23 @@ private fun PenSlotButton(state: UiState, index: Int, inHand: Boolean = true, on
         Modifier
             .width(LocalBarCell.current)
             .heightIn(min = BarItem)
-            .barSelection(selected)
+            .barSelection(selected, index)
             .semantics {
                 contentDescription = label
                 stateDescription = detail
                 if (selected) this.selected = true
             }
             .then(if (onPick != null) Modifier.clickable(role = Role.Button, onClick = onPick) else Modifier.action("penPreset:$index", role = Role.Button))
+            .settlesOnPenBar()
             .padding(vertical = 3.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val fg = if (selected) Paper else Ink
+        val fg = signInk(if (selected) Paper else Ink)
         Text("${preset.width}", color = fg, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Icon(penTipIcon(preset.tool), Modifier.size(24.dp), fg)
         // Invert dark ink on the selected tile and outline pale ink on paper.
-        val strokeColor = if (selected && lineColor.luminance() < 0.045f) Paper else lineColor
+        val strokeColor = signInk(if (selected && lineColor.luminance() < 0.045f) Paper else lineColor)
         val outlineWhite = !selected && lineColor.luminance() > 0.82f
         Canvas(Modifier.padding(top = 1.dp).size(width = 34.dp, height = 9.dp)) {
             val outlinePx = if (outlineWhite) 1.5.dp.toPx() else 0f

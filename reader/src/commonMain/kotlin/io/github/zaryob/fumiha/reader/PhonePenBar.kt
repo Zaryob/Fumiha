@@ -1,5 +1,12 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
+import io.github.zaryob.fumiha.core.ui.SlidingMark
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -140,7 +147,10 @@ internal fun phonePenPick(marker: Boolean, tips: List<String>, slot: Int, tool: 
 }
 
 /** The chosen one's line: along the foot of a cell that lies, down the near edge of one that stands. */
-internal fun Modifier.chosenLine(on: Boolean, line: Color, upright: Boolean = false, inset: Dp = 0.dp): Modifier = if (!on) this else drawBehind {
+internal fun Modifier.chosenLine(on: Boolean, line: Color, upright: Boolean = false, inset: Dp = 0.dp): Modifier =
+    if (!on) this else drawBehind { chosenLine(line, upright, inset) }
+
+private fun DrawScope.chosenLine(line: Color, upright: Boolean, inset: Dp = 0.dp) {
     val thick = 4.dp.toPx()
     if (upright) drawRect(line, Offset.Zero, Size(thick, size.height))
     else drawRect(line, Offset(inset.toPx(), size.height - thick), Size(size.width - inset.toPx() * 2, thick))
@@ -155,29 +165,44 @@ internal fun PhonePenStrip(pen: PhonePen, upright: Boolean, modifier: Modifier =
     val pick = { marker: Boolean ->
         phonePenPick(marker, tips, state.i("r.pen.slot"), if (pen.inHand) pen.tool else "").forEach(dispatch)
     }
+    // The mark goes with the tool in hand; the tools' button has a line of its own while they are open over a pen.
+    val inHand = when {
+        pen.writing -> "pen"
+        pen.marking -> "marker"
+        pen.erasing -> "eraser"
+        else -> "tools"
+    }
+    val mark = rememberSlidingMark(inHand)
+    val pale = paleCloth(Accent)
+    val line = Accent
+    val marked = { cell: String -> Modifier.slidingMark(mark, cell, inHand == cell) {
+        if (upright) drawRect(pale)
+        chosenLine(line, upright)
+    } }
     val cells = listOf<@Composable (Modifier) -> Unit>(
-        { PenStripCell("tipPen", tr("Kalem"), pen.writing, upright, it.testTag("phone-pen-pen")) { pick(false) } },
-        { PenStripCell("highlighter", stringResource(Res.string.reader_pen_marker_short), pen.marking, upright, it.testTag("phone-pen-marker")) { pick(true) } },
-        { PenStripCell("eraser", tr("Silgi"), pen.erasing, upright, it.testTag("phone-pen-eraser")) { dispatch("penTool:eraser") } },
-        { PenStripCell("undo", tr("Geri al"), false, upright, it.testTag("phone-pen-undo"), enabled = pen.hasUndo) { dispatch(pen.undoAction) } },
-        { PenStripCell("shapes", stringResource(Res.string.reader_phone_pen_tools), pen.toolsOpen || (!pen.writing && !pen.marking && !pen.erasing), upright,
-            it.testTag("phone-pen-tools")) { dispatch(if (pen.toolsOpen) "penFold" else "penSub:more") } },
-        { PenStripCell("done", stringResource(Res.string.reader_pen_done), false, upright, it.testTag("phone-pen-done")) { dispatch("pendone") } },
+        { PenStripCell("tipPen", tr("Kalem"), pen.writing, it.then(marked("pen")).testTag("phone-pen-pen")) { pick(false) } },
+        { PenStripCell("highlighter", stringResource(Res.string.reader_pen_marker_short), pen.marking, it.then(marked("marker")).testTag("phone-pen-marker")) { pick(true) } },
+        { PenStripCell("eraser", tr("Silgi"), pen.erasing, it.then(marked("eraser")).testTag("phone-pen-eraser")) { dispatch("penTool:eraser") } },
+        { PenStripCell("undo", tr("Geri al"), false, it.testTag("phone-pen-undo"), enabled = pen.hasUndo) { dispatch(pen.undoAction) } },
+        { PenStripCell("shapes", stringResource(Res.string.reader_phone_pen_tools), pen.toolsOpen || inHand == "tools",
+            it.then(marked("tools")).toolsOpenMark(pen.toolsOpen && inHand != "tools", line, pale, upright).testTag("phone-pen-tools")) { dispatch(if (pen.toolsOpen) "penFold" else "penSub:more") } },
+        { PenStripCell("done", stringResource(Res.string.reader_pen_done), false, it.testTag("phone-pen-done")) { dispatch("pendone") } },
     )
     val ground = modifier.background(PaperTint).consumeBackgroundTaps().testTag("reader-pen")
-    if (upright) Column(ground.width(PhoneSideBarWidth)) { cells.forEach { it(Modifier.weight(1f).fillMaxWidth()) } }
-    else Row(ground.fillMaxWidth().height(PhonePenStripHeight)) { cells.forEach { it(Modifier.weight(1f).fillMaxHeight()) } }
+    if (upright) Column(ground.width(PhoneSideBarWidth).slidingMarkRow(mark)) { cells.forEach { it(Modifier.weight(1f).fillMaxWidth()) } }
+    else Row(ground.fillMaxWidth().height(PhonePenStripHeight).slidingMarkRow(mark)) { cells.forEach { it(Modifier.weight(1f).fillMaxHeight()) } }
 }
+
+private fun Modifier.toolsOpenMark(open: Boolean, line: Color, pale: Color, upright: Boolean): Modifier =
+    (if (open && upright) background(pale) else this).chosenLine(open, line, upright)
 
 @Composable
 private fun PenStripCell(
-    icon: String, label: String, chosen: Boolean, upright: Boolean, modifier: Modifier, enabled: Boolean = true, onTouch: () -> Unit,
+    icon: String, label: String, chosen: Boolean, modifier: Modifier, enabled: Boolean = true, onTouch: () -> Unit,
 ) {
-    val line = Accent
     val ink = if (enabled) Ink else DisabledInk
     CellFrame(
-        modifier.then(if (chosen && upright) Modifier.background(paleCloth(line)) else Modifier).chosenLine(chosen, line, upright)
-            .semantics { selected = chosen; contentDescription = label },
+        modifier.semantics { selected = chosen; contentDescription = label },
         gap = 4.dp, enabled = enabled, onTouch = onTouch,
     ) {
         Icon(icon, Modifier.size(24.dp), ink)
@@ -222,7 +247,10 @@ private fun PhonePenRow(pen: PhonePen) {
     val ground = Modifier.fillMaxWidth().background(Paper).consumeBackgroundTaps()
     when {
         !pen.inHand -> pen.head?.let { head -> CompositionLocalProvider(LocalPhoneToolCells provides {}) { EvenRow(ground.height(60.dp)) { head() } } }
-        pen.writing || pen.marking -> Row(ground.height(PhonePenRowHeight).padding(start = 8.dp, end = 4.dp)) { SavedPens(pen, upright = false) }
+        pen.writing || pen.marking -> {
+            val mark = rememberSlidingMark(pen.savedInHand())
+            Row(ground.height(PhonePenRowHeight).slidingMarkRow(mark).penBox().padding(start = 8.dp, end = 4.dp)) { SavedPens(pen, mark, upright = false) }
+        }
         pen.tool == "fill" || pen.tool == "shapes" -> PhoneToolRow(pen, ground)
         pen.tool == "lasso" -> Row(ground.height(60.dp)) {
             PhoneToolCell("notes", stringResource(Res.string.reader_pen_lasso_capture), Modifier.weight(1f), action = "lassoNote")
@@ -260,7 +288,7 @@ internal fun PhoneNotePenBar(pen: PhonePen, told: (String) -> Unit, modifier: Mo
             val tallest = maxHeight
             if (lying) Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomEnd) {
-                    PhonePenBeside(pen, minOf(tallest, PhoneSideSheetHeight), null, Modifier.fillMaxHeight())
+                    PhonePenBeside(pen, minOf(tallest, PhoneSideSheetHeight), null, Modifier.fillMaxHeight(), alone = true)
                 }
                 PhonePenStrip(pen, upright = true, Modifier.registerOverlayBounds(pen.name).sideEdge(false).fillMaxHeight())
             } else PhonePenBar(pen, "bottom", tallest, barModifier = barModifier, docks = false)
@@ -268,22 +296,31 @@ internal fun PhoneNotePenBar(pen: PhonePen, told: (String) -> Unit, modifier: Mo
     }
 }
 
+/** Which of the saved pens is in hand, or null while something else is. */
+private fun PhonePen.savedInHand(): Int? =
+    state.i("r.pen.slot").takeIf { inHand && it in 0 until state.penSlotCount() && tool == state.penPreset(it).tool }
+
 /** The saved pens, each by its tip, its width and its colour, and the way to save one more. */
 @Composable
-private fun SavedPens(pen: PhonePen, upright: Boolean) {
+private fun SavedPens(pen: PhonePen, mark: SlidingMark, upright: Boolean) {
     val state = pen.state
     val line = Accent
+    val pale = paleCloth(line)
+    val inHand = pen.savedInHand()
     val count = state.penSlotCount()
     for (index in 0 until count) {
         val preset = state.penPreset(index)
-        val chosen = pen.inHand && index == state.i("r.pen.slot") && pen.tool == preset.tool
+        val chosen = index == inHand
         val label = stringResource(Res.string.reader_pen_preset, index + 1)
         val detail = stringResource(Res.string.reader_pen_slot_state, penTipLabel(preset.tool), preset.width)
         Row(
             (if (upright) Modifier.fillMaxWidth().height(52.dp) else Modifier.width(62.dp).fillMaxHeight())
-                .then(if (chosen && upright) Modifier.background(paleCloth(line)) else Modifier).chosenLine(chosen, line, upright, inset = 6.dp)
+                .slidingMark(mark, index, chosen) {
+                    if (upright) drawRect(pale)
+                    chosenLine(line, upright, inset = 6.dp)
+                }
                 .semantics { contentDescription = label; stateDescription = detail; selected = chosen }
-                .action("penPreset:$index", role = Role.Button),
+                .action("penPreset:$index", role = Role.Button).penComesOut(index),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(if (preset.tool == MARKER) "highlighter" else penTipIcon(preset.tool), Modifier.size(24.dp), Ink)
@@ -298,7 +335,7 @@ private fun SavedPens(pen: PhonePen, upright: Boolean) {
         val add = stringResource(Res.string.reader_pen_add_slot)
         Box(
             (if (upright) Modifier.fillMaxWidth().height(52.dp) else Modifier.width(48.dp).fillMaxHeight()).semantics { contentDescription = add }
-                .action("penPresetAdd", role = Role.Button),
+                .action("penPresetAdd", role = Role.Button).penComesOut(count),
             contentAlignment = Alignment.Center,
         ) { Icon("plus", Modifier.size(22.dp), Ink) }
     }
@@ -317,10 +354,12 @@ internal fun InkLine(color: Color, long: Dp) {
 @Composable
 internal fun PhonePenColumn(pen: PhonePen, modifier: Modifier = Modifier) {
     val rule = Hairline
-    if (pen.writing || pen.marking) Column(
+    if (!pen.writing && !pen.marking) return
+    val mark = rememberSlidingMark(pen.savedInHand())
+    Column(
         modifier.width(PhonePenColumnWidth).background(Paper).drawBehind { drawRect(rule, Offset.Zero, Size(1.dp.toPx(), size.height)) }
-            .consumeBackgroundTaps().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
-    ) { SavedPens(pen, upright = true) }
+            .consumeBackgroundTaps().penBox().verticalScroll(rememberScrollState()).slidingMarkRow(mark).padding(vertical = 6.dp),
+    ) { SavedPens(pen, mark, upright = true) }
 }
 
 /** The bar along the foot of an upright phone, or along its head: the strip at the edge, and what goes with it on the page's side. */
@@ -334,7 +373,7 @@ internal fun PhonePenBar(
 ) {
     val room = tallest - PhonePenStripHeight - 24.dp
     if (dock == "top") Column(
-        modifier.fillMaxWidth().registerOverlayBounds(pen.name).fallenEdge().background(PaperTint)
+        modifier.fillMaxWidth().registerOverlayBounds(pen.name).penBarSlides(PenBarSide.TOP).fallenEdge().background(PaperTint)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     ) {
         PenStripWithRow(pen)
@@ -342,7 +381,7 @@ internal fun PhonePenBar(
     } else Box(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         // What the page keeps clear of is the same whatever is open: it does not move as a sheet comes and goes.
         Spacer(Modifier.fillMaxWidth().height(phonePenRoom() + roundCornerRoom()).then(barModifier))
-        Column(Modifier.fillMaxWidth().registerOverlayBounds(pen.name).risenEdge()) {
+        Column(Modifier.fillMaxWidth().registerOverlayBounds(pen.name).penBarSlides(PenBarSide.BOTTOM).risenEdge()) {
             PhonePenAbove(pen, room, dock = dock.takeIf { docks }, row = !phoneOpened())
             PenStripWithRow(pen, roundCornerRoom())
         }
@@ -368,7 +407,10 @@ private fun PenStripWithRow(pen: PhonePen, corner: Dp = 0.dp) {
 internal fun PhonePenUpright(pen: PhonePen, dock: String, tallest: Dp, modifier: Modifier = Modifier) {
     val left = dock == "left"
     val strip = @Composable { PhonePenStrip(pen, upright = true, Modifier.registerOverlayBounds(pen.name).sideEdge(left).height(minOf(tallest, 432.dp))) }
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val from = if (left == (LocalLayoutDirection.current == LayoutDirection.Ltr)) PenBarSide.LEFT else PenBarSide.RIGHT
+    // Only the bar at the edge has to go out of sight; an open sheet lies across the whole page.
+    val travel = (PhoneSideBarWidth + PhonePenColumnWidth + 24.dp).takeIf { pen.panel == null }
+    Row(modifier.fillMaxWidth().penBarSlides(from, travel), verticalAlignment = Alignment.CenterVertically) {
         if (left) strip()
         Box(Modifier.weight(1f), contentAlignment = if (left) Alignment.CenterStart else Alignment.CenterEnd) {
             // Over the middle of the page it has no edge of the screen to lie against, so it is ruled round.
@@ -380,9 +422,14 @@ internal fun PhonePenUpright(pen: PhonePen, dock: String, tallest: Dp, modifier:
 
 /** What goes with a strip that stands up: the saved pens as a column beside it, everything else across the page. */
 @Composable
-internal fun PhonePenBeside(pen: PhonePen, tallest: Dp, dock: String?, column: Modifier = Modifier) {
-    if (pen.panel == null && (pen.writing || pen.marking)) PhonePenColumn(pen, column.registerOverlayBounds("penPanel"))
-    else if (pen.panel != null || pen.hasRow) PhonePenAbove(pen, tallest, Modifier.risenEdge(), dock)
+internal fun PhonePenBeside(
+    pen: PhonePen, tallest: Dp, dock: String?, column: Modifier = Modifier,
+    /** The strip stands in the place of the screen's own bar, so only what goes with it comes and goes, out from under it. */
+    alone: Boolean = false,
+) {
+    val from = if (LocalLayoutDirection.current == LayoutDirection.Rtl) PenBarSide.LEFT else PenBarSide.RIGHT
+    if (pen.panel == null && (pen.writing || pen.marking)) PhonePenColumn(pen, column.registerOverlayBounds("penPanel").then(if (alone) Modifier.penBarSlides(from, tucked = true) else Modifier))
+    else if (pen.panel != null || pen.hasRow) PhonePenAbove(pen, tallest, (if (alone) Modifier.penBarSlides(PenBarSide.BOTTOM) else Modifier).risenEdge(), dock)
 }
 
 /** The frame of any cell of the bar: a sign over its word, the whole of it to be touched. */
