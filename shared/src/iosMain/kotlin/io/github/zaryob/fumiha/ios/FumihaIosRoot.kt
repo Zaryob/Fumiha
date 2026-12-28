@@ -231,6 +231,8 @@ interface FumihaIosPlatform {
     fun handleAction(action: String, state: UiState): Boolean
     fun createReaderPageView(bookId: Int, page: Int): UIView
     fun updateReaderPageView(view: UIView, state: UiState)
+    /** Calls [done] once, when the page in [view] is drawn in the size the view has now. */
+    fun whenPageStands(view: UIView, done: () -> Unit)
     fun createComparisonPageView(): UIView
     fun updateComparisonPageView(view: UIView, bookId: Int, page: Int, background: String)
     fun loadCoverBytes(bookId: Int): ByteArray?
@@ -1887,6 +1889,7 @@ private fun FumihaIosAppRoot(
     }
     // One Pencil hover per window: a second window on an iPad must not draw the first one's hover.
     val pencilHover = remember { PencilHoverState() }
+    val pageViews = remember(platform) { IosPageViews(platform) }
     // The one pen a book and a notebook beside it share; its bar lives in the notebook.
     val notebookPenLink = remember { io.github.zaryob.fumiha.reader.NotebookPenLink() }
     // Its bar is still open after the two pages are laid out again for a turned or resized window.
@@ -1919,6 +1922,7 @@ private fun FumihaIosAppRoot(
             io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
             LocalPencilHover provides pencilHover,
             io.github.zaryob.fumiha.reader.LocalPageTurnsItself provides true,
+            io.github.zaryob.fumiha.reader.LocalPageViews provides pageViews,
             io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides io.github.zaryob.fumiha.reader.rememberPencilOnlyDrawing(),
             io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
             LocalCatalogCovers provides covers,

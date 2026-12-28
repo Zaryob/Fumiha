@@ -4,18 +4,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.UIKitView
 import io.github.zaryob.fumiha.core.ui.LeftPage
+import io.github.zaryob.fumiha.reader.PageViews
+import io.github.zaryob.fumiha.reader.placeInPicture
+import kotlin.coroutines.resume
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
@@ -58,17 +66,45 @@ internal fun PicturedPageView(factory: () -> UIView, update: (UIView) -> Unit, m
 /** Takes the pages' pictures for the cover that closes over them, where a cover may move at all. */
 internal fun pictureLeftPages() {
     if (LeftPage.picture.drawn == null) return
-    LeftPage.shots = pageViews.mapNotNull { page -> page.view?.let(::pictureOf)?.let { LeftPage.Shot(it, page.at) } }
+    LeftPage.shots = pageViews.mapNotNull { page -> page.view?.let { pictureOf(it, PICTURE_SCALE) }?.let { LeftPage.Shot(it, page.at) } }
+}
+
+/**
+ * The pages' views for the notebook that comes to the book's side: the page as it was goes into the
+ * shared picture of the screen, which alone can lie under the notebook and over the page at once.
+ */
+internal class IosPageViews(private val platform: FumihaIosPlatform) : PageViews {
+    override fun pictureWith(around: ImageBitmap, at: Offset): ImageBitmap? {
+        val shots = pageViews.map { page ->
+            val view = page.view ?: return null
+            // The picture stands in for the page itself, so it has every pixel of the screen.
+            placeInPicture(page.at, at) to (pictureOf(view, view.window?.screen?.scale ?: return null) ?: return null)
+        }
+        val whole = ImageBitmap(around.width, around.height)
+        val canvas = Canvas(whole)
+        val paint = Paint()
+        for ((place, shot) in shots) canvas.drawImageRect(shot, dstOffset = place.topLeft, dstSize = place.size, paint = paint)
+        canvas.drawImage(around, Offset.Zero, paint)
+        // One that may still change is copied for every frame it is drawn in.
+        whole.asSkiaBitmap().setImmutable()
+        return whole
+    }
+
+    override suspend fun stand() {
+        for (view in pageViews.mapNotNull { it.view }) suspendCancellableCoroutine { waiting ->
+            platform.whenPageStands(view) { if (waiting.isActive) waiting.resume(Unit) }
+        }
+    }
 }
 
 /** A picture is seen only while it shrinks under a cover: more points than these to one of the view's take time and are not seen. */
 private const val PICTURE_SCALE = 2.0
 
 @OptIn(ExperimentalForeignApi::class)
-private fun pictureOf(view: UIView): ImageBitmap? {
+private fun pictureOf(view: UIView, scale: Double): ImageBitmap? {
     if (view.window == null) return null
-    val width = view.bounds.useContents { (size.width * PICTURE_SCALE).toInt() }
-    val height = view.bounds.useContents { (size.height * PICTURE_SCALE).toInt() }
+    val width = view.bounds.useContents { (size.width * scale).toInt() }
+    val height = view.bounds.useContents { (size.height * scale).toInt() }
     if (width <= 0 || height <= 0) return null
     val pixels = ByteArray(width * height * 4)
     val drawn = pixels.usePinned { pinned ->
@@ -80,7 +116,7 @@ private fun pictureOf(view: UIView): ImageBitmap? {
         CGColorSpaceRelease(colours)
         if (context == null) return@usePinned false
         CGContextTranslateCTM(context, 0.0, height.toDouble())
-        CGContextScaleCTM(context, PICTURE_SCALE, -PICTURE_SCALE)
+        CGContextScaleCTM(context, scale, -scale)
         UIGraphicsPushContext(context)
         val done = view.drawViewHierarchyInRect(view.bounds, afterScreenUpdates = false)
         UIGraphicsPopContext()

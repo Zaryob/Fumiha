@@ -135,6 +135,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
 
+        func whenPageStands(view: UIView, done: @escaping () -> Void) {
+            // Asked for and answered on the main thread.
+            nonisolated(unsafe) let done = done
+            MainActor.assumeIsolated { PageStanding.wait(for: view, done: done) }
+        }
+
         func createComparisonPageView() -> UIView {
             MainActor.assumeIsolated { [weak bridge] in bridge?.createComparisonPageViewOnMain() ?? UIView() }
         }

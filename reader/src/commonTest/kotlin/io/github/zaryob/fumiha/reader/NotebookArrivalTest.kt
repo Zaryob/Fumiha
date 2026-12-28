@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.reader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntRect
 import io.github.zaryob.fumiha.state.initialCatalogState
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -86,5 +87,11 @@ class NotebookArrivalTest {
         assertTrue(pageLaidAnew(before, after, after))
         // From an empty page to an empty page of another colour there are no words to wait for.
         assertTrue(pageLaidAnew(empty, IntArray(100) { black }, IntArray(100) { black }))
+    }
+
+    @Test
+    fun aPagesViewIsPutWhereItStandsInThePicture() {
+        assertEquals(IntRect(0, 40, 600, 840), placeInPicture(Rect(100f, 90f, 700f, 890f), Offset(100f, 50f)))
+        assertEquals(IntRect(10, 0, 611, 800), placeInPicture(Rect(10.4f, 0f, 610.6f, 800.2f), Offset.Zero))
     }
 }

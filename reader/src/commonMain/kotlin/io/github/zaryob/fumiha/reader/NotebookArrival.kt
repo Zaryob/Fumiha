@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -40,7 +41,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.roundToIntRect
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Motion
@@ -56,6 +61,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long a new layout waits for the picture of the old one: two frames and the time to read them. */
 internal const val LAYOUT_PICTURE_WAIT_MS = 150L
+
+/** The same where the picture is drawn without the graphics chip, as it is on an iPhone or iPad. */
+private const val VIEW_PICTURE_WAIT_MS = 300L
 
 /** How long the old text stays for a page that is not seen to be laid out anew. */
 private const val RELAY_LIMIT_MS = 1_000L
@@ -184,6 +192,24 @@ internal fun Modifier.settlesForPen(inHand: Boolean, settle: () -> Unit): Modifi
     }
 }
 
+/** The pages' own views, where a page is a view of the system's and no layer here can hold it. */
+interface PageViews {
+    /**
+     * [around], a picture of what lies at [at] in the window, with the pages in sight put into the
+     * empty places it has for them; null where one of them cannot be pictured.
+     */
+    fun pictureWith(around: ImageBitmap, at: Offset): ImageBitmap?
+
+    /** Returns when the pages are drawn in the size their views have now. */
+    suspend fun stand()
+}
+
+/** The views of the pages in sight; null where the pages are drawn like everything else, or cannot be pictured. */
+val LocalPageViews = staticCompositionLocalOf<PageViews?> { null }
+
+/** Where a page that stands at [page] in the window lies in a picture of what begins at [picture]. */
+fun placeInPicture(page: Rect, picture: Offset): IntRect = page.translate(-picture).roundToIntRect()
+
 /**
  * The notebook coming to the book's side and leaving it. Only what is drawn moves: the new layout is
  * laid out once, before the first frame of the motion, and is touched and told to the pen engine in
@@ -191,8 +217,9 @@ internal fun Modifier.settlesForPen(inHand: Boolean, settle: () -> Unit): Modifi
  * over the book until the words stand in their new lines, and then gives way to them. What leaves is
  * that picture's part too, as the notebook itself is gone by then.
  *
- * Where the page is a view of the system's ([pictured] is false) it is in no picture: the book is
- * then at once as it will be, and only the notebook moves.
+ * Where the page is a view of the system's, [views] put it into the picture and tell when its words
+ * stand anew. Without them ([pictured] is false) the book is at once as it will be, and only the
+ * notebook moves.
  */
 @Stable
 internal class NotebookArrival(
@@ -200,6 +227,7 @@ internal class NotebookArrival(
     private val pages: GraphicsLayer,
     private val look: GraphicsLayer,
     private val pictured: Boolean,
+    private val views: PageViews? = null,
 ) {
     private class Shot(val picture: ImageBitmap, val small: IntArray?)
 
@@ -224,6 +252,8 @@ internal class NotebookArrival(
     private var looking by mutableStateOf(false)
     /** The pages are being drawn without what this motion lays over them. */
     private var bare = false
+    /** Where the box that holds the pages begins in the window. */
+    private var corner = Offset.Zero
 
     /**
      * The state to draw the reader from: [next], but for the frames it takes to picture the page
@@ -277,7 +307,8 @@ internal class NotebookArrival(
         // What is on its way stands still while it is pictured, and goes on, or back, from there.
         playing?.cancel()
         holding = scope.launch {
-            shot = withTimeoutOrNull(LAYOUT_PICTURE_WAIT_MS) { take() }
+            val taken = withTimeoutOrNull(if (views == null) LAYOUT_PICTURE_WAIT_MS else VIEW_PICTURE_WAIT_MS) { take() }
+            shot = if (views == null) taken else taken?.let { views.pictureWith(it.picture, corner) }?.let { Shot(it, null) }
             answered = true
             answers++
         }
@@ -321,6 +352,12 @@ internal class NotebookArrival(
     }
 
     private suspend fun awaitPage(before: Old) {
+        if (views != null) {
+            // The views take their new size with the frame that was just drawn.
+            withFrameNanos { }
+            withTimeoutOrNull(RELAY_LIMIT_MS) { views.stand() }
+            return
+        }
         val small = before.shot.small ?: return
         val book = (before.area.takeUnless { before.coming } ?: area)?.book ?: return
         val width = smaller(before.shot.picture.width)
@@ -340,13 +377,14 @@ internal class NotebookArrival(
 
     private suspend fun take(): Shot? {
         picturing = true
-        looking = pictured
+        val told = pictured && views == null
+        looking = told
         try {
             // The next frame draws the pages into the layers.
             withFrameNanos { }
             withFrameNanos { }
             val picture = pages.pictureOrNull() ?: return null
-            return Shot(picture, if (pictured) look.pictureOrNull()?.pixels() else null)
+            return Shot(picture, if (told) look.pictureOrNull()?.pixels() else null)
         } finally {
             picturing = false
             looking = false
@@ -367,7 +405,7 @@ internal class NotebookArrival(
     private fun ImageBitmap.pixels() = IntArray(width * height).also { readPixels(it) }
 
     /** On the box that holds the pages and nothing that opens over them. */
-    fun pages(modifier: Modifier): Modifier = modifier.drawWithContent {
+    fun pages(modifier: Modifier): Modifier = (if (views == null) modifier else modifier.onGloballyPositioned { corner = it.positionInWindow() }).drawWithContent {
         if (looking) {
             bare = true
             try {
@@ -438,8 +476,9 @@ internal fun rememberNotebookArrival(): NotebookArrival? {
     val scope = rememberCoroutineScope()
     val pages = rememberGraphicsLayer()
     val look = rememberGraphicsLayer()
-    val pictured = !LocalPageTurnsItself.current
-    return remember(pictured) { NotebookArrival(scope, pages, look, pictured) }
+    val views = LocalPageViews.current
+    val pictured = !LocalPageTurnsItself.current || views != null
+    return remember(pictured, views) { NotebookArrival(scope, pages, look, pictured, views) }
 }
 
 /** The state the reader is drawn from; see [NotebookArrival.follow]. Three panels between two folds stand still. */
