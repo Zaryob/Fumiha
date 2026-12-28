@@ -191,8 +191,6 @@ import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
 import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.core.ui.foldLineOf
 import io.github.zaryob.fumiha.core.ui.foldPosture
-import io.github.zaryob.fumiha.reader.pictured
-import io.github.zaryob.fumiha.reader.rememberSystemPageView
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -1797,11 +1795,10 @@ private fun IosBookPage(reader: FumihaIosController, mod: Modifier) {
     } else {
         val bookId = state.i("r.book")
         val page = state.i("r.page", 1)
-        val pageView = rememberSystemPageView()
         UIKitView(
-            factory = { pageView.of(platform.createReaderPageView(bookId, page)) },
+            factory = { platform.createReaderPageView(bookId, page) },
             update = { view -> platform.updateReaderPageView(view, state) },
-            modifier = mod.onGloballyPositioned { reader.pageOrigin = it.positionInRoot() }.pictured(pageView),
+            modifier = mod.onGloballyPositioned { reader.pageOrigin = it.positionInRoot() },
         )
     }
 }
@@ -1950,11 +1947,10 @@ private fun FumihaIosAppRoot(
                                 val comparePage = own.i("r.compare.page", 1)
                                 val bg = own.readingBackground()
                                 Box(mod) {
-                                    val comparisonView = rememberSystemPageView()
                                     UIKitView(
-                                        factory = { comparisonView.of(platform.createComparisonPageView()) },
+                                        factory = { platform.createComparisonPageView() },
                                         update = { view -> platform.updateComparisonPageView(view, compareBook, comparePage, bg) },
-                                        modifier = Modifier.fillMaxSize().pictured(comparisonView),
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                     // The page's handwriting, and the pen on it, once the view has said where its paper lies.
                                     val paper = (own.value("r.compare.paper") as? InkProjection)

@@ -75,7 +75,7 @@ private const val REPAINTED_SHARE = 0.2f
 /** What may still differ between two pictures of a page that has come to rest. */
 private const val STILL_SHARE = 0.02f
 
-/** The reader's spread, for the parts of it that lie deep in the screen; null where nothing may move. */
+/** The reader's spread, for the parts of it that lie deep in the screen; null where a colour changes at once. */
 internal val LocalPageColourSpread = staticCompositionLocalOf<PageColourSpread?> { null }
 
 /** Whether [action] gives the page another colour than it has. */
@@ -132,18 +132,11 @@ internal class PageColourSpread(
     private val pageLayer: GraphicsLayer,
     private val probeLayer: GraphicsLayer,
 ) {
-    /** A page drawn by a view of the system's, which the shared drawing cannot see into. */
-    internal class SystemPage(val take: (IntSize) -> ImageBitmap?) {
-        var at: LayoutCoordinates? = null
-    }
-
-    private class Shot(val picture: ImageBitmap, val system: List<Pair<Offset, ImageBitmap>>, val probe: IntArray)
+    private class Shot(val picture: ImageBitmap, val probe: IntArray)
 
     private class Cover(val shot: Shot, val at: Offset) {
         val grown = Animatable(0f)
     }
-
-    val systemPages = mutableListOf<SystemPage>()
 
     /** Whether the next touch may change the colour; see [pageColourInReach]. */
     var inReach = false
@@ -267,13 +260,7 @@ internal class PageColourSpread(
             withFrameNanos { }
             withFrameNanos { }
             val picture = picture(pageLayer) ?: return null
-            val whole = content?.takeIf { it.isAttached } ?: return null
-            val system = systemPages.mapNotNull { page ->
-                val at = page.at?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 } ?: return@mapNotNull null
-                // Without this page the picture would have a hole in it: then the colour changes at once.
-                whole.localPositionOf(at, Offset.Zero) to (page.take(at.size) ?: return null)
-            }
-            return Shot(picture, system, probe() ?: return null)
+            return Shot(picture, probe() ?: return null)
         } finally {
             picturing = false
         }
@@ -285,10 +272,7 @@ internal class PageColourSpread(
         try {
             withFrameNanos { }
             withFrameNanos { }
-            val shared = picture(probeLayer)?.pixels() ?: return null
-            systemPages.filter { it.at?.isAttached == true }.fold(shared) { all, page ->
-                all + (page.take(IntSize(PROBE_SIDE, PROBE_SIDE))?.pixels() ?: return null)
-            }
+            picture(probeLayer)?.pixels()
         } finally {
             probing--
         }
@@ -340,17 +324,19 @@ internal class PageColourSpread(
             val open = Path()
             for (i in 0..index) open.addOval(Rect(later[i].at, spreadRadius(later[i].at, size) * later[i].grown.value))
             clipPath(open, ClipOp.Difference) {
-                cover.shot.system.forEach { (at, page) -> drawImage(page, at) }
                 drawImage(cover.shot.picture)
             }
         }
     }
 }
 
-/** The spread of the reader showing [state], and [beside] it another book; null where nothing may move. */
+/**
+ * The spread of the reader showing [state], and [beside] it another book; null where nothing may move,
+ * and where the page is a view of the system's, which cannot be pictured from here: its colour changes at once.
+ */
 @Composable
 internal fun rememberPageColourSpread(state: UiState, beside: UiState?): PageColourSpread? {
-    if (!LocalMotion.current) return null
+    if (!LocalMotion.current || LocalPageTurnsItself.current) return null
     val scope = rememberCoroutineScope()
     val pageLayer = rememberGraphicsLayer()
     val probeLayer = rememberGraphicsLayer()
@@ -390,15 +376,3 @@ internal fun Modifier.colourSpreadsFromTouch(spread: PageColourSpread?): Modifie
 
 /** The pages the colour spreads over, without the menu that lies on them. */
 internal fun Modifier.colourSpreadsHere(spread: PageColourSpread?): Modifier = spread?.pages(this) ?: this
-
-/** A page that is a view of the system's, with [take] to picture it in a given size. */
-@Composable
-fun Modifier.systemPagePicture(take: (IntSize) -> ImageBitmap?): Modifier {
-    val spread = LocalPageColourSpread.current ?: return this
-    val page = remember(spread) { PageColourSpread.SystemPage(take) }
-    DisposableEffect(page) {
-        spread.systemPages += page
-        onDispose { spread.systemPages -= page }
-    }
-    return onGloballyPositioned { page.at = it }
-}
