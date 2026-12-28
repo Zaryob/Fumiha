@@ -35,10 +35,12 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.Motion
+import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
 import kotlin.math.roundToInt
@@ -471,6 +473,19 @@ internal fun Modifier.onShelf(book: DemoBook): Modifier {
  */
 @Composable
 internal fun Modifier.labelOnShelf(id: Int): Modifier = putOnLast(id)
+
+/**
+ * A row of the list. On a book that comes while the shelf is on the screen it fades in and rises;
+ * wherever else a row is shown, it is there with the page from its first frame.
+ */
+@Composable
+internal fun Modifier.appearOnShelf(id: Int, rise: Dp): Modifier {
+    val memory = LocalShelfMemory.current
+    val arrived = remember(memory, id) {
+        Snapshot.withoutReadObservation { memory?.flight }?.change?.labelledLast(id) == true
+    }
+    return if (arrived) appearSoftly(rise) else this
+}
 
 /** What says that book [id] is new: it is put on once the new cover is in its place, growing from [origin]. */
 @Composable

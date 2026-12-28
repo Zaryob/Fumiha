@@ -120,7 +120,6 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
-import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.core.ui.formatOneDecimal
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
 import io.github.zaryob.fumiha.core.ui.tr
@@ -1241,7 +1240,7 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
     val cover = coverSize(46.dp, 64.dp)
     MirroredRow(
         Modifier
-            .appearSoftly(rise = 8.dp)
+            .appearOnShelf(book.id, rise = 8.dp)
             .fillMaxWidth()
             .height(80.dp)
             .background(Paper)
