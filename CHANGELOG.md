@@ -4,6 +4,17 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.5 — 2026-12-28
+
+The library's shelf moves on a colour screen. On e-ink, with "Reduce motion" on, or when the device asks for less motion, it is drawn at once as before.
+
+- When the order or the filter changes, the covers slide to their new places in 440 ms.
+- A book added while the shelf is on screen comes down into its place and the others make room.
+- A removed book leaves the shelf and the others close the gap. "Undo" brings it back to the same place.
+- An empty library shows birds flying in over a rising sun, once, in 2.4 seconds. The buttons take taps from the start. A tablet's empty library has this picture above its card now; on black-and-white e-ink it is drawn in black lines.
+- On black-and-white e-ink the yellow, blue, green and pink highlighter pens each draw a grey of their own on the page, the one shown beside the pen in the pen row. The strokes keep their colours for a colour screen.
+- Changing a zone while a ready-made tap layout is on asks before it replaces a kept layout of one's own. "Cancel" leaves both as they were.
+
 ## v1.3.4 — 2026-12-28
 
 Four things move on a colour screen. On e-ink, with "Reduce motion" on, or when the device asks for less motion, they change at once as before.
