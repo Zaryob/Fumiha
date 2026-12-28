@@ -7,6 +7,11 @@ import io.github.zaryob.fumiha.state.puttingBack
 import io.github.zaryob.fumiha.state.removedBooks
 import io.github.zaryob.fumiha.state.removing
 import io.github.zaryob.fumiha.state.placeOfScreen
+import io.github.zaryob.fumiha.state.BOOK_FINISHED
+import io.github.zaryob.fumiha.state.LastMove
+import io.github.zaryob.fumiha.state.bookEnds
+import io.github.zaryob.fumiha.state.moveOf
+import io.github.zaryob.fumiha.state.onLastPage
 import io.github.zaryob.fumiha.state.BookScreens
 import io.github.zaryob.fumiha.state.epubInkLinesScript
 import io.github.zaryob.fumiha.state.epubInkPlacesScript
@@ -1717,7 +1722,7 @@ internal class ReadingModel(
                 else book(id)?.let { open(it, id) }
             }
             "finish" -> payload.toIntOrNull()?.let(::book)?.let { book ->
-                write { if (book.progress == 100) repository.resetReadingPosition(book) else repository.progress(book, 100) }
+                write { if (book.progress == 100) repository.resetReadingPosition(book) else repository.progress(book, BOOK_FINISHED) }
             }
             "zone" -> {
                 if (closeFloatingBar()) return
@@ -3796,6 +3801,33 @@ internal class ReadingModel(
             "r.prev" to (trail.peekBack()?.page ?: now.page), "r.returnOffer" to 0)
     }
 
+    /** The book finished since it was opened: the library's record of it says so a moment later. */
+    private var finishedBook: String? = null
+
+    /** Marks the open book finished, as the library's own switch does, if [move] is what ends it. */
+    private fun finishBook(move: LastMove, onLastPage: () -> Boolean = ::atBookEnd): Boolean {
+        if (move == LastMove.Elsewhere || document == null) return false
+        val open = readingBook ?: return false
+        val progress = if (finishedBook == open.id) BOOK_FINISHED else (book(state.i("r.book"))?.takeIf { it.id == open.id } ?: open).progress
+        if (!bookEnds(move, onLastPage(), progress)) return false
+        finishedBook = open.id
+        flushPosition()
+        write { repository.progress(open, BOOK_FINISHED) }
+        return true
+    }
+
+    /** Whether the last page of the book is in view. An EPUB's engine knows its screen before the state does. */
+    private fun atBookEnd(): Boolean {
+        val epub = document as? EpubDocument
+        val place = epub?.current
+        if (epub == null || place == null || epub.screenFiles.isEmpty()) return state.onLastPage()
+        if (place.file != epub.screenFiles.last()) return false
+        // A chapter of vertical lines pages itself, and says that its last page is all of it.
+        if (epub.vertical) return place.share == 1.0 || state.onLastPage()
+        val (screen, screens) = epubNavigator?.screensAt(place, vertical = false) ?: return state.onLastPage()
+        return screen == screens - 1
+    }
+
     /** [following] is the voice turning the page, which is reading on and not a jump. */
     private fun navigate(action: String, following: Boolean = false) {
         // The voice moves the page without the shared actions: what is written over the page is put
@@ -3822,6 +3854,7 @@ internal class ReadingModel(
             val navigator = epubNavigator ?: return
             when (command) {
                 "turn" -> {
+                    if (delta > 0 && !following && finishBook(LastMove.Forward)) return
                     // The turn is marked as whoever asked for it, and only when the engine takes it.
                     val (person, voice) = turnMarks(personAsked = !following, taken = true)
                     personMove = person
@@ -3848,6 +3881,8 @@ internal class ReadingModel(
                     if (!moved) {
                         personMove = false
                         voiceMove = false
+                        // The engine alone knows the last pages of a book it lays out page by page.
+                        if (delta > 0 && !following && epub.screenFiles.isEmpty()) finishBook(LastMove.Forward) { true }
                     }
                 }
                 else -> {
@@ -3881,7 +3916,10 @@ internal class ReadingModel(
                 unturned != null -> "jump:$unturned"
                 // A voice reads one page after the other; a hand turns the two that are in view.
                 command == "turn" && state.pdfSpread() -> {
-                    if (delta > 0 && page >= state.document.pages - 1) return
+                    if (delta > 0 && page >= state.document.pages - 1) {
+                        if (!following) finishBook(LastMove.Forward)
+                        return
+                    }
                     "jump:${page + 2 * delta}"
                 }
                 // Two pages of the book beside each other: the last two stay in view together at
@@ -3891,7 +3929,10 @@ internal class ReadingModel(
                 else -> action
             }
             val next = state.reduce(navigation)
-            if (next.i("r.page") == page) return
+            if (next.i("r.page") == page) {
+                if (command == "turn" && delta > 0 && !following) finishBook(LastMove.Forward)
+                return
+            }
             if (jumping) leavePlace(seeking = seeking)
             val lastColumnIndex = (pdfRegionCount(shownPdf?.frame) - 1).coerceAtLeast(0)
             state = next.update(
@@ -3916,7 +3957,10 @@ internal class ReadingModel(
                 "jump:$resolvedPage"
             } else if (unturned != null) "jump:$unturned" else action
             val next = state.reduce(navigation)
-            if (next.i("r.page") == page) return
+            if (next.i("r.page") == page) {
+                if (command == "turn" && delta > 0 && !following) finishBook(LastMove.Forward)
+                return
+            }
             if (jumping) leavePlace(seeking = seeking)
             state = next.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"),
                 "r.returnOffer" to returnOffer(turned = command == "turn" && !following))
@@ -6104,6 +6148,7 @@ internal class ReadingModel(
                     makingAhead?.cancel()
                     source.cancel()
                     if (!spoke) report(app.getString(R.string.tools_no_readable_text))
+                    else if (run == narrationRun) finishBook(LastMove.VoiceEnded)
                 }
             } catch (_: TimeoutCancellationException) {
                 report(app.getString(R.string.tools_speech_error))
@@ -7282,7 +7327,9 @@ internal class ReadingModel(
 
     private fun reduce(action: String) {
         val before = state
-        state = state.reduce(action)
+        val next = before.reduce(action)
+        finishBook(before.moveOf(action, next))
+        state = next
         // Saving the profile, a new photo or a removed one is a whole-profile write for the sync;
         // the time is taken here, where the wall clock lives, not in the shared reducer.
         if (action == "profileSave") state = state.update("profile.updatedAt" to System.currentTimeMillis())
@@ -8406,7 +8453,7 @@ internal class ReadingModel(
 
     private fun savePosition(location: String, progress: Int) {
         currentLocation = location
-        // A visible position never completes a book. The catalog has a separate mark-as-finished action.
+        // A visible position never completes a book: going on from its last page does, or the catalog's own action.
         val position = ReadingPosition(location, progress.coerceIn(1, 99))
         if (position == pendingPosition || (pendingPosition == null && position == queuedPosition)) return
         pendingPosition = position.takeUnless { it == queuedPosition }
@@ -8551,6 +8598,7 @@ internal class ReadingModel(
         state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null, "r.removed" to null)
         closeComparison()
         finishReadingSession()
+        finishedBook = null
         stopSpeech()
         keepOpenNote()
         flushReaderEdits()

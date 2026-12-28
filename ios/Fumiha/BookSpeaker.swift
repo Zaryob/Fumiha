@@ -80,6 +80,8 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     var changed: () -> Void = {}
     var focus: (Int, PageWords, NSRange?) -> Void = { _, _, _ in }
     var failed: (String) -> Void = { _ in }
+    /// The voice has gone on past the last words of the book.
+    var readToEnd: () -> Void = {}
 
     init(
         defaults: UserDefaults = .standard,
@@ -211,8 +213,10 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                     }
                     target += backwards ? -1 : 1
                 }
+                let atEnd = sessionActive && !backwards
                 if !sessionActive { failed(String(localized: "No readable text was found.")) }
                 stop()
+                if atEnd { readToEnd() }
             } catch {
                 guard !Task.isCancelled else { return }
                 stop()

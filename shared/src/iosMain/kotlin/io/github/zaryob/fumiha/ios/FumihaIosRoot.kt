@@ -1199,6 +1199,8 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
                 val page = state.i("r.page")
                 val target = (page + 2 * delta).coerceIn(1, (state.document.pages - 1).coerceAtLeast(1))
                 if (target != page) performAction("jump:$target")
+                // Past the last two pages the platform is asked, which keeps the books.
+                else if (delta > 0) platform.handleAction("pastLastPage", state)
                 return
             }
         }

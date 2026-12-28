@@ -267,7 +267,8 @@ final class CatalogDatabase: @unchecked Sendable {
         try queue.sync {
             try transaction {
                 let clampedPage = max(1, min(book.page, max(1, book.pages)))
-                let computedProgress = book.progress ?? Self.progressForPage(clampedPage, total: book.pages)
+                // A page that is only reached finishes no book.
+                let computedProgress = book.progress ?? min(99, Self.progressForPage(clampedPage, total: book.pages))
                 let openedMs = Int64((book.lastOpened.timeIntervalSince1970 * 1000.0).rounded())
 
                 try execute(
@@ -443,6 +444,10 @@ final class CatalogDatabase: @unchecked Sendable {
                 )
             }
         }
+    }
+
+    func markFinished(bookId: String) throws {
+        try queue.sync { try execute("UPDATE books SET progress = 100 WHERE id = ?", bindings: [.text(bookId)]) }
     }
 
     func resetReadingPosition(bookId: String) throws {

@@ -306,6 +306,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         speaker.changed = { [weak self] in self?.syncSpeech() }
         speaker.failed = { [weak self] in self?.showMessage($0) }
+        speaker.readToEnd = { [weak self] in self?.finishBook(.voiceended) }
         speaker.focus = { [weak self] page, words, range in self?.showSentence(page, words: words, range: range) }
         FumihaIosRootKt.finishSweepsWith { [weak self] in self?.activeHostView?.finishSweeps() }
         // Unlocking the device, or coming back to the app, takes the reader up again.
@@ -2107,6 +2108,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
+        case "finish":
+            guard let uiId = Int32(payload), let book = bookById[uiId] else { return true }
+            do {
+                let database = try store.database()
+                if book.progress == Int(BookFinishKt.BOOK_FINISHED) {
+                    try database.resetReadingPosition(bookId: book.id)
+                } else {
+                    try database.markFinished(bookId: book.id)
+                }
+            } catch {
+                showMessage(error.localizedDescription)
+            }
+            refreshCatalog()
+            return true
+
         case "catalog":
             return handleCatalogAction(payload: payload, state: state)
 
@@ -2988,6 +3004,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
+        case "pastLastPage":
+            finishBook(.forward)
+            return true
+
         case "turn":
             let handled = turningPage(by: Int32(payload) ?? 0, state: state) { performTurn(action: action, payload: payload, state: state) }
             // Each page the reader turns brings the foot line's offer of the way back one nearer its end.
@@ -3058,6 +3078,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             rememberPageRegions()
             persistCurrentBookPosition(from: state)
+            finishBook(state.moveOf(action: action, next: state.reduce(action: action)))
             controller.reduceAction(action: action)
             keepTabs()
             let nextState = controller.currentState()
@@ -3101,7 +3122,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if state.pdfSpread(), activePdfDocument != nil {
             let page = Int(state.i(path: "r.page", default: 1))
             let count = Int(state.document.pages)
-            if delta > 0 && page + 1 >= count { return true }
+            if delta > 0 && page + 1 >= count {
+                finishBook(.forward)
+                return true
+            }
             controller.reduceAction(action: "jump:\(max(1, min(count, page + 2 * Int(delta))))")
             persistAndSyncReaderState()
             return true
@@ -3111,9 +3135,30 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
         }
         controller.reduceAction(action: action)
+        if delta > 0, controller.currentState().i(path: "r.page", default: 1) == state.i(path: "r.page", default: 1) {
+            finishBook(.forward)
+        }
         currentRegionIndex = 0
         if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
         persistAndSyncReaderState()
+        return true
+    }
+
+    /// Marks the open book finished, as the library's own switch does, if `move` is what ends it.
+    @discardableResult
+    private func finishBook(_ move: LastMove) -> Bool {
+        guard activeOpenedDocument != nil, let book = bookById[activeBookUiId],
+              BookFinishKt.bookEnds(move: move, onLastPage: controller.currentState().onLastPage(),
+                                    progress: book.progress.map { KotlinInt(value: Int32($0)) }) else { return false }
+        do {
+            try store.database().markFinished(bookId: book.id)
+        } catch {
+            showMessage(error.localizedDescription)
+            return false
+        }
+        bookById[activeBookUiId]?.progress = Int(BookFinishKt.BOOK_FINISHED)
+        // Of two books side by side the first reader keeps the library.
+        (besideOf ?? self).refreshCatalog()
         return true
     }
 
@@ -3217,7 +3262,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         book.lastOpened = Date()
         // The book record takes the opening percent, the same number the menu shows; a page share
         // would read differently for a flowing chapter with several screens.
-        book.progress = opening.percent
+        book.progress = Self.keptProgress(of: book, reached: opening.percent)
         bookById[uiId] = book
         try? store.save(book, before: kept)
         startReadingSession(for: book.id)
@@ -5731,6 +5776,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return ReadingPosition(page: page, pages: pages, screen: screen, screens: grid, isFlowing: true, positions: positions)
     }
 
+    private static func keptProgress(of book: Book, reached: Int) -> Int {
+        Int(BookFinishKt.keptProgress(kept: book.progress.map { KotlinInt(value: Int32($0)) }, reached: Int32(reached)))
+    }
+
     private func saveBookPosition(page: Int, progress: Int, state: UiState) {
         let uiId = state.i(path: "r.book", default: 0)
         guard uiId > 0, var book = bookById[uiId] else { return }
@@ -5753,7 +5802,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             translateCurrentPage(allowDownload: false)
         }
         book.page = page
-        book.progress = progress
+        book.progress = Self.keptProgress(of: book, reached: progress)
         book.lastOpened = Date()
         bookById[uiId] = book
         visitedPagesByBook[book.id, default: []].insert(page)

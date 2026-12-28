@@ -12,6 +12,7 @@ import io.github.zaryob.fumiha.core.ui.PageCurl
 import io.github.zaryob.fumiha.core.ui.PageCurlHost
 import io.github.zaryob.fumiha.core.ui.rememberPageCurl
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.onLastPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,6 +51,7 @@ internal fun rememberReaderCurl(state: UiState, fixed: Boolean, penOut: Boolean)
             turn = { delta -> dispatch("turn:$delta") },
             undo = { page, delta -> dispatch("unturn:${page - now.i("r.turns")}:$delta") },
             drawn = { pageDrawn(fixed) { now } },
+            ends = { delta -> delta > 0 && now.onLastPage() },
         )
     }
     val on = state.catalog != null && !LocalPageTurnsItself.current && state.s("r.turnAnim", "none") == "curl"

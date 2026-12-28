@@ -60,6 +60,8 @@ class PageCurlHost(
     val undo: (page: Int, delta: Int) -> Unit,
     /** Comes back once the page now asked for is drawn; false when the book had no such page. */
     val drawn: suspend () -> Boolean,
+    /** Whether the book has no page to turn to by [delta]: what the turn then means waits until the finger has lifted. */
+    val ends: (delta: Int) -> Boolean = { false },
 )
 
 /**
@@ -133,7 +135,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
             if (grip !== held) return@launch
             when {
                 // Nothing can be shown of it moving: the book turns when the finger lifts.
-                picture == null -> {
+                picture == null || host.ends(delta) -> {
                     if (held.released.await()) {
                         if (grip === held) grip = null
                         host.turn(delta)
