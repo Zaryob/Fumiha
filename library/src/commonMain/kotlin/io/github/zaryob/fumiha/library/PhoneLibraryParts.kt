@@ -72,6 +72,7 @@ import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
@@ -79,7 +80,10 @@ import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.pressTone
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlin.math.ceil
 
@@ -391,21 +395,23 @@ internal fun phoneHomeWays(chosen: String): List<PhoneHomeWay> {
 /** The bar along a phone's foot. */
 @Composable
 internal fun PhoneHomeBar(chosen: String) {
-    MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).height(64.dp).testTag("phone-home-bar")) {
-        phoneHomeWays(chosen).forEach { PhoneHomeTab(it.icon, it.label, it.chosen, it.onTouch) }
+    val ways = phoneHomeWays(chosen)
+    val mark = rememberSlidingMark(ways.firstOrNull { it.chosen }?.icon)
+    MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).height(64.dp).slidingMarkRow(mark).testTag("phone-home-bar")) {
+        ways.forEach { PhoneHomeTab(mark, it.icon, it.label, it.chosen, it.onTouch) }
     }
 }
 
 @Composable
-private fun RowScope.PhoneHomeTab(icon: String, label: String, chosen: Boolean, onClick: () -> Unit) {
+private fun RowScope.PhoneHomeTab(mark: SlidingMark, icon: String, label: String, chosen: Boolean, onClick: () -> Unit) {
     val line = Accent
     Column(
         Modifier.weight(1f).fillMaxHeight()
             .semantics { selected = chosen }
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = onClick)
-            .then(if (chosen) Modifier.drawBehind {
+            .slidingMark(mark, icon, chosen) {
                 drawRect(line, Offset(16.dp.toPx(), 0f), Size(size.width - 32.dp.toPx(), 4.dp.toPx()))
-            } else Modifier),
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {

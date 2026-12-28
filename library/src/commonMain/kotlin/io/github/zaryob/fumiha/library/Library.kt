@@ -134,12 +134,16 @@ import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -241,13 +245,14 @@ private fun HomeTopBar(state: UiState, screen: String) {
         horizontalArrangement = Arrangement.spacedBy(if (phone) 2.dp else 16.dp),
     ) {
         if (!phone) LibraryText("Fumiha", size = 21, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
+        val mark = rememberSlidingMark(screen)
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()).slidingMarkRow(mark),
             horizontalArrangement = Arrangement.spacedBy(if (iconsOnly) 6.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CollectionTab(stringResource(Res.string.lib_rail_library), screen == "library", "lib")
-            CollectionTab(stringResource(Res.string.lib_home_notebooks), screen == "notes", "notesIndex")
+            CollectionTab(stringResource(Res.string.lib_rail_library), screen == "library", "lib", mark, "library")
+            CollectionTab(stringResource(Res.string.lib_home_notebooks), screen == "notes", "notesIndex", mark, "notes")
         }
         if (!live || state.books.isNotEmpty()) {
             HomeWordAction("Ara", "go:search", icon = "search", asIcon = iconsOnly)
@@ -993,7 +998,7 @@ private fun HomeMoreAction(
 }
 
 @Composable
-private fun CollectionTab(label: String, selected: Boolean, action: String) {
+private fun CollectionTab(label: String, selected: Boolean, action: String, mark: SlidingMark, key: String) {
     Box(
         Modifier
             .widthIn(min = 48.dp)
@@ -1007,10 +1012,9 @@ private fun CollectionTab(label: String, selected: Boolean, action: String) {
         val thick = chosenLine(2.dp)
         LibraryText(
             label,
-            modifier = if (selected) Modifier.drawBehind {
-                val h = thick.toPx()
-                drawRect(line, Offset(0f, size.height + 5.dp.toPx()), Size(size.width, h))
-            } else Modifier,
+            modifier = Modifier.slidingMark(mark, key, selected) {
+                drawRect(line, Offset(0f, size.height + 5.dp.toPx()), Size(size.width, thick.toPx()))
+            },
             // Large type on a phone is held at a third more than usual here, so both names fit the bar.
             size = if (LocalDensity.current.fontScale > 1.3f && LocalWindowLayout.current.isPhoneWidth) (15 * 1.3f / LocalDensity.current.fontScale).toInt().coerceAtLeast(9) else 15,
             bold = selected,

@@ -48,13 +48,17 @@ import io.github.zaryob.fumiha.core.ui.LocalScreenEdges
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.pressTone
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
@@ -85,6 +89,8 @@ internal fun homeBarEdge(): Alignment = if (LocalLeftHand.current) Alignment.Cen
 @Composable
 internal fun PhoneSideHomeBar(chosen: String, modifier: Modifier = Modifier) {
     val onLeft = LocalLeftHand.current
+    val ways = phoneHomeWays(chosen)
+    val mark = rememberSlidingMark(ways.firstOrNull { it.chosen }?.icon)
     Column(
         modifier.fillMaxHeight().width(PhoneSideHomeBarWidth).drawBehind {
             val reach = 24.dp.toPx()
@@ -98,17 +104,20 @@ internal fun PhoneSideHomeBar(chosen: String, modifier: Modifier = Modifier) {
                 drawRect(Brush.horizontalGradient(shade, startX = -reach, endX = 0f), Offset(-reach, 0f), Size(reach, size.height))
                 drawRect(Color(0x1415171C), Offset(-hair, 0f), Size(hair, size.height))
             }
-        }.intoEdges(Paper).background(Paper).testTag("phone-home-bar"),
-    ) { phoneHomeWays(chosen).forEach { PhoneSideHomeTab(it) } }
+        }.intoEdges(Paper).background(Paper).slidingMarkRow(mark).testTag("phone-home-bar"),
+    ) { ways.forEach { PhoneSideHomeTab(mark, it) } }
 }
 
 @Composable
-private fun ColumnScope.PhoneSideHomeTab(way: PhoneHomeWay) {
+private fun ColumnScope.PhoneSideHomeTab(mark: SlidingMark, way: PhoneHomeWay) {
     val line = Accent
     val chosen = way.chosen
     Column(
         Modifier.weight(1f).fillMaxWidth().semantics { selected = chosen }
-            .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, size = Size(4.dp.toPx(), size.height)) } else Modifier)
+            .slidingMark(mark, way.icon, chosen) {
+                drawRect(paleCloth(line))
+                drawRect(line, size = Size(4.dp.toPx(), size.height))
+            }
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Tab, onClick = way.onTouch),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
