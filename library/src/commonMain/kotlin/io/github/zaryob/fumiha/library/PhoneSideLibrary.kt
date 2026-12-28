@@ -223,7 +223,7 @@ internal fun PhoneSideNow(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-            BookCover(book, color, with(BookOpening) { Modifier.size(coverWidth.dp, coverHeight.dp).coverPlace(book.id, spot) })
+            BookCover(book, color, with(BookOpening) { Modifier.size(coverWidth.dp, coverHeight.dp).coverPlace(book.id, spot, cloth.color) })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PhoneLibText(book.t, title, title + 3, FontWeight.ExtraBold, color = cloth.words, maxLines = 4, spacing = -0.3)
                 if (book.a.isNotBlank()) PhoneLibText(book.a, 14, 18, FontWeight.Medium, color = cloth.words, maxLines = 2)

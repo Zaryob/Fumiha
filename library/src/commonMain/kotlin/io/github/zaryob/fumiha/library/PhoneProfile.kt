@@ -56,6 +56,7 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.risenEdge
@@ -156,7 +157,7 @@ private fun UiState.dailyGoal(): Int = i("opt.goal", DAILY_GOAL_DEFAULT).coerceI
 private fun PhoneProfileBook(state: UiState) {
     val written = state.s("profile.current")
     val book = state.recent.firstOrNull().takeIf { written.isBlank() }
-    if (book != null) PhoneBookRow(state, book, 40, action = "open:${book.id}")
+    if (book != null) PhoneBookRow(state, book, 40, opens = true)
     else PhoneText(written.ifBlank { stringResource(Res.string.lib_profile_no_book) }, 16f, 21f,
         Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 4.dp, bottom = 16.dp),
         if (written.isBlank()) FontWeight.Medium else FontWeight.ExtraBold)
@@ -164,18 +165,19 @@ private fun PhoneProfileBook(state: UiState) {
 
 /** A book as a row: its small cover, its name and its writer, and what is said of it at the end. */
 @Composable
-private fun PhoneBookRow(state: UiState, book: DemoBook, cover: Int, action: String? = null, value: String = "") = MirroredRow(
-    Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).then(if (action != null) Modifier.action(action) else Modifier)
+private fun PhoneBookRow(state: UiState, book: DemoBook, cover: Int, opens: Boolean = false, value: String = "") = MirroredRow(
+    Modifier.fillMaxWidth().bottomRule(1.dp, Hairline)
+        .then(if (opens) Modifier.clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = phoneOpening(book, state.color, "profile")) else Modifier)
         .padding(start = PhoneSide, end = PhoneSide, top = 8.dp, bottom = 11.dp),
     horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
-    BookCover(book, state.color, Modifier.size(width = cover.dp, height = (cover * 1.41f).dp), tiny = true, padding = 3.dp)
+    BookCover(book, state.color, with(BookOpening) { Modifier.size(width = cover.dp, height = (cover * 1.41f).dp).coverPlace(book.id, if (opens) "profile" else "stats") }, tiny = true, padding = 3.dp)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         PhoneText(book.t, 16f, 21f, weight = FontWeight.ExtraBold, maxLines = 2, spacing = -0.19f)
         if (book.a.isNotBlank()) PhoneText(book.a, 13f, 18f, maxLines = 1)
     }
     if (value.isNotEmpty()) PhoneText(value, 15f, 18f, maxLines = 1)
-    if (action != null) PhoneText("›", 18f, 18f, weight = FontWeight.Medium)
+    if (opens) PhoneText("›", 18f, 18f, weight = FontWeight.Medium)
 }
 
 /** The profile being changed. The cross leaves it as it was; the bar at the foot keeps what was written. */

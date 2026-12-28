@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -162,7 +163,8 @@ fun PrototypeLibrary(
     supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
     CompositionLocalProvider(LocalCloth provides libraryMarks(state)) {
-    Box(modifier) {
+    // A notebook is written on, and no book opens from its page: its drawing is not kept.
+    Box(if (state.s("screen") == "notes") modifier else modifier.keptForOpening()) {
     MessageTimeout(state.s("msg"))
     MessageTimeout(state.s("dictionaryImportStatus"), "dictionaryMessageOver")
     FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
@@ -833,7 +835,7 @@ private fun HeroContinueCard(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookCover(now, color, with(BookOpening) { Modifier.size(cover).coverPlace(now.id, spot) }, tiny = compact, padding = 6.dp)
+        BookCover(now, color, with(BookOpening) { Modifier.size(cover).coverPlace(now.id, spot, ground = cloth.color) }, tiny = compact, padding = 6.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             LibraryText(tr("Okumaya devam et"), size = 13, color = words, maxLines = 1)
             LibraryText(now.t, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = words)
@@ -1278,20 +1280,31 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
 internal fun Modifier.fadedIf(elsewhere: Boolean): Modifier = if (elsewhere) alpha(0.5f) else this
 
 @Composable
-internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp) {
+internal fun BookCover(
+    book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp,
+    /** The cover alone, without the pages and the shadow under it. */
+    bare: Boolean = false,
+    /** Its picture where that is already at hand, shown until it is loaded. */
+    picture: ImageBitmap? = null,
+) {
     val covers = LocalCatalogCovers.current
     val image = if (covers == null) null else key(book.id) {
-        val cover by produceState<ImageBitmap?>(null, covers.revision, book.filename) {
+        val cover by produceState(picture, covers.revision, book.filename) {
             value = covers.load(book.id)
             // The book's colour is taken from its cover as soon as the cover is there.
             learnBookCloth(book.id, value)
         }
         cover
     }
+    val depth = if (bare) Modifier else Modifier.coverDepth()
     image?.let { img ->
+        DisposableEffect(book.id, img) {
+            BookOpening.pictures[book.id] = img
+            onDispose { if (BookOpening.pictures[book.id] === img) BookOpening.pictures.remove(book.id) }
+        }
         Box(
             modifier
-                .coverDepth().background(PaperLift)
+                .then(depth).background(PaperLift)
                 .clipToBounds()
                 .clearAndSetSemantics { },
         ) {
@@ -1301,7 +1314,7 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
     }
     // A book without a cover is bound in plain dark cloth, with its name written on it.
     Column(
-        modifier.coverDepth().background(ClothCoal.onThisScreen().color).clipToBounds().clearAndSetSemantics { }
+        modifier.then(depth).background(ClothCoal.onThisScreen().color).clipToBounds().clearAndSetSemantics { }
             .padding(start = if (tiny) padding else padding + 4.dp, end = padding, top = padding, bottom = padding),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

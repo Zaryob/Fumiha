@@ -33,7 +33,7 @@ object Motion {
     const val SHORT = 200
     /** A sheet or a page sliding in. */
     const val MEDIUM = 300
-    /** Something that crosses the screen, like a book opening from its cover. */
+    /** Something that crosses the screen, like a page rolled over. */
     const val LONG = 450
 
     /** For something that moves from one place to another on the screen. */

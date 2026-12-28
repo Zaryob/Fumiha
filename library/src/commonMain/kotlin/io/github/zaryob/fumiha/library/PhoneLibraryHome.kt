@@ -326,7 +326,7 @@ internal fun PhoneNow(book: DemoBook, color: Boolean, place: String, open: Strin
             .padding(start = 20.dp, top = 20.dp, end = 8.dp, bottom = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        BookCover(book, color, with(BookOpening) { Modifier.size(104.dp, 146.dp).coverPlace(book.id, spot) })
+        BookCover(book, color, with(BookOpening) { Modifier.size(104.dp, 146.dp).coverPlace(book.id, spot, cloth.color) })
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
             MirroredRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

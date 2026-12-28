@@ -1951,7 +1951,7 @@ private fun FumihaIosAppRoot(
                 }
                 // Until its first page is drawn a flowing book is an empty sheet: its cover stands there with the way out.
                 if (awaited) io.github.zaryob.fumiha.reader.OpeningScreen(state, Modifier.consumeBackgroundTaps())
-                io.github.zaryob.fumiha.library.BookOpeningOverlay()
+                io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
                 io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                 io.github.zaryob.fumiha.library.SyncOfferDialog(state, controller.syncOfferGate)
                 front.voices?.let {

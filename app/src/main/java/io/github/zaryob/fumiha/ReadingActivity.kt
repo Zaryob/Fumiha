@@ -815,7 +815,7 @@ class ReadingActivity : FragmentActivity() {
                             }
                         }
                         io.github.zaryob.fumiha.reader.HeldPageOverlay(primary.state, primary.heldPage) { primary.heldPage = null }
-                        io.github.zaryob.fumiha.library.BookOpeningOverlay()
+                        io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                         io.github.zaryob.fumiha.library.SyncOfferDialog(state, primary.syncOfferGate)
                         val dragQuote = primary.activeScrapDragQuote()
@@ -2199,7 +2199,10 @@ class ReadingActivity : FragmentActivity() {
                             state = state,
                             typeface = pdfTypeface,
                             dispatch = dispatch,
-                            onPageDisplayed = { onDisplayPage(document, state.i("r.page").toString()) },
+                            onPageDisplayed = {
+                                BookOpening.pageShown(state.i("r.book"))
+                                onDisplayPage(document, state.i("r.page").toString())
+                            },
                             modifier = modifier,
                         )
                     else -> PdfPage(model, dispatch, document, state, modifier)
@@ -2216,6 +2219,7 @@ class ReadingActivity : FragmentActivity() {
                     onMetrics = model::onPagedTextMetrics,
                     onPageDisplayed = { doc, pg, offset ->
                         model.onPagedTextShown(doc, pg, offset)
+                        BookOpening.pageShown(state.i("r.book"))
                         onDisplayPage(doc, pg.toString())
                     },
                     modifier = modifier,
@@ -2242,6 +2246,7 @@ class ReadingActivity : FragmentActivity() {
                     val last = pages?.facing?.page ?: viewport.page
                     if (pages != null && model.onPdfPageRendered(document, viewport, pages.first, last)) {
                         value = pages
+                        BookOpening.pageShown(state.i("r.book"))
                         onDisplayPage(document, viewport.page.toString())
                     }
                 } catch (error: CancellationException) {
