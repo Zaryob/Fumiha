@@ -138,6 +138,8 @@ final class BookStore: @unchecked Sendable {
     let root: URL
     private let lock = NSLock()
     private var cachedDatabase: CatalogDatabase?
+    /// Held while the list of removed books changes: a book added again meanwhile must not be deleted.
+    private let removalLock = NSLock()
 
     init(root: URL = URL.applicationSupportDirectory.appending(path: "Books", directoryHint: .isDirectory)) {
         self.root = root
@@ -185,7 +187,8 @@ final class BookStore: @unchecked Sendable {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let db = try database()
         try migrateLegacyBookJsonIfNeeded(using: db)
-        return try db.books()
+        let removed = Set(removedBooks())
+        return try db.books().filter { !removed.contains($0.id) }
     }
 
     /// See [CatalogDatabase.saveBookState] for [before].
@@ -193,9 +196,60 @@ final class BookStore: @unchecked Sendable {
         try database().saveBookState(book, before: before)
     }
 
-    func remove(_ book: Book) throws {
-        try database().removeBook(id: book.id)
-        let dir = root.appending(path: book.id)
+    // MARK: - Removal that can be taken back
+
+    private func removedURL() -> URL { root.appending(path: "removed.json") }
+
+    /// The books out of the library that can still be put back. Only this list says so: the books, their
+    /// marks and their files are as they were, and [finishRemovals] deletes them. The list is on disk, so
+    /// that an app closed meanwhile takes the removal up again when it next starts.
+    func removedBooks() -> [String] {
+        (try? Data(contentsOf: removedURL())).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+    }
+
+    private func keepRemoved(_ ids: [String]) throws {
+        if !ids.isEmpty {
+            try JSONEncoder().encode(ids).write(to: removedURL(), options: .atomic)
+        } else if FileManager.default.fileExists(atPath: removedURL().path) {
+            try FileManager.default.removeItem(at: removedURL())
+        }
+    }
+
+    /// Takes books out of the library and keeps all there is of them, until [putBack] or [finishRemovals].
+    func setAside(_ ids: [String]) throws {
+        try removalLock.withLock {
+            let before = removedBooks()
+            try keepRemoved(before + ids.filter { !before.contains($0) })
+        }
+    }
+
+    func putBack(_ ids: [String]) throws {
+        try removalLock.withLock {
+            let before = removedBooks()
+            guard before.contains(where: ids.contains) else { return }
+            try keepRemoved(before.filter { !ids.contains($0) })
+        }
+    }
+
+    /// Deletes for good the books that were set aside. A book leaves the list only once it is wholly gone,
+    /// so one cut short or refused is deleted the next time.
+    func finishRemovals() {
+        removalLock.withLock {
+            let ids = removedBooks()
+            guard !ids.isEmpty else { return }
+            let left = ids.filter { id in
+                do { try erase(id) } catch { return true }
+                return false
+            }
+            try? keepRemoved(left)
+        }
+    }
+
+    func remove(_ book: Book) throws { try erase(book.id) }
+
+    private func erase(_ id: String) throws {
+        try database().removeBook(id: id)
+        let dir = root.appending(path: id)
         if FileManager.default.fileExists(atPath: dir.path) {
             try FileManager.default.removeItem(at: dir)
         }
@@ -426,6 +480,8 @@ final class BookStore: @unchecked Sendable {
         // A renamed book should reopen with its place, shelf, and bookmarks intact.
         let id = try fingerprint(copy)
         let destination = root.appending(path: id, directoryHint: .isDirectory)
+        // Added again just after it was removed, a book stays.
+        try putBack([id])
         if let existing = try db.book(id: id), files.fileExists(atPath: bookFile(existing).path) {
             return existing
         }

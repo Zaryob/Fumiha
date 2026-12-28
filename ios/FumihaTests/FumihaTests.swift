@@ -4473,6 +4473,166 @@ final class FumihaTests: XCTestCase {
         XCTAssertTrue(try db.studyEntries(notebookId: "nb-keep").contains { $0.bookId == book.id })
     }
 
+    /// A book with a mark, a note, ink, a bookmark and a place, as the tests of its removal need it.
+    @MainActor
+    private func bookWithMarks(_ name: String) async throws -> Fumiha.Book {
+        var book = try await store.importPDF(from: makeSamplePDF(named: "\(name).pdf", pageCount: 3, title: name, author: nil))
+        book.page = 2
+        book.bookmarks = [1, 3]
+        try store.save(book)
+        let db = try store.database()
+        try db.saveReaderAttachment(bookId: book.id, kind: "ink", slot: "1", payload: "[]")
+        try db.saveAnnotation(CatalogAnnotationRecord(id: "mark-\(name)", fields: [
+            "page": NSNumber(value: 1), "text": "a sentence", "style": "highlight", "note": "a thought",
+        ]), bookId: book.id)
+        return book
+    }
+
+    @MainActor
+    private func assertWhole(_ book: Fumiha.Book, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let db = try store.database()
+        let kept = try await store.books().first { $0.id == book.id }
+        XCTAssertEqual(kept?.page, 2, file: file, line: line)
+        XCTAssertEqual(kept?.bookmarks, [1, 3], file: file, line: line)
+        XCTAssertEqual(try db.readerAttachments(bookId: book.id, kind: "ink").count, 1, file: file, line: line)
+        XCTAssertEqual(try db.annotations(bookId: book.id).count, 1, file: file, line: line)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.bookFile(book).path), file: file, line: line)
+    }
+
+    @MainActor
+    private func assertGone(_ book: Fumiha.Book, file: StaticString = #filePath, line: UInt = #line) throws {
+        let db = try store.database()
+        XCTAssertNil(try db.book(id: book.id), file: file, line: line)
+        XCTAssertTrue(try db.readerAttachments(bookId: book.id, kind: "ink").isEmpty, file: file, line: line)
+        XCTAssertTrue(try db.annotations(bookId: book.id).isEmpty, file: file, line: line)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.root.appending(path: book.id).path), file: file, line: line)
+        XCTAssertFalse(store.removedBooks().contains(book.id), file: file, line: line)
+    }
+
+    @MainActor
+    private func waitForBooks(_ count: Int, in controller: FumihaIosController) async throws {
+        for _ in 0..<150 where controller.currentState().books.count != count {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(controller.currentState().books.count, count)
+    }
+
+    @MainActor
+    func testARemovedBookComesBackWithAllThatWasInIt() async throws {
+        let book = try await bookWithMarks("Undo")
+        let bridge = FumihaIosBridge(store: store)
+        let controller = bridge.controller
+        try await waitForBooks(1, in: controller)
+        controller.dispatch(action: "info:\(try XCTUnwrap(controller.currentState().books.first?.id))")
+        controller.dispatch(action: "catalog:remove")
+        // Touched twice, it is removed once and can still come back.
+        controller.dispatch(action: "catalog:remove")
+        XCTAssertEqual(controller.currentState().s(path: "sheet", default: ""), "")
+        XCTAssertEqual(controller.currentState().removedBooks()?.title, "Undo")
+        try await waitForBooks(0, in: controller)
+        let hidden = try await store.books()
+        XCTAssertTrue(hidden.isEmpty)
+
+        controller.dispatch(action: "catalog:putBack")
+        try await waitForBooks(1, in: controller)
+        XCTAssertNil(controller.currentState().removedBooks())
+        XCTAssertTrue(store.removedBooks().isEmpty)
+        try await assertWhole(book)
+        // Nothing is left that would delete it later.
+        store.finishRemovals()
+        try await assertWhole(book)
+    }
+
+    @MainActor
+    func testARemovedBookIsDeletedOnceTheOfferHasGone() async throws {
+        let book = try await bookWithMarks("Late")
+        let bridge = FumihaIosBridge(store: store)
+        bridge.removedBooksStay = .milliseconds(200)
+        let controller = bridge.controller
+        try await waitForBooks(1, in: controller)
+        controller.dispatch(action: "set:lib.book:\(try XCTUnwrap(controller.currentState().books.first?.id))")
+        controller.dispatch(action: "catalog:remove")
+        XCTAssertNotNil(try store.database().book(id: book.id))
+        for _ in 0..<150 where controller.currentState().removedBooks() != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(controller.currentState().removedBooks())
+        try assertGone(book)
+        controller.dispatch(action: "catalog:putBack")
+        try assertGone(book)
+    }
+
+    @MainActor
+    func testAnAppClosedWhileTheOfferStandsFinishesTheRemovalWhenItStarts() async throws {
+        let book = try await bookWithMarks("Closed")
+        let other = try await bookWithMarks("Stays")
+        try store.setAside([book.id])
+        try await assertWhole(other)
+        // The next start opens the same folder anew.
+        store = BookStore(root: store.root)
+        let bridge = FumihaIosBridge(store: store)
+        try assertGone(book)
+        try await waitForBooks(1, in: bridge.controller)
+        try await assertWhole(other)
+    }
+
+    /// An app closed between the record and the file: what is left of the book goes at the next start.
+    @MainActor
+    func testARemovalCutShortIsFinished() async throws {
+        let book = try await bookWithMarks("Half")
+        try store.setAside([book.id])
+        try store.database().removeBook(id: book.id)
+        store = BookStore(root: store.root)
+        store.finishRemovals()
+        try assertGone(book)
+    }
+
+    @MainActor
+    func testSeveralBooksRemovedTogetherComeBackTogether() async throws {
+        let books = [try await bookWithMarks("One"), try await bookWithMarks("Two"), try await bookWithMarks("Three")]
+        let bridge = FumihaIosBridge(store: store)
+        let controller = bridge.controller
+        try await waitForBooks(3, in: controller)
+        controller.dispatch(action: "select")
+        for shown in controller.currentState().books where shown.t != "Three" {
+            controller.dispatch(action: "book:\(shown.id)")
+        }
+        controller.dispatch(action: "catalog:remove")
+        XCTAssertFalse(controller.currentState().b(path: "lib.select", default: true))
+        XCTAssertEqual(controller.currentState().removedBooks()?.ids.count, 2)
+        try await waitForBooks(1, in: controller)
+        controller.dispatch(action: "catalog:putBack")
+        try await waitForBooks(3, in: controller)
+        for book in books { try await assertWhole(book) }
+    }
+
+    @MainActor
+    func testAnotherRemovalEndsTheOfferOfTheOneBefore() async throws {
+        let first = try await bookWithMarks("First")
+        let second = try await bookWithMarks("Second")
+        let bridge = FumihaIosBridge(store: store)
+        let controller = bridge.controller
+        try await waitForBooks(2, in: controller)
+        for title in ["First", "Second"] {
+            let id = try XCTUnwrap(controller.currentState().books.first { $0.t == title }?.id)
+            controller.dispatch(action: "set:lib.book:\(id)")
+            controller.dispatch(action: "catalog:remove")
+        }
+        try assertGone(first)
+        controller.dispatch(action: "catalog:putBack")
+        try await waitForBooks(1, in: controller)
+        try await assertWhole(second)
+    }
+
+    @MainActor
+    func testABookAddedAgainAfterItsRemovalIsNotDeleted() async throws {
+        let book = try await bookWithMarks("Again")
+        try store.setAside([book.id])
+        _ = try await store.importPDF(from: tempRoot.appending(path: "Again.pdf"))
+        store.finishRemovals()
+        try await assertWhole(book)
+    }
+
     @MainActor
     func testHidingABookKeepsIt() async throws {
         let url = try makeSamplePDF(named: "hide.pdf", pageCount: 1, title: nil, author: nil)

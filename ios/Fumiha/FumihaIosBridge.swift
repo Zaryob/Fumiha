@@ -248,6 +248,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         var location = ""
     }
     private var pendingRelink: PendingRelink?
+    /// The books removed last, while they can still be put back, and what deletes them when that time is over.
+    private var removedBookIds: [String] = []
+    private var removedBooksTimer: Task<Void, Never>?
+    var removedBooksStay: Duration = .milliseconds(RemovedBooksKt.REMOVED_BOOKS_MS)
     private var catalogNoteTargets: [String: (bookUiId: Int32, page: Int, location: String)] = [:]
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
@@ -322,6 +326,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             nextUiId = besideOf.nextUiId
             return
         }
+        // Books whose removal could still be taken back when the app was last closed go now.
+        store.finishRemovals()
         offerSyncWithLibrary()
         startSync()
         if enableWatchRemote {
@@ -3573,6 +3579,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             refreshCatalog()
             return true
 
+        case "remove":
+            removeBooks(in: state)
+            return true
+
+        case "putBack":
+            putBooksBack()
+            return true
+
         case "hide":
             // A library that hides its books keeps them and their marks for a later bring-back, as
             // Android does. iOS removes a book for good, so the sheet's word is "delete" here.
@@ -5457,6 +5471,64 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
+    /// Takes books out of the library without a question, and offers for a while to put them back. They
+    /// are deleted when the offer has gone.
+    private func removeBooks(in state: UiState) {
+        // A second touch, before the list has let go of a book, must not end the offer for that same book.
+        let chosen = targetUiIds(in: state).filter { bookById[$0].map { !removedBookIds.contains($0.id) } ?? false }
+        let ids = chosen.compactMap { bookById[$0]?.id }
+        controller.reduceAction(action: "sheet:")
+        if state.b(path: "lib.select", default: false) {
+            controller.reduceAction(action: "select")
+        }
+        guard !ids.isEmpty else { return }
+        // Only the last removal can be taken back.
+        finishRemovals()
+        do {
+            try store.setAside(ids)
+        } catch {
+            showMessage(error.localizedDescription)
+            return
+        }
+        removedBookIds = ids
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            "lib.removed": state.removing(ids: chosen.map { KotlinInt(value: $0) }), "msg": NSNull(),
+        ]))
+        let stay = removedBooksStay
+        removedBooksTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: stay)
+            guard let self, !Task.isCancelled else { return }
+            self.finishRemovals()
+            self.refreshCatalog()
+        }
+        refreshCatalog()
+    }
+
+    private func putBooksBack() {
+        guard let removed = controller.currentState().removedBooks() else { return }
+        // From here on nothing deletes them, also when the list cannot be written now.
+        removedBooksTimer?.cancel()
+        removedBooksTimer = nil
+        do {
+            try store.putBack(removedBookIds)
+        } catch {
+            showMessage(error.localizedDescription)
+            return
+        }
+        removedBookIds = []
+        controller.replaceState(next: controller.currentState().puttingBack(removed: removed))
+        refreshCatalog()
+    }
+
+    private func finishRemovals() {
+        removedBooksTimer?.cancel()
+        removedBooksTimer = nil
+        removedBookIds = []
+        store.finishRemovals()
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["lib.removed": NSNull()]))
+    }
+
     private func targetUiIds(in state: UiState) -> [Int32] {
         let selected = state.ints(path: "lib.sel").map { $0.int32Value }
         if !selected.isEmpty { return selected }
@@ -7102,7 +7174,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let allNotes = (try? db.allAnnotations()) ?? []
         catalogNoteTargets.removeAll()
         var noteResults: [CatalogNoteResult] = []
-        for entry in allNotes {
+        for entry in allNotes where !removedBookIds.contains(entry.bookId) {
             guard let uiId = idByBookKey[entry.bookId] else { continue }
             let bookTitle = bookById[uiId]?.title ?? ""
             let haystack = "\(entry.record.quote) \(entry.record.note) \(bookTitle)"
@@ -7992,7 +8064,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 let all = (try? db.allAnnotations()) ?? []
                 return all.compactMap { pair in
                     let quote = pair.record.quote.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !quote.isEmpty else { return nil }
+                    guard !quote.isEmpty, !bridge.removedBookIds.contains(pair.bookId) else { return nil }
                     let bookTitle = pair.bookId.isEmpty ? "" : (bridge.idByBookKey[pair.bookId].flatMap { bridge.bookById[$0]?.title } ?? "")
                     let page = max(1, Int(pair.record.page))
                     return IosScrapHighlightSnapshot(
