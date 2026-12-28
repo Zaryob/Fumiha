@@ -148,7 +148,7 @@ private fun openBookPlace(state: UiState, book: DemoBook, here: Boolean): String
     else stringResource(Res.string.reader_books_here_share, percent(state.i("r.progress")))
     if (book.fixed && book.positionLabel.isNotBlank()) return book.positionLabel
     val left = state.leftInBook(book.id) ?: return percent(book.p)
-    return stringResource(Res.string.reader_books_left, percent(book.p), readingTimeText(left.minutes, left.guess))
+    return stringResource(Res.string.reader_books_left, percent(book.p), readingTimeText(left.minutes, left.guess, plain = true))
 }
 
 /** The head of a phone's sheet: its name in heavy type and the cross that shuts it. */

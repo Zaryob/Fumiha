@@ -1577,13 +1577,14 @@ private fun ReaderPageLayout(
 }
 
 /** A reading time as the status row and the progress panel show it: minutes, or hours and minutes. */@Composable
-internal fun readingTimeText(minutes: Int, guess: Boolean = false): String {
+internal fun readingTimeText(minutes: Int, guess: Boolean = false, plain: Boolean = false): String {
     // A guess is rounded as a person would say it: "about 4 h 30 min", not "4 h 37 min".
     val shown = if (!guess) minutes else if (minutes < 10) minutes else if (minutes < 60) (minutes + 2) / 5 * 5 else (minutes + 15) / 30 * 30
     val time = if (shown < 60) stringResource(Res.string.reader_time_minutes, shown.coerceAtLeast(1))
     else if (shown % 60 == 0) stringResource(Res.string.reader_time_whole_hours, shown / 60)
     else stringResource(Res.string.reader_time_hours, shown / 60, shown % 60)
-    return if (guess) stringResource(Res.string.reader_time_about, time) else time
+    // A list of books says the time bare, as the library does for the same book.
+    return if (guess && !plain) stringResource(Res.string.reader_time_about, time) else time
 }
 
 /**
