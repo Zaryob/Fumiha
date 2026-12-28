@@ -11,7 +11,6 @@
     <string name="phone_lib_open_books">Açık kitaplar</string>
     <string name="phone_lib_open_bring">%1$s kitabını öne getir</string>
     <string name="phone_lib_open_shut">%1$s kitabını kapat</string>
-    <string name="phone_lib_left_near">%1$s · ~%2$s kaldı</string>
     <string name="phone_lib_show_what">Ne gösterilsin?</string>
     <string name="phone_lib_all_books">Bütün kitaplar</string>
     <string name="phone_lib_folder_name">%1$s klasörü</string>

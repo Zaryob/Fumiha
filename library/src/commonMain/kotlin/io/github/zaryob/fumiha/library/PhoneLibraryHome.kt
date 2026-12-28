@@ -232,7 +232,7 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                 LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (now != null) item("now") {
                         if (strip.size > 1) PhoneOpenStrip(strip, place, Modifier.fillMaxWidth().height(186.dp)) {
-                            PhoneNow(it, state.color, openWords(state, it, short = true), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = "strip")
+                            PhoneNow(it, state.color, openWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = "strip")
                         } else PhoneNow(now, state.color, continueWords(state, now), stringResource(Res.string.phone_lib_continue), menu = true, spot = "strip")
                     }
                     if (narrowed) item("heading") {
@@ -268,18 +268,19 @@ internal fun coversAcross(width: Float): Int = if (width < 520f) 3 else 4
 internal fun continueWords(state: UiState, now: DemoBook): String =
     placeWords(now.positionLabel.ifBlank { bookProgress(now) }, state.leftInBook(now.id))
 
-/** How far one of several open books is. A book of fixed pages says its page and nothing more; [short] is for the narrow card on the strip. */
+/** How far one of several open books is. A book of fixed pages says its page and nothing more. */
 @Composable
-internal fun openWords(state: UiState, book: DemoBook, short: Boolean = false): String =
-    placeWords(book.positionLabel.ifBlank { bookProgress(book) }, if (book.fixed) null else state.leftInBook(book.id), short)
+internal fun openWords(state: UiState, book: DemoBook): String =
+    placeWords(book.positionLabel.ifBlank { bookProgress(book) }, if (book.fixed) null else state.leftInBook(book.id))
 
 @Composable
-private fun placeWords(position: String, left: BookLeft?, short: Boolean = false): String {
+private fun placeWords(position: String, left: BookLeft?): String {
     if (left == null) return position
     val minutes = left.minutes
     return stringResource(
-        if (!left.guess) Res.string.lib_continue_left else if (short) Res.string.phone_lib_left_near else Res.string.lib_continue_left_about, position,
+        Res.string.lib_continue_left, position,
         if (minutes < 60) stringResource(Res.string.lib_time_minutes, minutes)
+        // A guess is told in round hours; the reader's own pace to the minute.
         else if (left.guess) stringResource(Res.string.lib_time_whole_hours, (minutes + 30) / 60)
         else stringResource(Res.string.lib_time_hours, minutes / 60, minutes % 60),
     )

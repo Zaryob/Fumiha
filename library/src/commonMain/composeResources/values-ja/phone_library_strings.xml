@@ -10,7 +10,6 @@
     <string name="phone_lib_open_books">開いている本</string>
     <string name="phone_lib_open_bring">%1$sを前に出す</string>
     <string name="phone_lib_open_shut">%1$sを閉じる</string>
-    <string name="phone_lib_left_near">%1$s・残り約%2$s</string>
     <string name="phone_lib_show_what">何を表示しますか？</string>
     <string name="phone_lib_all_books">すべての本</string>
     <string name="phone_lib_folder_name">「%1$s」フォルダ</string>

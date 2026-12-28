@@ -822,7 +822,7 @@ private fun HeroContinueCard(
             val position = now.positionLabel.ifBlank { bookProgress(now) }
             LibraryText(
                 if (minutesLeft == null) position else stringResource(
-                    if (guess) Res.string.lib_continue_left_about else Res.string.lib_continue_left, position,
+                    Res.string.lib_continue_left, position,
                     // A guess is told in round hours; the reader's own pace to the minute.
                     if (minutesLeft < 60) stringResource(Res.string.lib_time_minutes, minutesLeft)
                     else if (guess) stringResource(Res.string.lib_time_whole_hours, (minutesLeft + 30) / 60)
