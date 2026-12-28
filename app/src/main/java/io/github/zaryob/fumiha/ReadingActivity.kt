@@ -158,10 +158,11 @@ import io.github.zaryob.fumiha.state.PAGE_MARGIN_TOP_DEFAULT
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.state.lineSnapPadding
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.BackLayer
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.changesScreen
-import io.github.zaryob.fumiha.state.ReaderShortcut
 import io.github.zaryob.fumiha.state.closesSheet
+import io.github.zaryob.fumiha.state.ReaderShortcut
 import io.github.zaryob.fumiha.state.readerShortcutAction
 import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.DemoStroke
@@ -288,6 +289,9 @@ class ReadingActivity : FragmentActivity() {
     private var brightnessBeforeSleep = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     /** The touch that woke the screen goes no further, so it does not also turn the page. */
     private var swallowingWakeTouch = false
+
+    /** Back from the left edge of a book's or a notebook's page, where the system has no gesture of its own. */
+    private val edgeBack by lazy { EdgeBack(onBackPressedDispatcher) { window.decorView } }
     /** Where the pen writes on the page, and the bars and panels over it, for the pen's hover. */
     private var penHoverPages: List<BooxRect> = emptyList()
     /** The notebooks on screen whose pen bar folds as the pen nears a page. */
@@ -488,6 +492,11 @@ class ReadingActivity : FragmentActivity() {
                     return true
                 }
                 if (keepPenTouchFromViews(event)) return true
+                val taken = edgeBack.takes(event, may = ::edgeGoesBack) { ended ->
+                    handPageToFinger(ended)
+                    callback.dispatchTouchEvent(ended)
+                }
+                if (taken) return true
                 handPageToFinger(event)
                 return callback.dispatchTouchEvent(event)
             }
@@ -498,6 +507,7 @@ class ReadingActivity : FragmentActivity() {
             // and never written by it. Nothing remembers that it was seen.
             var tourOpen by remember { mutableStateOf(false) }
             val settingsShown = state.s("screen") == "settings"
+            LaunchedEffect(pageShown(state)) { hideSystemBars() }
             LaunchedEffect(settingsShown, state.b("r.tool.importing")) {
                 if (settingsShown) primary.refreshDictionarySources()
             }
@@ -667,6 +677,7 @@ class ReadingActivity : FragmentActivity() {
                             model.report(getString(R.string.tools_open_file_error))
                         }
                     },
+                    io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides backSwipe,
                     LocalNotebookPane provides { modifier, placement ->
                         val reader = notebookReader
                         val besideNotebook = primary.notebookBeside
@@ -677,7 +688,6 @@ class ReadingActivity : FragmentActivity() {
                             NotebookPairPane(primary, besideNotebook, modifier, ::dispatchOnNotebook)
                         } else ScrapbookPane(reader, reader.state, placement, modifier, ::dispatch)
                     },
-                    io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides backSwipe,
                     LocalNativeStylusInput provides nativeStylusActive,
                     io.github.zaryob.fumiha.reader.LocalFingerBesidePen provides fingerBesidePen(state),
                     io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
@@ -1327,7 +1337,7 @@ class ReadingActivity : FragmentActivity() {
     /**
      * Hides the system's bars again whenever they are shown for good, and tells whether they stay all
      * the same. Asked for once, some phones forget it, as after the screen was locked, and their
-     * navigation keys then lie over the app's own bar. Bars swiped in for a moment are not told of.
+     * navigation keys then lie over the app's own bar. Bars swiped in for a moment over a page are not told of.
      */
     @Composable
     private fun systemBarsStay(): Boolean {
@@ -1341,6 +1351,8 @@ class ReadingActivity : FragmentActivity() {
         LaunchedEffect(shown, typing, focused) {
             if (!shown || typing) stay = false
             else if (focused) {
+                // Swiped in where they do not leave by themselves, they are looked at first.
+                if (barsAreCalledIn()) delay(BARS_SEEN_MS)
                 repeat(3) {
                     hideSystemBars()
                     delay(400)
@@ -1355,12 +1367,54 @@ class ReadingActivity : FragmentActivity() {
         return stay
     }
 
+    /** A book's or a notebook's page has the screen: its edges are the page's, to be turned, written on and pulled at. */
+    private fun pageShown(state: UiState): Boolean =
+        state.s("screen") == "reader" || state.s("screen") == "notes" && !state.b("notes.browse")
+
+    /** How wide the edges are from which the device goes back by a swipe, in pixels; 0 where it has keys for that, and on BOOX. */
+    private fun backEdge(): Int {
+        if (booxDisplay != null) return 0
+        // 0 and 1 are the navigations with keys.
+        val keys = runCatching { android.provider.Settings.Secure.getInt(contentResolver, "navigation_mode", -1) in 0..1 }.getOrDefault(false)
+        val sides = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+            ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemGestures()) ?: return 0
+        return if (keys) 0 else maxOf(sides.left, sides.right).coerceAtMost((MAX_BACK_EDGE_DP * resources.displayMetrics.density).roundToInt())
+    }
+
+    /** Whether hidden bars that are swiped in stay until the app hides them again: so it is where the system's swipe goes back. */
+    private fun barsAreCalledIn(): Boolean = !pageShown(model.state) && backEdge() > 0
+
+    /**
+     * Hides the system's bars, and settles what a swipe from the edge does while they are hidden. Over
+     * a page the system would only bring them in, for a moment: there the left edge is the app's (see
+     * [EdgeBack]). Everywhere else the system's own swipe goes back at once; the bars then come only
+     * from the top and the bottom and stay, so [systemBarsStay] takes them away again.
+     */
     private fun hideSystemBars() {
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            // Swiped in, they leave again by themselves. By default they stayed, over the app's own bars.
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val view = window.decorView
+        val page = pageShown(model.state)
+        val edge = backEdge()
+        edgeBack.edge = if (page) edge else 0
+        // Kept from the system, a swipe there does not bring the bars in either.
+        androidx.core.view.ViewCompat.setSystemGestureExclusionRects(
+            view, if (page && edge > 0) listOf(android.graphics.Rect(0, 0, edge, maxOf(view.width, view.height))) else emptyList(),
+        )
+        WindowCompat.getInsetsController(window, view).apply {
+            // Swiped in, they leave again by themselves. By default they stay, over the app's own bars.
+            systemBarsBehavior = if (!page && edge > 0) WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                else WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    /** Whether a finger from the left edge of the page goes back now. With the pen out, or something in hand that is dragged, it is the page's. */
+    private fun edgeGoesBack(): Boolean {
+        val state = model.state
+        if (model.backLayer() in setOf(BackLayer.Leave, BackLayer.Pen, BackLayer.NotebookPen, BackLayer.Selection)) return false
+        if (listOf("r.pdf.cropSelect", "r.pdf.regionSelect", "r.pdf.select").any(state::b)) return false
+        if (state.s("screen") != "notes" && !state.b("r.scrap.full") && !state.notebookTabInFront()) return true
+        return listOfNotNull(notebookReader, primary.notebookBeside).map { it.scrapbook }
+            .none { it.mode == "pen" || it.penBarOpen || it.selection.isNotEmpty() }
     }
 
     private fun dispatch(action: String) {
@@ -3230,6 +3284,11 @@ private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")
 
 /** The pen session reconfigures its excluded bars on the next frame; the flush follows it. */
 private const val PEN_BAR_FLUSH_DELAY_MS = 250L
+/** How long bars that were called in are looked at before the app hides them again. */
+private const val BARS_SEEN_MS = 3_000L
+/** No more of the page than this is the edge, however wide the device has its own. */
+private const val MAX_BACK_EDGE_DP = 24
+
 private const val PEN_FOLD_FLUSH_DELAY_MS = 80L
 
 // The pen bar and its options panel on a notebook page or in the live note; the pen engine keeps off them.
