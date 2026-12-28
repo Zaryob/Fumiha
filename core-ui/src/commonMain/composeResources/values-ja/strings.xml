@@ -114,7 +114,7 @@
     <string name="p_dokunma_bolgeleri">タッチ領域</string>
     <string name="p_klasik">クラシック</string>
     <string name="p_tek_el">片手</string>
-    <string name="p_her_yer_sonraki">どこでも次のページ</string>
+    <string name="p_hep_ileri">常に次へ</string>
     <string name="p_ozel">カスタム</string>
     <string name="p_duzenle">編集</string>
     <string name="p_ses_tuslari_sayfa_cevirir">音量キーでページめくり</string>

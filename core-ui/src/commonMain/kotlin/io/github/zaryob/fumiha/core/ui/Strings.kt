@@ -129,7 +129,7 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Dokunma bölgeleri" to Res.string.p_dokunma_bolgeleri,
     "Klasik" to Res.string.p_klasik,
     "Tek el" to Res.string.p_tek_el,
-    "Her yer sonraki" to Res.string.p_her_yer_sonraki,
+    "Hep ileri" to Res.string.p_hep_ileri,
     "Özel" to Res.string.p_ozel,
     "Düzenle" to Res.string.p_duzenle,
     "Ses tuşları sayfa çevirir" to Res.string.p_ses_tuslari_sayfa_cevirir,

@@ -105,7 +105,6 @@
     <string name="reader_zone_ask">%1$s: what should it do?</string>
     <string name="reader_zones_hint">Touch a zone to choose what it does.</string>
     <string name="reader_zones_layouts">Ready-made layouts</string>
-    <string name="reader_zones_forward">Always next</string>
     <string name="reader_zone_larger">Larger text</string>
     <string name="reader_zone_smaller">Smaller text</string>
     <string name="reader_zone_refresh">Refresh the screen</string>

@@ -99,8 +99,8 @@ internal val zoneSigns = linkedMapOf(
     "tts" to "speak", "fplus" to "fplus", "fminus" to "fminus", "refresh" to "refresh", "none" to "nohand",
 )
 
-/** The ready-made layouts and the reader's own, with their names on a tablet. */
-private val zoneLayouts = listOf("classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel")
+/** The ready-made layouts and the reader's own, with their names. */
+private val zoneLayouts = listOf("classic" to "Klasik", "one" to "Tek el", "all" to "Hep ileri", "custom" to "Özel")
 
 /** What the picture of the reader's own layout shows until there is one: the classic one with a corner changed. */
 
@@ -316,7 +316,7 @@ private fun PhoneZoneLayouts(state: UiState, zones: List<String>) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
             ) {
                 ZoneSketch(layoutZones(state, key, zones), 37.dp, 64.dp)
-                WholeWords(if (key == "all") stringResource(Res.string.reader_zones_forward) else tr(label), Modifier.fillMaxWidth(), fontSize = 14,
+                WholeWords(tr(label), Modifier.fillMaxWidth(), fontSize = 14,
                     fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium, textAlign = TextAlign.Center)
             }
         }

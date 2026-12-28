@@ -887,7 +887,7 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
     }))
 }
 
-internal val zonePresetLabels = mapOf("classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel")
+internal val zonePresetLabels = mapOf("classic" to "Klasik", "one" to "Tek el", "all" to "Hep ileri", "custom" to "Özel")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

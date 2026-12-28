@@ -114,7 +114,7 @@
     <string name="p_dokunma_bolgeleri">Touch zones</string>
     <string name="p_klasik">Classic</string>
     <string name="p_tek_el">One hand</string>
-    <string name="p_her_yer_sonraki">Next page everywhere</string>
+    <string name="p_hep_ileri">Always next</string>
     <string name="p_ozel">Custom</string>
     <string name="p_duzenle">Edit</string>
     <string name="p_ses_tuslari_sayfa_cevirir">Turn pages with volume keys</string>
