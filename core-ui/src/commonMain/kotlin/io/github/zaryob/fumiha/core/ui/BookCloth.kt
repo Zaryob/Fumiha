@@ -141,6 +141,12 @@ fun bindBook(id: Int, cloth: Cloth) {
  */
 fun notebookCloth(hex: String): Cloth = colouredNotebookCloth(hex).onThisScreen()
 
+/**
+ * The cloth that marks what is chosen around a notebook with a cover of the colour [hex]. A white
+ * cover's own colour would not be seen on the paper, so its darker shade stands for it.
+ */
+fun notebookMarkCloth(hex: String): Cloth = notebookCloth(hex).let { if (it.color.luminance() > 0.7f) Cloth(it.deep, it.deep) else it }
+
 private fun colouredNotebookCloth(hex: String): Cloth = when (hex.uppercase()) {
     "#2E5E8E" -> ClothTile
     "#9C4434" -> ClothBrick

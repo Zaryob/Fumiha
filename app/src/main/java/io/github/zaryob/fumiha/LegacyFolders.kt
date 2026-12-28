@@ -29,11 +29,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.library.PhoneFolderAgain
 import io.github.zaryob.fumiha.library.PhoneFoldersAgain
+import io.github.zaryob.fumiha.library.libraryCloth
 import io.github.zaryob.fumiha.reader.selectionMenuIsSheet
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalCloth
-import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 
 /*
@@ -78,8 +78,8 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
     if (state.s("screen") == "reader" || state.b("lib.legacyLater")) return
     val folders = state.catalog?.sources.orEmpty().filter { isLegacyFolder(it.uri) }
     if (selectionMenuIsSheet()) {
-        // What is chosen is marked in the colour the library behind it has, that of the last book.
-        CompositionLocalProvider(LocalCloth provides state.recent.firstOrNull()?.let { bookCloth(it.id) }) {
+        // What is chosen is marked in the colour the library behind it has.
+        CompositionLocalProvider(LocalCloth provides libraryCloth(state)) {
             PhoneFoldersAgain(
                 folders.map { PhoneFolderAgain(it.uri, it.name) },
                 onChoose = { dispatch("catalog:relinkFolder:$it") },

@@ -34,3 +34,26 @@ fun UiState.notebookOfBook(book: Int): StudyNotebookView? {
     val id = (value("notes.byBook") as? Map<*, *>)?.get(book.toString())?.toString() ?: return null
     return studyNotebooks().firstOrNull { it.id == id }
 }
+
+/** How many opened notebooks are remembered: enough to fall back on when the last ones are deleted. */
+private const val OPENED_NOTEBOOKS_KEPT = 20
+
+/** The ids of the notebooks opened on this device, the last opened first. A deleted one may still be among them. */
+fun UiState.openedNotebooks(): List<String> = s("notes.opened").split(',').filter { it.isNotEmpty() }
+
+/** What "notes.opened" holds once the notebook [id] has been opened. */
+internal fun UiState.openedNotebooksWith(id: String): String =
+    (listOf(id) + (openedNotebooks() - id)).filter { it.isNotEmpty() }.take(OPENED_NOTEBOOKS_KEPT).joinToString(",")
+
+/** The notebook opened last among those that are still there; none until one has been opened. */
+fun UiState.lastOpenedNotebook(): StudyNotebookView? {
+    val there = studyNotebooks().associateBy { it.id }
+    return openedNotebooks().firstNotNullOfOrNull(there::get)
+}
+
+/**
+ * The colour, as a cover keeps it, that marks what is chosen on the screens of the notebooks: that
+ * of the notebook opened last. None where no notebook has been opened, and where that one shows
+ * its page in place of a cover.
+ */
+fun UiState.notebookAreaColour(): String? = lastOpenedNotebook()?.let { notebookCover(it.cover, it.id)?.color }

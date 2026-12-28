@@ -478,6 +478,7 @@ internal class ReadingModel(
         preferences.edit { putInt("notes.page.$id", 0) }
         state = state.update("notes.template" to paper)
         reduce("noteCreate:$cleanTitle")
+        noteOpened(id)
         recordRecentTemplate(paper)
         if (isCustomTemplateId(paper)) warmCustomTemplateBitmap(paper)
         write {
@@ -1480,6 +1481,9 @@ internal class ReadingModel(
         return io.github.zaryob.fumiha.reader.notebookPairView(second.state, state, scrapbook.notebookId)
     }
 
+    /** The notebook [id] was opened, here or on the page beside: the first reader keeps the order, for its library shows it. */
+    private fun noteOpened(id: String) = (leader ?: this).reduce("noteOpened:$id")
+
     /**
      * Opens the notebook [id] beside the one on screen, in a reader of its own: each of the two
      * saves to its own notebook only. The notebook that is open already is never opened again
@@ -1505,6 +1509,7 @@ internal class ReadingModel(
         notebookBeside = reader
         notebookBesideTouched = false
         state = state.update("notes.pair" to id)
+        noteOpened(id)
         // What the second notebook has to say, a file written out or a fault, is said on this screen.
         notebookPairFollow = viewModelScope.launch {
             snapshotFlow { reader.state.s("msg") to reader.state.s("exportedFileUri") }.collect { (message, exported) ->
@@ -2060,6 +2065,7 @@ internal class ReadingModel(
             }
             "noteSelect", "noteOpen" -> {
                 reduce(action)
+                if (leader != null) noteOpened(payload)
                 refreshStudyNotebooks(payload)
             }
             "noteCreate" -> createNotebook(payload, state.noteTemplate(), null)
@@ -7193,10 +7199,10 @@ internal class ReadingModel(
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
         val stored = listOf("hand", "zp", "zones", "ownZones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
-            "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "r.a.enc", "r.hlc",
+            "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "notes.opened", "r.a.enc", "r.hlc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
-        val changed = stored.filter { before.value(it) != state.value(it) }
+        val changed = stored.filter { before.value(it) != state.value(it) && (it != "notes.opened" || leader == null) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
                 null -> remove(key)
@@ -7714,6 +7720,7 @@ internal class ReadingModel(
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
             "notes.sort" to preferences.getString("notes.sort", "recent"),
+            "notes.opened" to preferences.getString("notes.opened", ""),
             "lib.asc" to preferences.getBoolean("lib.asc", false),
             "lib.elsewhereHidden" to preferences.getBoolean("lib.elsewhereHidden", false),
         ))
@@ -8841,6 +8848,7 @@ internal class ReadingModel(
             if (notebookRefresh?.isActive == true) notebookRefresh?.join()
             val id = bookNotebook(book).id
             preferences.edit { putString(NOTEBOOK_OF_BOOK + book.id, id) }
+            noteOpened(id)
             refreshStudyNotebooks(id)
         }
     }
@@ -8915,6 +8923,7 @@ internal class ReadingModel(
                 ?: preferences.getString(NOTEBOOK_OF_BOOK + book.id, null)?.takeIf { remembered -> notebooks.any { it.id == remembered } }
                 ?: state.s("notes.active").ifEmpty { null }
             if (id != null && id != state.s("notes.active")) reduce("noteSelect:$id")
+            if (id != null) noteOpened(id)
             refreshStudyNotebooks(id)
         }
     }

@@ -666,7 +666,7 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         reader.state = state.update("notes.active" to id, "notes.pair" to null, "notes.browse" to false)
         notebookBeside = reader
         notebookBesideFront = false
-        state = state.update("notes.pair" to id)
+        state = state.update("notes.pair" to id).reduce("noteOpened:$id")
         reader.notebookHost.scrapbook.open(id)
     }
 
@@ -754,6 +754,7 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
                 // A notebook a window of its own holds is not opened a second time here.
                 if (id.isEmpty() || state.studyNotebooks().none { it.id == id } || platform.handleAction("notebookTaken:$id", state)) return
                 second.state = second.state.update("notes.active" to id)
+                state = state.reduce("noteOpened:$id")
                 book.open(id)
             }
             // Its name, its paper, a file written out of it: the host does it for the second notebook.

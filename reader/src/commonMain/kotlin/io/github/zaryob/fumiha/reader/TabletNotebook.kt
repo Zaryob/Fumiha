@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Accent
@@ -22,7 +21,7 @@ import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.eInkFrame
-import io.github.zaryob.fumiha.core.ui.notebookCloth
+import io.github.zaryob.fumiha.core.ui.notebookMarkCloth
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.notebookCover
 
@@ -39,9 +38,7 @@ internal fun notebookPageCloth(host: NotebookHost, state: UiState, own: Boolean)
     if (!own || !tabletLayout()) return LocalCloth.current
     val notebooks = state.studyNotebooks()
     val open = notebooks.firstOrNull { it.id == host.scrapbook.notebookId } ?: notebooks.firstOrNull { it.id == state.s("notes.active") }
-    val cloth = notebookCloth(open?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
-    // A white cover's own colour would not be seen on the paper, so its darker shade marks what is chosen.
-    return if (cloth.color.luminance() > 0.7f) Cloth(cloth.deep, cloth.deep) else cloth
+    return notebookMarkCloth(open?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
 }
 
 /** What is written on a small field of [Accent]: white, or ink where the cloth is light. */

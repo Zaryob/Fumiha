@@ -93,6 +93,7 @@ import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.ClothCoal
 import io.github.zaryob.fumiha.core.ui.ClothEdge
 import io.github.zaryob.fumiha.core.ui.notebookCloth
+import io.github.zaryob.fumiha.core.ui.notebookMarkCloth
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.bookCloth
@@ -124,6 +125,7 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.uppercaseLocalized
 import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.defaultNotebookCover
+import io.github.zaryob.fumiha.state.notebookAreaColour
 import io.github.zaryob.fumiha.state.notebookCover
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
@@ -140,14 +142,21 @@ import io.github.zaryob.fumiha.core.ui.ruleColour
 import kotlin.math.ceil
 import kotlin.math.floor
 
+/**
+ * The cloth that marks what is chosen in the library: that of the book being read, and on the
+ * screens of the notebooks that of the notebook opened last, where it has a colour.
+ */
+fun libraryCloth(state: UiState): Cloth? =
+    state.notebookAreaColour()?.takeIf { state.s("screen") == "notes" }?.let(::notebookMarkCloth)
+        ?: state.recent.firstOrNull()?.let { bookCloth(it.id) }
+
 @Composable
 fun PrototypeLibrary(
     state: UiState,
     modifier: Modifier = Modifier,
     supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
-    // What is chosen anywhere in the library is marked in the colour of the book being read.
-    CompositionLocalProvider(LocalCloth provides state.recent.firstOrNull()?.let { bookCloth(it.id) }) {
+    CompositionLocalProvider(LocalCloth provides libraryCloth(state)) {
     Box(modifier) {
     MessageTimeout(state.s("msg"))
     MessageTimeout(state.s("dictionaryImportStatus"), "dictionaryMessageOver")

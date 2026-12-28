@@ -167,7 +167,7 @@ fun ScrapbookPane(
     /** Of two notebooks side by side, this one stands where the menu's bar opens (see [sheetBand]). */
     pairOnTop: Boolean = true,
 ) {
-    // Beside a book everything is marked in the book's colour, and on the shelf in the colour of the one read last.
+    // Beside a book everything is marked in the book's colour, and on the shelf in the colour the library has there.
     val own = placement == "pair" || placement == "overlay" || placement == "window" || placement == "full" && !state.b("notes.browse")
     CompositionLocalProvider(LocalCloth provides notebookPageCloth(host, state, own)) {
         NotebookPane(host, state, placement, modifier, dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)

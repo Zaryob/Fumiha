@@ -571,7 +571,10 @@ internal class Reducer(private var state: UiState) {
                 save("notes.browse", false)
                 save("notes.active", first)
                 save("notes.query", "")
+                notebookOpened(first)
             }
+            // A notebook the host opened by itself, beside a book or beside another notebook.
+            "noteOpened" -> notebookOpened(first)
             "noteOpen" -> {
                 // Back from the page leads to where it was opened from: the shelf, or the library and its books.
                 save("notes.fromShelf", text("screen") == "notes" && flag("notes.browse"))
@@ -581,6 +584,7 @@ internal class Reducer(private var state: UiState) {
                 save("notes.query", "")
                 save("notes.browse", false)
                 save("sheet", null)
+                notebookOpened(first)
                 if (text("screen") != "notes") go("notes")
             }
             // The notebooks entry lists every notebook; picking or creating one goes to its page.
@@ -613,6 +617,7 @@ internal class Reducer(private var state: UiState) {
             "noteReturn" -> {
                 val targetId = (value("r.returnNote.noteId") ?: text("notes.active")).toString()
                 if (targetId.isNotEmpty()) save("notes.active", targetId)
+                notebookOpened(targetId)
                 save("notes.focusEntry", value("r.returnNote.entryId"))
                 save("r.returnNote", null)
                 save("r.menu", false)
@@ -1287,6 +1292,11 @@ internal class Reducer(private var state: UiState) {
         val items = list(path)
         fun matches(item: Any?) = item == value || (item is Number && value is Number && item.toDouble() == value.toDouble())
         save(path, if (items.any(::matches)) items.filterNot(::matches) else items + value)
+    }
+
+    /** Puts the notebook [id] first among those opened; its cover colours the screens of the notebooks. */
+    private fun notebookOpened(id: String) {
+        if (id.isNotEmpty()) save("notes.opened", state.openedNotebooksWith(id))
     }
 
     private fun ensureActiveNotebookId(): String {

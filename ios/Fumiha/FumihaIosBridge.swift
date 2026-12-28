@@ -2493,6 +2493,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if isTextNow, let db = try? store.database() {
                     let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
                     let activeId = ensureBookNotebookId(in: db, book: bookById[activeBookUiId], state: controller.currentState(), nowMs: nowMs)
+                    controller.reduceAction(action: "noteOpened:\(activeId)")
                     refreshStudyNotebooks(preferredActiveId: activeId)
                     openNotebookInMain(activeId, reload: false)
                 }
@@ -2668,6 +2669,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     let activeId = ensureBookNotebookId(
                         in: db, book: bookById[activeBookUiId], state: controller.currentState(), nowMs: nowMs
                     )
+                    controller.reduceAction(action: "noteOpened:\(activeId)")
                     refreshStudyNotebooks(preferredActiveId: activeId)
                     openNotebookInMain(activeId, reload: false)
                 }
@@ -5105,6 +5107,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "lib.asc": state.b(path: "lib.asc", default: false),
             "lib.elsewhereHidden": state.b(path: "lib.elsewhereHidden", default: false),
             "notes.sort": state.s(path: "notes.sort", default: "recent"),
+            "notes.opened": state.s(path: "notes.opened", default: ""),
             "opt.awake": state.b(path: "opt.awake", default: true),
             "opt.autoScan": state.b(path: "opt.autoScan", default: true),
             "opt.reduceMotion": state.b(path: "opt.reduceMotion", default: false),
@@ -7144,6 +7147,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 let activeId = ensureBookNotebookId(
                     in: db, book: bookById[activeBookUiId], state: controller.currentState(), nowMs: nowMs
                 )
+                controller.reduceAction(action: "noteOpened:\(activeId)")
                 refreshStudyNotebooks(preferredActiveId: activeId)
                 openNotebookInMain(activeId, reload: false)
             }
@@ -8141,6 +8145,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "notes.menu": NSNull(),
             "notes.browse": false,
         ]))
+        controller.reduceAction(action: "noteOpened:\(id)")
         refreshStudyNotebooks(preferredActiveId: id)
         return id
     }
