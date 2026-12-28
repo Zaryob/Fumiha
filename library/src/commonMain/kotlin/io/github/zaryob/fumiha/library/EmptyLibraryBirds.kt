@@ -81,20 +81,20 @@ internal fun birdsArrival(): () -> Float {
 }
 
 /** The part of the way from [from] to [to] that is done at [at]. */
-private fun part(at: Float, from: Float, to: Float): Float = ((at - from) / (to - from)).coerceIn(0f, 1f)
+private fun flightPart(at: Float, from: Float, to: Float): Float = ((at - from) / (to - from)).coerceIn(0f, 1f)
 
 /** How much of its way bird [index] of [count] has flown at [at]: each sets out a little after the one before it. */
 internal fun birdFlown(at: Float, index: Int, count: Int): Float {
     val turn = if (count > 1) index / (count - 1f) else 0f
-    return Motion.Enter.transform(part(at, turn * 0.175f, 0.82f + turn * 0.15f))
+    return Motion.Enter.transform(flightPart(at, turn * 0.175f, 0.82f + turn * 0.15f))
 }
 
 /** How high bird [index] holds its wings at [at], from -1 to 1; 0 is at rest. The beat dies away as the birds take their places. */
 internal fun wingBeat(at: Float, index: Int): Float =
-    if (at >= 1f) 0f else sin(at * BIRDS_ARRIVE_MS * 0.019f + index * 1.1f) * (1f - part(at, 0.72f, 1f))
+    if (at >= 1f) 0f else sin(at * BIRDS_ARRIVE_MS * 0.019f + index * 1.1f) * (1f - flightPart(at, 0.72f, 1f))
 
 /** How much of its way up the sun still has before it at [at]. */
-internal fun sunBelow(at: Float): Float = 1f - Motion.Standard.transform(part(at, 0f, 0.7f))
+internal fun sunBelow(at: Float): Float = 1f - Motion.Standard.transform(flightPart(at, 0f, 0.7f))
 
 /** A bird at rest: the middle of its body, and how far a wing reaches. */
 internal class Bird(val x: Float, val y: Float, val wing: Float)
