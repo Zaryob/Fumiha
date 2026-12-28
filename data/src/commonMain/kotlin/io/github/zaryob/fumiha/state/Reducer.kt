@@ -316,8 +316,14 @@ internal class Reducer(private var state: UiState) {
                     "size" to (existing?.w?.toInt() ?: 16).coerceIn(10, 40),
                     "color" to (existing?.c?.ifBlank { null } ?: text("r.pen.color").ifEmpty { "#1E1D1B" }),
                     "text" to (existing?.text ?: ""),
+                    "was" to (existing?.text ?: ""),
+                    "wasSize" to (existing?.w?.toInt() ?: 16).coerceIn(10, 40),
+                    "page" to page,
                 ))
             }
+            // The text box as it is typed, before it is put on the page.
+            "inkTextDraft" -> if (flag("r.pen.textDraft.open")) save("r.pen.textDraft.text", payload)
+            "inkTextSize" -> if (flag("r.pen.textDraft.open")) first.toIntOrNull()?.let { save("r.pen.textDraft.size", it.coerceIn(10, 40)) }
             "inkTextClose" -> save("r.pen.textDraft", null)
             "inkFill" -> {
                 // payload: [split|page:]color:pts
@@ -355,8 +361,9 @@ internal class Reducer(private var state: UiState) {
                 if (x != null && y != null && decoded.isNotEmpty()) {
                     val entry = DemoStroke(size, color, "${x.roundToInt()},${y.roundToInt()}", kind = "textbox", text = decoded).inkFields()
                     val cur = list(strokeKey(splitMode))
-                    val updated = if (editIdx in cur.indices) {
-                        cur.mapIndexed { i, item -> if (i == editIdx) entry else item }
+                    val at = textBoxPlace(cur, editIdx)
+                    val updated = if (at in cur.indices) {
+                        cur.mapIndexed { i, item -> if (i == at) entry else item }
                     } else {
                         cur + entry
                     }
@@ -792,6 +799,7 @@ internal class Reducer(private var state: UiState) {
                 flag("r.menu") -> save("r.menu", false)
                 flag("r.ttsOptions") -> save("r.ttsOptions", false)
                 int("r.pdf.grid") > 1 -> save("r.pdf.grid", 1)
+                flag("r.pen.textDraft.open") -> save("r.pen.textDraft", null)
                 flag("r.pen.on") -> {
                     save("r.pen.on", false)
                     save("r.pen.sub", null)
@@ -942,6 +950,17 @@ internal class Reducer(private var state: UiState) {
         if (before == next) return
         save(uKey, (list(uKey) + listOf(before)).takeLast(30))
         save(key, next)
+    }
+
+    /**
+     * Where the text box being edited stands in [ink]: at [index], where it was opened, unless the page
+     * was laid out anew or turned since. Then it is looked for by its words; -1 when it is not there.
+     */
+    private fun textBoxPlace(ink: List<Any?>, index: Int): Int {
+        val was = if (flag("r.pen.textDraft.open")) text("r.pen.textDraft.was") else ""
+        if (index < 0 || was.isEmpty()) return index
+        fun same(item: Any?) = (item as? Map<*, *>)?.let { it["kind"] == "textbox" && it["text"] == was } == true
+        return if (same(ink.getOrNull(index))) index else ink.indexOfLast(::same)
     }
 
     private fun commitInkEdit(split: Boolean, next: List<Any?>) {

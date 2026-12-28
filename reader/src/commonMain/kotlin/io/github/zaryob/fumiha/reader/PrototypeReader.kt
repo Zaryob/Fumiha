@@ -114,9 +114,9 @@ import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.NOTE_KEPT
+import io.github.zaryob.fumiha.state.pageTextSave
 import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.UiState
-import io.github.zaryob.fumiha.state.encodeFormText
 import io.github.zaryob.fumiha.state.minutesLeftInBook
 import io.github.zaryob.fumiha.state.minutesLeftInChapter
 import io.github.zaryob.fumiha.state.readerTabs
@@ -1372,15 +1372,8 @@ internal fun ReaderQuestionCard(title: String, body: String, modifier: Modifier 
 @Composable
 private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
-    val surface = if (state.b("r.pen.textDraft.split")) "split" else "page"
-    val x = state.n("r.pen.textDraft.x", 500.0).roundToInt()
-    val y = state.n("r.pen.textDraft.y", 500.0).roundToInt()
-    val editIndex = state.i("r.pen.textDraft.editIndex", -1)
-    val initialText = state.s("r.pen.textDraft.text")
-    val initialSize = state.i("r.pen.textDraft.size", 16).coerceIn(10, 40)
-    val color = state.s("r.pen.textDraft.color").ifBlank { state.s("r.pen.color", "#1E1D1B") }
-    var draftText by remember(surface, x, y, editIndex, initialText) { mutableStateOf(initialText) }
-    var draftSize by remember(surface, x, y, editIndex, initialSize) { mutableStateOf(initialSize) }
+    val draftText = state.s("r.pen.textDraft.text")
+    val draftSize = state.i("r.pen.textDraft.size", 16)
     Box(
         modifier
             .fillMaxSize()
@@ -1407,7 +1400,7 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
             )
             ReaderField(
                 value = draftText,
-                onChange = { draftText = it },
+                onChange = { dispatch("inkTextDraft:$it") },
                 label = stringResource(Res.string.reader_pen_textbox_hint),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
                 singleLine = false,
@@ -1419,7 +1412,7 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
                         Modifier
                             .border(if (draftSize == sz) 1.5.dp else 1.dp, if (draftSize == sz) Ink else HairlineStrong, ControlShape)
                             .background(if (draftSize == sz) PaperTint else Paper, ControlShape)
-                            .clickable(role = Role.Button) { draftSize = sz }
+                            .clickable(role = Role.Button) { dispatch("inkTextSize:$sz") }
                             .heightIn(min = touchSize(0.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
@@ -1430,10 +1423,9 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
             }
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 T(stringResource(Res.string.reader_exit_confirm_cancel), "inkTextClose")
-                val encoded = remember(draftText) { encodeFormText(draftText.trim()) }
                 T(
                     tr("Kaydet"),
-                    "inkTextCommit:$surface:$x:$y:$draftSize:$color:$editIndex:$encoded",
+                    state.pageTextSave(),
                     primary = true,
                     disabled = draftText.isBlank(),
                 )

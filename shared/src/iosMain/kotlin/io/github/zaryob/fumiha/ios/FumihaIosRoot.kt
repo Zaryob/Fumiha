@@ -1105,9 +1105,12 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     /** What is being written over the page, for the device to keep while the app is away; null when nothing is. */
     fun draftsToStore(): String? = state.storedDrafts()
 
-    /** Opens again what [draftsToStore] gave for the book that is open now. */
-    fun restoreDrafts(drafts: String) {
-        state = state.withStoredDrafts(drafts)
+    /** Opens again what [draftsToStore] gave for the book that is open now. False when it has to wait for another page. */
+    fun restoreDrafts(drafts: String): Boolean {
+        val opened = state.withStoredDrafts(drafts)
+        if (opened === state) return false
+        state = opened
+        return true
     }
 
     private fun performAction(action: String) {

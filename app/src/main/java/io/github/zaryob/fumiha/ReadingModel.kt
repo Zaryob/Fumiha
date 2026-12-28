@@ -5317,7 +5317,9 @@ internal class ReadingModel(
     /** Opens again what was being written in [book] when the app was ended. */
     private fun restoreDrafts(book: Book) {
         val drafts = preferences.getString(OPEN_DRAFTS + book.id, null) ?: return
-        state = state.withStoredDrafts(drafts)
+        val opened = state.withStoredDrafts(drafts)
+        if (opened === state) return
+        state = opened
         preferences.edit { remove(OPEN_DRAFTS + book.id) }
         if (state.liveNoteOpen()) refreshStudyNotebooks(state.s("notes.active"))
     }

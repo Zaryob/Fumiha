@@ -3176,6 +3176,18 @@ final class FumihaTests: XCTestCase {
         XCTAssertFalse(bridge.controller.currentState().liveNoteOpen())
         XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
         XCTAssertEqual(try bodies().filter { $0 == "Geri: kaldı" }.count, 1)
+
+        // A text box on the page is kept the same way, and only its cancel leaves the page as it was.
+        func boxes() -> Int { bridge.controller.currentState().ink(split: false).filter { $0.kind == "textbox" }.count }
+        bridge.controller.dispatch(action: "inkTextOpen:page:300:300:-1")
+        bridge.controller.dispatch(action: "inkTextDraft:Kutu: bir")
+        bridge.controller.dispatch(action: "inkTextClose")
+        XCTAssertEqual(boxes(), 0)
+        bridge.controller.dispatch(action: "inkTextOpen:page:300:300:-1")
+        bridge.controller.dispatch(action: "inkTextDraft:Kutu: bir")
+        bridge.controller.dispatch(action: "back")
+        XCTAssertFalse(bridge.controller.currentState().b(path: "r.pen.textDraft.open", default: false))
+        XCTAssertEqual(boxes(), 1)
     }
 
     @MainActor

@@ -3287,8 +3287,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     /// Opens again what was being written in [book] when the app was ended.
     private func restoreDrafts(of book: Book) {
         let key = openDraftsKey(book)
-        guard let drafts = defaults.string(forKey: key) else { return }
-        controller.restoreDrafts(drafts: drafts)
+        guard let drafts = defaults.string(forKey: key), controller.restoreDrafts(drafts: drafts) else { return }
         defaults.removeObject(forKey: key)
         let state = controller.currentState()
         if state.liveNoteOpen() { refreshStudyNotebooks(preferredActiveId: state.s(path: "notes.active", default: "")) }

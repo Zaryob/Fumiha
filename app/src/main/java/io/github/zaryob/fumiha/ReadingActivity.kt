@@ -1188,6 +1188,8 @@ class ReadingActivity : FragmentActivity() {
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
             // A selection's menu does not hold the page: turning it puts the menu away.
             state.s("r.tool.mode").let { it.isEmpty() || it == "selection" || it == "annotation" } &&
+            // The keys are the text box's while it is typed in.
+            !state.b("r.pen.textDraft.open") &&
             !state.b("r.pdf.select") && model.bookMap == null &&
             model.pdfText == null && model.pdfOcr == null
         if (!reading || !event.hasNoModifiers()) return false
