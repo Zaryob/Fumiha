@@ -386,7 +386,8 @@ internal fun Shelf(state: UiState, books: List<DemoBook>, across: Int, cover: @C
         )
     }
     // A book being opened from here comes to the head at once, under its own cover: that is no change to be seen.
-    memory.show(now, moves = Snapshot.withoutReadObservation { BookOpening.opening == null })
+    // The shelf a closing book comes back to lies still as well.
+    memory.show(now, moves = Snapshot.withoutReadObservation { BookOpening.opening == null && BookClosing.flight == null })
     DisposableEffect(memory) { onDispose { memory.still() } }
     val flight = memory.flight
     LaunchedEffect(flight) {

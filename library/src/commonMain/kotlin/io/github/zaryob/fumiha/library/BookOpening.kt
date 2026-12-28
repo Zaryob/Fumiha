@@ -27,21 +27,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -50,10 +45,13 @@ import androidx.compose.ui.unit.toSize
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.core.ui.CoverPlaces
+import io.github.zaryob.fumiha.core.ui.KeptPicture
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.bookCloth
+import io.github.zaryob.fumiha.core.ui.keptIn
 import io.github.zaryob.fumiha.core.ui.printedCloth
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
@@ -65,9 +63,8 @@ import kotlinx.coroutines.launch
  * that opens one starts it, and [BookOpeningOverlay], drawn over everything at the app's root, plays it.
  */
 object BookOpening {
-    private class Place(val bounds: Rect, val visible: Boolean, val ground: Color?)
-
-    private val covers = HashMap<Pair<Int, String>, Place>()
+    /** The covers of books in view. The band of the book being read goes before the shelf under it. */
+    internal val places = CoverPlaces<Int>(foremost = setOf("strip", "hero"))
 
     /** The pictures of the covers in view, so the cover that grows has its picture from its first frame. */
     internal val pictures = HashMap<Int, ImageBitmap>()
@@ -105,20 +102,16 @@ object BookOpening {
      * covers too, so a cover in another [spot] than those is kept apart from them. [ground] is the
      * colour it lies on where that is not the library's paper.
      */
-    internal fun Modifier.coverPlace(id: Int, spot: String = "", ground: Color? = null): Modifier = onGloballyPositioned {
-        val seen = it.boundsInWindow()
-        covers[id to spot] = Place(
-            Rect(it.positionInWindow(), it.size.toSize()), visible = seen.width > 0f && seen.height > 0f, ground = ground,
-        )
-    }
+    @Composable
+    internal fun Modifier.coverPlace(id: Int, spot: String = "", ground: Color? = null): Modifier = places.placed(this, id, spot, ground)
 
     /** Where the cover of book [id] in [spot] stands in the window. */
-    internal fun coverAt(id: Int, spot: String): Rect? = covers[id to spot]?.bounds
+    internal fun coverAt(id: Int, spot: String): Rect? = places.inSpot(id, spot)?.bounds
 
     internal fun start(book: DemoBook, color: Boolean, images: CatalogCovers?, spot: String = "") {
         // A second touch on the cover that is already opening does not start it over.
         if (opening?.book?.id == book.id) return
-        val place = covers[book.id to spot]?.takeIf { it.visible } ?: return
+        val place = places.inSpot(book.id, spot)?.takeIf { it.visible } ?: return
         val began = TimeSource.Monotonic.markNow()
         // Keep a page this same book showed a moment ago so an opening reported before the tap is
         // not erased; anything older belonged to a reading session that has since been closed.
@@ -141,6 +134,11 @@ object BookOpening {
     internal fun end() {
         opening = null
         shelf.letGo()
+    }
+
+    /** The book on the screen is about to be left for the library by a link or under a finger that slides it away: its cover does not close. */
+    fun leaveQuietly() {
+        BookClosing.quiet = true
     }
 
     /** The reader has laid out and drawn the first page of the book with [id]: the cover may go. */
@@ -224,6 +222,17 @@ internal class CoverFlight(
  */
 internal fun coverFlight(from: Rect, window: Size, grown: Float, turning: Float, leftHalf: Float): CoverFlight {
     val wide = window.width > window.height
+    val down = wide && turning >= LAID_DOWN
+    return turnedCover(
+        from, window, grown, leftHalf,
+        turned = Motion.Standard.transform(if (wide) (turning / LAID_DOWN).coerceAtMost(1f) else turning),
+        lining = if (down) ((1f - turning) / (1f - LAID_DOWN)).coerceIn(0f, 1f) else 1f, down = down,
+    )
+}
+
+/** The cover of [coverFlight] when it has [turned] so far; once it is [down] on the other half the whole window is the book's. */
+internal fun turnedCover(from: Rect, window: Size, grown: Float, leftHalf: Float, turned: Float, lining: Float, down: Boolean): CoverFlight {
+    val wide = window.width > window.height
     val width = if (wide) window.width / 2 else window.width
     val left = if (wide) width * (1f - leftHalf) else 0f
     val cover = Rect(
@@ -232,80 +241,24 @@ internal fun coverFlight(from: Rect, window: Size, grown: Float, turning: Float,
         right = from.right + (left + width - from.right) * grown,
         bottom = from.bottom + (window.height - from.bottom) * grown,
     )
-    val turned = Motion.Standard.transform(if (wide) (turning / LAID_DOWN).coerceAtMost(1f) else turning)
-    val down = wide && turning >= LAID_DOWN
     return CoverFlight(
         cover = cover,
         turned = turned,
         degrees = turned * if (wide) TURN_OVER else TURN_AWAY,
         page = if (down) Rect(Offset.Zero, window) else cover,
-        lining = if (down) ((1f - turning) / (1f - LAID_DOWN)).coerceIn(0f, 1f) else 1f,
+        lining = lining,
     )
-}
-
-/** A screen as it was last drawn, which outlives it while a cover opens over it or closes on it. */
-internal class ShelfPicture(private val graphics: GraphicsContext) {
-    val layer: GraphicsLayer = graphics.createGraphicsLayer()
-    var at = Offset.Zero
-    var drawn = false
-    /** What it is a picture of has left the screen. */
-    var left = false
-
-    fun release() = graphics.releaseGraphicsLayer(layer)
-}
-
-/** The one [ShelfPicture] of its kind, let go once its screen has left, unless a cover that moves still has it [wanted]. */
-internal class KeptPicture(private val wanted: () -> Boolean) {
-    private var picture: ShelfPicture? = null
-
-    /** The picture, where there is one fit to be drawn. */
-    val drawn: ShelfPicture? get() = picture?.takeIf { it.drawn && !it.layer.isReleased }
-
-    fun take(next: ShelfPicture) {
-        picture?.takeIf { it.left && it !== next }?.release()
-        picture = next
-    }
-
-    fun leave(gone: ShelfPicture) {
-        gone.left = true
-        if (picture !== gone) gone.release() else letGo()
-    }
-
-    fun letGo() {
-        if (wanted()) return
-        picture?.takeIf { it.left }?.let {
-            it.release()
-            picture = null
-        }
-    }
 }
 
 /** Keeps the library's last drawing for a cover to grow over. Where nothing moves there is nothing to keep. */
 @Composable
 internal fun Modifier.keptForOpening(): Modifier = keptIn(BookOpening.shelf)
 
-/** Keeps in [slot] what this last drew; while [busy] it is drawn straight to the screen and the picture waits. */
-@Composable
-internal fun Modifier.keptIn(slot: KeptPicture, busy: () -> Boolean = { false }): Modifier {
-    if (!LocalMotion.current) return this
-    val graphics = LocalGraphicsContext.current
-    val picture = remember(graphics) { ShelfPicture(graphics) }
-    DisposableEffect(picture) {
-        slot.take(picture)
-        onDispose { slot.leave(picture) }
-    }
-    return onGloballyPositioned { picture.at = it.positionInWindow() }.drawWithContent {
-        if (busy()) return@drawWithContent drawContent()
-        picture.layer.record { this@drawWithContent.drawContent() }
-        picture.drawn = true
-        drawLayer(picture.layer)
-    }
-}
-
-/** Plays the opening of a book, and that of a notebook and its closing, over [state]'s screen. */
+/** Plays the opening and the closing of a book and of a notebook over [state]'s screen. */
 @Composable
 fun BookOpeningOverlay(state: UiState) {
     NotebookOpeningOverlay(state)
+    BookClosingOverlay(state)
     val opening = BookOpening.opening ?: return
     if (!LocalMotion.current) {
         BookOpening.end()
@@ -362,31 +315,41 @@ fun BookOpeningOverlay(state: UiState) {
                 at.cover.topLeft, at.cover.size,
             )
         }
-        val from = opening.from
-        val front = laidCover(from)
-        val density = LocalDensity.current
-        CoverSide(front, inside = false, boundRight, ::flight) {
-            CompositionLocalProvider(LocalCatalogCovers provides opening.images) {
-                BookCover(
-                    opening.book, opening.color,
-                    Modifier.fillMaxSize().drawWithContent {
-                        drawContent()
-                        val spine = size.width * 0.03f
-                        drawRect(
-                            Brush.horizontalGradient(
-                                listOf(Color.White.copy(alpha = 0.28f), Color.Black.copy(alpha = 0.24f)),
-                                startX = if (boundRight) size.width else 0f, endX = if (boundRight) size.width - spine else spine,
-                            ),
-                            Offset(if (boundRight) size.width - spine else 0f, 0f), Size(spine, size.height),
-                        )
-                    },
-                    padding = with(density) { (front.width * 0.07f).toDp() }, bare = true, picture = opening.picture,
-                )
-            }
+        FlyingBookCover(
+            opening.book, opening.color, opening.images, opening.picture, laidCover(opening.from),
+            coverFlight(opening.from, whole, 1f, 0f, 0f).cover.size, boundRight, ::flight,
+        )
+    }
+}
+
+/** Both sides of the cover of [book], laid out at [front] and [inside] and drawn where its [flight] has it. */
+@Composable
+internal fun BoxScope.FlyingBookCover(
+    book: DemoBook, color: Boolean, images: CatalogCovers?, picture: ImageBitmap?, front: Size, inside: Size,
+    boundRight: Boolean, flight: () -> CoverFlight, shown: () -> Float = { 1f },
+) {
+    val density = LocalDensity.current
+    CoverSide(front, inside = false, boundRight, flight, shown) {
+        CompositionLocalProvider(LocalCatalogCovers provides images) {
+            BookCover(
+                book, color,
+                Modifier.fillMaxSize().drawWithContent {
+                    drawContent()
+                    val spine = size.width * 0.03f
+                    drawRect(
+                        Brush.horizontalGradient(
+                            listOf(Color.White.copy(alpha = 0.28f), Color.Black.copy(alpha = 0.24f)),
+                            startX = if (boundRight) size.width else 0f, endX = if (boundRight) size.width - spine else spine,
+                        ),
+                        Offset(if (boundRight) size.width - spine else 0f, 0f), Size(spine, size.height),
+                    )
+                },
+                padding = with(density) { (front.width * 0.07f).toDp() }, bare = true, picture = picture,
+            )
         }
-        CoverSide(coverFlight(from, whole, 1f, 0f, 0f).cover.size, inside = true, boundRight, ::flight) {
-            Box(Modifier.fillMaxSize().printedCloth(bookCloth(opening.book.id)))
-        }
+    }
+    CoverSide(inside, inside = true, boundRight, flight, shown) {
+        Box(Modifier.fillMaxSize().printedCloth(bookCloth(book.id)))
     }
 }
 

@@ -114,7 +114,8 @@ internal fun BandSpread(
         BandMemory.playing = true
         try {
             // A book being opened from here is read last at once, but its band is for the way back.
-            snapshotFlow { BookOpening.opening }.first { it == null }
+            // One coming back lands on the band first, and the colour spreads from under it.
+            snapshotFlow { BookOpening.opening == null && BookClosing.flight?.landed != false }.first { it }
             // The colour comes out of the cover, so the cover has to be there, and its cloth known.
             withTimeoutOrNull(COVER_WAIT_MS) { covers?.load(now) }
             repeat(2) { withFrameNanos { } }
@@ -143,6 +144,9 @@ internal fun BandSpread(
         ) { band(books, place, spot) }
     }
 }
+
+/** Whether a band is changing, or about to: a cover that has landed on it stays until it has. */
+internal fun bandChanges(): Boolean = BandMemory.playing
 
 /** Where the band stands in the window. */
 private class BandPlace {

@@ -1037,7 +1037,14 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     }
 
     fun dispatch(action: String) {
-        (leader ?: this).route(this, action)
+        // Sent by links and widgets: the library comes at once.
+        val quiet = action == "libDirect"
+        if (quiet) io.github.zaryob.fumiha.library.BookOpening.leaveQuietly()
+        val first = leader ?: this
+        val reading = first.state.s("screen") == "reader"
+        first.route(this, action)
+        // The page's view still shows the book here; by the next frame it has been told that none is open.
+        if (reading && !quiet && first.state.s("screen") != "reader") pictureLeftPages()
     }
 
     /** What Back closes now, with what only this side knows: the notebook's pen and the sync question. */
@@ -1820,7 +1827,7 @@ private fun IosBookPage(reader: FumihaIosController, mod: Modifier) {
     } else {
         val bookId = state.i("r.book")
         val page = state.i("r.page", 1)
-        UIKitView(
+        PicturedPageView(
             factory = { platform.createReaderPageView(bookId, page) },
             update = { view -> platform.updateReaderPageView(view, state) },
             modifier = mod.onGloballyPositioned { reader.pageOrigin = it.positionInRoot() },
@@ -1972,7 +1979,7 @@ private fun FumihaIosAppRoot(
                                 val comparePage = own.i("r.compare.page", 1)
                                 val bg = own.readingBackground()
                                 Box(mod) {
-                                    UIKitView(
+                                    PicturedPageView(
                                         factory = { platform.createComparisonPageView() },
                                         update = { view -> platform.updateComparisonPageView(view, compareBook, comparePage, bg) },
                                         modifier = Modifier.fillMaxSize(),

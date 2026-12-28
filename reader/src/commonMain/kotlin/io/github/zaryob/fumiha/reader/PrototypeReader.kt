@@ -137,6 +137,7 @@ import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.keptForLeaving
 import io.github.zaryob.fumiha.core.ui.CurlPart
 import io.github.zaryob.fumiha.core.ui.PageCurlSheet
 import io.github.zaryob.fumiha.core.ui.curlDrags
@@ -730,7 +731,7 @@ private fun ReadingScreen(
                 }
             }
             // The pages with their paper and their status lines, and nothing that opens over them.
-            Box(Modifier.fillMaxSize().colourSpreadsHere(LocalPageColourSpread.current).background(surfaceBg)) {
+            Box(Modifier.fillMaxSize().keptForLeaving().colourSpreadsHere(LocalPageColourSpread.current).background(surfaceBg)) {
             if (indexInPanel) {
                 // The index on the left turns the book; the notebook (typed or drawn on) keeps the
                 // right, and the book keeps the middle.

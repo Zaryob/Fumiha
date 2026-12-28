@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,6 +21,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -29,19 +29,27 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
+import io.github.zaryob.fumiha.core.ui.CoverPlace
+import io.github.zaryob.fumiha.core.ui.KeptPicture
+import io.github.zaryob.fumiha.core.ui.LeftPage
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.core.ui.NotebookCovers
+import io.github.zaryob.fumiha.core.ui.PageTouch
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.keptIn
 import io.github.zaryob.fumiha.core.ui.notebookCloth
 import io.github.zaryob.fumiha.core.ui.printedCloth
 import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.state.notebookCover
+import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 import kotlinx.coroutines.launch
 
@@ -97,21 +105,30 @@ internal fun notebookClosingAt(left: Float, lands: Boolean): NotebookCoverMoment
 }
 
 /**
+ * Where a closing cover comes down, as [seen] tells it. The place may be laid out late, or scrolled,
+ * but once the cover has left the page and it is chosen the cover keeps to it.
+ */
+internal class CoverLanding(private val seen: () -> Rect?) {
+    private var place: Rect? = null
+
+    fun at(chosen: Boolean): Rect? {
+        val now = seen()
+        place = if (!chosen) now else place?.let { now ?: it }
+        return place
+    }
+}
+
+/**
  * A notebook opening from its cover and closing again. Whatever was touched to open or leave it, this
  * sees only that its page came or went: [BookOpeningOverlay] tells it, and plays what it starts.
  */
 internal object NotebookOpening {
-    class Flight(val notebook: StudyNotebookView, val opens: Boolean, val from: NotebookCovers.Place?) {
+    class Flight(val notebook: StudyNotebookView, val opens: Boolean, val from: CoverPlace?) {
         val began = TimeSource.Monotonic.markNow()
 
-        /** Where a closing cover comes down. It may be laid out late, or scrolled, but once the cover has left the page it keeps to it. */
-        private var landing: Rect? = null
+        private val place = CoverLanding { NotebookCovers.places.at(notebook.id)?.bounds }
 
-        fun landing(left: Float): Rect? {
-            val seen = NotebookCovers.at(notebook.id)?.bounds
-            landing = if (left >= RISE_TO) seen else landing?.let { seen ?: it }
-            return landing
-        }
+        fun landing(left: Float): Rect? = place.at(chosen = left < RISE_TO)
     }
 
     var flight by mutableStateOf<Flight?>(null)
@@ -120,11 +137,8 @@ internal object NotebookOpening {
     /** The notebook's page as it was last drawn, for its cover to close over. */
     val page = KeptPicture { flight?.opens == false }
 
-    /** A finger or the pen is down: what it draws goes straight to the screen, and no picture is taken meanwhile. */
-    var held = false
-        private set
-    private var missed = false
-    private var retaken by mutableIntStateOf(0)
+    /** The pen or a finger on that page. */
+    val touch = PageTouch()
 
     fun moved(was: NotebookSpot, now: NotebookSpot, state: UiState, motion: Boolean) {
         val move = notebookMove(was, now)
@@ -135,55 +149,43 @@ internal object NotebookOpening {
         val id = (if (move == NotebookMove.OPENS) now.notebook else was.notebook) ?: return
         val notebook = state.studyNotebooks().firstOrNull { it.id == id } ?: return
         if (move == NotebookMove.OPENS) {
-            val from = NotebookCovers.at(id)?.takeIf { it.bounds.width > 0f && it.bounds.height > 0f } ?: return
+            val from = NotebookCovers.places.at(id)?.takeIf { it.bounds.width > 0f && it.bounds.height > 0f } ?: return
             NotebookCovers.pagesReady.clear()
             flight = Flight(notebook, opens = true, from = from)
         } else {
             flight = Flight(notebook, opens = false, from = null)
-            NotebookCovers.lifted = id
+            NotebookCovers.places.lifted = id
         }
     }
 
     fun end() {
         if (flight != null) flight = null
-        if (NotebookCovers.lifted != null) NotebookCovers.lifted = null
+        if (NotebookCovers.places.lifted != null) NotebookCovers.places.lifted = null
         BookOpening.shelf.letGo()
         page.letGo()
     }
 
-    /** A touch on what lies under the cover is meant for that: the cover is gone at once, and the touch goes on. */
-    fun touched(pressed: Boolean, down: Boolean) {
-        if (pressed && flight != null) end()
-        held = down
-        if (!down && missed) {
-            missed = false
-            retaken++
-        }
-    }
-
-    /** Whether the page is to be drawn without a picture taken of it now. */
-    fun writing(): Boolean {
-        // Read either way, so the picture that was missed is taken when the touch is over.
-        retaken
-        if (held) missed = true
-        return held
-    }
 }
 
-/** Any touch here ends a notebook's opening or closing. It is only watched, never taken: the pen and the page get it all the same. */
+/** Any touch here ends the opening or closing of a cover. It is only watched, never taken: the pen and the page get it all the same. */
 @Composable
-internal fun Modifier.endsNotebookMotion(): Modifier = if (!LocalMotion.current) this else pointerInput(Unit) {
+internal fun Modifier.endsCoverMotion(): Modifier = if (!LocalMotion.current) this else pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            NotebookOpening.touched(pressed = event.type == PointerEventType.Press, down = event.changes.any { it.pressed })
+            // A touch on what lies under the cover is meant for that: the cover is gone at once, and the touch goes on.
+            if (event.type == PointerEventType.Press) {
+                if (NotebookOpening.flight != null) NotebookOpening.end()
+                BookClosing.end()
+            }
+            NotebookOpening.touch.touched(down = event.changes.any { it.pressed })
         }
     }
 }
 
 /** Keeps the notebook's page as it was last drawn, for its cover to close over. */
 @Composable
-internal fun Modifier.keptForClosing(): Modifier = keptIn(NotebookOpening.page, busy = NotebookOpening::writing)
+internal fun Modifier.keptForClosing(): Modifier = keptIn(NotebookOpening.page, busy = NotebookOpening.touch::writing)
 
 /** Plays the opening and the closing of a notebook over [state]'s screen. */
 @Composable
@@ -234,7 +236,7 @@ internal fun NotebookOpeningOverlay(state: UiState) {
             val at = place()
             if (flight.from != null) drawShelfAround(at.page, flight.from.bounds, paper)
             // Under a cover that is shut and fading the page is not seen any more.
-            else if (at.turned > 0f || moment().shown == 1f) drawPage(at, full)
+            else if (at.turned > 0f || moment().shown == 1f) drawPageUnder(NotebookOpening.page, at, full)
         }
         val least = with(LocalDensity.current) { LEAST_COVER.toPx() }
         val front = flight.from?.let { laidCover(it.bounds) } ?: Size(least, least * NOTEBOOK_COVER_RATIO)
@@ -248,16 +250,24 @@ internal fun NotebookOpeningOverlay(state: UiState) {
     }
 }
 
-/** The page a cover closes over, which goes down with the cover: what [full] covers of the window comes to lie under it. */
-private fun DrawScope.drawPage(at: CoverFlight, full: Rect) {
+/** The page [kept] a cover closes over, which goes down with the cover: what [full] covers of the window comes to lie under it. */
+internal fun DrawScope.drawPageUnder(kept: KeptPicture, at: CoverFlight, full: Rect, shots: List<LeftPage.Shot> = emptyList()) {
     clipRect(at.page.left, at.page.top, at.page.right, at.page.bottom) {
-        val page = NotebookOpening.page.drawn ?: return@clipRect drawRect(Paper)
+        drawRect(Paper)
+        val page = kept.drawn ?: return@clipRect
         val across = at.cover.width / full.width
         val down = at.cover.height / full.height
         withTransform({
             translate(at.cover.left - full.left * across, at.cover.top - full.top * down)
             scale(across, down, Offset.Zero)
-            translate(page.at.x, page.at.y)
-        }) { drawLayer(page.layer) }
+        }) {
+            shots.forEach {
+                drawImage(
+                    it.picture, dstOffset = IntOffset(it.at.left.roundToInt(), it.at.top.roundToInt()),
+                    dstSize = IntSize(it.at.width.roundToInt(), it.at.height.roundToInt()),
+                )
+            }
+            translate(page.at.x, page.at.y) { drawLayer(page.layer) }
+        }
     }
 }

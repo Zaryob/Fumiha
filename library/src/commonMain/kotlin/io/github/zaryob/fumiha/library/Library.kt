@@ -163,8 +163,9 @@ fun PrototypeLibrary(
     supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
     WatchEmptyLibrary(state)
+    BookClosing.images = LocalCatalogCovers.current
     CompositionLocalProvider(LocalCloth provides libraryMarks(state)) {
-    val touched = modifier.endsNotebookMotion()
+    val touched = modifier.endsCoverMotion()
     Box(if (state.notebookSpot().notebook != null) touched.keptForClosing() else touched.keptForOpening()) {
     MessageTimeout(state.s("msg"))
     MessageTimeout(state.s("dictionaryImportStatus"), "dictionaryMessageOver")

@@ -118,6 +118,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -938,7 +940,10 @@ class ReadingActivity : FragmentActivity() {
                 if (bookId.isNotEmpty()) primary.openDeepLink(bookId, page)
             }
             // The home screen widgets: the library, a notebook, all notebooks, or a new one.
-            data.scheme == "fumiha" && data.host == "library" -> primary.dispatch("libDirect")
+            data.scheme == "fumiha" && data.host == "library" -> {
+                BookOpening.leaveQuietly()
+                primary.dispatch("libDirect")
+            }
             data.scheme == "fumiha" && data.host == "notes" -> when {
                 data.path == "/new" -> primary.openNewNotebook(getString(R.string.widget_new_notebook_title))
                 else -> primary.openNotebook(data.getQueryParameter("id"))
@@ -968,6 +973,7 @@ class ReadingActivity : FragmentActivity() {
         primary.onNotificationNeeded = ::askForNotifications
         primary.onSleepPermission = ::openSleepPermission
         primary.pagePicture = ::pictureOfEpubPage
+        io.github.zaryob.fumiha.core.ui.LeftPage.picturing = ::pictureLeftEpubPages
     }
 
     override fun onStop() {
@@ -979,6 +985,7 @@ class ReadingActivity : FragmentActivity() {
         primary.onNotificationNeeded = null
         primary.onSleepPermission = null
         primary.pagePicture = null
+        io.github.zaryob.fumiha.core.ui.LeftPage.picturing = null
         // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
         primary.setNotificationPromptOpen(false)
         readerResumed = false
@@ -2553,6 +2560,34 @@ class ReadingActivity : FragmentActivity() {
         }.getOrNull()
     }
 
+    /** What lies over each reader's EPUB page in the screen's kept picture; empty while the book is read. */
+    private val epubStandIns = HashMap<ReadingModel, androidx.compose.ui.graphics.layer.GraphicsLayer>()
+
+    /** An EPUB's view draws nothing once it has left the screen, so the kept picture of the book left now gets its page as a bitmap. */
+    private fun pictureLeftEpubPages() = epubStandIns.forEach { (reader, over) ->
+        val page = pictureOfEpubPage(reader, book = 0)?.picture ?: return@forEach
+        over.record(androidx.compose.ui.unit.Density(this), androidx.compose.ui.unit.LayoutDirection.Ltr, IntSize(page.width, page.height)) {
+            drawImage(page)
+        }
+    }
+
+    /** Lets this EPUB view of [model]'s have its picture in its place, in what is kept of the screen. */
+    @Composable
+    private fun Modifier.standsInWhenLeft(model: ReadingModel): Modifier {
+        if (!LocalMotion.current) return this
+        val density = LocalDensity.current
+        val over = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        DisposableEffect(model, over) {
+            over.record(density, androidx.compose.ui.unit.LayoutDirection.Ltr, IntSize(1, 1)) { }
+            epubStandIns[model] = over
+            onDispose { epubStandIns.remove(model, over) }
+        }
+        return drawWithContent {
+            drawContent()
+            drawLayer(over)
+        }
+    }
+
     /** Lays the loaded chapters the way [document] is read, with or without their furigana. */
     private fun layEpubLines(model: ReadingModel, document: EpubDocument, container: Int) =
         layEpubLines(supportFragmentManager, document, furigana = !model.state.b("r.a.noruby"), container = container)
@@ -2694,7 +2729,8 @@ class ReadingActivity : FragmentActivity() {
                     .onGloballyPositioned {
                         epubOrigin = it.positionInRoot()
                         epubSize = it.size
-                    },
+                    }
+                    .standsInWhenLeft(model),
             )
             // While the pen bar is open the book view takes no touch of its own: a stroke or a resting
             // hand must not turn the page or start a selection under the ink. Folded, it leaves the finger the page. With the device's own pen
