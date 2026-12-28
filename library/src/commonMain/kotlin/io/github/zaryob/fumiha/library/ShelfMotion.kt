@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -41,6 +42,7 @@ import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
@@ -58,20 +60,33 @@ internal class ShelfShown(
     /** The order and the filters that were chosen. */
     val asked: String,
     /** Every book of the library, shown here or not. */
-    val library: Set<Int>,
+    val library: Map<Int, DemoBook>,
+    /** One book under another, as rows. */
+    val list: Boolean = false,
 )
 
 /** Why the covers move. */
-internal class ShelfChange
+internal class ShelfChange(
+    /** The books that were not in the library before. */
+    val arrived: Set<Int> = emptySet(),
+    /** Books of another device that are on this one now, each with the number it has here. */
+    val fetched: Map<Int, Int> = emptyMap(),
+    /** Whether every cover goes straight to its place, or one that changes its row comes in at the side of the new one. */
+    val straight: Boolean = true,
+)
 
 /**
  * What moves the covers from [old] to [new], or null where the new shelf is simply there: the first
- * one seen, another list, or an order that only followed from a book having been read.
+ * one seen, the first books of an empty library, another list, or an order that only followed from a
+ * book having been read.
  */
 internal fun shelfChange(old: ShelfShown?, new: ShelfShown): ShelfChange? {
     if (old == null || old.page != new.page || old.library.isEmpty() || old.order == new.order) return null
-    if (old.library != new.library || old.asked == new.asked) return null
-    return ShelfChange()
+    val come = new.library.keys - old.library.keys
+    if (come.isEmpty() && old.asked == new.asked) return null
+    val away = (old.library.keys - new.library.keys).mapNotNull(old.library::get).filter { it.elsewhere && it.filename.isNotBlank() }.associateBy { it.filename }
+    val fetched = come.mapNotNull(new.library::get).filter { !it.elsewhere }.mapNotNull { here -> away[here.filename]?.let { it.id to here.id } }.toMap()
+    return ShelfChange(arrived = come - fetched.values.toSet(), fetched = fetched, straight = new.list || come.isEmpty())
 }
 
 /** How far a cover is from its place, in pixels, how large it is and how much of it is there. */
@@ -107,12 +122,37 @@ internal fun slidePose(t: Float, start: ShelfPose, lag: Float): ShelfPose {
 /** A cover that was not on the shelf though the library had it: it comes to be seen in its place. */
 internal fun showPose(t: Float): ShelfPose = ShelfPose(alpha = Motion.Enter.transform(part(t, 0.3f, 0.9f)))
 
+/** How far above its place, in dp, and how much larger a new cover is as it begins to come down. */
+private const val DROP = 34f
+private const val DROP_LARGER = 0.1f
+
+/** A new cover coming down from above into its place, once the others have begun to make room. */
+internal fun arrivePose(t: Float, dp: Float): ShelfPose {
+    val left = 1f - Motion.Enter.transform(part(t, 0.3f, 0.9f))
+    return ShelfPose(y = -DROP * dp * left, scale = 1f + DROP_LARGER * left, alpha = part(t, 0.3f, 0.5f))
+}
+
+/** How much of a new cover's label is there: it is put on last. */
+internal fun labelSize(t: Float): Float = Motion.Enter.transform(part(t, 0.8f, 1f))
+
+/** How far beside its place, in dp, a cover begins that has gone to another row to make room or to close a gap. */
+private const val ASIDE = 26f
+
+/** A cover come to another row, in at the side it was on before: [from] tells which. */
+internal fun asidePose(t: Float, from: Float, lag: Float, dp: Float): ShelfPose {
+    val left = 1f - Motion.Standard.transform(part(t, lag, lag + SLIDE))
+    return ShelfPose(x = (if (from < 0f) -ASIDE else ASIDE) * dp * left, alpha = 1f - left)
+}
+
 /** A cover the filter leaves out, going where it stands. */
 internal fun fadePose(t: Float): ShelfPose = ShelfPose(alpha = 1f - Motion.Exit.transform(part(t, 0f, 0.42f)))
 
 /** A cover sliding out of view over the edge that is [y] away. */
 internal fun outPose(t: Float, y: Float, lag: Float): ShelfPose =
     ShelfPose(y = y * Motion.Standard.transform(part(t, lag, lag + SLIDE)))
+
+/** Covers less than this many dp apart in height stand in the same row. */
+private const val SAME_ROW = 4f
 
 /** A cover in the list, on the screen or just off it. */
 internal class ShelfCell(var book: DemoBook) {
@@ -133,37 +173,50 @@ internal class ShelfGhost(val start: ShelfStart, val pose: (t: Float, frame: Rec
 /** One change of the shelf being played: the covers that were in view, from where they stood. */
 internal class ShelfFlight(
     val change: ShelfChange,
-    private val starts: Map<Int, ShelfStart>,
+    starts: Map<Int, ShelfStart>,
     before: List<Int>,
     after: List<Int>,
 ) {
     val progress = Animatable(0f)
-    private val old = before.withIndex().associate { it.value to it.index }
+    private val starts = starts.mapKeys { (id, _) -> change.fetched[id] ?: id }
+    private val old = before.withIndex().associate { (index, id) -> (change.fetched[id] ?: id) to index }
     private val new = after.withIndex().associate { it.value to it.index }
-    private val firstOld = starts.keys.mapNotNull(old::get).minOrNull()
+    private val firstOld = this.starts.keys.mapNotNull(old::get).minOrNull()
 
     /** The covers there were as the change was first laid out. One scrolled to later is simply there. */
     private var cast: Set<Int>? = null
 
     /** How far the cover of book [id] is from its place [here], in a shelf that is seen in [frame]. */
-    fun poseOf(id: Int, here: Offset, size: Size, frame: Rect, t: Float = progress.value): ShelfPose {
-        if (firstOld == null || cast?.contains(id) == false) return ShelfPose.Rest
+    fun poseOf(id: Int, here: Offset, size: Size, frame: Rect, dp: Float, t: Float = progress.value): ShelfPose {
+        if (cast?.contains(id) == false) return ShelfPose.Rest
+        if (id in change.arrived) return arrivePose(t, dp)
+        if (firstOld == null) return ShelfPose.Rest
         val lag = shelfLag(here, size.height, frame)
         val start = starts[id]
         val index = old[id]
         return when {
-            start != null -> slidePose(t, start.pose.copy(x = start.from.x - here.x, y = start.from.y - here.y), lag)
+            start != null -> {
+                val way = start.from - here
+                // One caught on its way goes on from there, faint as it may be.
+                if (change.straight || start.pose != ShelfPose.Rest || abs(way.y) < SAME_ROW * dp) slidePose(t, start.pose.copy(x = way.x, y = way.y), lag)
+                else asidePose(t, way.x, lag, dp)
+            }
             index == null -> showPose(t)
+            !change.straight -> asidePose(t, 0f, lag, dp)
             // It was out of sight, so it comes in over the edge it was behind.
             else -> slidePose(t, ShelfPose(y = (if (index < firstOld) frame.top - size.height else frame.bottom) - here.y), lag)
         }
     }
 
+    /** How large the label of book [id] is, which is put on a new cover once that is in its place. */
+    fun labelOf(id: Int): Float = if (id in change.arrived) labelSize(progress.value) else 1f
+
     /** What was in view and is not among the covers laid out now, which are those in [laid]. */
     fun ghosts(laid: Set<Int>): List<ShelfGhost> {
         cast = laid
         val firstNew = laid.mapNotNull(new::get).minOrNull() ?: 0
-        return starts.filterKeys { it !in laid }.map { (id, start) ->
+        // A cover that goes on to a row out of sight is gone from this one at once, as in the rows that are seen.
+        return starts.filterKeys { it !in laid && (change.straight || it !in new) }.map { (id, start) ->
             val index = new[id]
             if (index == null) ShelfGhost(start) { t, _ -> fadePose(t) }
             else ShelfGhost(start) { t, frame ->
@@ -289,7 +342,8 @@ internal fun Shelf(state: UiState, books: List<DemoBook>, across: Int, cover: @C
             page = listOf(state.s("lib.source", "all"), state.s("lib.dir"), state.i("lib.shelf", -1), across, window).joinToString("/"),
             order = books.map { it.id },
             asked = (listOf(state.s("lib.sort"), state.b("lib.asc"), state.b("lib.favorites")) + filterGroups.keys.map { state.strings("lib.f.$it") }).joinToString("/"),
-            library = buildSet { state.books.forEach { add(it.id) }; state.elsewhereShown.forEach { add(it.id) } },
+            library = (state.books + state.elsewhereShown).associateBy { it.id },
+            list = across == 1,
         )
     }
     // A book being opened from here comes to the head at once, under its own cover: that is no change to be seen.
@@ -366,7 +420,7 @@ internal fun Modifier.onShelf(book: DemoBook): Modifier {
             val flight = memory.flight
             val here = if (flight == null) null else coordinates?.positionInWindow()
             val pose = if (flight == null || here == null) ShelfPose.Rest
-            else flight.poseOf(id, here, Size(all.width.toFloat(), all.height.toFloat()), memory.frame())
+            else flight.poseOf(id, here, Size(all.width.toFloat(), all.height.toFloat()), memory.frame(), density)
             cell.pose = pose
             if (flight == null) all.place(0, 0) else all.placeWithLayer(0, 0) { take(pose) }
         }
@@ -378,5 +432,18 @@ internal fun Modifier.onShelf(book: DemoBook): Modifier {
 internal fun Modifier.labelOnShelf(id: Int): Modifier {
     val memory = LocalShelfMemory.current
     val carried = remember(memory, id) { Snapshot.withoutReadObservation { memory?.flight } != null }
-    return if (carried) this else appearSoftly()
+    return if (carried) putOnLast(id) else appearSoftly()
+}
+
+/** What says that book [id] is new: it is put on once the new cover is in its place, growing from [origin]. */
+@Composable
+internal fun Modifier.putOnLast(id: Int, origin: TransformOrigin = TransformOrigin.Center): Modifier {
+    val memory = LocalShelfMemory.current
+    val flight = remember(memory, id) { Snapshot.withoutReadObservation { memory?.flight }?.takeIf { id in it.change.arrived } } ?: return this
+    return graphicsLayer {
+        val size = if (memory?.flight === flight) flight.labelOf(id) else 1f
+        scaleX = size
+        scaleY = size
+        transformOrigin = origin
+    }
 }

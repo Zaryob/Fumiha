@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -483,7 +484,9 @@ internal fun PhoneCoverCell(book: DemoBook, color: Boolean, modifier: Modifier, 
             if (!plain && !low) PhoneLibText(book.a.ifBlank { book.f }, 13, 16, FontWeight.Normal, Modifier.fillMaxWidth().padding(top = 3.dp), maxLines = 1)
         }
         MirroredRow(Modifier.fillMaxWidth().height(if (plain) 34.dp else if (low) 28.dp else 31.dp)) {
-            PhoneLibText(book.positionLabel.ifBlank { bookProgress(book) }, 13, 16, FontWeight.SemiBold, Modifier.weight(1f), maxLines = 1)
+            val new = book.p == 0 && book.positionLabel.isBlank()
+            PhoneLibText(book.positionLabel.ifBlank { bookProgress(book) }, 13, 16, FontWeight.SemiBold,
+                Modifier.weight(1f).then(if (new) Modifier.putOnLast(book.id, TransformOrigin(0f, 0.5f)) else Modifier), maxLines = 1)
             Box(
                 Modifier.offset(x = 8.dp).requiredSize(44.dp).semantics { contentDescription = about }.action(more, role = Role.Button),
                 contentAlignment = Alignment.Center,
