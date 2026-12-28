@@ -42,7 +42,6 @@ import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
@@ -61,8 +60,8 @@ internal class ShelfShown(
     val asked: String,
     /** Every book of the library, shown here or not. */
     val library: Map<Int, DemoBook>,
-    /** One book under another, as rows. */
-    val list: Boolean = false,
+    /** How many books stand in a row; one in a list. */
+    val across: Int,
 )
 
 /** Why the covers move. */
@@ -100,7 +99,7 @@ internal fun shelfChange(old: ShelfShown?, new: ShelfShown, taken: Set<Int> = em
     return ShelfChange(
         arrived = come - fetched.values.toSet(), returned = come.intersect(taken),
         removed = gone.intersect(old.order.toSet()) - fetched.keys, fetched = fetched,
-        straight = new.list || come.isEmpty() && gone.isEmpty(),
+        straight = new.across == 1 || come.isEmpty() && gone.isEmpty(),
     )
 }
 
@@ -179,9 +178,6 @@ internal fun fadePose(t: Float): ShelfPose = ShelfPose(alpha = 1f - Motion.Exit.
 internal fun outPose(t: Float, y: Float, lag: Float): ShelfPose =
     ShelfPose(y = y * Motion.Standard.transform(part(t, lag, lag + SLIDE)))
 
-/** Covers less than this many dp apart in height stand in the same row. */
-private const val SAME_ROW = 4f
-
 /** A cover in the list, on the screen or just off it. */
 internal class ShelfCell(var book: DemoBook) {
     var pose = ShelfPose.Rest
@@ -204,6 +200,7 @@ internal class ShelfFlight(
     starts: Map<Int, ShelfStart>,
     before: List<Int>,
     after: List<Int>,
+    private val across: Int,
 ) {
     val progress = Animatable(0f)
     private val starts = starts.mapKeys { (id, _) -> change.fetched[id] ?: id }
@@ -226,7 +223,7 @@ internal class ShelfFlight(
             start != null -> {
                 val way = start.from - here
                 // One caught on its way goes on from there, faint as it may be.
-                if (change.straight || start.pose != ShelfPose.Rest || abs(way.y) < SAME_ROW * dp) slidePose(t, start.pose.copy(x = way.x, y = way.y), lag)
+                if (change.straight || start.pose != ShelfPose.Rest || sameRow(id)) slidePose(t, start.pose.copy(x = way.x, y = way.y), lag)
                 else asidePose(t, way.x, lag, dp)
             }
             index == null -> showPose(t)
@@ -235,6 +232,9 @@ internal class ShelfFlight(
             else -> slidePose(t, ShelfPose(y = (if (index < firstOld) frame.top - size.height else frame.bottom) - here.y), lag)
         }
     }
+
+    /** Whether the cover stays in its row. Its height does not tell: a line of words over the shelf may go as the new book comes, and move every row. */
+    private fun sameRow(id: Int): Boolean = old.getValue(id) / across == new.getValue(id) / across
 
     /** How large the label of book [id] is, which is put on a new cover once that is in its place. */
     fun labelOf(id: Int): Float = if (id in change.arrived && id !in change.returned) labelSize(progress.value) else 1f
@@ -295,7 +295,7 @@ internal class ShelfMemory {
         val change = if (moves) shelfChange(before, now, put) else null
         if (change == null) return still()
         val starts = seen.filterValues { it.at.overlaps(frame) }.mapValues { (_, it) -> ShelfStart(it.cell.book, it.at, it.cell.pose) }
-        flight = ShelfFlight(change, starts, before.order, now.order)
+        flight = ShelfFlight(change, starts, before.order, now.order, now.across)
     }
 
     /** The covers are in their places, wherever they were on their way. */
@@ -378,7 +378,7 @@ internal fun Shelf(state: UiState, books: List<DemoBook>, across: Int, cover: @C
             order = books.map { it.id },
             asked = (listOf(state.s("lib.sort"), state.b("lib.asc"), state.b("lib.favorites")) + filterGroups.keys.map { state.strings("lib.f.$it") }).joinToString("/"),
             library = (state.books + state.elsewhereShown).associateBy { it.id },
-            list = across == 1,
+            across = across,
         )
     }
     // A book being opened from here comes to the head at once, under its own cover: that is no change to be seen.

@@ -20,8 +20,8 @@ class ShelfMotionTest {
         last = 0, added = 1, pages = 10, fixed = false, openedAt = 5, filename = file, elsewhere = elsewhere,
     )
 
-    private fun shown(vararg order: Int, page: String = "all", asked: String = "recent", library: Set<Int> = (1..9).toSet(), list: Boolean = false) =
-        ShelfShown(page, order.toList(), asked, library.associateWith { book(it) }, list)
+    private fun shown(vararg order: Int, page: String = "all", asked: String = "recent", library: Set<Int> = (1..9).toSet(), across: Int = 3) =
+        ShelfShown(page, order.toList(), asked, library.associateWith { book(it) }, across)
 
     /** The place of the cover that is [index]th in rows of three. */
     private fun place(index: Int) = Offset(index % 3 * 100f, 100f + index / 3 * 200f)
@@ -29,7 +29,7 @@ class ShelfMotionTest {
     private fun flight(before: ShelfShown, after: ShelfShown, inView: Int = 6) = ShelfFlight(
         assertNotNull(shelfChange(before, after)),
         before.order.take(inView).withIndex().associate { (index, id) -> id to ShelfStart(book(id), Rect(place(index), size), ShelfPose.Rest) },
-        before.order, after.order,
+        before.order, after.order, after.across,
     )
 
     @Test fun anotherOrderOrFilterMovesTheCovers() {
@@ -94,7 +94,7 @@ class ShelfMotionTest {
 
     @Test fun aCoverCaughtOnItsWayGoesOnFromThere() {
         val start = ShelfStart(book(1), Rect(place(0), size), ShelfPose(30f, 40f, 0.9f, 0.5f))
-        val flight = ShelfFlight(assertNotNull(shelfChange(shown(1, 2), shown(2, 1, asked = "title"))), mapOf(1 to start), listOf(1, 2), listOf(2, 1))
+        val flight = ShelfFlight(assertNotNull(shelfChange(shown(1, 2), shown(2, 1, asked = "title"))), mapOf(1 to start), listOf(1, 2), listOf(2, 1), 3)
         val pose = flight.poseOf(1, place(1), size, frame, 1f)
         assertEquals(place(0) + Offset(30f, 40f), place(1) + Offset(pose.x, pose.y))
         assertEquals(0.5f, pose.alpha)
@@ -126,7 +126,7 @@ class ShelfMotionTest {
     }
 
     @Test fun inAListTheRowsMakeRoomStraightDown() {
-        val flight = flight(shown(1, 2, list = true), shown(10, 1, 2, library = (1..10).toSet(), list = true))
+        val flight = flight(shown(1, 2, across = 1), shown(10, 1, 2, library = (1..10).toSet(), across = 1))
         assertEquals(ShelfPose(y = -200f), flight.poseOf(1, Offset(0f, 300f), size, frame, 1f, 0f))
     }
 
@@ -135,8 +135,8 @@ class ShelfMotionTest {
     }
 
     @Test fun aBookFetchedFromAnotherDeviceIsNoNewOne() {
-        val before = ShelfShown("all", listOf(1, 2), "recent", mapOf(1 to book(1), 2 to book(2, elsewhere = true, file = "two.epub")))
-        val after = ShelfShown("all", listOf(3, 1), "recent", mapOf(1 to book(1), 3 to book(3, file = "two.epub")))
+        val before = ShelfShown("all", listOf(1, 2), "recent", mapOf(1 to book(1), 2 to book(2, elsewhere = true, file = "two.epub")), 3)
+        val after = ShelfShown("all", listOf(3, 1), "recent", mapOf(1 to book(1), 3 to book(3, file = "two.epub")), 3)
         val flight = flight(before, after)
         assertEquals(emptySet(), flight.change.arrived)
         assertEquals(emptyList(), flight.ghosts(setOf(3, 1)))
@@ -174,8 +174,18 @@ class ShelfMotionTest {
 
     @Test fun aBookPutBackKeepsItsLabelOnTheWay() {
         val change = assertNotNull(shelfChange(shown(1, library = setOf(1)), shown(2, 1, library = setOf(1, 2)), taken = setOf(2)))
-        val flight = ShelfFlight(change, emptyMap(), listOf(1), listOf(2, 1))
+        val flight = ShelfFlight(change, emptyMap(), listOf(1), listOf(2, 1), 3)
         assertEquals(1f, flight.labelOf(2))
         assertEquals(0f, flight.poseOf(2, place(0), size, frame, 1f, 0f).alpha)
+    }
+
+    @Test fun theCoversStayInSightWhenALineOverThemGoesAsTheNewBookComes() {
+        val flight = flight(shown(1, 2, 3, 4), shown(10, 1, 2, 3, 4, library = (1..10).toSet()))
+        flight.ghosts(setOf(10, 1, 2, 3, 4))
+        // The rows stand 28 higher than before, and those that stay in theirs slide there without fading.
+        val up = Offset(0f, -28f)
+        assertEquals(ShelfPose(x = -100f, y = 28f), flight.poseOf(1, place(1) + up, size, frame, 1f, 0f))
+        assertEquals(ShelfPose(x = -100f, y = 28f), flight.poseOf(2, place(2) + up, size, frame, 1f, 0f))
+        assertEquals(0f, flight.poseOf(3, place(3) + up, size, frame, 1f, 0f).alpha)
     }
 }
