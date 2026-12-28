@@ -64,7 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
-import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -75,7 +74,6 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
-import io.github.zaryob.fumiha.core.ui.PaperDeep
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
@@ -368,12 +366,7 @@ private fun PhoneBookmarkRow(entry: Entry) {
 @Composable
 private fun PhoneNoteRow(state: UiState, entry: Entry, choosing: Boolean) {
     val marked = remember(entry.label) { entry.label.replace(Regex("\\s+"), " ").trim() }
-    val fill = when {
-        entry.noteType != "highlight" || entry.icon == "notes" -> Color.Transparent
-        highlightsInGrey -> highlightGrey(entry.colorIndex)
-        state.color && entry.colorIndex in highlightColors.indices -> highlightColors[entry.colorIndex].second
-        else -> PaperDeep
-    }
+    val fill = if (entry.noteType != "highlight" || entry.icon == "notes") Color.Transparent else highlightBehindWords(entry.colorIndex, state.color)
     val words = buildAnnotatedString {
         append(marked)
         addStyle(SpanStyle(

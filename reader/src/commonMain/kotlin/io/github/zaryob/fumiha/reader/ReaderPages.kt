@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.core.ui.Look
+import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.action
@@ -85,6 +87,27 @@ internal fun UiState.choosesHighlight(): Boolean = color || highlightsInGrey
 
 /** Highlight [index] as this screen shows it, its own [colour] or its grey. */
 internal fun highlightSwatch(index: Int, colour: Color): Color = if (highlightsInGrey) highlightGrey(index) else colour
+
+/**
+ * What lies behind the words of a mark in a list, in [look]. A light ground takes the highlight as it
+ * is; on a dark one the words are light, so the highlight is darkened as it is on a night page.
+ */
+internal fun highlightBehindWords(index: Int, colour: Boolean, look: Look = currentLook, grey: Boolean = highlightsInGrey): Color = when {
+    grey -> highlightGrey(index, look.dark)
+    colour && index in highlightColors.indices -> highlightColors[index].second.let { if (look.dark) nightHighlight(it) else it }
+    else -> look.deep
+}
+
+/** A highlight colour as a night page has it: less than half as bright, and stronger so that it is still told from the others. */
+internal fun nightHighlight(colour: Color): Color {
+    val (red, green, blue) = listOf(colour.red, colour.green, colour.blue).map { it * NIGHT_HIGHLIGHT_BRIGHTNESS }
+    val grey = 0.213f * red + 0.715f * green + 0.072f * blue
+    fun strong(part: Float) = (grey + (part - grey) * NIGHT_HIGHLIGHT_STRENGTH).coerceIn(0f, 1f)
+    return Color(strong(red), strong(green), strong(blue))
+}
+
+private const val NIGHT_HIGHLIGHT_BRIGHTNESS = 0.45f
+private const val NIGHT_HIGHLIGHT_STRENGTH = 1.6f
 
 /** What a screen reader says of highlight [index]: the colour's [name], or which of the four greys it is. */
 @androidx.compose.runtime.Composable
