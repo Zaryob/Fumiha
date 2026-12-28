@@ -80,6 +80,16 @@ fun BackLayer.edgeSwipe(innerOver: Boolean?): EdgeSwipe {
     }
 }
 
+/** What a book's page is marked, cut or read for: each is ended by Back before the book is left. */
+private val PAGE_TASKS = listOf("r.scrap.full", "r.scrap.highlights", "r.pdf.cropSelect", "r.pdf.regionSelect", "r.pdf.select")
+
+/**
+ * Whether Back, which closes [layer] now, leaves the book and does nothing else first: no task on
+ * the page is ended, nothing written is kept and no notebook is gone back to.
+ */
+fun UiState.backLeavesBook(layer: BackLayer): Boolean =
+    layer == BackLayer.Book && !b("r.finished") && PAGE_TASKS.none(::b) && value("r.returnNote.scrapPage") == null && draftsLeftBy("back").isEmpty()
+
 /** The filters of the library, as `lib.f.<name>` keeps them. */
 internal val libraryFilterGroups = listOf("status", "fmt", "tag", "series", "author")
 

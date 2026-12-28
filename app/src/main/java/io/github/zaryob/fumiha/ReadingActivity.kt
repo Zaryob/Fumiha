@@ -557,7 +557,7 @@ class ReadingActivity : FragmentActivity() {
             io.github.zaryob.fumiha.reader.SwipeBackHandler(
                 enabled = model.backLayer() != io.github.zaryob.fumiha.state.BackLayer.Leave,
                 swipe = backSwipe,
-                follows = { model.backLayer().changesScreen },
+                follows = { model.backLayer().changesScreen || model.backLeavesBook() },
             ) { dispatch("back") }
             val overlayBounds = remember { mutableStateMapOf<String, BooxRect>() }
             val refreshDocument = model.document.takeIf { state.s("screen") == "reader" }
@@ -835,7 +835,9 @@ class ReadingActivity : FragmentActivity() {
                             }
                         }
                         io.github.zaryob.fumiha.reader.HeldPageOverlay(primary.state, primary.heldPage) { primary.heldPage = null }
-                        io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
+                        CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides backSwipe) {
+                            io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
+                        }
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                         io.github.zaryob.fumiha.library.SyncOfferDialog(state, primary.syncOfferGate)
                         val dragQuote = primary.activeScrapDragQuote()
@@ -995,6 +997,7 @@ class ReadingActivity : FragmentActivity() {
         primary.onSleepPermission = ::openSleepPermission
         primary.pagePicture = ::pictureOfEpubPage
         io.github.zaryob.fumiha.core.ui.LeftPage.picturing = ::pictureLeftEpubPages
+        io.github.zaryob.fumiha.core.ui.LeftPage.clearing = ::clearLeftEpubPages
     }
 
     override fun onStop() {
@@ -1007,6 +1010,8 @@ class ReadingActivity : FragmentActivity() {
         primary.onSleepPermission = null
         primary.pagePicture = null
         io.github.zaryob.fumiha.core.ui.LeftPage.picturing = null
+        io.github.zaryob.fumiha.core.ui.LeftPage.clearing = null
+        clearLeftEpubPages()
         // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
         primary.setNotificationPromptOpen(false)
         readerResumed = false
@@ -2614,6 +2619,11 @@ class ReadingActivity : FragmentActivity() {
         over.record(androidx.compose.ui.unit.Density(this), androidx.compose.ui.unit.LayoutDirection.Ltr, IntSize(page.width, page.height)) {
             drawImage(page)
         }
+    }
+
+    /** Takes those bitmaps off the pages that are still there. */
+    private fun clearLeftEpubPages() = epubStandIns.values.forEach { over ->
+        over.record(androidx.compose.ui.unit.Density(this), androidx.compose.ui.unit.LayoutDirection.Ltr, IntSize(1, 1)) { }
     }
 
     /** Lets this EPUB view of [model]'s have its picture in its place, in what is kept of the screen. */

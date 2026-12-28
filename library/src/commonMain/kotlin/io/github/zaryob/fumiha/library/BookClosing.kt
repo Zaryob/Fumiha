@@ -102,7 +102,8 @@ internal object BookClosing {
     var quiet = false
 
     fun moved(was: BookSpot, now: BookSpot, state: UiState, motion: Boolean) {
-        val still = quiet || !motion || BookOpening.opening != null || !bookCloses(was, now)
+        // A finger that slid the page away has shown the way out already.
+        val still = quiet || LeftPage.carried || !motion || BookOpening.opening != null || !bookCloses(was, now)
         quiet = false
         // The cover of a book just finished closes over the page that is kept here.
         if (state.s("screen") == "reader" && state.b("r.finished")) return end()

@@ -96,7 +96,7 @@ data class BackPlace(val name: String, val page: Boolean = true, val apart: Bool
 internal data class BackPose(val x: Float, val y: Float, val scale: Float, val alpha: Float, val lift: Float)
 
 /** After the finger is gone, how long a page takes to leave or to fall back into its place. */
-internal const val BACK_MS = Motion.SHORT
+const val BACK_MS = Motion.SHORT
 
 /** The page drawn [progress] of the way by a finger that leans by [lean] dp, and [gone], from 0 to 1, of its way out of a window [width] dp wide. */
 internal fun backPose(progress: Float, lean: Float, gone: Float, width: Float, fromRight: Boolean = false): BackPose {
@@ -219,16 +219,20 @@ internal class BackStageState<P : Any>(private var front: P, private var back: P
 private fun DrawScope.drawFront(stage: BackStageState<GraphicsLayer>, swipe: BackSwipe?, content: DrawScope.() -> Unit) {
     val picture = stage.pictureToDraw()
     picture.record { content() }
-    drawPage(picture, swipe?.let(stage::progress) ?: 0f, swipe?.lean ?: 0f, 0f, swipe?.fromRight == true)
+    drawPageAside(picture, swipe?.let(stage::progress) ?: 0f, swipe?.lean ?: 0f, 0f, swipe?.fromRight == true)
 }
 
 private fun DrawScope.drawLeaving(stage: BackStageState<GraphicsLayer>) {
     val page = stage.leaving ?: return
     if (page.overBelow) drawLayer(stage.below)
-    drawPage(page.picture, page.progress, page.lean, stage.gone, page.fromRight)
+    drawPageAside(page.picture, page.progress, page.lean, stage.gone, page.fromRight)
 }
 
-private fun DrawScope.drawPage(picture: GraphicsLayer, progress: Float, lean: Float, gone: Float, fromRight: Boolean) {
+/**
+ * Draws the [picture] of a page [progress] of the way aside under a finger that leans by [lean] dp,
+ * and [gone], from 0 to 1, of its way out from there.
+ */
+fun DrawScope.drawPageAside(picture: GraphicsLayer, progress: Float, lean: Float, gone: Float, fromRight: Boolean) {
     val pose = backPose(progress, lean, gone, size.width / density, fromRight)
     picture.pivotOffset = Offset(if (fromRight) 0f else size.width, size.height / 2)
     picture.translationX = pose.x.dp.toPx()
@@ -277,19 +281,7 @@ fun BackStage(
         }
     }
     Box(modifier.then(touched)) {
-        if (stage.shown != null) Box(
-            Modifier.matchParentSize().clearAndSetSemantics { }.focusProperties { canFocus = false }.drawWithContent {
-                stage.below.record { this@drawWithContent.drawContent() }
-                stage.belowDrawn = true
-                drawLayer(stage.below)
-            },
-        ) {
-            CompositionLocalProvider(LocalDispatch provides NoDispatch, LocalInnerBacks provides null, content = beneath)
-            // A second finger beside the page that is held touches nothing underneath.
-            Box(Modifier.matchParentSize().pointerInput(Unit) {
-                awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
-            })
-        }
+        if (stage.shown != null) SeenBeneath(stage.below, { stage.belowDrawn = true }, Modifier.matchParentSize(), beneath)
         // A page is drawn as a picture that can be moved and that outlasts it; a tab only under a finger.
         val pictured = moves && !place.apart && (place.page || stage.shown != null)
         Box(
@@ -298,6 +290,22 @@ fun BackStage(
         ) { content() }
         if (stage.leaving != null) Spacer(Modifier.matchParentSize().drawBehind { drawLeaving(stage) })
     }
+}
+
+/** A screen that is only looked at, under the one a finger draws aside: it takes no touch and no focus and sends no action. It leaves its picture in [picture]. */
+@Composable
+fun SeenBeneath(picture: GraphicsLayer, drawn: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Box(
+    modifier.clearAndSetSemantics { }.focusProperties { canFocus = false }.drawWithContent {
+        picture.record { this@drawWithContent.drawContent() }
+        drawn()
+        drawLayer(picture)
+    },
+) {
+    CompositionLocalProvider(LocalDispatch provides NoDispatch, LocalInnerBacks provides null, LocalBackSwipe provides null, content = content)
+    // A second finger beside the page that is held touches nothing underneath.
+    Box(Modifier.matchParentSize().pointerInput(Unit) {
+        awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+    })
 }
 
 private val NoDispatch: (String) -> Unit = { }

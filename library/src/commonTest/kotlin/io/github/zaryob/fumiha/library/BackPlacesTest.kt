@@ -6,6 +6,7 @@ import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.DemoShelf
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.backLayer
+import io.github.zaryob.fumiha.state.backLeavesBook
 import io.github.zaryob.fumiha.state.changesScreen
 import io.github.zaryob.fumiha.state.initialCatalogState
 import kotlin.test.Test
@@ -83,5 +84,38 @@ class BackPlacesTest {
         assertTrue(library.reduce("sheet:sort").backLayer().changesScreen)
         assertFalse(library.backLayer().changesScreen)
         for (layer in listOf(BackLayer.Pen, BackLayer.NoteCard, BackLayer.SyncOffer, BackLayer.Book)) assertFalse(layer.changesScreen, layer.name)
+    }
+
+    private val book = library.reduce("set:screen:reader").reduce("set:r.book:3")
+
+    @Test fun anOpenBookLiesOnTheLibraryItIsLeftFor() {
+        assertEquals("library", book.beneathBook(phone)?.backPlace(phone)?.name)
+        assertEquals("reader", book.s("screen"))
+        assertNull(library.beneathBook(phone))
+        // First the menu goes, or the question is asked, or the book has not come up yet.
+        assertNull(book.reduce("set:r.menu:true").beneathBook(phone))
+        assertNull(book.reduce("set:opt.exitConfirm:true").beneathBook(phone))
+        assertNull(book.reduce("set:r.loading:true").beneathBook(phone))
+        assertNull(book.beneath(phone))
+    }
+
+    @Test fun aFingerFollowsOutOfABookOnlyWhereBackDoesNothingElseFirst() {
+        assertTrue(book.backLeavesBook(book.backLayer()))
+        val menu = book.reduce("set:r.menu:true")
+        assertFalse(menu.backLeavesBook(menu.backLayer()))
+        assertFalse(book.reduce("set:r.pdf.cropSelect:true").let { it.backLeavesBook(it.backLayer()) })
+        assertFalse(library.backLeavesBook(library.backLayer()))
+        // Under the closed cover of a finished book there is no page to draw aside.
+        val finished = book.reduce("set:r.finished:true")
+        assertEquals(BackLayer.Book, finished.backLayer())
+        assertFalse(finished.backLeavesBook(finished.backLayer()))
+        assertNull(finished.beneathBook(phone))
+    }
+
+    @Test fun thePageFallsBackUnlessTheBookIsLeft() {
+        assertEquals(BookAside.FOLLOWS, bookAside(active = true, screen = "reader", below = "library"))
+        assertEquals(BookAside.FALLS_BACK, bookAside(active = false, screen = "reader", below = "library"))
+        assertEquals(BookAside.LEAVES, bookAside(active = false, screen = "library", below = "library"))
+        assertEquals(BookAside.ENDS, bookAside(active = false, screen = "notes", below = "library"))
     }
 }

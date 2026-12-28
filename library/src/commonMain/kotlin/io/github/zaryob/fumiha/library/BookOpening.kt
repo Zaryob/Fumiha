@@ -47,6 +47,7 @@ import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.CoverPlaces
 import io.github.zaryob.fumiha.core.ui.KeptPicture
+import io.github.zaryob.fumiha.core.ui.LeftPage
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -136,13 +137,13 @@ object BookOpening {
         shelf.letGo()
     }
 
-    /** The book on the screen is about to be left for the library by a link or under a finger that slides it away: its cover does not close. */
+    /** The book on the screen is about to be left for the library by a link: its cover does not close. */
     fun leaveQuietly() {
         BookClosing.quiet = true
     }
 
-    /** The open book is being left by [leaveQuietly]. */
-    val leavesQuietly: Boolean get() = BookClosing.quiet
+    /** The open book is being left by [leaveQuietly], or slid away by a finger: its cover does not close, finished or not. */
+    val leavesQuietly: Boolean get() = BookClosing.quiet || LeftPage.carried
 
     /** The reader has laid out and drawn the first page of the book with [id]: the cover may go. */
     fun pageShown(id: Int) {
@@ -263,6 +264,7 @@ fun BookOpeningOverlay(state: UiState) {
     NotebookOpeningOverlay(state)
     BookClosingOverlay(state)
     BookFinishingOverlay(state)
+    BookSwipeOverlay(state)
     val opening = BookOpening.opening ?: return
     if (!LocalMotion.current) {
         BookOpening.end()

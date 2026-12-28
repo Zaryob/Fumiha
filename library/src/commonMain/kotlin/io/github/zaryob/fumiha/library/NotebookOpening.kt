@@ -177,6 +177,7 @@ internal fun Modifier.endsCoverMotion(): Modifier = if (!LocalMotion.current) th
             if (event.type == PointerEventType.Press) {
                 if (NotebookOpening.flight != null) NotebookOpening.end()
                 BookClosing.end()
+                BookSwipe.touched()
             }
             NotebookOpening.touch.touched(down = event.changes.any { it.pressed })
         }

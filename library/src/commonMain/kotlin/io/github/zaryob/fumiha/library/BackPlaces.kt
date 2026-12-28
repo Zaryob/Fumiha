@@ -11,7 +11,9 @@ import io.github.zaryob.fumiha.core.ui.LocalBackSwipe
 import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
+import io.github.zaryob.fumiha.state.BackLayer
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.backLayer
 
 /**
  * The state the screen under a Back gesture is drawn from, null everywhere else. What is handed to
@@ -71,12 +73,23 @@ internal fun UiState.beneath(layout: BackLayout): UiState? {
     return next.takeIf { !there.apart && there != here }
 }
 
+/** The same for the book that is open, where nothing lies over its page: null where Back asks something first, or leads to a screen that is not the library's. */
+internal fun UiState.beneathBook(layout: BackLayout): UiState? {
+    if (bookSpot().book == null || backLayer() != BackLayer.Book) return null
+    return reduce("back").takeIf { next -> next.backPlace(layout)?.apart == false }
+}
+
+@Composable
+internal fun backLayout(): BackLayout {
+    val window = LocalWindowLayout.current
+    val phone = phoneLibrary()
+    return BackLayout(phone, opened = window.isOpenedPhone, stacked = phone && !window.isOpenedPhone && window.widthDp < 600)
+}
+
 /** The library's [screen] drawn from [state], over the one Back leads to while a finger looks for it. */
 @Composable
 internal fun LibraryBackStage(state: UiState, modifier: Modifier, screen: @Composable (UiState) -> Unit) {
-    val window = LocalWindowLayout.current
-    val phone = phoneLibrary()
-    val layout = BackLayout(phone, opened = window.isOpenedPhone, stacked = phone && !window.isOpenedPhone && window.widthDp < 600)
+    val layout = backLayout()
     val under = remember(state, layout) { lazy(LazyThreadSafetyMode.NONE) { state.beneath(layout) } }
     BackStage(
         place = state.backPlace(layout) ?: BackPlace("elsewhere", page = false, apart = true),

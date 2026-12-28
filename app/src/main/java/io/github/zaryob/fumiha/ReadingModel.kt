@@ -104,6 +104,7 @@ import io.github.zaryob.fumiha.reader.putPenAway
 import io.github.zaryob.fumiha.reader.sideCloseActionOf
 import io.github.zaryob.fumiha.state.BackLayer
 import io.github.zaryob.fumiha.state.backLayer
+import io.github.zaryob.fumiha.state.backLeavesBook
 import io.github.zaryob.fumiha.reader.PdfOcrRun
 import io.github.zaryob.fumiha.reader.PdfOcrSnapshot
 import androidx.compose.ui.graphics.asImageBitmap
@@ -7843,6 +7844,9 @@ internal class ReadingModel(
      * What Back closes now, with what only this model knows: whether the notebook beside the book
      * has its pen out, and whether the sync question is showing over the library.
      */
+    /** Whether Back would leave the open book and nothing else. */
+    fun backLeavesBook(): Boolean = pdfOcr == null && pdfText == null && bookMap == null && state.backLeavesBook(backLayer())
+
     fun backLayer(): BackLayer = state.backLayer(
         notebookPen = state.s("r.split") == "text" && (scrapbook.mode == "pen" || scrapbook.penBarOpen),
         syncOffer = syncOfferGate.showing != null,

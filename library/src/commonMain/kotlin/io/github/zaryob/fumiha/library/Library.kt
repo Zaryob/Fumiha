@@ -184,7 +184,7 @@ fun PrototypeLibrary(
 
 /** The one screen [state] names, with the bars that go with it. */
 @Composable
-private fun LibraryScreen(state: UiState, supportedFormats: String) {
+internal fun LibraryScreen(state: UiState, supportedFormats: String) {
     FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
         when (state.s("screen")) {
             "search" -> Box(contentMod) {

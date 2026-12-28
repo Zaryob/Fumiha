@@ -4,12 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -94,6 +96,8 @@ fun Modifier.keptIn(slot: KeptPicture, aside: Boolean = false, busy: () -> Boole
         onDispose { slot.leave(picture) }
     }
     return onGloballyPositioned { picture.at = it.positionInWindow() }.drawWithContent {
+        // While its picture is carried over it the page is not seen, and the picture stays as it was taken.
+        if (aside && LeftPage.carried) return@drawWithContent
         if (busy()) return@drawWithContent drawContent()
         picture.layer.record { this@drawWithContent.drawContent() }
         picture.drawn = true
@@ -113,7 +117,14 @@ object LeftPage {
     /** A cover is closing over the pages. */
     var closing = false
 
-    val picture = KeptPicture { closing }
+    /** A finger draws the picture of the pages aside. */
+    var carried by mutableStateOf(false)
+        private set
+
+    val picture = KeptPicture { closing || carried }
+
+    /** The colour of the paper around the pages. */
+    var ground = Color.White
 
     internal val touch = PageTouch()
 
@@ -123,10 +134,26 @@ object LeftPage {
     /** Takes the pictures of the system's views, while they are still there. */
     var picturing: (() -> Unit)? = null
 
+    /** Takes them away again from a book that was not left after all. */
+    var clearing: (() -> Unit)? = null
+
     /** Called when the book has been left and its views have not gone yet. */
     fun leave() {
         closing = true
         if (shots.isEmpty()) picturing?.invoke()
+    }
+
+    /** Takes the pictures for a finger to carry over the pages, which stay as they are underneath. */
+    fun carry() {
+        if (shots.isEmpty()) picturing?.invoke()
+        carried = true
+    }
+
+    /** The pages are to be seen again themselves, if the book is still open. */
+    fun putDown() {
+        carried = false
+        clearing?.invoke()
+        forget()
     }
 
     fun forget() {
@@ -136,10 +163,10 @@ object LeftPage {
     }
 }
 
-/** Keeps the open book's pages, without what opens over them, for the book's cover to close over. */
+/** Keeps the open book's pages, without what opens over them, for the book's cover to close over, with the [ground] around them. */
 @Composable
-fun Modifier.keptForLeaving(): Modifier = if (!LocalMotion.current) this else pointerInput(Unit) {
+fun Modifier.keptForLeaving(ground: Color): Modifier = if (!LocalMotion.current) this else pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) LeftPage.touch.touched(down = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
     }
-}.keptIn(LeftPage.picture, aside = true, busy = LeftPage.touch::writing)
+}.also { LeftPage.ground = ground }.keptIn(LeftPage.picture, aside = true, busy = LeftPage.touch::writing)

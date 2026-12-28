@@ -99,6 +99,7 @@ import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.backLeavesBook
 import io.github.zaryob.fumiha.state.changesScreen
 import io.github.zaryob.fumiha.state.closesOnly
 import io.github.zaryob.fumiha.state.draftsLeftBy
@@ -1121,7 +1122,7 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         val reading = first.state.s("screen") == "reader"
         first.route(this, action)
         // The page's view still shows the book here; by the next frame it has been told that none is open.
-        if (reading && !quiet && first.state.s("screen") != "reader") pictureLeftPages()
+        if (reading && !quiet && !io.github.zaryob.fumiha.core.ui.LeftPage.carried && first.state.s("screen") != "reader") pictureLeftPages()
     }
 
     /** Whether a book that is finished now closes over its page: not beside another one, nor when its page is on its way out under a finger. */
@@ -1162,12 +1163,20 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     /** The swipe from the edge as the library's screens follow it. */
     internal val backSwipe = io.github.zaryob.fumiha.core.ui.BackSwipe()
 
+    /** Whether Back would leave the open book and nothing else. */
+    private fun backLeavesBook(): Boolean = bookMap == null && ocr == null && pageText == null && state.backLeavesBook(backLayerNow())
+
     /** The finger has come [x] points in from the edge and [y] down, over a view [width] points wide. */
     fun edgeBackMoved(x: Double, y: Double, width: Double) {
         if (!backSwipe.active) {
-            if (voices != null || !backLayerNow().changesScreen) return
-            // A page inside the screen closes where it lies; the screen under it does not come.
-            if (edgeSwipeNow() == EdgeSwipe.InnerPage && innerBacks.top?.showsBeneath != true) return
+            when (edgeSwipeNow()) {
+                // A page inside the screen that shows nothing of what it lies on closes where it lies.
+                EdgeSwipe.InnerPage -> if (innerBacks.top?.showsBeneath != true) return
+                EdgeSwipe.Layer -> if (voices != null) return
+                    else if (backLeavesBook()) pictureLeftPages()
+                    else if (!backLayerNow().changesScreen) return
+                EdgeSwipe.Nothing -> return
+            }
             backSwipe.begin()
         }
         backSwipe.move(io.github.zaryob.fumiha.core.ui.backProgress(x.toFloat(), width.toFloat()), y.toFloat())
@@ -2148,7 +2157,9 @@ private fun FumihaIosAppRoot(
                 if (opening != null) CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalDispatch provides { controller.giveUpOpening() }) {
                     io.github.zaryob.fumiha.reader.OpeningScreen(opening, Modifier.consumeBackgroundTaps())
                 } else if (awaited) io.github.zaryob.fumiha.reader.OpeningScreen(state, Modifier.consumeBackgroundTaps())
-                io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
+                CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides controller.backSwipe) {
+                    io.github.zaryob.fumiha.library.BookOpeningOverlay(state)
+                }
                 io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                 io.github.zaryob.fumiha.library.SyncOfferDialog(state, controller.syncOfferGate)
                 front.voices?.let {

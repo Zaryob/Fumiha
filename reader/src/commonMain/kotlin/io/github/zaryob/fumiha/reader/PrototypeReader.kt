@@ -759,7 +759,7 @@ private fun ReadingScreen(
             // The pages with their paper and their status lines, and nothing that opens over them.
             val pagesArrive = if (arrival == null) Modifier
                 else arrival.pages(Modifier.settlesForPen(pen || LocalNotebookPen.current?.penPicked == true, arrival::settle))
-            Box(Modifier.fillMaxSize().keptForLeaving().then(pagesArrive).colourSpreadsHere(LocalPageColourSpread.current).background(surfaceBg)) {
+            Box(Modifier.fillMaxSize().keptForLeaving(state.pagePaper()).then(pagesArrive).colourSpreadsHere(LocalPageColourSpread.current).background(surfaceBg)) {
             if (indexInPanel) {
                 // The index on the left turns the book; the notebook (typed or drawn on) keeps the
                 // right, and the book keeps the middle.
