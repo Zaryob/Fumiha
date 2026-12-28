@@ -144,7 +144,7 @@ internal fun PhoneBookDeeds(state: UiState, book: DemoBook, height: Dp = 54.dp) 
     PhoneLibRow(stringResource(Res.string.phone_lib_nearby), "catalog:nearby:${book.id}", icon = "share", height = height)
     PhoneLibRow(stringResource(Res.string.phone_lib_open_with), "catalog:external:${book.id}", icon = "open", height = height)
     PhoneLibRow(stringResource(Res.string.phone_lib_share), "catalog:share:${book.id}", icon = "share", height = height)
-    PhoneLibRow(stringResource(if (kept) Res.string.phone_lib_remove else Res.string.phone_lib_delete), "sheet:del", icon = "trash", height = height, leads = false)
+    PhoneLibRow(stringResource(if (kept) Res.string.phone_lib_remove else Res.string.phone_lib_delete), removeAction(state), icon = "trash", height = height, leads = false)
 }
 
 /** One part of the filter: its name, and the choices under it. */

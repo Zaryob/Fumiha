@@ -35,6 +35,16 @@
     <string name="phone_lib_share">Share</string>
     <string name="phone_lib_remove">Remove from library</string>
     <string name="phone_lib_delete">Delete book</string>
+    <string name="phone_lib_removed_one">“%1$s” removed, its file stays</string>
+    <plurals name="phone_lib_removed_books">
+        <item quantity="one">%1$d book removed, its file stays</item>
+        <item quantity="other">%1$d books removed, their files stay</item>
+    </plurals>
+    <string name="phone_lib_deleted_one">“%1$s” deleted with its highlights and notes</string>
+    <plurals name="phone_lib_deleted_books">
+        <item quantity="one">%1$d book deleted with its highlights and notes</item>
+        <item quantity="other">%1$d books deleted with their highlights and notes</item>
+    </plurals>
     <string name="phone_lib_rename_shelf">Rename</string>
     <string name="phone_lib_delete_shelf">Delete shelf</string>
     <string name="phone_lib_delete_shelf_ask">Delete the shelf “%1$s”?</string>

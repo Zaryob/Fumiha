@@ -147,8 +147,12 @@ internal fun PhoneLibrary(state: UiState, modifier: Modifier, supportedFormats: 
         if (sheet !in phonePages) {
             val said: @Composable () -> Unit = { PhoneMessage(state.s("msg")) }
             if (state.librarySheetOpen()) LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter), above = said)
-            else Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { said() }
-        }
+            else Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                said()
+                // While more books are being chosen, the deeds along the foot stay free.
+                PhoneRemovedNotice(state, if (state.b("lib.select")) Modifier.clearOfHomeBar().padding(bottom = 60.dp) else Modifier)
+            }
+        } else if (sheet == "home") PhoneRemovedNotice(state, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
     }
 }
 
@@ -621,7 +625,8 @@ private fun PhoneChoosing(state: UiState) {
                 picked.filter { it.p != 100 }.forEach { dispatch("finish:${it.id}") }
                 dispatch("select")
             }
-            PhoneDeed("trash", tr("Kaldır"), any) { dispatch("sheet:del") }
+            val remove = removeAction(state)
+            PhoneDeed("trash", tr("Kaldır"), any) { dispatch(remove) }
         }
     }
 }

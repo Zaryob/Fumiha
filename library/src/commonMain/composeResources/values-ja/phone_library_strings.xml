@@ -34,6 +34,14 @@
     <string name="phone_lib_share">共有</string>
     <string name="phone_lib_remove">ライブラリから外す</string>
     <string name="phone_lib_delete">本を削除</string>
+    <string name="phone_lib_removed_one">「%1$s」を外しました。ファイルは残っています</string>
+    <plurals name="phone_lib_removed_books">
+        <item quantity="other">%1$d冊を外しました。ファイルは残っています</item>
+    </plurals>
+    <string name="phone_lib_deleted_one">「%1$s」をハイライトやメモと一緒に削除しました</string>
+    <plurals name="phone_lib_deleted_books">
+        <item quantity="other">%1$d冊をハイライトやメモと一緒に削除しました</item>
+    </plurals>
     <string name="phone_lib_rename_shelf">名前を変更</string>
     <string name="phone_lib_delete_shelf">本棚を削除</string>
     <string name="phone_lib_delete_shelf_ask">本棚「%1$s」を削除しますか？</string>

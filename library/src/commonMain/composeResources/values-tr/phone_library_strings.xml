@@ -35,6 +35,16 @@
     <string name="phone_lib_share">Paylaş</string>
     <string name="phone_lib_remove">Kitaplıktan kaldır</string>
     <string name="phone_lib_delete">Kitabı sil</string>
+    <string name="phone_lib_removed_one">“%1$s” kaldırıldı, dosyası duruyor</string>
+    <plurals name="phone_lib_removed_books">
+        <item quantity="one">%1$d kitap kaldırıldı, dosyası duruyor</item>
+        <item quantity="other">%1$d kitap kaldırıldı, dosyaları duruyor</item>
+    </plurals>
+    <string name="phone_lib_deleted_one">“%1$s” vurguları ve notlarıyla silindi</string>
+    <plurals name="phone_lib_deleted_books">
+        <item quantity="one">%1$d kitap vurguları ve notlarıyla silindi</item>
+        <item quantity="other">%1$d kitap vurguları ve notlarıyla silindi</item>
+    </plurals>
     <string name="phone_lib_rename_shelf">Adını değiştir</string>
     <string name="phone_lib_delete_shelf">Rafı sil</string>
     <string name="phone_lib_delete_shelf_ask">“%1$s” rafı silinsin mi?</string>

@@ -206,6 +206,9 @@ private fun FumihaRailShell(
         val beside = tab != null && phoneLibraryOnSide()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             content(Modifier.fillMaxSize().then(if (beside) Modifier.besideHomeBar() else Modifier))
+            // The library's own pages have a place for it; on the others it stands over the bar just the same.
+            if (tab != null && screen != "library") PhoneRemovedNotice(
+                state, Modifier.align(Alignment.BottomCenter).then(if (beside) Modifier.besideHomeBar() else Modifier).padding(bottom = 8.dp))
             if (tab != null && beside) PhoneSideHomeBar(tab, Modifier.align(homeBarEdge()))
         }
         if (tab != null && !beside) PhoneHomeBar(tab)
