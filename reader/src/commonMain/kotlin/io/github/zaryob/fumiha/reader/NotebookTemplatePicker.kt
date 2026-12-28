@@ -141,10 +141,11 @@ internal fun NewNotebookCreatorPane(
             val wide = maxWidth >= 560.dp
             if (wide) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    NotebookCoverArt(title, pattern, color, Modifier.width(190.dp).height(190.dp * NOTEBOOK_COVER_RATIO))
+                    val width = drawnCover(190.dp)
+                    NotebookCoverArt(title, pattern, color, Modifier.width(width).height(width * NOTEBOOK_COVER_RATIO))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         NotebookNameField(title, { title = it }, Modifier.fillMaxWidth(), "notebook-create-title")
-                        CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = 58.dp)
+                        CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = drawnCover(58.dp))
                     }
                 }
             } else {

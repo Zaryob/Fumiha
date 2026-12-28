@@ -191,8 +191,9 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                                                 onLongClick = { dispatch("set:notes.menu:${notebook.id}") },
                                             ) { dispatch("noteOpen:${notebook.id}") },
                                     ) {
-                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
-                                            Box(Modifier.width(coverWidth).height(cover).chosenFrame(chosen, 4.dp)) {
+                                        // The place keeps its full height, so the words under it stand level with the frame of a new notebook.
+                                        Box(Modifier.fillMaxWidth().height(cover), contentAlignment = Alignment.TopStart) {
+                                            Box(Modifier.width(drawnCover(coverWidth)).height(drawnCover(cover)).chosenFrame(chosen, 4.dp)) {
                                                 NotebookFace(host, state, notebook, preview, Modifier.fillMaxSize())
                                             }
                                         }
@@ -255,6 +256,15 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
         if (menuFor != null) NotebookActions(menuFor, dispatch) { dispatch("set:notes.menu:null") }
     }
 }
+
+/** How much smaller than its place a cover is drawn on a tablet: the room left over is for its shadow. */
+private const val TABLET_COVER_PLACE = 1.15f
+
+/** The size to draw a notebook's cover at where the layout gives it [place], a width or a height: smaller on a [tablet], the whole place elsewhere. */
+internal fun drawnCover(place: Dp, tablet: Boolean): Dp = if (tablet) place / TABLET_COVER_PLACE else place
+
+@Composable
+internal fun drawnCover(place: Dp): Dp = drawnCover(place, tabletLayout())
 
 /**
  * What stands for a notebook on the shelf: its cover, or its page when it was set to show that. A
@@ -406,8 +416,9 @@ private fun NotebookCoverPane(notebook: StudyNotebookView, modifier: Modifier, d
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            NotebookCoverArt(notebook.title, pattern, color, Modifier.width(280.dp).height(280.dp * NOTEBOOK_COVER_RATIO))
-            CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), align = Alignment.CenterHorizontally)
+            val width = drawnCover(280.dp)
+            NotebookCoverArt(notebook.title, pattern, color, Modifier.width(width).height(width * NOTEBOOK_COVER_RATIO))
+            CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = drawnCover(72.dp), align = Alignment.CenterHorizontally)
             WordAction(stringResource(Res.string.scrap_cover_page), Modifier.testTag("notebook-cover-page")) { save(NOTEBOOK_COVER_PAGE) }
         }
     }
@@ -418,7 +429,7 @@ private fun NotebookCoverPane(notebook: StudyNotebookView, modifier: Modifier, d
 @Composable
 internal fun CoverChoices(
     pattern: String, color: String, onPattern: (String) -> Unit, onColor: (String) -> Unit, modifier: Modifier,
-    swatch: Dp = 72.dp, align: Alignment.Horizontal = Alignment.Start, rows: Boolean = false,
+    swatch: Dp, align: Alignment.Horizontal = Alignment.Start, rows: Boolean = false,
 ) {
     // [rows] keeps the patterns and the colours each on one line that scrolls sideways.
     @Composable
@@ -487,7 +498,7 @@ private fun NotebookBin(state: UiState, modifier: Modifier, dispatch: (String) -
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
-                        NotebookCoverArt("", cover.pattern, cover.color, Modifier.width(48.dp).height(64.dp))
+                        NotebookCoverArt("", cover.pattern, cover.color, Modifier.width(drawnCover(48.dp)).height(drawnCover(64.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val left = (NOTEBOOK_BIN_DAYS - ((currentEpochMillis() - notebook.deletedAt) / 86_400_000L).toInt()).coerceAtLeast(1)
