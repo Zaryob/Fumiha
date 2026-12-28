@@ -68,6 +68,15 @@ class BookOpeningTest {
     }
 
     @Test
+    fun theOpeningIsLongEnoughToSeeAndMostOfItIsTheTurn() {
+        assertEquals(1000, OPENING_MS)
+        assertEquals(800, GROW_MS)
+        assertEquals(780, TURN_MS)
+        // What the cover turns through after it has stopped growing.
+        assertEquals(200, OPENING_MS - GROW_MS)
+    }
+
+    @Test
     fun aPageReadyLateKeepsTheCoverShutUntilThen() {
         assertEquals(900L, turnsAt(ready = 900))
     }

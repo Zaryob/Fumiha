@@ -169,9 +169,9 @@ internal expect fun openingWaitsForPage(format: BookFormat): Boolean
 /** How long a cover may stay for a first page that never comes, so a broken book cannot hang on it. */
 internal const val PAGE_WAIT_MS = 1500L
 
-/** The whole opening of a book whose page is ready in time. */
-internal const val OPENING_MS = 620
-private const val GROW_MS = OPENING_MS * 80 / 100
+/** The whole opening of a book whose page is ready in time: slow enough for the turn of the cover to be seen. */
+internal const val OPENING_MS = 1000
+internal const val GROW_MS = OPENING_MS * 80 / 100
 /** The cover begins to turn while it still grows, if the page is there by then. */
 internal const val TURN_FROM_MS = OPENING_MS * 22 / 100
 internal const val TURN_MS = OPENING_MS - TURN_FROM_MS
