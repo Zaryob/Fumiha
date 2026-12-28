@@ -1432,6 +1432,17 @@ class ReadingActivity : FragmentActivity() {
                 .show()
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> openDictionaryPicker()
+            action.startsWith("textApp:") -> {
+                val opens = textAppIntent(action.substringAfter(':'), model.state.s("r.tool.text"))
+                model.dispatch("dismissTool")
+                try {
+                    if (opens != null) startActivity(opens)
+                } catch (_: ActivityNotFoundException) {
+                    model.report(getString(R.string.tools_text_app_error))
+                } catch (_: SecurityException) {
+                    model.report(getString(R.string.tools_text_app_error))
+                }
+            }
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             action == "copySelection" -> {
                 // A card that is not about chosen words, such as a footnote's, copies the words it shows.

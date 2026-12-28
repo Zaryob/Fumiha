@@ -1930,6 +1930,7 @@ internal class ReadingModel(
                 }
             }
             "dictionary" -> lookupDefinition()
+            "elsewhere" -> showTextApps(payload)
             "translateSelection" -> translateSelection()
             "translatePage" -> translateCurrentPage()
             "translateDownload" -> translateCurrentPage(allowDownload = true, wifiOnly = payload != "any")
@@ -4900,7 +4901,7 @@ internal class ReadingModel(
         if (state.s("r.tool.mode") in listOf("voices", "name")) stopSampling()
         dictionaryLookup?.cancel()
         voiceLookup?.cancel()
-        if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "translate", "name", "annotation", "annotationNote", "inkMark")) textFocus = null
+        if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "translate", "elsewhere", "name", "annotation", "annotationNote", "inkMark")) textFocus = null
         draftSelection = null
         pdfSelectionEnds = null
         selectionAnchor = null
@@ -5741,6 +5742,14 @@ internal class ReadingModel(
         else -> ""
     }
 
+    /** Asks which of the device's other apps [text] is to be looked up in. */
+    private fun showTextApps(text: String) {
+        val words = text.ifBlank { state.s("r.tool.text") }.trim()
+        if (words.isEmpty()) return
+        val apps = textApps(getApplication())
+        state = state.update("r.tool.mode" to "elsewhere", "r.tool.text" to words, "r.tool.apps" to apps)
+    }
+
     private fun lookupDefinition(fallBack: Boolean = true) {
         val selection = draftSelection ?: return
         val text = selection.text.replace("\u00ad", "").replace(Regex("[\\s\\p{Z}]+"), " ").trim()
@@ -5774,6 +5783,7 @@ internal class ReadingModel(
                 android.util.Log.w("Fumiha", "Dictionary lookup failed", error)
                 null
             }
+            val elsewhere = withContext(Dispatchers.IO) { textApps(app).isNotEmpty() }
             if (draftSelection !== selection || state.s("r.tool.mode") != "dictionary") return@launch
             val match = result?.third
             val message = when {
@@ -5785,7 +5795,7 @@ internal class ReadingModel(
             }
             state = state.update(
                 "r.tool.sources" to result?.first, "r.tool.dictionary" to (match?.second ?: result?.second),
-                "r.tool.text" to (match?.first ?: text), "r.tool.definition" to message,
+                "r.tool.text" to (match?.first ?: text), "r.tool.definition" to message, "r.tool.elsewhere" to elsewhere,
             )
         }
     }

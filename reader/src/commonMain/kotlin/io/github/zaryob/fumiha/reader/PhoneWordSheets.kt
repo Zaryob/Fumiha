@@ -71,6 +71,9 @@ import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.LeadsOn
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
+import io.github.zaryob.fumiha.state.TextApp
+import io.github.zaryob.fumiha.state.WEB_SEARCH_APP
+import io.github.zaryob.fumiha.state.textAppIcon
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
@@ -107,20 +110,20 @@ internal fun PhoneSheetButton(label: String, main: Boolean, tag: String, modifie
 
 /**
  * What the dictionary's sheet says while there is no dictionary to look in: the word can be
- * translated, looked up in the system's own dictionary where there is one, or a file added.
+ * translated, looked up outside the app where [outside] names a way, or a file added.
  */
 @Composable
-internal fun PhoneNoDictionary(systemDictionary: Boolean, onTranslate: () -> Unit, onSystem: () -> Unit, onFile: () -> Unit) {
+internal fun PhoneNoDictionary(outside: String?, onTranslate: () -> Unit, onOutside: () -> Unit, onFile: () -> Unit) {
     val file = stringResource(Res.string.reader_word_dictionary_file)
     Column(Modifier.nearer().fillMaxWidth().testTag("dictionary-none")) {
-        Text(stringResource(if (systemDictionary) Res.string.reader_word_no_dictionary else Res.string.reader_word_no_dictionary_file),
+        Text(stringResource(if (outside != null) Res.string.reader_word_no_dictionary else Res.string.reader_word_no_dictionary_file),
             color = Ink, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = UiFont)
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = if (systemDictionary) 16.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = if (outside != null) 16.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PhoneSheetButton(stringResource(Res.string.tools_translate), main = false, tag = "dictionary-translate", Modifier.width(104.dp), onTranslate)
-            if (systemDictionary) PhoneSheetButton(stringResource(Res.string.tools_system_dictionary), main = true, tag = "dictionary-system", Modifier.weight(1f), onSystem)
+            if (outside != null) PhoneSheetButton(outside, main = true, tag = "dictionary-outside", Modifier.weight(1f), onOutside)
             else PhoneSheetButton(file, main = true, tag = "dictionary-file", Modifier.weight(1f), onFile)
         }
-        if (systemDictionary) Row(
+        if (outside != null) Row(
             Modifier.toSheetEdges().fillMaxWidth().heightIn(min = 58.dp).topRule(1.dp, Hairline).testTag("dictionary-file")
                 .clickable(role = Role.Button, onClick = onFile).padding(start = 20.dp, top = 8.dp, end = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -133,6 +136,27 @@ internal fun PhoneNoDictionary(systemDictionary: Boolean, onTranslate: () -> Uni
         }
     }
 }
+
+/**
+ * The apps a chosen word can be looked up in, one below the other. On a phone's [sheet] the rules
+ * between them run from edge to edge.
+ */
+@Composable
+internal fun TextAppList(apps: List<TextApp>, sheet: Boolean, onPick: (TextApp) -> Unit) =
+    Column((if (sheet) Modifier.toSheetEdges() else Modifier).fillMaxWidth().testTag("text-apps")) {
+        apps.forEachIndexed { index, app ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 60.dp).then(if (index < apps.lastIndex) Modifier.bottomRule(1.dp, Hairline) else Modifier)
+                    .testTag("text-app-${app.id}").clickable(role = Role.Button) { onPick(app) }
+                    .padding(horizontal = if (sheet) 21.dp else 4.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(textAppIcon(app), Modifier.size(20.dp), Ink)
+                Text(if (app.id == WEB_SEARCH_APP) stringResource(Res.string.reader_word_web) else app.name, Modifier.weight(1f), color = Ink,
+                    fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 
 /** A download whose length is not known: slanting stripes in the book's colour that keep moving, or stand still where nothing may move. */
 @Composable

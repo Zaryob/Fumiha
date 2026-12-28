@@ -62,6 +62,7 @@
     <string name="tools_copy_selection">Copy</string>
     <string name="tools_search_selection">Find in book</string>
     <string name="tools_share_selection">Share</string>
+    <string name="tools_text_app_error">Could not open that app.</string>
     <string name="tools_share_selection_error">Could not share the selected text.</string>
     <string name="tools_opened_files">Opened files</string>
     <string name="tools_open_file_loading">Opening book…</string>

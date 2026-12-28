@@ -563,6 +563,9 @@
     <string name="reader_word_no_dictionary_file">No dictionary on this device yet. You can add a StarDict, Yomitan, GCIDE or TSV file of your own.</string>
     <string name="reader_word_dictionary_file">Add a dictionary file</string>
     <string name="reader_word_dictionary_kinds">StarDict, Yomitan, GCIDE or TSV</string>
+    <string name="reader_word_elsewhere">Look up in another app</string>
+    <string name="reader_word_where">Where to look up “%1$s”?</string>
+    <string name="reader_word_web">Search the web</string>
     <string name="reader_word_fix_reading">Fix the reading</string>
     <string name="reader_pack_ask_one">Download the %1$s pack?</string>
     <string name="reader_pack_ask_two">Download the %1$s and %2$s packs?</string>

@@ -555,6 +555,9 @@
     <string name="reader_word_no_dictionary_file">まだ辞書がありません。StarDict、Yomitan、GCIDE、TSVのファイルを追加できます。</string>
     <string name="reader_word_dictionary_file">辞書ファイルを追加</string>
     <string name="reader_word_dictionary_kinds">StarDict、Yomitan、GCIDE、TSV</string>
+    <string name="reader_word_elsewhere">ほかのアプリで調べる</string>
+    <string name="reader_word_where">「%1$s」をどこで調べますか？</string>
+    <string name="reader_word_web">ウェブで検索</string>
     <string name="reader_word_fix_reading">読みを直す</string>
     <string name="reader_pack_ask_one">%1$sのパックをダウンロードしますか？</string>
     <string name="reader_pack_ask_two">%1$sと%2$sのパックをダウンロードしますか？</string>

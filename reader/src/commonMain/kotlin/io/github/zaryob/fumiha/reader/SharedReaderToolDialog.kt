@@ -21,7 +21,9 @@ import androidx.compose.ui.focus.focusRequester
 import io.github.zaryob.fumiha.reader.resources.reader_name_hint_short
 import io.github.zaryob.fumiha.reader.resources.reader_name_how
 import io.github.zaryob.fumiha.reader.resources.reader_translation_title
+import io.github.zaryob.fumiha.reader.resources.reader_word_elsewhere
 import io.github.zaryob.fumiha.reader.resources.reader_word_fix_reading
+import io.github.zaryob.fumiha.reader.resources.reader_word_where
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.bookCloth
@@ -110,6 +112,7 @@ import io.github.zaryob.fumiha.state.NEW_NOTE
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.NOTE_LENGTH
 import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
+import io.github.zaryob.fumiha.state.TextApp
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.noteDraft
 import io.github.zaryob.fumiha.state.penMarkTools
@@ -378,6 +381,16 @@ fun SharedReaderToolCard(
         // A phone's sheet with no dictionary to look in says so, and offers the ways there are instead.
         val noDictionary = selectionMenuIsSheet() && tool == "dictionary" && (state.value("r.tool.sources") as? List<*>)?.isEmpty() == true &&
             state.s("dictionaryImportStatus").isEmpty() && !state.b("r.tool.importing")
+        // Outside the app a word is looked up in the system's own dictionary, or in another app that takes it.
+        val outside = when {
+            state.b("r.tool.sysDictAvailable") -> stringResource(Res.string.tools_system_dictionary) to "systemDictionary:$text"
+            state.b("r.tool.elsewhere") -> stringResource(Res.string.reader_word_elsewhere) to "elsewhere:$text"
+            else -> null
+        }
+        // Where to look it up is asked with the word itself; a passage is cut to its beginning.
+        val where = tool == "elsewhere"
+        val whereTitle = text.replace(Regex("\\s+"), " ").trim().let { if (it.length > 40) it.take(40).trimEnd() + "…" else it }
+            .let { stringResource(Res.string.reader_word_where, it) }
         // While the translation waits for a language pack, the sheet speaks of the pack alone.
         val packShown = selectionMenuIsSheet() && tool == "translate" && packStateShown(state.s("r.translate.selStatus"))
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -392,13 +405,14 @@ fun SharedReaderToolCard(
                     Text(
                         when {
                             tool == "translate" -> stringResource(Res.string.reader_translation_title)
+                            where -> whereTitle
                             // The dictionary's sheet is named by the word that is looked up.
                             tool == "dictionary" && text.isNotBlank() -> text.replace(Regex("\\s+"), " ").trim().take(48)
                             else -> title
                         }, Modifier.weight(1f), color = Ink,
                         fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
                         lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote" && !packShown) {
+                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote" && !where && !packShown) {
                         T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
                             primary = true, horizontalPadding = 12.dp, fontSize = 14)
                     }
@@ -409,7 +423,7 @@ fun SharedReaderToolCard(
                 }
             } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    title,
+                    if (where) whereTitle else title,
                     Modifier.weight(1f),
                     color = Ink,
                     fontFamily = if (tabletLayout()) TitleFont else FontFamily.Serif,
@@ -417,7 +431,7 @@ fun SharedReaderToolCard(
                     lineHeight = 24.sp,
                     fontWeight = if (tabletLayout()) FontWeight.ExtraBold else FontWeight.Bold,
                 )
-                if (text.isNotBlank() && tool != "licenses") {
+                if (text.isNotBlank() && tool != "licenses" && !where) {
                     T(
                         stringResource(Res.string.tools_add_quote),
                         if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
@@ -442,7 +456,7 @@ fun SharedReaderToolCard(
                 // A footnote is read as the book is: in its face, at its size, with nothing beside it.
                 Text(text, Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()), color = Ink,
                     fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 25.sp)
-            } else if (tool != "licenses" && !(sheet && tool == "dictionary") && !packShown) {
+            } else if (tool != "licenses" && !(sheet && tool == "dictionary") && !where && !packShown) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -561,9 +575,11 @@ fun SharedReaderToolCard(
                 }
             }
 
+            if (where) TextAppList((state.value("r.tool.apps") as? List<*>)?.filterIsInstance<TextApp>().orEmpty(), sheet) { dispatch("textApp:${it.id}") }
+
             if (noDictionary) {
-                PhoneNoDictionary(state.b("r.tool.sysDictAvailable"), onTranslate = { dispatch("translateSelection") },
-                    onSystem = { dispatch("systemDictionary:$text") }, onFile = { dispatch("importDictionary") })
+                PhoneNoDictionary(outside?.first, onTranslate = { dispatch("translateSelection") },
+                    onOutside = { outside?.let { dispatch(it.second) } }, onFile = { dispatch("importDictionary") })
             } else if (tool == "dictionary") {
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
@@ -661,7 +677,7 @@ fun SharedReaderToolCard(
                 way(null, stringResource(Res.string.tools_add_quote), "footnote-note", "liveOpen:$text")
             }
             // On a phone's sheet the dictionary's other ways are rows of a list, as in the menus.
-            if (noDictionary || packShown) Unit
+            if (noDictionary || packShown || (where && selectionMenuIsSheet())) Unit
             else if (tool == "dictionary" && selectionMenuIsSheet()) Column(Modifier.fillMaxWidth()) {
                 Box(
                     Modifier.padding(bottom = 8.dp).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag("dictionary-translate")
@@ -671,7 +687,7 @@ fun SharedReaderToolCard(
                     Text(stringResource(Res.string.tools_translate), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
                 }
-                if (state.b("r.tool.sysDictAvailable")) SharedSelectionListRow(stringResource(Res.string.tools_system_dictionary), "systemDictionary:$text", dispatch,
+                if (outside != null) SharedSelectionListRow(outside.first, outside.second, dispatch,
                     lastRow = state.b("r.tool.importing"))
                 if (!state.b("r.tool.importing")) SharedSelectionListRow(stringResource(Res.string.tools_dictionary_file), "importDictionary", dispatch, lastRow = true)
             } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -679,9 +695,7 @@ fun SharedReaderToolCard(
                     if (!state.b("r.tool.importing")) {
                         T(stringResource(Res.string.tools_dictionary_file), "importDictionary")
                     }
-                    if (state.b("r.tool.sysDictAvailable")) {
-                        T(stringResource(Res.string.tools_system_dictionary), "systemDictionary:$text")
-                    }
+                    if (outside != null) T(outside.first, outside.second)
                 } else if (tool == "translate") {
                     if (state.s("r.translate.selResult").isNotBlank()) {
                         T(stringResource(Res.string.tools_translate_copy), "copyTranslation", primary = true)

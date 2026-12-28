@@ -62,6 +62,7 @@
     <string name="tools_copy_selection">Kopyala</string>
     <string name="tools_search_selection">Kitapta ara</string>
     <string name="tools_share_selection">Paylaş</string>
+    <string name="tools_text_app_error">Uygulama açılamadı.</string>
     <string name="tools_share_selection_error">Seçili metin paylaşılamadı.</string>
     <string name="tools_opened_files">Açılan dosyalar</string>
     <string name="tools_open_file_loading">Kitap açılıyor…</string>

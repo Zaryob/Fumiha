@@ -54,6 +54,8 @@ internal fun ReaderToolDialog(
         "inkMark" -> inkMarkLabel(state.s("r.tool.inkKind"))
         "dictionary" -> R.string.tools_dictionary
         "translate" -> R.string.tools_translate
+        // The card asks with the word itself.
+        "elsewhere" -> R.string.tools_dictionary
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
         "name" -> ReaderR.string.tools_name_fix

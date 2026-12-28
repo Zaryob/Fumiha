@@ -562,6 +562,9 @@
     <string name="reader_word_no_dictionary_file">Telefonda henüz sözlük yok. StarDict, Yomitan, GCIDE ya da TSV dosyanı ekleyebilirsin.</string>
     <string name="reader_word_dictionary_file">Sözlük dosyası ekle</string>
     <string name="reader_word_dictionary_kinds">StarDict, Yomitan, GCIDE ya da TSV</string>
+    <string name="reader_word_elsewhere">Başka uygulamada bak</string>
+    <string name="reader_word_where">“%1$s” nerede aransın?</string>
+    <string name="reader_word_web">İnternette ara</string>
     <string name="reader_word_fix_reading">Okunuşu düzelt</string>
     <string name="reader_pack_ask_one">%1$s paketi insin mi?</string>
     <string name="reader_pack_ask_two">%1$s ve %2$s paketleri insin mi?</string>

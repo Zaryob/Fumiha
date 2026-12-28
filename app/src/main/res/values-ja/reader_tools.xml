@@ -63,6 +63,7 @@
     <string name="tools_copy_selection">コピー</string>
     <string name="tools_search_selection">本の中を検索</string>
     <string name="tools_share_selection">共有</string>
+    <string name="tools_text_app_error">アプリを開けませんでした。</string>
     <string name="tools_share_selection_error">選択したテキストを共有できませんでした。</string>
     <string name="tools_opened_files">開いたファイル</string>
     <string name="tools_open_file_loading">本を開いています…</string>
