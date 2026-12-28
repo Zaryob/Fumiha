@@ -1424,6 +1424,25 @@ final class FlowBookTests: XCTestCase {
     }
 }
 
+/// How a finger that pulls the page over is told from the page's other touches.
+final class PagePullTests: XCTestCase {
+    private func way(_ x: CGFloat, _ y: CGFloat, after time: TimeInterval = 0.1) -> PagePull.Way {
+        PagePull.way(from: CGPoint(x: 200, y: 300), to: CGPoint(x: 200 + x, y: 300 + y), after: time)
+    }
+
+    func testAFingerPullsThePageOnceItHasSetOutSideways() {
+        XCTAssertEqual(way(4, 2), .undecided)
+        XCTAssertEqual(way(-12, 3), .pull)
+        XCTAssertEqual(way(12, -3), .pull)
+    }
+
+    func testADragUpOrDownAndALongPressLeaveThePageAlone() {
+        XCTAssertEqual(way(5, 14), .other)
+        XCTAssertEqual(way(-12, 3, after: 0.6), .other)
+        XCTAssertEqual(way(2, 0, after: 2), .undecided)
+    }
+}
+
 /// Where a finger that picks words turns the page, and how often.
 final class SelectionEdgeTests: XCTestCase {
     private let size = CGSize(width: 390, height: 700)

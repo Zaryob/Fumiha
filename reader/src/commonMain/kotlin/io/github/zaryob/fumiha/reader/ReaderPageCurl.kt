@@ -54,7 +54,9 @@ internal fun rememberReaderCurl(state: UiState, fixed: Boolean, penOut: Boolean)
             ends = { delta -> delta > 0 && now.onLastPage() },
         )
     }
-    val on = state.catalog != null && !LocalPageTurnsItself.current && state.s("r.turnAnim", "none") == "curl"
+    // Where the page is a view of the system's, a grid of small pages is not one, and changes at once.
+    val sheet = !LocalPageTurnsItself.current || state.i("r.pdf.grid", 1) <= 1
+    val on = state.catalog != null && sheet && state.s("r.turnAnim", "none") == "curl"
     return rememberPageCurl(state.i("r.book"), state.turnKey(), on, state.rightToLeft, host)
 }
 

@@ -238,6 +238,8 @@ interface FumihaIosPlatform {
     fun updateReaderPageView(view: UIView, state: UiState)
     /** Calls [done] once, when the page in [view] is drawn in the size the view has now. */
     fun whenPageStands(view: UIView, done: () -> Unit)
+    /** Calls [done] once the page the book was just turned to is drawn on [view]. */
+    fun readerPageDrawn(view: UIView, done: () -> Unit)
     fun createComparisonPageView(): UIView
     fun updateComparisonPageView(view: UIView, bookId: Int, page: Int, background: String)
     fun loadCoverBytes(bookId: Int): ByteArray?
@@ -389,6 +391,9 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
 
     /** Where this reader's page stands in the window, for the tools that open over a selection on it. */
     internal var pageOrigin by mutableStateOf(Offset.Zero)
+
+    /** This reader's page as a sheet of paper, while a turned page curls; see PagePull. */
+    internal var pageCurl: io.github.zaryob.fumiha.core.ui.PageCurl? = null
 
     /** Stands [reader] beside this one as a second book, or takes the second book away with null. */
     fun attachBeside(reader: FumihaIosController?) {
@@ -1874,8 +1879,10 @@ private fun IosBookPage(reader: FumihaIosController, mod: Modifier) {
     } else {
         val bookId = state.i("r.book")
         val page = state.i("r.page", 1)
+        val shown = remember { arrayOfNulls<UIView>(1) }
+        PageFollowsFinger(reader) { shown[0] }
         PicturedPageView(
-            factory = { platform.createReaderPageView(bookId, page) },
+            factory = { platform.createReaderPageView(bookId, page).also { shown[0] = it } },
             update = { view -> platform.updateReaderPageView(view, state) },
             modifier = mod.onGloballyPositioned { reader.pageOrigin = it.positionInRoot() },
         )

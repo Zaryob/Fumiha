@@ -663,6 +663,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     var onPages: ((Int, Int) -> Void)?
     /// A swipe across the page, as a number of pages forwards.
     var onSwipe: ((Int) -> Void)?
+    /// A finger that pulls the page over, for a page that curls; see `PagePull`.
+    var onPull: ((PagePull) -> Void)?
+    let pull = PagePull(target: nil, action: nil)
+    var wordsPicked: Bool { hasSelection }
 
     enum Turn {
         case turned
@@ -834,6 +838,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         controller.add(weakProxy, name: "fumihaPages")
         controller.add(weakProxy, name: "fumihaMark")
 
+        pull.addTarget(self, action: #selector(pulled(_:)))
+        pull.delegate = self
+        addGestureRecognizer(pull)
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
             swipe.direction = direction
@@ -841,6 +848,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             // A selection handle is dragged with the same sideways motion as a swipe. Recognizing
             // one must not cancel the touch the page is still following.
             swipe.cancelsTouchesInView = false
+            // A page that is pulled over is turned by that alone.
+            swipe.require(toFail: pull)
             addGestureRecognizer(swipe)
         }
         let beside = UITapGestureRecognizer(target: self, action: #selector(tappedBeside(_:)))
@@ -916,6 +925,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             return
         }
         edgeDwell.moved(to: EdgeDwell.edge(at: point, in: bounds.size, fromRight: turnsFromRight))
+    }
+
+    @objc private func pulled(_ gesture: PagePull) {
+        onPull?(gesture)
     }
 
     @objc private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {

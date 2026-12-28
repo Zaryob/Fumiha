@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -64,6 +65,23 @@ class PageCurlHost(
     val ends: (delta: Int) -> Boolean = { false },
 )
 
+/** A page that is a view of the system's, which Compose shows but cannot picture. */
+class CurlPageView(
+    /** The view as it is now with [over], each as large as the page, laid on it; null when it cannot be pictured. */
+    val picture: (over: List<ImageBitmap>) -> ImageBitmap?,
+    /** Comes back once the page the book was turned to is on the view. */
+    val drawn: suspend () -> Unit,
+    /** Whether a finger that came down at this place of the page belongs to the system's way back. */
+    val keepsForBack: (Offset) -> Boolean,
+)
+
+/**
+ * Whether a page that is a view of the system's curls from [before] to [now], as the book counts its
+ * pages: to the next or the one before, two pages at a time in a spread. A place further off is a
+ * jump, and is there at once.
+ */
+internal fun curlsTo(before: Int, now: Int): Boolean = abs(now - before) in 1..2
+
 /**
  * A book's page as a sheet of paper. The book itself is turned at once, underneath a picture of the
  * page that was read, and what curls is that picture: the next page is there, laid out, before
@@ -72,6 +90,8 @@ class PageCurlHost(
  */
 class PageCurl internal constructor(private val scope: CoroutineScope, private val density: Density, page: Int) {
     internal lateinit var host: PageCurlHost
+    /** Set where the page is a view of the system's. */
+    var pageView: CurlPageView? = null
     internal var rightToLeft = false
     internal var width = 0f
     internal val layers = mutableMapOf<CurlPart, GraphicsLayer>()
@@ -117,16 +137,23 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
 
     /** A finger has come down on the page: a picture is taken now, so that it is there if the page turns. */
     fun touched() {
-        if (leaving == null && grip == null) take()
+        if (leaving != null || grip != null) return
+        // Picturing a view of the system's takes a moment of its own, so it is not done for a finger that means something else.
+        if (pageView == null || host.mayTake()) take()
     }
+
+    /** Whether a finger that came down at [from] and is at [to] would take the page. */
+    fun mayGrab(from: Offset, to: Offset): Boolean =
+        curlDelta(to.x - from.x, rightToLeft) != 0 && grip == null && leaving == null && width > 0f &&
+            pageView?.keepsForBack(from) != true && host.mayTake()
 
     /**
      * A finger that came down at [from] has begun to pull the page sideways and is at [to]. False when
      * the page is not to be taken; the drag then means what it does without a curl.
      */
     fun grab(from: Offset, to: Offset, atMs: Long, height: Float): Boolean {
+        if (!mayGrab(from, to)) return false
         val delta = curlDelta(to.x - from.x, rightToLeft)
-        if (delta == 0 || grip != null || leaving != null || width <= 0f || !host.mayTake()) return false
         val held = Grip(from, delta, toLeft = to.x < from.x, fromTop = from.y < height / 2, page = page).also { it.at = atMs }
         grip = held
         move(to, atMs)
@@ -195,7 +222,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
         back = now < before
         stage = Stage.HELD
         coming = null
-        leaving = picture
+        leaving = picture?.takeIf { pageView == null || curlsTo(before, now) }
         picture = null
     }
 
@@ -213,7 +240,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
     private suspend fun turnOver() {
         val held = grip?.takeIf { it.asked }
         val old = leaving ?: return loseGrip()
-        if (!host.drawn()) {
+        if (!pageThere()) {
             // The book had no such page after all, and shows the one it did.
             picture = old
             return clear()
@@ -256,10 +283,19 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
         settle(from, 0f, curlSettleMs(from, false), Motion.Enter)
         if (!covered) host.undo(held.page, held.delta)
         withFrameNanos { }
-        host.drawn()
+        pageThere()
         undoTo = null
         picture = old
         clear()
+    }
+
+    /** Waits until the page now asked for is drawn; false when the book had no such page. */
+    private suspend fun pageThere(): Boolean {
+        val view = pageView ?: return host.drawn()
+        view.drawn()
+        withFrameNanos { }
+        withFrameNanos { }
+        return true
     }
 
     private suspend fun settle(from: Float, to: Float, duration: Int, easing: Easing) {
@@ -301,9 +337,12 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
             // The next frame draws the page into the layers.
             withFrameNanos { }
             withFrameNanos { }
-            val taken = CurlPart.entries.mapNotNull { part ->
+            val view = pageView
+            val parts = if (view == null) CurlPart.entries else CurlPart.entries - CurlPart.PAGE
+            val drawn = parts.mapNotNull { part ->
                 layers[part]?.takeIf { it.size.width > 0 && it.size.height > 0 }?.toImageBitmap()
             }
+            val taken = if (view == null) drawn else listOfNotNull(view.picture(drawn))
             if (CurlPart.PAGE !in layers || taken.isEmpty()) return null
             return PagePicture(taken, withContext(Dispatchers.Default) { paperOf(taken.first()) })
         } catch (cancelled: CancellationException) {
@@ -398,7 +437,8 @@ fun Modifier.curlPart(curl: PageCurl?, part: CurlPart): Modifier {
     }
     return drawWithContent {
         if (part == CurlPart.PAGE) curl.width = size.width
-        if (curl.wanted) {
+        // A view of the system's is shown through a hole in what is drawn here, and a layer would close it.
+        if (curl.wanted && (part != CurlPart.PAGE || curl.pageView == null)) {
             layer.record { this@drawWithContent.drawContent() }
             drawLayer(layer)
         } else drawContent()

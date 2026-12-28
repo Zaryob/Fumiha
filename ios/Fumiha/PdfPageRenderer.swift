@@ -651,6 +651,8 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     /// The page in its old colour, over the new one, until the new colour has spread; see `PageColourCover`.
     var colourCover: PageColourCover?
     var shownLook: PageLook?
+    /// The same page while the shared code gets its own picture up; see `PagePull`.
+    var pageCover: UIView?
 
     private var currentBookId: Int32 = 0
     private var currentPage: Int32 = 1

@@ -141,6 +141,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             MainActor.assumeIsolated { PageStanding.wait(for: view, done: done) }
         }
 
+        func readerPageDrawn(view: UIView, done: @escaping () -> Void) {
+            // Asked and answered on the main thread alone.
+            nonisolated(unsafe) let told = done
+            MainActor.assumeIsolated {
+                guard let host = view as? ReaderPageHostView else { return told() }
+                host.whenPageDrawn { told() }
+            }
+        }
+
         func createComparisonPageView() -> UIView {
             MainActor.assumeIsolated { [weak bridge] in bridge?.createComparisonPageViewOnMain() ?? UIView() }
         }
@@ -173,6 +182,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var nextUiId: Int32 = 1
 
     private weak var activeHostView: ReaderPageHostView?
+    /// How long the way back was still offered before the last page was turned, for a turn that is taken back.
+    private var offerBeforeTurn: Int32 = 0
     private weak var activePdfView: PDFView?
     private var activeBookUiId: Int32 = 0
     private var activeOpenedDocument: OpenedBookDocument?
@@ -1746,6 +1757,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             self.controller.dispatch(action: "turn:\(delta)")
         }
 
+        host.flowWebView.followPulls(of: controller)
+
         if let oldObserver = pageObserver {
             NotificationCenter.default.removeObserver(oldObserver)
         }
@@ -3013,11 +3026,29 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             // Each page the reader turns brings the foot line's offer of the way back one nearer its end.
             let turned = controller.currentState()
             let offer = turned.i(path: "r.returnOffer", default: 0)
+            offerBeforeTurn = offer
             if offer > 0, turned.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
                 || turned.i(path: "r.turns", default: 0) != state.i(path: "r.turns", default: 0) {
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: turned, updates: ["r.returnOffer": offer - 1]))
             }
             return handled
+
+        case "unturn":
+            // A page let go of before its middle falls back, and the book with it to the page it was on.
+            let parts = payload.split(separator: ":")
+            guard let page = parts.first.flatMap({ Int32($0) }), let delta = parts.last.flatMap({ Int32($0) }) else { return true }
+            if case .flow = activeOpenedDocument {
+                _ = performTurn(action: "turn:\(-delta)", payload: "\(-delta)", state: state)
+            } else {
+                currentRegionIndex = 0
+                controller.reduceAction(action: "jump:\(page)")
+                persistAndSyncReaderState()
+            }
+            if offerBeforeTurn > 0 {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                    state: controller.currentState(), updates: ["r.returnOffer": offerBeforeTurn]))
+            }
+            return true
 
         case "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
             if (command == "zone" || command == "zact") && state.pdfSpread() && activePdfDocument != nil {
@@ -3178,13 +3209,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let style = PageTurnStyle(rawValue: state.s(path: "r.turnAnim", default: "none"))
         guard let style, delta != 0, let host = activeHostView,
               !state.b(path: "opt.reduceMotion", default: false), !UIAccessibility.isReduceMotionEnabled else { return turn() }
-        host.holdPage()
+        if style == .curl { host.coverPage() } else { host.holdPage() }
         let handled = turn()
         let now = controller.currentState()
         let moved = now.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
             || now.i(path: "r.turns", default: 0) != state.i(path: "r.turns", default: 0)
-        if moved {
-            host.letPageLeave(style: style, back: delta < 0, rightToLeft: state.b(path: "r.rtl", default: false))
+        if style == .curl {
+            // The shared code turns the sheet over once it hears that the book has turned.
+            if !moved { host.uncoverPage() }
+        } else if moved {
+            host.letPageLeave(back: delta < 0, rightToLeft: state.b(path: "r.rtl", default: false))
         } else {
             host.dropHeldPage()
         }

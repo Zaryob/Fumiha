@@ -80,6 +80,15 @@ class PageCurlTest {
     }
 
     @Test
+    fun aViewOfTheSystemsCurlsToThePageBesideItAndNotToOneFarOff() {
+        assertTrue(curlsTo(4, 5))
+        assertTrue(curlsTo(5, 4))
+        assertTrue(curlsTo(4, 6))
+        assertFalse(curlsTo(4, 4))
+        assertFalse(curlsTo(4, 40))
+    }
+
+    @Test
     fun theSheetIsLiftedAtTheCornerItWasTakenNear() {
         assertTrue(PageFold(1000f, 1600f, .3f, tilt = 100f).lifted.y < 1600f)
         assertTrue(PageFold(1000f, 1600f, .3f, tilt = 100f, fromTop = true).lifted.y > 0f)

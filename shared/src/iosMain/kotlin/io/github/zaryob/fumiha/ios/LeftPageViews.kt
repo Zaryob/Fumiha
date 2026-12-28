@@ -101,7 +101,7 @@ internal class IosPageViews(private val platform: FumihaIosPlatform) : PageViews
 private const val PICTURE_SCALE = 2.0
 
 @OptIn(ExperimentalForeignApi::class)
-private fun pictureOf(view: UIView, scale: Double): ImageBitmap? {
+internal fun pictureOf(view: UIView, scale: Double): ImageBitmap? {
     if (view.window == null) return null
     val width = view.bounds.useContents { (size.width * scale).toInt() }
     val height = view.bounds.useContents { (size.height * scale).toInt() }
