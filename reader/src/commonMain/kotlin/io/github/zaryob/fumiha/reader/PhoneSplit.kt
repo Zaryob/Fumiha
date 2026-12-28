@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import io.github.zaryob.fumiha.core.ui.LocalMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -142,18 +145,29 @@ internal fun PhoneTabbedPages(
     tabs: PhoneSplitTabs, names: Pair<String, String>, foot: Dp, onClose: () -> Unit,
     first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit,
 ) = Box(Modifier.fillMaxSize().padding(bottom = foot).testTag("phone-split-tabbed")) {
-    Box(Modifier.fillMaxSize().padding(bottom = if (tabs.choosing) 0.dp else PhoneSplitTabsHeight).clipToBounds()) {
-        first(Modifier.fillMaxSize().inView(!tabs.sideFront))
-        second(Modifier.fillMaxSize().inView(tabs.sideFront))
+    val moves = LocalMotion.current
+    val layer = rememberGraphicsLayer()
+    val pictured = !LocalPageTurnsItself.current
+    val push = remember(pictured) { PagePush(tabs.sideFront, layer, pictured) }
+    LaunchedEffect(push, tabs.sideFront, moves) { if (moves) push.goTo(tabs.sideFront) else push.settle(tabs.sideFront) }
+    val sideFront = if (moves) push.side else tabs.sideFront
+    val around = Modifier.fillMaxSize().padding(bottom = if (tabs.choosing) 0.dp else PhoneSplitTabsHeight).clipToBounds()
+    Box(if (moves) push.both(around.settlesForPen(inHand = false) { push.settle() }) else around) {
+        first(Modifier.fillMaxSize().inView(!sideFront, 0, push.takeIf { moves }))
+        second(Modifier.fillMaxSize().inView(sideFront, 1, push.takeIf { moves }))
+        if (moves) push.Leaving()
     }
     if (!tabs.choosing) SplitTabRow(names, tabs, onClose)
 }
 
-/** Keeps a page its size and takes it out of sight, of touch and of what is read out, while [shown] is false. */
-private fun Modifier.inView(shown: Boolean): Modifier = layout { page, room ->
+/**
+ * Keeps a page its size and takes it out of sight, of touch and of what is read out, while [shown] is
+ * false. With a [push] the page in place [index] comes in from its own side.
+ */
+private fun Modifier.inView(shown: Boolean, index: Int, push: PagePush?): Modifier = layout { page, room ->
     val placed = page.measure(room)
-    layout(placed.width, placed.height) { placed.place(if (shown) 0 else placed.width * 2, 0) }
-}.then(if (shown) Modifier else Modifier.clearAndSetSemantics { })
+    layout(placed.width, placed.height) { placed.place(push?.place(index, placed.width) ?: if (shown) 0 else placed.width * 2, 0) }
+}.then(if (shown) Modifier else Modifier.clearAndSetSemantics { }).let { push?.page(it, index) ?: it }
 
 @Composable
 private fun BoxScope.SplitTabRow(

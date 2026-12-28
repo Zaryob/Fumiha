@@ -210,7 +210,10 @@ fun PrototypeReader(
             else -> when {
                 state.b("r.err") -> ReaderError(state, modifier)
                 state.b("r.loading") -> OpeningScreen(state, modifier)
-                else -> ReadingScreen(state, modifier, pageContent, comparisonContent, companion)
+                else -> {
+                    val arrival = rememberNotebookArrival()
+                    ReadingScreen(arrival.shownOf(state), modifier, pageContent, comparisonContent, companion, arrival)
+                }
             }
         }
     }
@@ -486,6 +489,7 @@ private fun ReadingScreen(
     pageContent: (@Composable (Modifier) -> Unit)?,
     comparisonContent: (@Composable (Modifier) -> Unit)?,
     companion: ReaderCompanion?,
+    arrival: NotebookArrival?,
 ) {
     val book = state.books.firstOrNull { it.id == state.i("r.book") } ?: return
     val window = LocalWindowLayout.current
@@ -731,7 +735,9 @@ private fun ReadingScreen(
                 }
             }
             // The pages with their paper and their status lines, and nothing that opens over them.
-            Box(Modifier.fillMaxSize().keptForLeaving().colourSpreadsHere(LocalPageColourSpread.current).background(surfaceBg)) {
+            val pagesArrive = if (arrival == null) Modifier
+                else arrival.pages(Modifier.settlesForPen(pen || LocalNotebookPen.current?.penPicked == true, arrival::settle))
+            Box(Modifier.fillMaxSize().keptForLeaving().then(pagesArrive).colourSpreadsHere(LocalPageColourSpread.current).background(surfaceBg)) {
             if (indexInPanel) {
                 // The index on the left turns the book; the notebook (typed or drawn on) keeps the
                 // right, and the book keeps the middle.
@@ -869,6 +875,7 @@ private fun ReadingScreen(
                     sideBinds = notebookSplit && phoneOpened(),
                     cloth = splitCloth(state, notebookSplit),
                     ring = splitCloth(state, besideNotebook = false),
+                    arrival = arrival.takeIf { notebookSplit },
                 ) { _, bookPane, sidePane ->
                     val bookSurface = bookPane.shutsMenu(menuUp, shutMenus)
                     // A list or a translation has rows and buttons that work beside an open menu;
@@ -891,6 +898,7 @@ private fun ReadingScreen(
                                 marked = menu && !state.menuOnSide(), corner = bookCorner, clearOf = penBarBounds)
                         }
                     }
+                    if (notebookSplit) arrival?.Under(surfaceBg)
                     if (notebook != null && split == "text") notebook(sideSurface, "split")
                     else SidePage(
                         state, book, sideSurface,
@@ -912,6 +920,7 @@ private fun ReadingScreen(
                 if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
             if (sidePhone && status && !sideHalves && !tts && !fullNotebook && !phoneNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
+            if (split.isEmpty()) arrival?.Over(surfaceBg)
             }
             val expanded = pen && state.penExpanded()
             val filling = pen && state.s("r.pen.tool") == "fill"

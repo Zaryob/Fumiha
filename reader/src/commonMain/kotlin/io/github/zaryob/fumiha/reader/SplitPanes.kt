@@ -81,10 +81,11 @@ fun splitDragCloses(bookShare: Float): SplitPage? = when {
  * has to stay clear of the hinge. [sideBinds] says the page beside the book is bound in a cloth of
  * its own down the edge it shares with the book, so no band is laid there. On a tablet the
  * divider is a band of [cloth]; without one it stays a thin line, grey there and [lineColor] elsewhere.
- * [ring] is the colour round the handle of an upright one.
+ * [ring] is the colour round the handle of an upright one. With an [arrival] the page beside the
+ * book comes and goes with the divider; at rest it lies as it does without one.
  */
 @Composable
-fun SplitPanes(
+internal fun SplitPanes(
     bookFirst: Boolean,
     bookShare: Float,
     draggedShare: Float?,
@@ -97,6 +98,7 @@ fun SplitPanes(
     sideBinds: Boolean = false,
     cloth: androidx.compose.ui.graphics.Color? = null,
     ring: androidx.compose.ui.graphics.Color = Accent,
+    arrival: NotebookArrival? = null,
     content: @Composable BoxScope.(geometry: SplitGeometry, book: Modifier, notebook: Modifier) -> Unit,
 ) {
     val window = LocalWindowLayout.current
@@ -117,11 +119,31 @@ fun SplitPanes(
         val bandRoom = if (bound && !stacked && !ownBand) Modifier.padding(start = PhoneBindingUpright) else Modifier
         val tablet = tabletLayout() && !bound
         val line = if (tablet) Hairline else lineColor
+        fun Modifier.comes() = arrival?.side(this) ?: this
+        if (arrival != null) with(LocalDensity.current) {
+            // What moves with the page beside the book: the divider as thick as it is drawn, and its handle.
+            val half = when {
+                geometry.hinge > 0.dp || ownBand -> 0.dp
+                bound && stacked -> PhoneBindingStacked / 2
+                bound -> 0.dp
+                tablet && cloth != null -> TabletBinding / 2
+                else -> DividerLine / 2
+            }
+            val edge = if (bookFirst) minOf(geometry.divider - half, extent - geometry.notebook)
+                else maxOf(geometry.divider + if (bound && !stacked) PhoneBindingUpright else half, geometry.notebook)
+            val grip = when {
+                geometry.pinned || (bound && !stacked) -> null
+                bound -> Size(60.dp.toPx(), 28.dp.toPx())
+                stacked -> Size(DividerHandleLength.toPx(), DividerHandleWidth.toPx())
+                else -> Size(DividerHandleWidth.toPx(), DividerHandleLength.toPx())
+            }
+            arrival.area = arrivalArea(Size(maxWidth.toPx(), maxHeight.toPx()), stacked, bookFirst, edge.toPx(), geometry.divider.toPx(), grip)
+        }
         fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
         content(
             geometry,
             Modifier.align(if (bookFirst) first else second).pane(geometry.book).then(if (bookFirst) Modifier else bandRoom),
-            Modifier.align(if (bookFirst) second else first).pane(geometry.notebook).then(if (bookFirst) bandRoom else Modifier),
+            Modifier.align(if (bookFirst) second else first).pane(geometry.notebook).then(if (bookFirst) bandRoom else Modifier).comes(),
         )
         if (closing != null) {
             val ofBook = closing == SplitPage.Book
@@ -139,7 +161,7 @@ fun SplitPanes(
             val linePx = with(LocalDensity.current) { DividerLine.toPx() }
             val rests = with(LocalDensity.current) { geometry.divider.toPx() }
             val moves = with(LocalDensity.current) { live.divider.toPx() }
-            Box(Modifier.fillMaxSize().drawBehind {
+            Box(Modifier.fillMaxSize().comes().drawBehind {
                 // While it is dragged the line goes with the finger, and the pages' own edge stays in view.
                 for (at in setOf(rests, moves)) {
                     if (ownBand && at == rests) continue
@@ -161,6 +183,7 @@ fun SplitPanes(
                 bound = bound,
                 tablet = tablet,
                 ring = ring,
+                comes = { it.comes() },
                 onDragShare = onDragShare,
                 onStop = onStop,
                 onClose = onClose,
@@ -230,6 +253,7 @@ private fun BoxScope.SplitDivider(
     /** The divider is a tablet's: its handle is painted in cloth. */
     tablet: Boolean,
     ring: androidx.compose.ui.graphics.Color,
+    comes: (Modifier) -> Modifier,
     onDragShare: (Float?) -> Unit,
     onStop: (SplitStop) -> Unit,
     onClose: (SplitPage) -> Unit,
@@ -273,7 +297,8 @@ private fun BoxScope.SplitDivider(
             .semantics {
                 contentDescription = label
             }
-            .testTag("split-divider"),
+            .testTag("split-divider")
+            .then(comes(Modifier)),
     ) {
         if (bound && stacked) {
             val mark = Accent

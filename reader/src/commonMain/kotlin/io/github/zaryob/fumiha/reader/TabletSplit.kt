@@ -27,7 +27,7 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.notebookCover
 
 /** The band of cloth between two pages on a tablet. It lies over their edges and takes no room. */
-private val TabletBinding = 7.dp
+internal val TabletBinding = 7.dp
 
 /** The cloth line round the handle of an upright divider. */
 private val TabletHandleLine = 3.75.dp
