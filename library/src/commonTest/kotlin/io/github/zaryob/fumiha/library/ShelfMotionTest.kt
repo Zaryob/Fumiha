@@ -61,8 +61,8 @@ class ShelfMotionTest {
         assertEquals(frame.bottom - place(0).y, flight.poseOf(9, place(0), size, frame, 1f).y)
         assertEquals(listOf(1, 2, 3), ghosts.map { it.start.book.id }.sorted())
         ghosts.forEach {
-            assertEquals(0f, it.pose(0f, frame).y)
-            assertEquals(frame.bottom, it.start.from.y + it.pose(1f, frame).y)
+            assertEquals(0f, it.pose(0f, frame, 1f).y)
+            assertEquals(frame.bottom, it.start.from.y + it.pose(1f, frame, 1f).y)
         }
     }
 
@@ -76,8 +76,8 @@ class ShelfMotionTest {
         val flight = flight(shown(1, 2, 3), shown(1, 4, asked = "recent/new"))
         val ghosts = flight.ghosts(setOf(1, 4))
         assertEquals(listOf(2, 3), ghosts.map { it.start.book.id })
-        assertEquals(ShelfPose.Rest, ghosts.first().pose(0f, frame))
-        assertEquals(0f, ghosts.first().pose(1f, frame).alpha)
+        assertEquals(ShelfPose.Rest, ghosts.first().pose(0f, frame, 1f))
+        assertEquals(0f, ghosts.first().pose(1f, frame, 1f).alpha)
         assertEquals(0f, flight.poseOf(4, place(1), size, frame, 1f).alpha)
         assertEquals(ShelfPose.Rest, flight.poseOf(4, place(1), size, frame, 1f, 1f))
     }
@@ -141,5 +141,41 @@ class ShelfMotionTest {
         assertEquals(emptySet(), flight.change.arrived)
         assertEquals(emptyList(), flight.ghosts(setOf(3, 1)))
         assertEquals(ShelfPose(x = 100f), flight.poseOf(3, place(0), size, frame, 1f, 0f))
+    }
+
+    @Test fun aRemovedBookIsLiftedOffAndTheOthersCloseTheGap() {
+        val flight = flight(shown(1, 2, 3, 4), shown(1, 3, 4, library = (1..9).toSet() - 2))
+        assertEquals(setOf(2), flight.change.removed)
+        assertEquals(REMOVE_MS, flight.change.length)
+        val ghost = flight.ghosts(setOf(1, 3, 4)).single()
+        assertEquals(2, ghost.start.book.id)
+        assertEquals(1f, ghost.pose(0f, frame, 1f).alpha)
+        val gone = ghost.pose(0.42f, frame, 1f)
+        assertTrue(gone.y < 0f && gone.scale < 1f && gone.alpha == 0f)
+        // The others stay until it is on its way out, and are in their places at the end.
+        assertEquals(ShelfPose(x = 100f), flight.poseOf(3, place(1), size, frame, 1f, 0.2f))
+        assertEquals(ShelfPose(x = -26f, alpha = 0f), flight.poseOf(4, place(2), size, frame, 1f, 0.2f))
+        for (id in listOf(3, 4)) {
+            val end = flight.poseOf(id, place(8), size, frame, 1f, 1f)
+            assertEquals(listOf(0f, 0f, 1f), listOf(end.x + 0f, end.y + 0f, end.alpha))
+        }
+    }
+
+    @Test fun severalBooksGoAndComeBackTogether() {
+        val all = shown(1, 2, 3, 4)
+        val left = shown(1, 4, library = (1..9).toSet() - setOf(2, 3))
+        val out = flight(all, left)
+        assertEquals(setOf(2, 3), out.ghosts(setOf(1, 4)).map { it.start.book.id }.toSet())
+        val back = assertNotNull(shelfChange(left, all, taken = setOf(2, 3)))
+        assertEquals(setOf(2, 3), back.arrived)
+        assertEquals(setOf(2, 3), back.returned)
+        assertEquals(SHELF_MS, back.length)
+    }
+
+    @Test fun aBookPutBackKeepsItsLabelOnTheWay() {
+        val change = assertNotNull(shelfChange(shown(1, library = setOf(1)), shown(2, 1, library = setOf(1, 2)), taken = setOf(2)))
+        val flight = ShelfFlight(change, emptyMap(), listOf(1), listOf(2, 1))
+        assertEquals(1f, flight.labelOf(2))
+        assertEquals(0f, flight.poseOf(2, place(0), size, frame, 1f, 0f).alpha)
     }
 }
