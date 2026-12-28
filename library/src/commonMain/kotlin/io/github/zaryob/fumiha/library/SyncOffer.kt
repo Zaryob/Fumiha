@@ -40,15 +40,19 @@ import org.jetbrains.compose.resources.stringResource
 data class SyncChoices(val drive: Boolean, val icloud: Boolean)
 
 /**
- * Whether the sync question is put in this run of the app. It comes with the library's first
- * frame or not at all: a card that turned up later could land under a finger already on its way
- * to something else. A run that opens on something other than the library, or in which the person
- * has done anything before the library is drawn, leaves the question for the next launch. Once
- * answered or put away it stays away for the rest of the run, whatever the platform reports later.
+ * Whether the sync question is put in this run of the app. It comes with the first frame of a
+ * library that has a book in it: there is nothing to keep in step before that, and a card that
+ * turned up later could land under a finger already on its way to something else. A run that opens
+ * on something other than the library, or in which the person has done anything before that frame,
+ * leaves the question for the next launch. Once answered or put away it stays away for the rest of
+ * the run, whatever the platform reports later.
  */
 class SyncOfferGate {
     private var choices: SyncChoices? = null
     private var decided = false
+    // The library has been drawn, and whether it had a book in it then.
+    private var seenLibrary = false
+    private var seenBooks = false
     // Read by the Back key as well as by the card, so both hear of it when it is put.
     private var asking by mutableStateOf<SyncChoices?>(null)
     private var settled by mutableStateOf(false)
@@ -62,9 +66,11 @@ class SyncOfferGate {
         choices = if (drive || icloud) SyncChoices(drive, icloud) else null
     }
 
-    /** The library is being drawn; the first time decides the run. */
-    fun libraryShown(): SyncChoices? {
-        if (!decided) {
+    /** The library is being drawn, with [withBooks] books in it; the first such drawing decides the run. */
+    fun libraryShown(withBooks: Boolean): SyncChoices? {
+        seenLibrary = true
+        if (withBooks) seenBooks = true
+        if (!decided && withBooks) {
             decided = true
             asking = choices
         }
@@ -73,6 +79,9 @@ class SyncOfferGate {
 
     /** The person did something: if the question was not put yet, it waits for the next launch. */
     fun touched() {
+        // A library with no book in it has nothing to offer yet: adding that first book is a touch
+        // too, and must not take the question away before it was ever put.
+        if (seenLibrary && !seenBooks) return
         decided = true
     }
 
@@ -93,8 +102,9 @@ class SyncOfferGate {
  */
 @Composable
 fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
-    // Only over the library: a book or a notebook that is open is not interrupted by it.
-    val offered = if (state.s("screen") == "library") gate.libraryShown() else null
+    // Only over the library, and only once it has a book in it: a book or a notebook that is open
+    // is not interrupted by it.
+    val offered = if (state.s("screen") == "library") gate.libraryShown(withBooks = state.books.isNotEmpty()) else null
     if (phonePages()) return FootSheet(offered) { (drive, icloud) -> PhoneSyncOffer(drive, icloud) }
     val (drive, icloud) = offered ?: return
     val dispatch by rememberUpdatedState(LocalDispatch.current)

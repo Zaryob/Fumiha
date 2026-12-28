@@ -59,10 +59,14 @@ internal fun PhoneSyncOffer(drive: Boolean, icloud: Boolean) = PhoneAsked(
     if (drive) PhoneBigButton(if (icloud) "Google Drive" else stringResource(Res.string.catalog_sync_connect), "sync:drive", Modifier.weight(1f))
 }
 
-/** Whether a book offered by the device at [host] is taken. */
+/** Whether a book offered by the device at [host], which calls itself [device] when it said so, is taken. */
 @Composable
-internal fun PhoneNearbyReceive(host: String) = PhoneAsked(
-    "nearby-receive", "share:refuse", stringResource(Res.string.nearby_take_title), stringResource(Res.string.phone_nearby_take_help, host),
+internal fun PhoneNearbyReceive(host: String, device: String) = PhoneAsked(
+    "nearby-receive", "share:refuse", stringResource(Res.string.nearby_take_title),
+    stringResource(
+        if (device.isEmpty()) Res.string.phone_nearby_take_help else Res.string.phone_nearby_take_help_named,
+        device.ifEmpty { host },
+    ),
 ) {
     PhoneBigButton(stringResource(Res.string.nearby_refuse), "share:refuse", Modifier.weight(1f), plain = true)
     PhoneBigButton(stringResource(Res.string.nearby_take), "share:take", Modifier.weight(1f))
