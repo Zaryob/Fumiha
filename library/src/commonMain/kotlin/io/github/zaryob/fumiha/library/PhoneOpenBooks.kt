@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.library
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -248,6 +249,51 @@ internal fun PhoneWaysRow(state: UiState, open: List<DemoBook>, notebook: StudyN
             books()
             Box(Modifier.size(1.dp, 26.dp).background(Hairline))
             NotebookWay(notebook, Modifier.weight(1f), start = 14)
+        }
+    }
+}
+
+/** The same row on e-ink: two cells, the open books' one half of the row or as wide as its words, and one over the other where the notebook has no room beside it. */
+@Composable
+internal fun PhoneEInkWays(count: Int, notebook: StudyNotebookView?) {
+    val words = pluralStringResource(Res.plurals.phone_lib_open_books_count, count, count)
+    val about = pluralStringResource(Res.plurals.phone_lib_open_about, count, count)
+    val style = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
+    val measurer = rememberTextMeasurer()
+    val books: @Composable (Modifier) -> Unit = { modifier ->
+        MirroredRow(
+            modifier.height(56.dp).testTag("home-open").semantics { contentDescription = about }.eInkCell().action("sheet:open", role = Role.Button)
+                .padding(start = 18.dp, end = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Text(words, Modifier.weight(1f), color = Ink, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon("down", Modifier.size(22.dp), Ink)
+        }
+    }
+    val written: @Composable (StudyNotebookView, Modifier) -> Unit = { last, modifier ->
+        val spoken = stringResource(Res.string.lib_home_last_notebook) + ": " + last.title
+        MirroredRow(
+            modifier.height(56.dp).testTag("home-last-notebook").semantics { contentDescription = spoken }.eInkCell().action("noteOpen:${last.id}", role = Role.Button)
+                .padding(start = 14.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PhoneNotebookCover(last, 26, 35)
+            PhoneLibText(last.title, 15, 18, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().bottomRule(1.dp, Ink)) {
+        val room = maxWidth
+        val needed = with(LocalDensity.current) { measurer.measure(words, style, softWrap = false).size.width.toDp() } + 60.dp
+        when {
+            notebook == null -> books(Modifier.fillMaxWidth())
+            waysStack(room.value, needed.value, NotebookLeast.value) -> Column {
+                books(Modifier.fillMaxWidth())
+                written(notebook, Modifier.fillMaxWidth())
+            }
+            else -> MirroredRow(Modifier.fillMaxWidth()) {
+                books(Modifier.width(maxOf(room / 2, needed)))
+                written(notebook, Modifier.weight(1f))
+            }
         }
     }
 }

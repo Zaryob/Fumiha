@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.WholeTitle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,7 +90,9 @@ internal fun PhoneNotebookHead(title: String, back: (() -> Unit)? = null, close:
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(buttonGap(6.dp)),
     ) {
         if (back != null) PhoneSignButton("back", stringResource(Res.string.scrap_back), onClick = back)
-        Text(title, Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.4).sp,
+        if (LocalEInk.current) WholeTitle(
+            title, TextStyle(fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Black, fontFamily = TitleFont), Modifier.weight(1f),
+        ) else Text(title, Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.4).sp,
             fontWeight = FontWeight.Black, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
         if (close != null) PhoneSignButton("close", stringResource(Res.string.scrap_close), onClick = close)

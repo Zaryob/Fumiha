@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.EInkHead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,9 +61,7 @@ import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
-import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.eInkCell
-import io.github.zaryob.fumiha.core.ui.buttonGap
 import io.github.zaryob.fumiha.core.ui.LeadsOn
 import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.library.resources.*
@@ -156,16 +155,22 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
             state.lastNotebook()?.let { PhoneSideNotebook(it) }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            MirroredRow(Modifier.fillMaxWidth().height(54.dp).padding(start = 18.dp, end = 8.dp).testTag("home-top-bar"),
-                horizontalArrangement = Arrangement.spacedBy(buttonGap(2.dp))) {
-                val several = open.size > 1 && !shelf.loading
-                // On a short phone the words leave no room for the name, and the page says by itself what it holds.
-                if (several && LocalWindowLayout.current.widthDp < 720) Spacer(Modifier.weight(1f))
+            val several = open.size > 1 && !shelf.loading
+            // On a short phone the words leave no room for the name, and the page says by itself what it holds.
+            val unnamed = several && LocalWindowLayout.current.widthDp < 720
+            if (LocalEInk.current) EInkHead(
+                if (unnamed) null else stringResource(Res.string.lib_tab_books), phoneTitle(20, 26, FontWeight.Black, -0.3),
+                if (shelf.loading) emptyList() else listOfNotNull(openButton(open.size).takeIf { several }, sourceButton(stringResource(Res.string.lib_tab_all)),
+                    addButton(stringResource(Res.string.phone_lib_add_book))),
+                height = 54.dp, start = 18.dp, end = 8.dp, Modifier.testTag("home-top-bar"),
+            ) else MirroredRow(Modifier.fillMaxWidth().height(54.dp).padding(start = 18.dp, end = 8.dp).testTag("home-top-bar"),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (unnamed) Spacer(Modifier.weight(1f))
                 else PhoneLibText(stringResource(Res.string.lib_tab_books), 20, 26, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.3)
                 if (several) PhoneOpenWord(open.size, 8)
                 if (!shelf.loading) {
                     PhoneSourceWord(8)
-                    MirroredRow(Modifier.height(48.dp).testTag("home-add").eInkAlone().action("sheet:add", role = Role.Button).padding(horizontal = if (LocalEInk.current) 12.dp else 6.dp),
+                    MirroredRow(Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Icon("plus", Modifier.size(20.dp), Ink)
                         PhoneLibText(stringResource(Res.string.phone_lib_add_book), 15, 18, FontWeight.Bold, maxLines = 1)

@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.EInkHead
+import io.github.zaryob.fumiha.core.ui.HeadButton
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -99,7 +103,11 @@ internal fun PhoneNotebookGrid(host: NotebookHost, state: UiState, modifier: Mod
     Box(modifier.background(Paper).consumeBackgroundTaps().testTag("notebook-index")) {
         if (phoneOnSide() && notebooks.isNotEmpty()) PhoneSideNotebooks(host, state, notebooks, sortLabels.getValue(sort), byBook = sort == "book", binned, dispatch)
         else Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (LocalEInk.current) EInkHead(
+                stringResource(Res.string.scrap_notebooks), TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, fontFamily = TitleFont),
+                if (notebooks.isEmpty()) emptyList() else listOf(HeadButton(newLabel, newLabel, "notebook-index-new", plus = true, Modifier.phoneTap(onClick = makeNew))),
+                height = 60.dp, start = 18.dp, end = 16.dp,
+            ) else Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.scrap_notebooks), Modifier.weight(1f), color = Ink, fontSize = 26.sp, lineHeight = 32.sp,
                     fontWeight = FontWeight.ExtraBold, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (notebooks.isNotEmpty()) Row(

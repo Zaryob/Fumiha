@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.EInkHead
+import io.github.zaryob.fumiha.core.ui.HeadButton
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +64,16 @@ private val SIDE_COVER_GAP = 34.dp
 internal fun PhoneSideNotebooks(
     host: NotebookHost, state: UiState, notebooks: List<StudyNotebookView>, order: String, byBook: Boolean, binned: Int, dispatch: (String) -> Unit,
 ) = Column(Modifier.fillMaxSize()) {
-    MirroredRow(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val newLabel = stringResource(Res.string.scrap_new_notebook)
+    if (LocalEInk.current) EInkHead(
+        stringResource(Res.string.scrap_notebooks),
+        TextStyle(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Black, fontFamily = TitleFont),
+        listOfNotNull(
+            HeadButton(order, order, "notebook-index-sort", plus = false, Modifier.phoneTap { dispatch("set:notes.view:sort") }).takeIf { notebooks.size > 1 },
+            HeadButton(newLabel, newLabel, "notebook-index-new", plus = true, Modifier.phoneTap { dispatch("set:notes.view:new") }),
+        ),
+        height = 56.dp, start = 20.dp, end = 10.dp,
+    ) else MirroredRow(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(Res.string.scrap_notebooks), Modifier.weight(1f), color = Ink, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.3).sp,
             fontWeight = FontWeight.Black, fontFamily = TitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (notebooks.size > 1) Row(

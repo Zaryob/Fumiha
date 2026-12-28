@@ -141,10 +141,12 @@ internal fun PhoneHead(title: String, back: String? = "back", end: @Composable R
             val density = LocalDensity.current
             val font = TitleFont
             val room = constraints.maxWidth
-            val size = remember(title, room, density, font) {
+            // Large type is cut at 16 on some names; e-ink goes on down.
+            val least = if (LocalEInk.current) 14f / density.fontScale.coerceAtLeast(1f) else 16f
+            val size = remember(title, room, density, font, least) {
                 val style = TextStyle(fontFamily = font, fontWeight = FontWeight.Black, letterSpacing = (-0.4).sp)
-                generateSequence(24f) { it - 0.5f }.takeWhile { it > 16f }
-                    .firstOrNull { measurer.measure(title, style.copy(fontSize = it.sp), maxLines = 1, density = density).size.width <= room } ?: 16f
+                generateSequence(24f) { it - 0.5f }.takeWhile { it > least }
+                    .firstOrNull { measurer.measure(title, style.copy(fontSize = it.sp), maxLines = 1, density = density).size.width <= room } ?: least
             }
             PhoneText(title, size, 30f, Modifier.semantics { heading() }, FontWeight.Black, font = font, maxLines = 1, spacing = -0.4f)
         }

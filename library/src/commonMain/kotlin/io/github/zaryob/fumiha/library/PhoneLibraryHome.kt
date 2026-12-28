@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.EInkHead
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -243,16 +244,20 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     val open = state.openBooks()
     val strip = state.stripBooks()
     val place = rememberStripPlace(strip)
-    val waysRow = libraryWays(thinWays(), open.size, state.lastNotebook() != null, covers)
+    val waysRow = libraryWays(thinWays() || LocalEInk.current, open.size, state.lastNotebook() != null, covers)
     val now = strip.firstOrNull().takeIf { covers && !narrowed }
     val shown = if (now == null) books else books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
-        MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar"),
-            horizontalArrangement = if (LocalEInk.current) Arrangement.spacedBy(8.dp) else Arrangement.Start) {
+        val eInk = LocalEInk.current
+        // On e-ink the open books stand in the row under the book being read, so the head is the name and one button.
+        if (eInk) EInkHead(
+            tr("Kitaplık"), phoneTitle(26, 32, FontWeight.ExtraBold), listOfNotNull(addButton(stringResource(Res.string.phone_lib_add_book)).takeIf { !shelf.first && !shelf.loading && !narrowed }),
+            height = 60.dp, start = 18.dp, end = 16.dp, Modifier.testTag("home-top-bar"),
+        ) else MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar")) {
             PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
             if (open.size > 1 && !shelf.first && !shelf.loading && !narrowed && !thinWays()) PhoneOpenWord(open.size)
             if (!shelf.first && !shelf.loading && !narrowed) MirroredRow(
-                Modifier.height(48.dp).testTag("home-add").eInkAlone().action("sheet:add", role = Role.Button).padding(horizontal = if (LocalEInk.current) 12.dp else 4.dp),
+                Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon("plus", Modifier.size(20.dp), Ink)
@@ -296,8 +301,8 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                             when (waysRow) {
                                 LibraryWays.None -> Unit
                                 LibraryWays.Notebook -> item("notebook") { PhoneLastNotebook(state) }
-                                LibraryWays.Books -> item("notebook") { PhoneWaysRow(state, open, null) }
-                                LibraryWays.Both -> item("notebook") { PhoneWaysRow(state, open, state.lastNotebook()) }
+                                LibraryWays.Books -> item("notebook") { if (eInk) PhoneEInkWays(open.size, null) else PhoneWaysRow(state, open, null) }
+                                LibraryWays.Both -> item("notebook") { if (eInk) PhoneEInkWays(open.size, state.lastNotebook()) else PhoneWaysRow(state, open, state.lastNotebook()) }
                             }
                             item("heading") { PhoneShelfHeading(state, filtered, if (covers) 50 else 52) }
                         }
@@ -649,9 +654,9 @@ private fun PhoneChoosing(state: UiState) {
     val onSide = phoneLibraryOnSide()
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 6.dp)) {
-            PhoneLibText(
+            PhoneHeadTitle(
                 if (chosen.isEmpty()) stringResource(Res.string.lib_select_first) else pluralStringResource(Res.plurals.lib_selected_count, chosen.size, chosen.size),
-                if (chosen.isEmpty()) 18 else 24, 30, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1,
+                if (chosen.isEmpty()) 18 else 24, 30, FontWeight.ExtraBold, Modifier.weight(1f),
             )
             PhoneLibHeadWord(tr("Tümünü seç"), "selall")
             PhoneLibIconButton("close", stringResource(Res.string.phone_lib_stop_choosing), "select")

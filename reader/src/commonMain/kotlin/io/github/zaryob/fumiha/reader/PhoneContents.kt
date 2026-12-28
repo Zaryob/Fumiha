@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.WholeTitle
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -207,8 +209,11 @@ private fun PhoneIndexHead(title: String, close: String?, heavy: Boolean = false
         Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp).testTag("index-head"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, fontFamily = UiFont,
-            fontWeight = if (heavy) FontWeight.Black else FontWeight.ExtraBold, letterSpacing = if (heavy) (-0.4).sp else 0.sp,
+        val weight = if (heavy) FontWeight.Black else FontWeight.ExtraBold
+        val spacing = if (heavy) (-0.4).sp else 0.sp
+        if (LocalEInk.current) WholeTitle(title, TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontFamily = UiFont, fontWeight = weight, letterSpacing = spacing), Modifier.weight(1f))
+        else Text(title, Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp, fontFamily = UiFont,
+            fontWeight = weight, letterSpacing = spacing,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
         if (close != null) Box(

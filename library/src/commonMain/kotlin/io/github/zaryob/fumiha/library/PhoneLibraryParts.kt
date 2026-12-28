@@ -1,5 +1,10 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.HeadButton
+import io.github.zaryob.fumiha.library.resources.*
+import io.github.zaryob.fumiha.core.ui.WholeTitle
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -146,6 +151,32 @@ internal fun PhoneOpensWord(word: String, weight: FontWeight) {
     }
 }
 
+/** The type of a page's name, as [PhoneLibText] sets it. */
+@Composable
+internal fun phoneTitle(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) =
+    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, fontFamily = UiFont, letterSpacing = spacing.sp)
+
+/** A page's name beside buttons; on e-ink, where those have frames, in smaller type rather than cut. */
+@Composable
+internal fun PhoneHeadTitle(text: String, size: Int, line: Int, weight: FontWeight, modifier: Modifier, spacing: Double = 0.0) =
+    if (LocalEInk.current) WholeTitle(text, phoneTitle(size, line, weight, spacing), modifier)
+    else PhoneLibText(text, size, line, weight, modifier, maxLines = 1, spacing = spacing)
+
+/** The way to add a book, in an e-ink head. */
+@Composable
+internal fun addButton(word: String) = HeadButton(word, word, "home-add", plus = true, Modifier.action("sheet:add", role = Role.Button))
+
+/** The open books, in an e-ink head. */
+@Composable
+internal fun openButton(count: Int) = HeadButton(
+    stringResource(Res.string.phone_lib_open_count, count), pluralStringResource(Res.plurals.phone_lib_open_about, count, count), "home-open", plus = false,
+    Modifier.action("sheet:open", role = Role.Button),
+)
+
+/** Which books are shown and how, in an e-ink head. */
+@Composable
+internal fun sourceButton(word: String) = HeadButton(word, word, "home-source", plus = false, Modifier.action("sheet:source", role = Role.Button))
+
 /** A word in a page's head that does one thing. */
 @Composable
 internal fun PhoneLibHeadWord(label: String, action: String) {
@@ -158,7 +189,7 @@ internal fun PhoneLibHeadWord(label: String, action: String) {
 @Composable
 internal fun PhoneCloseHead(title: String, close: String, actions: @Composable () -> Unit = {}) {
     MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(buttonGap(6.dp))) {
-        PhoneLibText(title, 24, 30, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.4)
+        PhoneHeadTitle(title, 24, 30, FontWeight.Black, Modifier.weight(1f), spacing = -0.4)
         actions()
         PhoneLibIconButton("close", tr("Kapat"), close, tag = "phone-close")
     }
