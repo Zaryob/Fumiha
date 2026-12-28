@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.core.ui.PageSweeps
 import io.github.zaryob.fumiha.state.LINE_FLOW_MS
+import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.REMOVED_BOOKS_MS
 import io.github.zaryob.fumiha.state.puttingBack
 import io.github.zaryob.fumiha.state.removedBooks
@@ -3753,6 +3754,9 @@ internal class ReadingModel(
 
     /** [following] is the voice turning the page, which is reading on and not a jump. */
     private fun navigate(action: String, following: Boolean = false) {
+        // The voice moves the page without the shared actions: what is written over the page is put
+        // away on the page it was written on, as a turn by hand does.
+        state.draftsLeftBy(action).forEach(::dispatchAction)
         epubInkGo?.cancel()
         anchorWaitingInk()
         // Leaving the page puts away the menu of a selection or a mark on it: what it points at is
@@ -6143,6 +6147,9 @@ internal class ReadingModel(
                             val (person, voice) = turnMarks(personAsked = false, taken = true)
                             personMove = person
                             voiceMove = voice
+                            // The voice turns the page without the shared actions: what is written over
+                            // the page stays on the page it was written on.
+                            state.draftsLeftBy("turn").forEach(::dispatchAction)
                             val moved = when {
                                 (document as? EpubDocument)?.vertical == true -> navigator.turnVerticalPage(forward)
                                 forward -> navigator.goForward()
@@ -8082,6 +8089,17 @@ internal class ReadingModel(
     private fun toggleBookmark() {
         val book = readingBook ?: return
         val page = state.i("r.page")
+        // Two pages standing across have one button: where the other one is marked, a tap takes
+        // the bookmarks of both off.
+        val here = state.bookmarksHere
+        if (document is FixedPageDocument && here.any { it != page }) {
+            here.forEach { marked ->
+                bookmarks.remove(marked)
+                write { repository.saveReaderAttachment(book, "bookmark", marked.toString(), null) }
+            }
+            state = state.update("r.bms" to bookmarks.keys.sorted())
+            return
+        }
         val location = when (document) {
             is FixedPageDocument -> page.toString()
             is PagedTextDocument -> {
