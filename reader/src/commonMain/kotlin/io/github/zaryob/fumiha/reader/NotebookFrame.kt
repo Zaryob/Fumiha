@@ -209,7 +209,7 @@ internal fun NotebookMenu(
             own == "leave" -> {
                 frame.close()
                 dispatch(when (placement) {
-                    "split" -> sideCloseAction(state)
+                    "split", NOTEBOOK_TAB -> sideCloseAction(state)
                     // Beside another notebook this one closes and the other stays.
                     "pair" -> NOTEBOOK_PAIR_LEAVE
                     else -> leave
@@ -233,7 +233,7 @@ internal fun NotebookMenu(
                 title, linked.takeIf { placement == "full" }, templateName(host, book.page.template ?: notebookTemplate), renaming = sub == "rename",
                 // The sheet beside a book has no line of its own to say its pages; what stands beside what is in the book's menu.
                 pages = if (placement == "split" && book.loaded) "${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}" else "",
-                beside = placement != "window" && placement != "split", window = canOpenWindow && placement != "window", closes = placement != "window", modifier = place,
+                beside = placement != "window" && placement != "split" && placement != NOTEBOOK_TAB, window = canOpenWindow && placement != "window", closes = placement != "window", modifier = place,
                 rename = { name ->
                     if (name.isNotEmpty() && active != null && name != title) dispatch("noteRename:${active.id}:$name")
                     frame.sub = ""

@@ -611,6 +611,11 @@
     <string name="reader_beside_change">横のものを変える</string>
     <string name="reader_beside_together">一緒にめくる</string>
     <string name="reader_beside_together_note">片方をめくると、もう片方もめくれます</string>
+    <string name="reader_split_form">並べ方</string>
+    <string name="reader_split_form_tabs">2つのタブ</string>
+    <string name="reader_split_form_stack">上下に並べる</string>
+    <string name="reader_split_form_tabs_note">タブでは、それぞれが画面いっぱいに表示されます。</string>
+    <string name="reader_split_form_stack_note">上下に並べると、2つで画面を分けます。</string>
     <string name="reader_beside_choose_book">横に開く本を選ぶ</string>
     <string name="reader_beside_unsupported_body">この言語は翻訳できる言語にありません。上の行で言語を選んでください。</string>
     <string name="reader_split_book_and_notebook">本とノート</string>

@@ -483,8 +483,8 @@ internal fun rememberNotebookArrival(): NotebookArrival? {
 
 /** The state the reader is drawn from; see [NotebookArrival.follow]. Three panels between two folds stand still. */
 @Composable
-internal fun NotebookArrival?.shownOf(state: UiState): UiState =
-    this?.follow(state, moves = !LocalWindowLayout.current.threePanels) ?: state
+internal fun NotebookArrival?.shownOf(state: UiState, moves: Boolean = true): UiState =
+    this?.follow(state, moves = moves && !LocalWindowLayout.current.threePanels) ?: state
 
 /**
  * Two pages side by side behind the tabs of an upright phone, of which one is in view: the tab

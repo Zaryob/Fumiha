@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +65,7 @@ import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.notebookCover
+import io.github.zaryob.fumiha.state.notebookTabChosen
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -81,8 +85,11 @@ internal fun PhoneNotebookPage(
 ) {
     val book = host.scrapbook
     val beside = placement == "split"
+    // Behind a tab beside its book the page is as it is alone, but the other tab may be in front of it.
+    val tabRoom = LocalNotebookTabRoom.current.takeIf { placement == NOTEBOOK_TAB }
+    val away = tabRoom != null && !state.notebookTabChosen()
     // The book's own menu over the two takes the pen and the touch off this page too.
-    val held = frame.menu || (beside && state.b("r.menu"))
+    val held = frame.menu || away || (beside && state.b("r.menu"))
     val cloth = notebookCloth(notebook?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
     val scroll = remember(book.notebookId) { PhonePageScroll() }
     val side = phoneOnSide()
@@ -90,6 +97,13 @@ internal fun PhoneNotebookPage(
     val placing = book.pending != null
     val writing = book.penBarOpen && !frame.menu && !placing
     val picked = book.selection.isNotEmpty() && !typing && !placing && !book.penBarOpen
+    val tabsStand = tabRoom != null && !typing && !placing && !writing
+    if (tabRoom != null) {
+        NotebookBehindTab(book, frame, state, away, dispatch)
+        // A sheet over the page lies over the tabs too.
+        SideEffect { tabRoom.stands = tabsStand && !frame.menu && !choosing && !frame.highlights }
+        DisposableEffect(tabRoom) { onDispose { tabRoom.stands = false } }
+    }
     CompositionLocalProvider(LocalCloth provides cloth) {
         BoxWithConstraints(modifier.background(Paper).consumeBackgroundTaps().clipToBounds().testTag("scrapbook")) {
             val roomy = maxWidth >= 560.dp
@@ -117,7 +131,12 @@ internal fun PhoneNotebookPage(
                 if (side) PhonePageRail(host, placement, frame, picked, openMenu, { type(book, scroll, view) }, dispatch)
             }
             // One bar at a time stands at the foot.
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { foot = it.height }) {
+            val tabsHigh = with(LocalDensity.current) { PhoneSplitTabsHeight.roundToPx() }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged {
+                foot = it.height
+                if (tabsStand) tabRoom.foot = (it.height - tabsHigh).coerceAtLeast(0)
+            }) {
+                if (tabsStand) tabRoom.picture()
                 when {
                     typing -> PhoneTypingBar(book)
                     placing -> PhonePlacingBar(book, others = placement != "window" && state.studyNotebooks().size > 1) { onChoosing(true) }
@@ -147,6 +166,36 @@ internal fun PhoneNotebookPage(
                 NotebookMenu(host, state, frame, placement, top = false, Modifier.align(Alignment.BottomCenter).risesFromFoot(), dispatch, canOpenWindow)
             }
             rise.Leaving(under = false)
+        }
+    }
+}
+
+/** The placement of a notebook that has a tab beside its book's on an upright phone. */
+internal const val NOTEBOOK_TAB = "tab"
+
+/**
+ * The notebook as its tab goes behind the book's and comes back: what was picked, typed in or open on
+ * it is let go, and a pen in hand goes on to the page that comes, so there is one pen for the two.
+ */
+@Composable
+private fun NotebookBehindTab(book: ScrapbookController, frame: NotebookFrameState, state: UiState, away: Boolean, dispatch: (String) -> Unit) {
+    val before = remember { arrayOf<Boolean?>(null) }
+    LaunchedEffect(away, book.loaded) {
+        val changed = before[0] != null && before[0] != away
+        if (away) {
+            before[0] = true
+            val inHand = book.mode == "pen" && book.penBarOpen
+            book.finishEditing()
+            book.selection = emptySet()
+            book.putPenAway()
+            frame.close()
+            frame.highlights = false
+            if (changed && inHand) dispatch("penStart")
+        } else if (book.loaded) {
+            before[0] = false
+            val inHand = state.b("r.pen.on")
+            if (inHand) dispatch("set:r.pen.on:false")
+            if (changed && inHand && state.penExpanded()) book.takePen()
         }
     }
 }
@@ -218,7 +267,8 @@ private fun PhonePageFoot(
             Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 6.dp).testTag("scrapbook-status"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (placement != "window") {
+            // A tab is shut by the cross on it, and the way to the book is the tab beside it.
+            if (placement != "window" && placement != NOTEBOOK_TAB) {
                 val beside = placement == "split"
                 val back = stringResource(when {
                     beside -> Res.string.reader_split_close_notebook
@@ -235,7 +285,7 @@ private fun PhonePageFoot(
             val said = if (chooses) stringResource(Res.string.scrap_choose_from, title) else title
             Box(
                 Modifier.weight(1f).heightIn(min = 48.dp).testTag("scrapbook-title").semantics(mergeDescendants = true) { contentDescription = said }
-                    .phoneTap(chooses) { onChoosing(!choosing) }.padding(start = if (chooses) 0.dp else 14.dp),
+                    .phoneTap(chooses) { onChoosing(!choosing) }.padding(start = if (chooses && placement != NOTEBOOK_TAB) 0.dp else 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 // The mark of a list goes with the name's last word, on whichever line that falls.

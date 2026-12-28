@@ -207,6 +207,8 @@ internal class Reducer(private var state: UiState) {
             }
             // The drawing split is gone; what still names it opens the book's notebook beside it.
             "split" -> toggle("r.split", if (first == "ink") "text" else first)
+            "splitTab" -> splitTabFields(first).forEach { (key, value) -> save(key, value) }
+            "splitTabbed" -> save("r.splitTabbed", first == "true")
             "pendone" -> {
                 save("r.pen.on", false)
                 save("r.pen.sub", null)
@@ -741,6 +743,7 @@ internal class Reducer(private var state: UiState) {
             BackLayer.TextOffer -> save("r.pdf.textOffer", false)
             // A platform closes the page beside the book itself, with what it has to finish there,
             // before the reducer is asked; this is for a state with no platform behind it.
+            BackLayer.NotebookTab -> splitTabFields("book").forEach { (key, value) -> save(key, value) }
             BackLayer.SidePage -> save("r.split", null)
             BackLayer.Book -> when {
                 // While the book is still opening the question would be asked unseen and Back would
@@ -805,6 +808,7 @@ internal class Reducer(private var state: UiState) {
                     save("r.pen.on", false)
                     save("r.pen.sub", null)
                 }
+                state.notebookTabInFront() -> splitTabFields("book").forEach { (key, value) -> save(key, value) }
                 text("r.split").isNotEmpty() -> save("r.split", null)
                 else -> Unit
             }

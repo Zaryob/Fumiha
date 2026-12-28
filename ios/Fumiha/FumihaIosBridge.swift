@@ -5379,6 +5379,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.splitRatio": state.s(path: "r.splitRatio", default: "50"),
             "r.splitSwap": state.b(path: "r.splitSwap", default: false),
             "r.splitStyle": state.s(path: "r.splitStyle", default: "h"),
+            "r.splitForm": state.s(path: "r.splitForm", default: ""),
             // The next run begins with a pen in hand, as on Android, not with a shape or the fill.
             "r.pen.tool": ["shapes", "fill"].contains(state.s(path: "r.pen.tool", default: "pen"))
                 ? "pen" : state.s(path: "r.pen.tool", default: "pen"),

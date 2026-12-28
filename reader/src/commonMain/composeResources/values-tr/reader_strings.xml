@@ -618,6 +618,11 @@
     <string name="reader_beside_change">Yanındakini değiştir</string>
     <string name="reader_beside_together">Birlikte çevrilsin</string>
     <string name="reader_beside_together_note">Birinde sayfa çevirince öteki de çevrilir</string>
+    <string name="reader_split_form">Nasıl dursun</string>
+    <string name="reader_split_form_tabs">İki sekme</string>
+    <string name="reader_split_form_stack">Üst üste</string>
+    <string name="reader_split_form_tabs_note">İki sekmede her biri tam ekran görünür.</string>
+    <string name="reader_split_form_stack_note">Üst üste ikisi ekranı paylaşır.</string>
     <string name="reader_beside_choose_book">Yanına kitap seç</string>
     <string name="reader_beside_unsupported_body">Bu dil çevrilebilen diller arasında değil. Dili üstteki satırdan seç.</string>
     <string name="reader_split_book_and_notebook">Kitap ve defter</string>

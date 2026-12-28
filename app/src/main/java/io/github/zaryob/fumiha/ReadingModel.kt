@@ -7534,7 +7534,7 @@ internal class ReadingModel(
         val stored = listOf("hand", "zp", "zones", "ownZones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
             "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "notes.opened", "notes.day", "opt.dayHighlight", "r.a.enc", "r.hlc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
-            "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
+            "r.splitRatio", "r.splitSwap", "r.splitStyle", io.github.zaryob.fumiha.state.SPLIT_FORM, "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) && (it != "notes.opened" || leader == null) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -8030,6 +8030,7 @@ internal class ReadingModel(
             // On a phone two panes beside each other are each too narrow to read; one above the other is not.
             "r.splitStyle" to (preferences.getString("r.splitStyle", null)?.takeIf { it == "h" || it == "v" }
                 ?: if (phone) "v" else "h"),
+            io.github.zaryob.fumiha.state.SPLIT_FORM to preferences.getString(io.github.zaryob.fumiha.state.SPLIT_FORM, null),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             // On was the first build's default and was saved without being chosen, so it is dropped once.
             "r.pen.scribbleErase" to run {

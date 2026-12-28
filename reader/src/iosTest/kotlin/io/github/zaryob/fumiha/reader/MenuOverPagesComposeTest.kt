@@ -66,7 +66,7 @@ class MenuOverPagesComposeTest {
 
     private fun reading(vararg changes: Pair<String, Any?>): UiState = initialCatalogState()
         .withCatalog(listOf(book, otherBook), CatalogView())
-        .update("screen" to "reader", "r.book" to book.id, "r.page" to 30, "r.splitStyle" to "h", "r.touch" to true,
+        .update("screen" to "reader", "r.book" to book.id, "r.page" to 30, "r.splitStyle" to "h", "r.splitForm" to "stack", "r.touch" to true,
             "r.inkPage" to 0, "r.quick" to false, "r.menu" to false)
         .withDocument(DocumentTimeline(pages = 300, chapters = listOf(DocumentChapter("Bahar", 1)), passages = emptyList()))
         .update(*changes)

@@ -619,6 +619,11 @@
     <string name="reader_beside_change">Change what is beside it</string>
     <string name="reader_beside_together">Turn together</string>
     <string name="reader_beside_together_note">Turning a page in one turns the other too</string>
+    <string name="reader_split_form">How it stands</string>
+    <string name="reader_split_form_tabs">Two tabs</string>
+    <string name="reader_split_form_stack">One above the other</string>
+    <string name="reader_split_form_tabs_note">With two tabs each one fills the screen.</string>
+    <string name="reader_split_form_stack_note">One above the other, both share the screen.</string>
     <string name="reader_beside_choose_book">Choose a book to open beside</string>
     <string name="reader_beside_unsupported_body">This language is not among those that can be translated. Choose the language in the row above.</string>
     <string name="reader_split_book_and_notebook">Book and notebook</string>

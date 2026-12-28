@@ -38,14 +38,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
@@ -55,8 +58,12 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.SPLIT_FORM
+import io.github.zaryob.fumiha.state.SPLIT_IN_TABS
+import io.github.zaryob.fumiha.state.SPLIT_STACKED
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.packStates
+import io.github.zaryob.fumiha.state.splitInTabs
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -103,6 +110,23 @@ private fun BesideChoices(state: UiState, book: DemoBook, kind: String) {
     if (book.fixed) row(stringResource(Res.string.reader_beside_other_page), "page", "beside-page", same, "compare:same")
     row(stringResource(Res.string.reader_beside_other_book), "books", "beside-book", kind == "other", "compare:choose")
     row(stringResource(Res.string.reader_beside_page_translation), "translate", "beside-translation", kind == "translate", "split:translate")
+    if (splitFormIsAsked()) SplitFormChoice(state)
+}
+
+/** How the two pages stand on an upright phone: behind two tabs, or one above the other. */
+@Composable
+private fun SplitFormChoice(state: UiState) {
+    val tabs = state.splitInTabs(LocalEInk.current)
+    Column(Modifier.fillMaxWidth().topRule(1.dp, Hairline).padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 14.dp).testTag("beside-form"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.reader_split_form), color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+        Segment(listOf(
+            Choice(stringResource(Res.string.reader_split_form_tabs), "set:$SPLIT_FORM:$SPLIT_IN_TABS", tabs),
+            Choice(stringResource(Res.string.reader_split_form_stack), "set:$SPLIT_FORM:$SPLIT_STACKED", !tabs),
+        ), Modifier.fillMaxWidth())
+        Text(stringResource(if (tabs) Res.string.reader_split_form_tabs_note else Res.string.reader_split_form_stack_note), color = Ink, fontSize = 14.sp,
+            lineHeight = 20.sp, fontFamily = UiFont)
+    }
 }
 
 /** What stands beside the book now, and what can be done with the two. */
@@ -150,7 +174,7 @@ private fun BesideNow(state: UiState, book: DemoBook, kind: String, onChange: ()
     if (!last) PhoneSheetSwitch(stringResource(Res.string.reader_side_bookmark), "", state.i("r.compare.page", 1) in state.ints("r.compare.bookmarks"),
         "compareBookmark")
     // Two pages that turn together keep the order they are read in, and two tabs have no upper and lower one.
-    if (kind == "text" || (kind == "doc" && !state.besideReader() && !state.sideAcross())) MirroredRow(
+    if ((kind == "text" && !notebookTakesTab(state)) || (kind == "doc" && !state.besideReader() && !state.sideAcross())) MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("reader-side-swap").action("tog:r.splitSwap", role = Role.Button).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -158,6 +182,8 @@ private fun BesideNow(state: UiState, book: DemoBook, kind: String, onChange: ()
             fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
         Icon("swap", Modifier.size(20.dp), Ink)
     }
+    // Another page of this same book always lies under the first: the two are read together.
+    if (splitFormIsAsked() && !(kind == "doc" && !state.besideReader())) SplitFormChoice(state)
 }
 
 /** The books that can stand beside this one, on a page of the whole screen, with a box to search them by. */

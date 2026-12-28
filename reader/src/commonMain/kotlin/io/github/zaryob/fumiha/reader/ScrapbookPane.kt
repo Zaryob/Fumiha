@@ -155,7 +155,7 @@ import kotlin.math.roundToInt
  * It stands in the frame a book stands in: the sheet, a thin status line under it and the round pen
  * button; a touch on the sheet opens its menu, with the way back and its name on top and four
  * pages at the foot. [placement] is "full" as its own screen, "split" beside the book, "overlay"
- * over the reader, or "window" for a notebook that has a window of its own: there it has no way
+ * over the reader, "tab" behind a tab beside the book's on an upright phone, or "window" for a notebook that has a window of its own: there it has no way
  * out and no other notebook to switch to, because the window's owner holds this one notebook until
  * it is released. Beside a book the reader draws what lies across both pages, and asks for each
  * part by name: "pen" for the one pen, "menu" and "menuTop" for the notebook's menu, "source" for
@@ -179,7 +179,7 @@ fun ScrapbookPane(
     pairOnTop: Boolean = true,
 ) {
     // Beside a book everything is marked in the book's colour, and on the shelf in the colour the library has there.
-    val own = placement == "pair" || placement == "overlay" || placement == "window" || placement == "full" && !state.b("notes.browse")
+    val own = placement == "pair" || placement == "overlay" || placement == "window" || placement == NOTEBOOK_TAB || placement == "full" && !state.b("notes.browse")
     CompositionLocalProvider(LocalCloth provides notebookPageCloth(host, state, own)) {
         if (!offersNotebookBack(placement, pairOnTop)) {
             NotebookPane(host, state, placement, modifier, dispatch, canOpenWindow, pairFrame, pairMenu, pairOnTop)

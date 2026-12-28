@@ -54,6 +54,7 @@ class NotebookPenComposeTest {
             "r.page" to 30,
             "r.split" to split,
             "r.splitStyle" to style,
+            "r.splitForm" to "stack",
             "r.pen.on" to false,
             "r.pen.palm" to false,
             "r.touch" to true,

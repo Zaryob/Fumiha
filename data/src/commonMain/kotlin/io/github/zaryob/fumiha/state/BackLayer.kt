@@ -21,6 +21,8 @@ enum class BackLayer {
     Pen,
     /** The pen of the notebook beside the book. Its state is the platform's, which also puts it away. */
     NotebookPen,
+    /** The notebook in front of its book on a phone: Back shows the book again, and the notebook keeps its tab. */
+    NotebookTab,
     Panel,
     SpeechOptions,
     Speech,
@@ -107,6 +109,7 @@ fun UiState.backLayer(notebookPen: Boolean = false, syncOffer: Boolean = false):
             b("r.pen.textDraft.open") -> BackLayer.TextDraft
             b("r.pen.on") -> BackLayer.Pen
             notebookPen -> BackLayer.NotebookPen
+            notebookTabInFront() -> BackLayer.NotebookTab
             s("r.more").isNotEmpty() -> BackLayer.MenuPage
             s("r.panel").isNotEmpty() -> BackLayer.Panel
             b("r.ttsOptions") -> BackLayer.SpeechOptions

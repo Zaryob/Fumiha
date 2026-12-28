@@ -149,7 +149,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.zaryob.fumiha.state.inkBoundToLayout
+import io.github.zaryob.fumiha.state.notebookInTab
 import io.github.zaryob.fumiha.state.notebookInkColor
+import io.github.zaryob.fumiha.state.notebookTabInFront
 import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_BOTTOM_DEFAULT
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_TOP_DEFAULT
@@ -712,7 +714,8 @@ class ReadingActivity : FragmentActivity() {
                         // the notebook's session is given the page too, not just its own sheet.
                         val notebookBeside = io.github.zaryob.fumiha.reader.notebookBesideBook(
                             state.s("r.split").let { if (it == "ink") "text" else it }, window.threePanels,
-                        ) && !state.b("r.scrap.full")
+                            // Behind its tab the notebook is alone on the screen, or the book is.
+                        ) && !state.b("r.scrap.full") && !state.notebookInTab()
                         val penModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible
                         // The pen engine draws on one surface at a time. Beside a book with its pen
                         // picked, the notebook's sheet has it, even if the book's own pen was out.
@@ -1218,7 +1221,9 @@ class ReadingActivity : FragmentActivity() {
             // The keys are the text box's while it is typed in.
             !state.b("r.pen.textDraft.open") &&
             !state.b("r.pdf.select") && model.bookMap == null &&
-            model.pdfText == null && model.pdfOcr == null
+            model.pdfText == null && model.pdfOcr == null &&
+            // The notebook's tab is in front: a page turned now would be turned unseen.
+            !state.notebookTabInFront()
         if (!reading || !event.hasNoModifiers()) return false
         // Arrow keys adjust the thickness slider while the pen settings panel is open.
         val arrowPaging = state.s("r.split") != "text" && !(state.b("r.pen.on") && state.penPanel() == "style")

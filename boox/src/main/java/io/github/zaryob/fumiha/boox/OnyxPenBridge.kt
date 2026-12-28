@@ -281,7 +281,7 @@ fun notebookSheetTarget(
 fun notebookAloneExcludedAreas(overlays: Map<String, BooxRect>): List<BooxRect> =
     overlays.filterKeys { it in NOTEBOOK_ALONE_AREAS }.values.toList()
 
-private val NOTEBOOK_ALONE_AREAS = setOf("notePenBar", "penPanel", "penButton", "notebookMenu", "notebookTopBar")
+private val NOTEBOOK_ALONE_AREAS = setOf("notePenBar", "penPanel", "penButton", "notebookMenu", "notebookTopBar", "splitTabs")
 
 /**
  * A page's paper as the screen sees it. [paper] is measured inside the page's own [area], which

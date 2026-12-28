@@ -208,7 +208,7 @@ fun PrototypeReader(
     CompositionLocalProvider(
         io.github.zaryob.fumiha.core.ui.LocalCloth provides io.github.zaryob.fumiha.core.ui.bookCloth(state.i("r.book")),
         LocalPageColourSpread provides spread,
-        LocalDispatch provides spread.dispatching(state),
+        LocalDispatch provides notebookTabDispatch(state, spread.dispatching(state)),
     ) {
         when (state.s("screen")) {
             "zones" -> ZonesScreen(state, modifier)
@@ -218,7 +218,7 @@ fun PrototypeReader(
                 state.b("r.loading") -> OpeningScreen(state, modifier)
                 else -> {
                     val arrival = rememberNotebookArrival()
-                    ReadingScreen(arrival.shownOf(state), modifier, pageContent, comparisonContent, companion, arrival)
+                    ReadingScreen(arrival.shownOf(state, moves = !notebookTakesTab(state)), modifier, pageContent, comparisonContent, companion, arrival)
                 }
             }
         }
@@ -562,6 +562,9 @@ private fun ReadingScreen(
     val statusHeight = if (status && !sideBar) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
     // On an upright phone a second book and a translation are tabs over the foot line, each on the whole page; opened out it has room for both.
     val tabs = if (fullNotebook || window.isOpenedPhone) null else phoneSplitTabs(state, live, readers)
+    NotebookTabTold(state)
+    // Behind its tab the notebook is a page of its own, with its own pen and menu, and nothing of it is beside the book.
+    val notebookTabbed = tabs?.notebook == true
     val footerHeight = statusHeight + if (tabs != null && !tabs.choosing) PhoneSplitTabsHeight else 0.dp
     val toolOpen = state.s("r.tool.mode").isNotEmpty()
     // Where a phone that folds in three already stands the index in a panel of its own, choosing
@@ -593,7 +596,7 @@ private fun ReadingScreen(
     // drawn here, across both pages, in the place of the book's; only one of the two is ever open.
     val notebookFrame = LocalNotebookPen.current?.frame
     val notebookMenu = live && notebook != null && !fullNotebook && notebookFrame?.menu == true &&
-        notebookBesideBook(split, window.threePanels)
+        notebookBesideBook(split, window.threePanels) && !notebookTabbed
     LaunchedEffect(menu) { if (menu) notebookFrame?.close() }
     // The contents take the whole screen of a phone on its side, the bar's part of it too.
     val sideContents = sidePhone && contents && !state.menuOnSide() && !fullNotebook && !indexStandsInPanel
@@ -648,7 +651,7 @@ private fun ReadingScreen(
                 }
             },
         ) {
-        val noteImePadding = if (split == "text" || fullNotebook) Modifier.imePadding() else Modifier
+        val noteImePadding = if ((split == "text" && !notebookTabbed) || fullNotebook) Modifier.imePadding() else Modifier
         val surfaceBg = state.pagePaper()
         val underTopBar = Modifier.offset { androidx.compose.ui.unit.IntOffset(0, pageShift) }
         BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(surfaceBg).clipToPage().testTag("reader")
@@ -680,7 +683,7 @@ private fun ReadingScreen(
             // A notebook beside the book shares the one pen. Its bar is the only pen menu while it
             // is in view, and its pen writes on either surface; the book's own pen then keeps out
             // of the way, even if it was already out before the notebook opened.
-            val notebookInView = live && notebook != null && !fullNotebook && notebookBesideBook(split, threePanel)
+            val notebookInView = live && notebook != null && !fullNotebook && !notebookTabbed && notebookBesideBook(split, threePanel)
             val bookPen = pen && !notebookInView
             val sharedPen = notebookInView && LocalNotebookPen.current?.penPicked == true
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge. A wide,
@@ -813,6 +816,19 @@ private fun ReadingScreen(
                         if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penButton = footPen)
                     }
                 }
+            } else if (tabs != null && notebookTabbed) {
+                PhoneTabbedPages(
+                    tabs, tr("Kitap") to stringResource(Res.string.reader_menu_notebook), foot = if (status) statusHeight else roundCornerRoom(),
+                    onClose = { dispatch(sideCloseAction(state)) },
+                    first = { place ->
+                        Box(place.shutsMenu(menuUp, shutMenus)) {
+                            renderPage(Modifier.fillMaxSize(), if (status) footerHeight else PhoneSplitTabsHeight + roundCornerRoom())
+                            if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), middle = "")
+                        }
+                    },
+                    second = { place -> notebook?.invoke(place, NOTEBOOK_TAB) },
+                    sideCloth = notebookTabCloth(state),
+                )
             } else if (tabs != null) {
                 PhoneTabbedPages(
                     tabs, if (inBookPlace != null) bookName(inBookPlace) to inSidePlace?.let { bookName(it) }.orEmpty()
@@ -936,6 +952,8 @@ private fun ReadingScreen(
             if (sidePhone && status && !sideHalves && !tts && !fullNotebook && !phoneNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
             if (split.isEmpty()) arrival?.Over(surfaceBg)
             }
+            // What is said and offered below is the book's: it waits until the book is in view again.
+            if (notebookTabbed && tabs?.sideFront == true) return@BoxWithConstraints
             val expanded = pen && state.penExpanded()
             val filling = pen && state.s("r.pen.tool") == "fill"
             var showFillHint by remember(filling) { mutableStateOf(filling) }
