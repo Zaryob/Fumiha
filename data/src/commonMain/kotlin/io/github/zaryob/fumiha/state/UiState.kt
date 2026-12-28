@@ -87,6 +87,9 @@ val screenSleepMinutes = listOf(0, 15, 30, 45, 60, 90)
 /** The minutes a new install waits, and the ones offered when a time is first asked for. */
 const val SCREEN_SLEEP_DEFAULT_MINUTES = 30
 
+/** Whether a mark of the reader's own is shown each day: as chosen in the settings, else on a phone alone, and not on e-ink. */
+fun UiState.showsDayHighlight(phone: Boolean, eInk: Boolean): Boolean = value("opt.dayHighlight") as? Boolean ?: (phone && !eInk)
+
 /**
  * When the screen goes dark while a book is read, as the one choice a phone offers: "device" leaves
  * it to the device's own time, "always" keeps it on, and a number is the minutes the reader picked.

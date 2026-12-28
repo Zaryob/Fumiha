@@ -97,6 +97,9 @@ interface NotebookHost {
     fun requestCustomTemplateImport(onImported: (String) -> Unit)
     fun currentScrapHighlights(): List<ScrapItem>
     suspend fun libraryScrapHighlights(): List<ScrapItem>
+
+    /** Opens the book [item] was marked in, at its place. */
+    fun openHighlight(item: ScrapItem) {}
     fun stageScrapQuote(item: ScrapItem)
 }
 

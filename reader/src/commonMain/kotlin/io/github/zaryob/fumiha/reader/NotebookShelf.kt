@@ -246,6 +246,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                     }
                 }
             }
+            DayHighlightCard(host, state, side = SHELF_PAD, dispatch)
         }
         FootSheet(state.s("notes.view") == "sort") { ShelfSheet(stringResource(Res.string.scrap_sort), "notebook-sort-sheet", { dispatch("set:notes.view:null") }) {
             notebookSorts.forEachIndexed { index, key ->

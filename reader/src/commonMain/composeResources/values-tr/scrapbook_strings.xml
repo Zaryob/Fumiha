@@ -166,6 +166,9 @@
     <string name="scrap_keyboard">Klavye</string>
     <string name="scrap_write">Yaz</string>
     <string name="scrap_open_in_book">Kitapta aç</string>
+    <string name="scrap_day_title">Bugün bir vurgu</string>
+    <string name="scrap_day_more">Tamamını göster</string>
+    <string name="scrap_day_less">Kısalt</string>
     <string name="scrap_done">Bitti</string>
     <string name="scrap_edit_box">Düzenle</string>
     <string name="scrap_back_to_notebooks">Defterlere dön</string>

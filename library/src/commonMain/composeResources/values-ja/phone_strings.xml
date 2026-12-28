@@ -42,6 +42,9 @@
     <string name="phone_dictionaries">辞書</string>
     <string name="phone_dictionary_kinds">StarDict、GCIDE、TSV</string>
     <string name="phone_dictionary_remove">辞書「%1$s」を削除</string>
+    <string name="phone_highlights">ハイライト</string>
+    <string name="phone_day_highlight">今日のハイライト</string>
+    <string name="phone_day_highlight_note">マークした文をひとつ、日替わりでノートの画面に表示します。</string>
     <string name="phone_export">ノートの書き出し</string>
     <string name="phone_format">形式</string>
     <string name="phone_text">テキスト</string>

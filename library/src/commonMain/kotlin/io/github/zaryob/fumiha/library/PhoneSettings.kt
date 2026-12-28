@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
@@ -67,6 +69,7 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.DictionarySource
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.showsDayHighlight
 import io.github.zaryob.fumiha.state.screenSleepMinutes
 import io.github.zaryob.fumiha.state.screenStay
 import io.github.zaryob.fumiha.state.screenStayMinutes
@@ -438,6 +441,11 @@ private fun phoneWordSettings(state: UiState): List<PhoneSetting> {
         }) else sources.map { PhoneSetting(it.name) { _ -> PhoneDictionary(it, removing, asked = pending == it.id) } }) +
         listOf(
             row(stringResource(Res.string.catalog_add_dictionary), stringResource(Res.string.phone_dictionary_kinds), "importDictionary", icon = "plus"),
+            part(stringResource(Res.string.phone_highlights)),
+            stringResource(Res.string.phone_day_highlight).let { name ->
+                val on = state.showsDayHighlight(phone = phoneLayout(), eInk = LocalEInk.current)
+                PhoneSetting(name, stringResource(Res.string.phone_day_highlight_note)) { PhoneSwitchRow(name, "opt.dayHighlight", on, it) }
+            },
             part(stringResource(Res.string.phone_export)),
             state.choice(stringResource(Res.string.phone_format), "opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to stringResource(Res.string.phone_text)),
             state.choice(stringResource(Res.string.phone_where), "opt.expFolder", "ask" to stringResource(Res.string.catalog_export_folder_ask),

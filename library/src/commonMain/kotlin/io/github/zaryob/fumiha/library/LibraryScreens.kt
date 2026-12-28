@@ -63,6 +63,7 @@ import io.github.zaryob.fumiha.state.DAILY_GOAL_MAX
 import io.github.zaryob.fumiha.state.DAILY_GOAL_MIN
 import io.github.zaryob.fumiha.state.DAILY_GOAL_STEP
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.showsDayHighlight
 import io.github.zaryob.fumiha.state.screenSleepMinutes
 import io.github.zaryob.fumiha.state.screenStay
 import io.github.zaryob.fumiha.state.screenStayMinutes
@@ -71,6 +72,7 @@ import io.github.zaryob.fumiha.state.CatalogNoteResult
 import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tabletLayout
@@ -531,7 +533,8 @@ private data class SettingEntry(
 private sealed interface SettingControl {
     data class Button(val label: String, val action: String) : SettingControl
     data class Buttons(val buttons: List<Pair<String, String>>) : SettingControl
-    data class Switch(val path: String) : SettingControl
+    /** [on] is given where the setting has not been chosen yet and what it is then is not off. */
+    data class Switch(val path: String, val on: Boolean? = null) : SettingControl
     data class Options(val path: String, val values: List<Pair<String, String>>) : SettingControl
     /** Choices that each do something of their own, where one path's values are not enough. */
     data class Choices(val choices: List<Choice>) : SettingControl
@@ -722,6 +725,8 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
                 }
             }
         }
+        add(SettingEntry(stringResource(Res.string.phone_day_highlight), stringResource(Res.string.phone_day_highlight_note),
+            SettingControl.Switch("opt.dayHighlight", state.showsDayHighlight(phone = phoneLayout(), eInk = LocalEInk.current))))
         add(SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")))
         add(SettingEntry(
             stringResource(Res.string.catalog_export_folder),
@@ -1010,7 +1015,7 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                 is SettingControl.Buttons -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     control.buttons.forEach { (label, action) -> T(label, action) }
                 }
-                is SettingControl.Switch -> Toggle(control.path, state.b(control.path))
+                is SettingControl.Switch -> Toggle(control.path, control.on ?: state.b(control.path))
                 is SettingControl.Options -> SettingOptions(
                     control.path,
                     state.s(control.path),

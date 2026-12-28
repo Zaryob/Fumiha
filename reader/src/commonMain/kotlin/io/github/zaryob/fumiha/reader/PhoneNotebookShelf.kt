@@ -116,6 +116,7 @@ internal fun PhoneNotebookGrid(host: NotebookHost, state: UiState, modifier: Mod
                     Spacer(Modifier.height(0.dp))
                     PhoneNotebookButton(newLabel, Modifier.fillMaxWidth().testTag("notebook-index-new"), icon = "plus", filled = true, onClick = makeNew)
                 }
+                DayHighlightCard(host, state, side = 20.dp, dispatch, last = binned == 0)
                 if (binned > 0) PhoneBinRow(binned, dispatch)
                 return@Column
             }
@@ -145,6 +146,7 @@ internal fun PhoneNotebookGrid(host: NotebookHost, state: UiState, modifier: Mod
                         }
                     }
                 }
+                DayHighlightCard(host, state, side = 20.dp, dispatch, last = binned == 0)
                 if (binned > 0) PhoneBinRow(binned, dispatch)
                 Spacer(Modifier.height(28.dp))
             }

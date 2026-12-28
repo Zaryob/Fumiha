@@ -217,6 +217,8 @@ private class ReadingModelNotebookHost(
 
     override suspend fun libraryScrapHighlights(): List<ScrapItem> = model.libraryScrapHighlights()
 
+    override fun openHighlight(item: ScrapItem) = model.openHighlight(item)
+
     override fun stageScrapQuote(item: ScrapItem) {
         model.stageScrapQuote(item)
     }

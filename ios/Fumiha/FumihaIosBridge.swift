@@ -5262,6 +5262,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "lib.elsewhereHidden": state.b(path: "lib.elsewhereHidden", default: false),
             "notes.sort": state.s(path: "notes.sort", default: "recent"),
             "notes.opened": state.s(path: "notes.opened", default: ""),
+            "notes.day": state.s(path: "notes.day", default: ""),
             "opt.awake": state.b(path: "opt.awake", default: true),
             "opt.autoScan": state.b(path: "opt.autoScan", default: true),
             "opt.reduceMotion": state.b(path: "opt.reduceMotion", default: false),
@@ -5340,6 +5341,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if !dock.isEmpty {
             payload["r.pen.dock"] = dock
         }
+        // Left out until it is chosen: what it is then depends on the screen.
+        if let day = state.value(path: "opt.dayHighlight") as? Bool { payload["opt.dayHighlight"] = day }
         if let fx = state.value(path: "r.fab.x") as? NSNumber { payload["r.fab.x"] = fx.doubleValue }
         if let fy = state.value(path: "r.fab.y") as? NSNumber { payload["r.fab.y"] = fy.doubleValue }
         for presetKey in FumihaIosRootKt.penPresetKeys() {

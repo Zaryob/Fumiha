@@ -162,6 +162,9 @@
     <string name="scrap_keyboard">キーボード</string>
     <string name="scrap_write">書く</string>
     <string name="scrap_open_in_book">本で開く</string>
+    <string name="scrap_day_title">今日のハイライト</string>
+    <string name="scrap_day_more">全文を表示</string>
+    <string name="scrap_day_less">折りたたむ</string>
     <string name="scrap_done">完了</string>
     <string name="scrap_edit_box">編集</string>
     <string name="scrap_back_to_notebooks">ノート一覧に戻る</string>

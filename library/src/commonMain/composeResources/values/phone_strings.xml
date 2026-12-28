@@ -42,6 +42,9 @@
     <string name="phone_dictionaries">Dictionaries</string>
     <string name="phone_dictionary_kinds">StarDict, GCIDE or TSV</string>
     <string name="phone_dictionary_remove">Delete the dictionary %1$s</string>
+    <string name="phone_highlights">Highlights</string>
+    <string name="phone_day_highlight">A highlight for today</string>
+    <string name="phone_day_highlight_note">One sentence you have marked, a new one each day, among the notebooks.</string>
     <string name="phone_export">When exporting notes</string>
     <string name="phone_format">Format</string>
     <string name="phone_text">Text</string>

@@ -7446,7 +7446,7 @@ internal class ReadingModel(
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
         val stored = listOf("hand", "zp", "zones", "ownZones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
-            "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "notes.opened", "r.a.enc", "r.hlc",
+            "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "notes.opened", "notes.day", "opt.dayHighlight", "r.a.enc", "r.hlc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) && (it != "notes.opened" || leader == null) }
@@ -7968,6 +7968,9 @@ internal class ReadingModel(
             "lib.sort" to preferences.getString("lib.sort", "recent"),
             "notes.sort" to preferences.getString("notes.sort", "recent"),
             "notes.opened" to preferences.getString("notes.opened", ""),
+            "notes.day" to preferences.getString("notes.day", ""),
+            // Left unset until it is chosen: what it is then depends on the screen.
+            "opt.dayHighlight" to if (preferences.contains("opt.dayHighlight")) preferences.getBoolean("opt.dayHighlight", false) else null,
             "lib.asc" to preferences.getBoolean("lib.asc", false),
             "lib.elsewhereHidden" to preferences.getBoolean("lib.elsewhereHidden", false),
         ))
@@ -9283,6 +9286,13 @@ internal class ReadingModel(
             setNotebookReturn(request)
             open(entry.value, entry.key, citationPage = target.page, citationTarget = target, relinkOnFailure = request)
         }
+    }
+
+    /** Opens the book a mark listed outside it belongs to, at the mark. */
+    fun openHighlight(item: ScrapItem) {
+        val (id, book) = books.entries.firstOrNull { (_, candidate) -> candidate.id == item.bookKey } ?: return
+        val target = decodeCitation(item.location, item.page.coerceAtLeast(1)) ?: TextTarget(item.page.coerceAtLeast(1), item.text)
+        open(book, id, citationPage = target.page, citationTarget = target)
     }
 
     private fun setNotebookReturn(request: PendingRelink) {

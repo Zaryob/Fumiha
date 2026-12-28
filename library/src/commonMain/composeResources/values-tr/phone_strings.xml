@@ -42,6 +42,9 @@
     <string name="phone_dictionaries">Sözlükler</string>
     <string name="phone_dictionary_kinds">StarDict, GCIDE ya da TSV</string>
     <string name="phone_dictionary_remove">%1$s sözlüğünü sil</string>
+    <string name="phone_highlights">Vurgular</string>
+    <string name="phone_day_highlight">Bugün bir vurgu</string>
+    <string name="phone_day_highlight_note">İşaretlediğin cümlelerden biri, her gün bir başkası, Defterler ekranında durur.</string>
     <string name="phone_export">Notları dışa aktarırken</string>
     <string name="phone_format">Biçim</string>
     <string name="phone_text">Metin</string>

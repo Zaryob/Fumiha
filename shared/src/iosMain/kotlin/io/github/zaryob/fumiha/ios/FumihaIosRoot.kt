@@ -2957,6 +2957,10 @@ internal class IosNotebookHost(
         backendProvider()?.allLibraryHighlights().orEmpty().map { it.toScrapItem() }
     }
 
+    override fun openHighlight(item: ScrapItem) {
+        backendProvider()?.openScrapSource(item.bookKey, item.bookTitle, item.page.coerceAtLeast(1), item.location)
+    }
+
     override fun stageScrapQuote(item: ScrapItem) {
         scrapbook.finishEditing()
         scrapbook.pending = item

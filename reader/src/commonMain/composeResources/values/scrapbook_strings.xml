@@ -166,6 +166,9 @@
     <string name="scrap_keyboard">Keyboard</string>
     <string name="scrap_write">Write</string>
     <string name="scrap_open_in_book">Open in book</string>
+    <string name="scrap_day_title">A highlight for today</string>
+    <string name="scrap_day_more">Show all of it</string>
+    <string name="scrap_day_less">Show less</string>
     <string name="scrap_done">Done</string>
     <string name="scrap_edit_box">Edit</string>
     <string name="scrap_back_to_notebooks">Back to notebooks</string>

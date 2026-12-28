@@ -90,6 +90,7 @@ internal fun PhoneSideNotebooks(
                     row.forEach { PhoneSideNotebook(host, state, it, byBook, dispatch) }
                 }
             }
+            DayHighlightCard(host, state, side = 0.dp, dispatch)
         }
     }
     if (binned > 0) MirroredRow(
