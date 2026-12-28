@@ -131,9 +131,11 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
     MirroredRow(Modifier.fillMaxSize()) {
         if (now != null) Column(Modifier.width(250.dp).fillMaxHeight()) {
             // The field is too narrow for the next book's cover to show beside this one: a swipe brings it, or the list of open books.
-            PhoneOpenStrip(strip, place, Modifier.weight(1f).fillMaxWidth(), peek = 0.dp) {
-                PhoneSideNow(it, state.color, if (strip.size > 1) openWords(state, it) else continueWords(state, it), stringResource(Res.string.phone_lib_continue), 88, 123, 20,
-                    Modifier.fillMaxSize(), menu = true, spot = "strip")
+            BandSpread(state, strip, Modifier.weight(1f).fillMaxWidth(), place) { held, at, spot ->
+                PhoneOpenStrip(held, at, Modifier.fillMaxSize(), peek = 0.dp) {
+                    PhoneSideNow(it, state.color, if (held.size > 1) openWords(state, it) else continueWords(state, it), stringResource(Res.string.phone_lib_continue), 88, 123, 20,
+                        Modifier.fillMaxSize(), menu = true, spot = spot)
+                }
             }
             state.lastNotebook()?.let { PhoneSideNotebook(it) }
         }

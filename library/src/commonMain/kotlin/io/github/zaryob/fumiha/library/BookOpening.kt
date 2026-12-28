@@ -69,6 +69,9 @@ object BookOpening {
      */
     internal fun Modifier.coverPlace(id: Int, spot: String = ""): Modifier = onGloballyPositioned { covers[id to spot] = it.boundsInWindow() }
 
+    /** Where the cover of book [id] in [spot] stands in the window. */
+    internal fun coverAt(id: Int, spot: String): Rect? = covers[id to spot]
+
     internal fun start(book: DemoBook, color: Boolean, images: CatalogCovers?, spot: String = "") {
         val from = covers[book.id to spot]?.takeIf { it.width > 0f && it.height > 0f } ?: return
         val began = TimeSource.Monotonic.markNow()

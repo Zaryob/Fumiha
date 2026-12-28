@@ -240,9 +240,11 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                 }
                 LazyColumn(Modifier.fillMaxSize(), state = shelfList, contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (now != null) item("now") {
-                        if (strip.size > 1) PhoneOpenStrip(strip, place, Modifier.fillMaxWidth().height(186.dp)) {
-                            PhoneNow(it, state.color, openWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = "strip")
-                        } else PhoneNow(now, state.color, continueWords(state, now), stringResource(Res.string.phone_lib_continue), menu = true, spot = "strip")
+                        BandSpread(state, strip, place = place) { held, at, spot ->
+                            if (held.size > 1) PhoneOpenStrip(held, at, Modifier.fillMaxWidth().height(186.dp)) {
+                                PhoneNow(it, state.color, openWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = spot)
+                            } else held.first().let { PhoneNow(it, state.color, continueWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, spot = spot) }
+                        }
                     }
                     if (narrowed) item("heading") {
                         Column(Modifier.padding(top = 14.dp)) { PhoneShelfNotes(state, "") }

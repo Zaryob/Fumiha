@@ -156,7 +156,7 @@ fun PrototypeLibrary(
     modifier: Modifier = Modifier,
     supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
-    CompositionLocalProvider(LocalCloth provides libraryCloth(state)) {
+    CompositionLocalProvider(LocalCloth provides libraryMarks(state)) {
     Box(modifier) {
     MessageTimeout(state.s("msg"))
     MessageTimeout(state.s("dictionaryImportStatus"), "dictionaryMessageOver")
@@ -553,7 +553,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
         Row(Modifier.fillMaxSize()) {
         if (beside && showHero && heroBook != null) {
             Column(Modifier.width(HERO_SIDE).fillMaxHeight().padding(horizontal = dimensions.pad)) {
-                HeroContinueCard(heroBook, state.color, state.continueMinutesLeft(heroBook.id), state.b("lib.leftGuess"), Modifier.fillMaxWidth(), compact = true,
+                HeroContinueBand(state, heroBook, Modifier.fillMaxWidth(), compact = true,
                     before = dimensions.pad, after = dimensions.pad)
                 if (lastNotebook != null) {
                     Spacer(Modifier.fillMaxWidth().height(1.dp))
@@ -567,22 +567,20 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
             heroBook?.takeIf { showHero && !beside }?.let { current ->
                 // Side by side where there is room, the book and the notebook as they lie on a desk;
                 // on a narrow screen one under the other.
-                val minutes = state.continueMinutesLeft(current.id)
-                val guess = state.b("lib.leftGuess")
                 if (window.showsSideBySide) Row(
                     Modifier.fillMaxWidth().bottomLine(1.5.dp)
                         .padding(horizontal = dimensions.pad),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HeroContinueCard(current, state.color, minutes, guess, Modifier.weight(if (lastNotebook == null) 1f else 1.25f),
+                    HeroContinueBand(state, current, Modifier.weight(if (lastNotebook == null) 1f else 1.25f),
                         before = dimensions.pad, after = if (lastNotebook == null) dimensions.pad else 24.dp + clothSeam())
                     if (lastNotebook != null) {
                         Spacer(Modifier.width(1.dp).height(HERO_COVER))
                         HeroNotebookCard(lastNotebook, Modifier.weight(1f), before = 24.dp, after = dimensions.pad)
                     }
                 } else Column(Modifier.fillMaxWidth().bottomLine(1.5.dp).padding(horizontal = dimensions.pad)) {
-                    HeroContinueCard(current, state.color, minutes, guess, Modifier.fillMaxWidth(), compact = true, before = dimensions.pad, after = dimensions.pad)
+                    HeroContinueBand(state, current, Modifier.fillMaxWidth(), compact = true, before = dimensions.pad, after = dimensions.pad)
                     if (lastNotebook != null && !bookOnly) {
                         Spacer(Modifier.fillMaxWidth().height(1.dp))
                         HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true, before = dimensions.pad, after = dimensions.pad)
@@ -795,6 +793,14 @@ internal fun Modifier.clothField(cloth: Cloth?, before: Dp, after: Dp): Modifier
     drawRect(cloth.color, Offset(-before.toPx(), 0f), Size(size.width + before.toPx() + after.toPx(), size.height))
 }
 
+/** The card of the book being read in its place, where another book's card spreads out over it. */
+@Composable
+private fun HeroContinueBand(state: UiState, now: DemoBook, modifier: Modifier, compact: Boolean = false, before: Dp = 0.dp, after: Dp = 0.dp) =
+    BandSpread(state, listOf(now), modifier, spot = "hero", begin = 60.dp) { held, _, spot ->
+        val book = held.first()
+        HeroContinueCard(book, state.color, state.continueMinutesLeft(book.id), state.b("lib.leftGuess"), Modifier.fillMaxWidth(), compact, before, after, spot)
+    }
+
 /**
  * The book being read: its cover, how far it is, and how long the rest takes. On a phone and a
  * tablet it lies on the book's own cloth.
@@ -802,7 +808,7 @@ internal fun Modifier.clothField(cloth: Cloth?, before: Dp, after: Dp): Modifier
 @Composable
 private fun HeroContinueCard(
     now: DemoBook, color: Boolean, minutesLeft: Int?, guess: Boolean, modifier: Modifier, compact: Boolean = false,
-    before: Dp = 0.dp, after: Dp = 0.dp,
+    before: Dp = 0.dp, after: Dp = 0.dp, spot: String,
 ) {
     val room = if (compact) HERO_COVER_COMPACT else HERO_COVER
     val cover = if (!compact && tabletLayout()) TABLET_HERO_BOOK else coverSize(room * 0.72f, room)
@@ -814,13 +820,13 @@ private fun HeroContinueCard(
         modifier.heroCloth(cloth, "waves", before, after).padding(vertical = 14.dp).testTag("home-continue").clickable(
             interactionSource = null, indication = pressTone(), role = Role.Button,
         ) {
-            BookOpening.start(now, color, images)
+            BookOpening.start(now, color, images, spot)
             dispatch("open:${now.id}")
         }.heightIn(min = room),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookCover(now, color, with(BookOpening) { Modifier.size(cover).coverPlace(now.id) }, tiny = compact, padding = 6.dp)
+        BookCover(now, color, with(BookOpening) { Modifier.size(cover).coverPlace(now.id, spot) }, tiny = compact, padding = 6.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             LibraryText(tr("Okumaya devam et"), size = 13, color = words, maxLines = 1)
             LibraryText(now.t, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = words)

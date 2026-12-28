@@ -78,9 +78,11 @@ internal fun PhoneFoldLibrary(state: UiState, supportedFormats: String, part: @C
                     if (open.size > 1 && !shelf.loading) PhoneOpenWord(open.size)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().padding(end = 1.dp).verticalScroll(rememberScrollState())) {
-                    if (strip.isNotEmpty()) PhoneOpenStrip(strip, place, Modifier.fillMaxWidth().height(296.dp)) {
-                        PhoneSideNow(it, state.color, if (strip.size > 1) openWords(state, it) else continueWords(state, it), stringResource(Res.string.phone_lib_continue), 112, 157, 23,
-                            Modifier.fillMaxSize(), menu = true, side = 20, spot = "strip")
+                    if (strip.isNotEmpty()) BandSpread(state, strip, Modifier.fillMaxWidth().height(296.dp), place) { held, at, spot ->
+                        PhoneOpenStrip(held, at, Modifier.fillMaxSize()) {
+                            PhoneSideNow(it, state.color, if (held.size > 1) openWords(state, it) else continueWords(state, it), stringResource(Res.string.phone_lib_continue), 112, 157, 23,
+                                Modifier.fillMaxSize(), menu = true, side = 20, spot = spot)
+                        }
                     }
                     PhoneLastNotebook(state)
                     Spacer(Modifier.height(8.dp))
