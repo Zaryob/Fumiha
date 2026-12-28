@@ -73,8 +73,12 @@ internal expect val pdfReflows: Boolean
 /** Whether the file of a book can be handed to another app from the reader. */
 internal expect val sharesBookFile: Boolean
 
+/**
+ * Answers the system's Back with [onBack]. [showsBeneath] is for a page whose [onBack] leads where the
+ * app's own Back would: a gesture then shows the screen underneath while the finger is down.
+ */
 @Composable
-internal expect fun PlatformBackHandler(onBack: () -> Unit)
+internal expect fun PlatformBackHandler(showsBeneath: Boolean = false, onBack: () -> Unit)
 
 @Composable
 internal expect fun NotebookPopup(

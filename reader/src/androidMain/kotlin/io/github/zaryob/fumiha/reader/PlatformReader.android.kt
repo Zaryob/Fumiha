@@ -15,7 +15,7 @@ import android.text.format.DateUtils
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import androidx.activity.compose.BackHandler
+import io.github.zaryob.fumiha.core.ui.LocalBackSwipe
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -150,8 +150,8 @@ internal actual val sharesBookFile: Boolean = true
 internal actual fun windowHeightPx(): Int = LocalView.current.rootView.height
 
 @Composable
-internal actual fun PlatformBackHandler(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+internal actual fun PlatformBackHandler(showsBeneath: Boolean, onBack: () -> Unit) {
+    SwipeBackHandler(swipe = LocalBackSwipe.current.takeIf { showsBeneath }, onBack = onBack)
 }
 
 /**

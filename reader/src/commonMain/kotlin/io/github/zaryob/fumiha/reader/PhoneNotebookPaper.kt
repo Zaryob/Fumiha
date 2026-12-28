@@ -99,7 +99,7 @@ internal fun PhoneNewNotebook(
     var dated by rememberSaveable { mutableStateOf<DatedPlanner?>(null) }
     var landscape by rememberSaveable { mutableStateOf(false) }
     var choosingPaper by rememberSaveable { mutableStateOf(false) }
-    PlatformBackHandler(onBack = onCancel)
+    PlatformBackHandler(showsBeneath = true, onBack = onCancel)
     if (choosingPaper) {
         PhonePaperPage(
             host = host, selected = paper, showCovers = false, landscape = landscape, close = { choosingPaper = false },

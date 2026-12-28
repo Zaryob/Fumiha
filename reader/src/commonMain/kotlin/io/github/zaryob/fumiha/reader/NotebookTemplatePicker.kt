@@ -121,7 +121,7 @@ internal fun NewNotebookCreatorPane(
     // A planner: its pages carry the days or weeks from now on.
     var dated by rememberSaveable { mutableStateOf<DatedPlanner?>(null) }
     var landscape by rememberSaveable { mutableStateOf(false) }
-    PlatformBackHandler(onBack = onCancel)
+    PlatformBackHandler(showsBeneath = true, onBack = onCancel)
     Column(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
         ShelfScreenBar(stringResource(Res.string.scrap_new_notebook), onCancel) {
             WordAction(stringResource(Res.string.scrap_create), Modifier.testTag("notebook-create-confirm"), strong = true) {

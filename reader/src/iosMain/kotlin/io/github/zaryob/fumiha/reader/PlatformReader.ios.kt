@@ -165,7 +165,7 @@ internal actual val sharesBookFile: Boolean = false
 internal actual fun windowHeightPx(): Int = LocalWindowInfo.current.containerSize.height
 
 @Composable
-internal actual fun PlatformBackHandler(onBack: () -> Unit) = Unit
+internal actual fun PlatformBackHandler(showsBeneath: Boolean, onBack: () -> Unit) = Unit
 
 @Composable
 internal actual fun NotebookPopup(

@@ -157,6 +157,7 @@ import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.state.lineSnapPadding
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.changesScreen
 import io.github.zaryob.fumiha.state.ReaderShortcut
 import io.github.zaryob.fumiha.state.readerShortcutAction
 import io.github.zaryob.fumiha.state.InkProjection
@@ -549,7 +550,13 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
             // Back is the app's for as long as something is open; with nothing left it leaves the app.
-            BackHandler(enabled = model.backLayer() != io.github.zaryob.fumiha.state.BackLayer.Leave) { dispatch("back") }
+            // A gesture shows the library's screen underneath while the finger is still down.
+            val backSwipe = remember { io.github.zaryob.fumiha.core.ui.BackSwipe() }
+            io.github.zaryob.fumiha.reader.SwipeBackHandler(
+                enabled = model.backLayer() != io.github.zaryob.fumiha.state.BackLayer.Leave,
+                swipe = backSwipe,
+                follows = { model.backLayer().changesScreen },
+            ) { dispatch("back") }
             val overlayBounds = remember { mutableStateMapOf<String, BooxRect>() }
             val refreshDocument = model.document.takeIf { state.s("screen") == "reader" }
             val refreshProfile = state.s("r.rf.mode")
@@ -658,8 +665,10 @@ class ReadingActivity : FragmentActivity() {
                     LocalNotebookPane provides { modifier, placement ->
                         val reader = notebookReader
                         val besideNotebook = primary.notebookBeside
+                        val beneath = io.github.zaryob.fumiha.library.LocalStateBeneath.current
                         // Two notebooks side by side are drawn each from its own reader.
-                        if (placement == "full" && besideNotebook != null) {
+                        if (beneath != null) ScrapbookPane(reader, beneath, placement, modifier, {})
+                        else if (placement == "full" && besideNotebook != null) {
                             NotebookPairPane(primary, besideNotebook, modifier, ::dispatchOnNotebook)
                         } else ScrapbookPane(reader, reader.state, placement, modifier, ::dispatch)
                     },
@@ -814,6 +823,7 @@ class ReadingActivity : FragmentActivity() {
                                 CompositionLocalProvider(
                                     LocalCatalogCovers provides covers,
                                     LocalProfilePhoto provides profilePhoto,
+                                    io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides backSwipe,
                                 ) {
                                     PrototypeLibrary(state)
                                 }
