@@ -1,4 +1,15 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.notebook.QuotePlace
+import io.github.zaryob.fumiha.state.splitTabAction
+import io.github.zaryob.fumiha.state.quoteJustAdded
+import io.github.zaryob.fumiha.state.quoteAddedFields
+import io.github.zaryob.fumiha.state.notebookForQuotes
+import io.github.zaryob.fumiha.state.choosesQuoteNotebook
+import io.github.zaryob.fumiha.state.QUOTE_NOTEBOOK_NEW
+import io.github.zaryob.fumiha.state.OPEN_QUOTE_NOTEBOOK
+import io.github.zaryob.fumiha.state.MOVE_QUOTE
+import io.github.zaryob.fumiha.state.CHOOSE_QUOTE_NOTEBOOK
+import io.github.zaryob.fumiha.state.ADD_QUOTE_HERE
 import io.github.zaryob.fumiha.core.ui.PageSweeps
 import io.github.zaryob.fumiha.state.LINE_FLOW_MS
 import io.github.zaryob.fumiha.state.PACK_WIFI
@@ -2116,7 +2127,13 @@ internal class ReadingModel(
             "lassoNote" -> openLiveFromSelection("ink", payload)
             "lassoRect" -> captureLassoRegion(payload)
             "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
-            "scrapAdd" -> addSelectionToNotebook(payload)
+            "scrapAdd" -> if (action == ADD_QUOTE_HERE) addQuoteHere() else addSelectionToNotebook(payload)
+            MOVE_QUOTE -> moveAddedQuote(payload)
+            CHOOSE_QUOTE_NOTEBOOK -> {
+                reduce(action)
+                if (state.choosesQuoteNotebook()) loadNotebookPreviews()
+            }
+            OPEN_QUOTE_NOTEBOOK -> openAddedQuote()
             "scrapToastDismiss" -> state = state.update("r.scrapToast" to null)
             "scrapToastUndo" -> {
                 val toastNote = state.s("r.scrapToast.noteId")
@@ -9127,6 +9144,70 @@ internal class ReadingModel(
         }
     }
 
+    /**
+     * Puts the selected passage, or the saved mark being looked at, at the end of the book's notebook
+     * and says so on the page, which is not left. The words are let go at once, so a second touch
+     * finds nothing to add; the line comes once the quote is stored.
+     */
+    private fun addQuoteHere() {
+        val book = readingBook ?: return
+        val target = draftSelection ?: return
+        // The first of two readers side by side has the one open copy of a notebook.
+        val pages = (leader ?: this).scrapbook
+        val quote = scrapQuote(book, target, pages.newId("q")) ?: return
+        dismissTool()
+        state = state.update("r.scrapToast" to null)
+        write {
+            val chosen = preferences.getString(NOTEBOOK_OF_QUOTES + book.id, null)
+            val notebook = notebookForQuotes(chosen, repository.studyNotebooks().map { it.id }) ?: bookNotebook(book).id
+            sayQuoteAdded(book, notebook, quote.id, pages.storeQuote(notebook, quote))
+        }
+    }
+
+    private suspend fun sayQuoteAdded(book: Book, notebook: String, quoteId: String, place: QuotePlace) {
+        val title = repository.studyNotebooks().firstOrNull { it.id == notebook }?.title.orEmpty()
+        withContext(Dispatchers.Main.immediate) {
+            // The first notebook of all has just been made with its first quote.
+            if (state.studyNotebooks().none { it.id == notebook }) refreshStudyNotebooks()
+            if (readingBook?.id != book.id) return@withContext
+            state = state.update("r.scrapToast" to quoteAddedFields(notebook, title, place.page, quoteId, place.madePage))
+            refreshBookScrapQuotes()
+        }
+    }
+
+    /** The quote just added belongs in another notebook, which is the one for this book's quotes from now on. */
+    private fun moveAddedQuote(asked: String) {
+        val book = readingBook ?: return
+        if (!state.quoteJustAdded() || asked.isEmpty()) return
+        val target = if (asked == QUOTE_NOTEBOOK_NEW) "nb-$lastCreatedNotebookMs" else asked
+        val pages = (leader ?: this).scrapbook
+        reduce("$CHOOSE_QUOTE_NOTEBOOK:false")
+        preferences.edit { putString(NOTEBOOK_OF_QUOTES + book.id, target) }
+        write {
+            // Read here, after whatever was asked before this has been done.
+            val from = state.s("r.scrapToast.noteId")
+            val quoteId = state.s("r.scrapToast.itemId")
+            if (!state.quoteJustAdded() || from == target) return@write
+            val place = pages.moveQuote(from, target, quoteId, state.b("r.scrapToast.madePage"))
+            if (place != null) sayQuoteAdded(book, target, quoteId, place)
+        }
+    }
+
+    /** The notebook the quote went to, beside the book, with the quote picked so it can be moved. */
+    private fun openAddedQuote() {
+        val notebook = state.s("r.scrapToast.noteId").ifEmpty { return }
+        val page = state.i("r.scrapToast.page")
+        val quoteId = state.s("r.scrapToast.itemId")
+        if (state.s("r.split") in COMPARISON_SPLITS) closeComparison()
+        dismissTool()
+        scrapbook.requestSelection(notebook, page, quoteId)
+        state = state.update("r.scrapToast" to null, "r.split" to "text", "r.scrap.highlights" to false, "r.pen.on" to false,
+            "r.menu" to false, "r.panel" to null, "r.pen.surface" to null)
+        reduce(splitTabAction(notebook = true))
+        noteOpened(notebook)
+        refreshStudyNotebooks(notebook)
+    }
+
     private fun scrapQuote(book: Book, target: TextTarget, id: String): ScrapItem? {
         val text = target.text.trim().take(1_200).takeIf(String::isNotEmpty) ?: return null
         val page = target.page.coerceAtLeast(1)
@@ -9881,6 +9962,8 @@ private const val OPEN_DRAFTS = "reader.drafts."
 
 /** Before a book's id: the preference that keeps the notebook last used from that book. */
 private const val NOTEBOOK_OF_BOOK = "notes.book."
+/** The notebook last chosen for the quotes of a book, which may be another than the one made for it. */
+private const val NOTEBOOK_OF_QUOTES = "notes.quotes."
 
 /** Moves of the progress rail closer together than this are one drag, and one step back. */
 private const val SEEK_SETTLE_MS = 4_000L

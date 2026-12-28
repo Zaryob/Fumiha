@@ -232,7 +232,11 @@ internal fun RowScope.PhoneFootDeed(icon: String, label: String, tag: String, en
 /** The other notebooks, risen over the page that is open: the open one marked, and the way to a new one last. */
 @Composable
 internal fun PhoneNotebookChooser(
-    host: NotebookHost, state: UiState, frame: NotebookFrameState, activeId: String, dispatch: (String) -> Unit, onNew: () -> Unit, close: () -> Unit,
+    host: NotebookHost, state: UiState, frame: NotebookFrameState, activeId: String, dispatch: (String) -> Unit, onNew: () -> Unit,
+    /** What is asked, where it is not simply which notebook to open. */
+    title: String = stringResource(Res.string.scrap_your_notebooks),
+    onPick: (String) -> Unit = { dispatch("noteSelect:$it") },
+    close: () -> Unit,
 ) {
     val accent = Accent
     // Said to whatever is drawn above both pages beside a book, so it leaves the sheet alone.
@@ -241,17 +245,17 @@ internal fun PhoneNotebookChooser(
         onDispose { if (frame.asked == "choose") frame.asked = "" }
     }
     PhoneNotebookSheet("scrapbook-name-menu", close) {
-        PhoneSheetHead(stringResource(Res.string.scrap_your_notebooks), close)
+        PhoneSheetHead(title, close)
         state.studyNotebooks().forEach { notebook ->
             val current = notebook.id == activeId
             val preview = host.notebookPreviews[notebook.id]
             // The open one may have gained pages since its small picture was made.
-            val pages = if (current && host.scrapbook.loaded) host.scrapbook.pages.size else preview?.pageCount
+            val pages = if (notebook.id == host.scrapbook.notebookId && host.scrapbook.loaded) host.scrapbook.pages.size else preview?.pageCount
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 74.dp)
                     .then(if (current) Modifier.background(paleCloth(accent)).drawBehind { drawRect(accent, Offset.Zero, Size(5.dp.toPx(), size.height)) } else Modifier)
                     .bottomRule(1.dp, Hairline).semantics { selected = current }
-                    .phoneTap { dispatch("noteSelect:${notebook.id}"); close() }.padding(horizontal = 20.dp, vertical = 8.dp),
+                    .phoneTap { onPick(notebook.id); close() }.padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 NotebookFace(host, state, notebook, preview, Modifier.width(38.dp).height(51.dp), soft = true, titled = false)

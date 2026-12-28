@@ -13,7 +13,7 @@ kotlin {
         compileSdk = 37
         minSdk = 26
         androidResources { enable = true }
-        withHostTest {}
+        withHostTest { isReturnDefaultValues = true }
     }
     iosArm64()
     iosSimulatorArm64()

@@ -112,6 +112,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.carriedInk
+import io.github.zaryob.fumiha.state.CHOOSE_QUOTE_NOTEBOOK
+import io.github.zaryob.fumiha.state.OPEN_QUOTE_NOTEBOOK
+import io.github.zaryob.fumiha.state.choosesQuoteNotebook
+import io.github.zaryob.fumiha.state.quoteJustAdded
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.pageTextSave
@@ -1168,11 +1172,18 @@ private fun ReadingScreen(
                     val toastPage = state.i("r.scrapToast.page") + 1
                     if (phoneNotices) {
                         val dispatch = LocalDispatch.current
-                        LaunchedEffect(toastNoteId, state.s("r.scrapToast.itemId")) {
+                        val choosing = state.choosesQuoteNotebook()
+                        LaunchedEffect(toastNoteId, state.s("r.scrapToast.itemId"), choosing) {
+                            // It stays while it is being asked where the quote belongs.
+                            if (choosing) return@LaunchedEffect
                             kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
                             dispatch("scrapToastDismiss")
                         }
-                        PhoneNotice(
+                        if (state.quoteJustAdded()) PhoneNotice(
+                            stringResource(Res.string.reader_quote_added, toastTitle),
+                            Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp),
+                            tr("Değiştir") to { dispatch(CHOOSE_QUOTE_NOTEBOOK) }, tr("Aç") to { dispatch(OPEN_QUOTE_NOTEBOOK) },
+                        ) else PhoneNotice(
                             stringResource(Res.string.reader_added_to, toastTitle, toastPage),
                             Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp),
                             tr("Geri al") to { dispatch("scrapToastUndo") }, tr("Aç") to { dispatch("scrapToastOpen") },
@@ -1269,6 +1280,7 @@ private fun ReadingScreen(
             // Under the menu's bar while that is open: in the bar beside the title it was cut to a word.
             MessageTimeout(state.s("msg"), held = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select"))
             FootSheet(asksToLeave && !sidePhone) { PhoneLeaveSheet() }
+            FootSheet(phoneMenu && notebook != null && state.choosesQuoteNotebook()) { notebook?.invoke(Modifier.fillMaxSize(), QUOTE_NOTEBOOKS) }
             // On a phone the crop's own sheet stands in for the hint and lies over the page's foot.
             val cropSheet = state.b("r.pdf.cropSelect") && phoneReader()
             FootSheet(cropSheet) { PhoneCropSheet(state, Modifier.align(Alignment.BottomCenter).risesFromFoot()) }

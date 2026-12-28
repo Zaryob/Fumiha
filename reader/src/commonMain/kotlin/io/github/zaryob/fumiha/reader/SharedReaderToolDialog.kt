@@ -1322,10 +1322,12 @@ private fun PhoneSelectionSheet(
                 colours(Modifier.fillMaxWidth())
             }
         }
+        // On a phone the quote goes in by itself and the page stays; larger screens have the notebook beside it to place it on.
+        val toNotebook = if (phoneReader()) io.github.zaryob.fumiha.state.ADD_QUOTE_HERE else if (landscape) "scrapAdd:split" else "scrapAdd:full"
         val deeds = if (existing) buildList {
             // On a mark that is there already, what is done with the mark itself comes first.
             add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
-            add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), if (landscape) "scrapAdd:split" else "scrapAdd:full"))
+            add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), toNotebook))
             add(Triple("copy", stringResource(Res.string.tools_copy_selection), "copySelection"))
             add(Triple("trash", stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}"))
             add(Triple("dict", stringResource(Res.string.tools_dictionary), "dictionary"))
@@ -1336,7 +1338,7 @@ private fun PhoneSelectionSheet(
             add(Triple("dict", stringResource(Res.string.tools_dictionary), "dictionary"))
             add(Triple("translate", stringResource(Res.string.tools_translate), "translateSelection"))
             add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
-            add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), if (landscape) "scrapAdd:split" else "scrapAdd:full"))
+            add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), toNotebook))
             add(Triple("copy", stringResource(Res.string.tools_copy_selection), "copySelection"))
             if (state.b("r.ttsHere")) add(Triple("speak", stringResource(Res.string.tools_listen), "ttsHere"))
             if (state.b("r.searchSupported")) add(Triple("search", stringResource(Res.string.tools_search_selection), "findSelection"))

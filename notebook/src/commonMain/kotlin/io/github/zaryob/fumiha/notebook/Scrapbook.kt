@@ -1196,6 +1196,65 @@ class ScrapbookController(
         selectPage(targetPage)
     }
 
+    /**
+     * Puts [quote] at the end of notebook [id], open here or not, and returns where it stands once it
+     * is stored. Throws when it could not be stored, so nobody is told of a quote that is not there.
+     */
+    suspend fun storeQuote(id: String, quote: ScrapItem): QuotePlace {
+        lateinit var place: QuotePlace
+        changeStored(id) { pages -> pages.withQuoteAtEnd(quote).also { place = it.second }.first }
+        // On the page in sight it lights up, so it is found at once.
+        if (id == notebookId && loaded && place.page == pageIndex) lit = LitBox(quote.id)
+        return place
+    }
+
+    /**
+     * Takes the quote [itemId] from the end of one notebook to the end of another. It is stored in
+     * the second before it leaves the first; null when it is no longer in the first.
+     */
+    suspend fun moveQuote(from: String, to: String, itemId: String, madePage: Boolean): QuotePlace? {
+        var found: ScrapItem? = null
+        changeStored(from) { pages ->
+            found = pages.firstNotNullOfOrNull { page -> page.items.firstOrNull { it.id == itemId } }
+            pages
+        }
+        val quote = found ?: return null
+        val place = storeQuote(to, quote)
+        if (from != to) changeStored(from) { it.withoutQuote(itemId, madePage) }
+        return place
+    }
+
+    /** Changes the pages of notebook [id] and waits until they are stored; an open notebook is changed as one step that can be undone. */
+    private suspend fun changeStored(id: String, change: (List<ScrapPage>) -> List<ScrapPage>) {
+        if (id == notebookId) loading?.join()
+        if (id == notebookId && loaded) {
+            finishEditing()
+            val before = pages.toList()
+            val after = change(before)
+            if (after == before) return
+            changeLayout(after, pageIndex)
+            awaitWrites()
+            return
+        }
+        // What was last written there may still be on its way to storage.
+        awaitWrites()
+        val stored = loadPages(id).filter { it.second.isNotEmpty() }
+        val before = if (stored.isNotEmpty()) decodeScrapPages(stored) else pagesFromEntries(loadLegacy(id))
+        val after = change(before)
+        if (after == before) return
+        val known = stored.map { it.first }.toSet()
+        savePages(id, (0 until max(before.size, after.size)).mapNotNull { index ->
+            val page = after.getOrNull(index)
+            when {
+                page == null -> (index to SCRAP_PAGE_GONE).takeIf { index in known }
+                page != before.getOrNull(index) || (index !in known && !page.isEmpty) -> index to page.encode()
+                else -> null
+            }
+        })
+        // Opened while this was being stored, it was read without the change.
+        if (id == notebookId) open(id, reload = true)
+    }
+
     /** Puts the waiting quote at a point on the page, with its top-left corner there. */
     fun place(x: Float, y: Float) {
         val item = pending?.takeIf { loaded } ?: return

@@ -518,6 +518,8 @@
     <string name="reader_leave_go">閉じる</string>
     <string name="reader_removed_mark">マークを削除しました</string>
     <string name="reader_added_to">追加しました：%1$s・%2$dページ</string>
+    <string name="reader_quote_added">追加しました：%1$s</string>
+    <string name="reader_quote_which_notebook">どのノートに入れますか？</string>
     <string name="reader_open_failed">%1$sを開けませんでした。</string>
     <string name="reader_open_failed_any">本を開けませんでした。</string>
     <string name="reader_relink_missing">「%1$s」が見つかりません</string>

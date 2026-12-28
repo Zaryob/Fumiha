@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.ios
 
+import kotlinx.coroutines.Job
+import io.github.zaryob.fumiha.notebook.QuotePlace
+import io.github.zaryob.fumiha.state.quoteJustAdded
+import io.github.zaryob.fumiha.state.quoteAddedFields
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -824,9 +828,16 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         location: String,
         pageLabel: String,
     ) {
+        notebookHost.stageScrapQuote(scrapQuote(id, text, bookKey, bookTitle, page, location, pageLabel) ?: return)
+        notebookHost.scrapbook.mode = "select"
+    }
+
+    private fun scrapQuote(
+        id: String, text: String, bookKey: String, bookTitle: String, page: Int, location: String, pageLabel: String,
+    ): ScrapItem? {
         val clean = text.trim().take(1_200)
-        if (clean.isEmpty()) return
-        val item = ScrapItem(
+        if (clean.isEmpty()) return null
+        return ScrapItem(
             id = id,
             kind = "quote",
             x = 0f,
@@ -839,9 +850,62 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
             location = location,
             pageLabel = pageLabel,
         )
-        notebookHost.stageScrapQuote(item)
-        notebookHost.scrapbook.mode = "select"
     }
+
+    /** One quote at a time is taken to a notebook: what is asked next waits for it. */
+    private var quoteWrite: Job? = null
+
+    private fun writeQuote(work: suspend (ScrapbookController) -> Unit) {
+        val before = quoteWrite
+        // The first of two readers side by side has the one open copy of a notebook.
+        val pages = (leader ?: this).notebookHost.scrapbook
+        quoteWrite = scope.launch {
+            before?.join()
+            try {
+                work(pages)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                state = setMessageInState(state, error.message ?: "Defter kaydedilemedi.")
+            }
+        }
+    }
+
+    /** Puts a quote at the end of [notebookId] and says so on the book's page, once it is stored. */
+    fun addQuote(
+        notebookId: String, id: String, text: String, bookKey: String, bookTitle: String, page: Int, location: String, pageLabel: String,
+    ) {
+        val quote = scrapQuote(id, text, bookKey, bookTitle, page, location, pageLabel) ?: return
+        val book = state.i("r.book")
+        writeQuote { pages ->
+            val place = pages.storeQuote(notebookId, quote)
+            if (state.i("r.book") == book) sayQuoteAdded(notebookId, id, place)
+        }
+    }
+
+    /** Takes the quote just added to the end of [notebookId]. */
+    fun moveAddedQuote(notebookId: String) {
+        val book = state.i("r.book")
+        writeQuote { pages ->
+            val from = state.s("r.scrapToast.noteId")
+            val id = state.s("r.scrapToast.itemId")
+            if (!state.quoteJustAdded() || from == notebookId) return@writeQuote
+            val place = pages.moveQuote(from, notebookId, id, state.b("r.scrapToast.madePage"))
+            if (place != null && state.i("r.book") == book) sayQuoteAdded(notebookId, id, place)
+        }
+    }
+
+    private fun sayQuoteAdded(notebookId: String, id: String, place: QuotePlace) {
+        val title = state.studyNotebooks().firstOrNull { it.id == notebookId }?.title.orEmpty()
+        state = state.update("r.scrapToast" to quoteAddedFields(notebookId, title, place.page, id, place.madePage))
+        notebookHost.refreshNotebookPreviews()
+    }
+
+    /** The notebook made last from this reader, for the quote that was waiting for it; empty when none was. */
+    fun lastMadeNotebook(): String = notebookHost.lastMade
+
+    /** Whether the reader is asking which notebook the quote just added belongs in, or still says it was added. */
+    fun quoteWasJustAdded(): Boolean = state.quoteJustAdded()
 
     fun requestScrapSelection(notebookId: String, page: Int, itemId: String) {
         notebookHost.scrapbook.requestSelection(notebookId, page, itemId)
@@ -2741,6 +2805,9 @@ internal class IosNotebookHost(
     override var pdfNotebookProgress by mutableStateOf<Pair<Int, Int>?>(null)
         private set
 
+    /** The notebook made last; empty before one was. */
+    var lastMade = ""
+        private set
     private var pendingCustomCallback: ((String) -> Unit)? = null
     private val fullBitmaps = mutableMapOf<String, ImageBitmap>()
     private val thumbBitmaps = mutableMapOf<String, ImageBitmap>()
@@ -2836,6 +2903,7 @@ internal class IosNotebookHost(
         val second = controller.isPairSecond()
         val createdId = if (second) controller.askForSecond { backend.createNotebook(title, paper, cloth, firstPayloads, landscape) }
         else backend.createNotebook(title, paper, cloth, firstPayloads, landscape)
+        lastMade = createdId
         recordRecentTemplate(paper)
         refreshNotebookPreviews()
         if (createdId.isNotEmpty()) {

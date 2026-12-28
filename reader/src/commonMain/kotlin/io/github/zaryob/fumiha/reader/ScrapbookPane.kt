@@ -199,6 +199,10 @@ private fun NotebookPane(
     host: NotebookHost, state: UiState, placement: String, modifier: Modifier, dispatch: (String) -> Unit,
     canOpenWindow: Boolean, pairFrame: NotebookFrameState?, pairMenu: Boolean, pairOnTop: Boolean,
 ) {
+    if (placement == QUOTE_NOTEBOOKS) {
+        PhoneQuoteNotebooks(host, state, modifier, dispatch)
+        return
+    }
     if (placement == "source") {
         ScrapbookSourcePane(host, state, modifier, dispatch)
         return

@@ -2566,8 +2566,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "markSelection", "saveMark", "annotationInspect", "annotationEdit",
              "annotationGo", "annotationDelete", "annotationDeleteBatch",
              "removedRestore", "removedDismiss",
-             "copySelection", "findSelection", "shareSelection", "scrapAdd",
-             "scrapToastOpen", "scrapToastUndo", "scrapToastDismiss", "dismissTool":
+             "copySelection", "findSelection", "shareSelection", "scrapAdd", "scrapMove",
+             "scrapToastBeside", "scrapToastOpen", "scrapToastUndo", "scrapToastDismiss", "dismissTool":
             return handleAnnotationAction(command: command, payload: payload, state: state)
 
         case "bmdel":
@@ -5503,6 +5503,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func bookAppearanceKey(_ book: Book) -> String { "fumiha.book.appearance.v1.\(book.id)" }
     /// The notebook last used with a book, so the same one opens from it again, as on Android.
     private func bookNotebookKey(_ book: Book) -> String { "fumiha.book.notebook.v1.\(book.id)" }
+
+    /// The notebook last chosen for a book's quotes, which may be another than the one made for it.
+    private func quoteNotebookKey(_ book: Book) -> String { "fumiha.book.quotes.v1.\(book.id)" }
+
+    private func quoteNotebookId(in db: CatalogDatabase, book: Book?) -> String? {
+        guard let book, let chosen = defaults.string(forKey: quoteNotebookKey(book)),
+              (try? db.studyNotebooks(binned: false).contains(where: { $0.id == chosen })) == true else { return nil }
+        return chosen
+    }
     private func pdfFolderKey(_ book: Book) -> String {
         let dir = (book.filename as NSString).deletingLastPathComponent
         return "fumiha.pdf.folder.v1.\(dir.isEmpty ? book.format : dir)"
@@ -7069,7 +7078,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let quote = state.s(path: "r.tool.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !quote.isEmpty, let db = try? store.database() else { return true }
             let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
-            let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
+            // On a phone the quote goes in by itself, into the notebook last chosen for this book's quotes.
+            let staysOnPage = payload == "page"
+            let chosen = staysOnPage ? quoteNotebookId(in: db, book: book) : nil
+            let activeId = chosen ?? ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
             let chapter = Int(max(1, state.i(path: "r.page", default: 1)))
             let place = activeFlow.flatMap { flow in
                 flow.chapters.indices.contains(chapter - 1) ? flow.positions?.locator(
@@ -7097,6 +7109,29 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "r.menu": false,
                     "r.panel": NSNull(),
                 ]))
+                return true
+            }
+            if staysOnPage {
+                // The words are let go at once, so a second touch finds nothing to add.
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.tool.mode": "",
+                    "r.tool.text": "",
+                    "r.menu": false,
+                    "r.panel": NSNull(),
+                    "r.scrapToast": NSNull(),
+                ]))
+                // The first notebook of all may have just been made for it.
+                if !state.studyNotebooks().contains(where: { $0.id == activeId }) { refreshStudyNotebooks() }
+                controller.addQuote(
+                    notebookId: activeId,
+                    id: "q-\(UUID().uuidString.lowercased())",
+                    text: quote,
+                    bookKey: book?.id ?? "",
+                    bookTitle: book?.title ?? "",
+                    page: page,
+                    location: location,
+                    pageLabel: pageLabel
+                )
                 return true
             }
             refreshStudyNotebooks(preferredActiveId: activeId)
@@ -7133,6 +7168,37 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "r.tool.text": "",
                 ]))
             }
+            return true
+
+        case "scrapMove":
+            guard controller.quoteWasJustAdded() else { return true }
+            let target = payload == "new" ? controller.lastMadeNotebook() : payload
+            controller.reduceAction(action: "scrapToastChange:false")
+            guard !target.isEmpty else { return true }
+            if let book { defaults.set(target, forKey: quoteNotebookKey(book)) }
+            controller.moveAddedQuote(notebookId: target)
+            return true
+
+        case "scrapToastBeside":
+            let addedTo = state.s(path: "r.scrapToast.noteId", default: "")
+            guard !addedTo.isEmpty else { return true }
+            let addedPage = state.i(path: "r.scrapToast.page", default: 0)
+            controller.requestScrapSelection(
+                notebookId: addedTo, page: addedPage, itemId: state.s(path: "r.scrapToast.itemId", default: "")
+            )
+            if ["doc", "other"].contains(state.s(path: "r.split", default: "")) { closeComparison(state: state) }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.scrapToast": NSNull(),
+                "r.split": "text",
+                "r.scrap.highlights": false,
+                "r.pen.on": false,
+                "r.menu": false,
+                "r.panel": NSNull(),
+            ]))
+            controller.reduceAction(action: "splitTab:side")
+            controller.reduceAction(action: "noteOpened:\(addedTo)")
+            refreshStudyNotebooks(preferredActiveId: addedTo)
+            openNotebookInMain(addedTo, reload: false)
             return true
 
         case "scrapToastDismiss":

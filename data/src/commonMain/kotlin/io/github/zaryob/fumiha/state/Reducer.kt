@@ -208,6 +208,8 @@ internal class Reducer(private var state: UiState) {
             // The drawing split is gone; what still names it opens the book's notebook beside it.
             "split" -> toggle("r.split", if (first == "ink") "text" else first)
             "splitTab" -> splitTabFields(first).forEach { (key, value) -> save(key, value) }
+            // Only a quote that went in by itself can still be sent elsewhere.
+            CHOOSE_QUOTE_NOTEBOOK -> if (state.quoteJustAdded()) save("r.scrapToast.choosing", first != "false")
             "splitTabbed" -> save("r.splitTabbed", first == "true")
             "pendone" -> {
                 save("r.pen.on", false)
