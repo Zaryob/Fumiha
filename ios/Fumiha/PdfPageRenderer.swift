@@ -560,6 +560,51 @@ final class ReaderPDFView: PDFView {
     }
 }
 
+/// Leads something on the page from 0 to 1, evenly. However it ends, its last step is 1.
+final class SweepClock: NSObject {
+    private let duration: CFTimeInterval
+    private let step: (Double) -> Void
+    private var link: CADisplayLink?
+    private var start: CFTimeInterval?
+
+    init(milliseconds: Int, step: @escaping (Double) -> Void) {
+        duration = CFTimeInterval(milliseconds) / 1000
+        self.step = step
+        super.init()
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        step(0)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let began = start ?? link.timestamp
+        start = began
+        let at = (link.timestamp - began) / duration
+        if at >= 1 { finish() } else { step(at) }
+    }
+
+    func finish() {
+        guard let link else { return }
+        link.invalidate()
+        self.link = nil
+        step(1)
+    }
+
+    /// The part of the lines between two shares of their whole length, laid end to end.
+    static func pieces(of lines: [CGRect], from: Double, to: Double) -> [CGRect] {
+        let whole = lines.reduce(0) { $0 + $1.width }
+        let first = whole * max(0, from), last = to >= 1 ? CGFloat.greatestFiniteMagnitude : whole * max(0, to)
+        var before: CGFloat = 0
+        return lines.compactMap { line in
+            defer { before += line.width }
+            let start = max(0, first - before), end = min(line.width, last - before)
+            guard end > start else { return nil }
+            return CGRect(x: line.minX + start, y: line.minY, width: end - start, height: line.height)
+        }
+    }
+}
+
 final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     let pdfView = ReaderPDFView()
     private let scrollView = UIScrollView()
@@ -568,6 +613,10 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     private let speechLayer = CAShapeLayer()
     private let litLayer = CAShapeLayer()
     private var lighting: DispatchWorkItem?
+    /// The page as it was before a mark was made, over the words the mark has not come to yet.
+    private let coverLayer = CALayer()
+    private var covering: SweepClock?
+    private let touchWatch = PageTouchWatch()
     private var refreshImage = false
     let flowWebView = FlowWebReaderView()
 
@@ -656,6 +705,8 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.cancelsTouchesInView = false
         addGestureRecognizer(tap)
+        touchWatch.onTouch = { [weak self] in if $0 != nil { self?.covering?.finish() } }
+        addGestureRecognizer(touchWatch)
     }
 
     override func layoutSubviews() {
@@ -688,6 +739,9 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         flowTarget: FlowWebReaderView.Target? = nil,
         isSyncingPage: inout Bool
     ) {
+        if currentPage != page || currentBookId != bookId || currentRegion != regionIndex || currentOptions != options {
+            covering?.finish()
+        }
         currentOpenedDocument = openedDocument
         currentBookId = bookId
         currentPage = page
@@ -927,6 +981,87 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         }
         lighting = start
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: start)
+    }
+
+    /// Draws the mark about to be made on [target] over its words. Asked for before the mark is on the
+    /// page: a picture of the page as it is lies over it and is taken away from the first word to the
+    /// last, so the mark under it is from the start what it stays.
+    func sweepMark(on target: PDFTextTarget) {
+        covering?.finish()
+        let whole = PDFTextTarget(page: target.page, text: target.text, bounds: PDFTextTarget.joinedByLine(target.bounds), offset: nil)
+        let lines = project(whole)
+        guard !lines.isEmpty else { return }
+        let picture: CGImage?, frame: CGRect
+        if scrollView.isHidden {
+            frame = lines.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -16, dy: -16).integral.intersection(bounds)
+            picture = pagePicture(of: target.page, in: frame)
+        } else {
+            frame = imageView.bounds
+            picture = imageView.image?.cgImage
+        }
+        guard let picture, !frame.isEmpty else { return }
+        let mask = CAShapeLayer()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        coverLayer.frame = frame
+        coverLayer.contents = picture
+        coverLayer.mask = mask
+        mask.frame = coverLayer.bounds
+        highlightSurface.layer.addSublayer(coverLayer)
+        CATransaction.commit()
+        covering = SweepClock(milliseconds: Int(EpubSweepScriptKt.MARK_SWEEP_MS)) { [weak self] at in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            guard at < 1 else {
+                self.coverLayer.removeFromSuperlayer()
+                self.coverLayer.contents = nil
+                self.coverLayer.mask = nil
+                self.covering = nil
+                return
+            }
+            let path = CGMutablePath()
+            for piece in SweepClock.pieces(of: lines, from: FumihaIosRootKt.markSweptShare(at: at), to: 1) {
+                // A mark reaches a little past its words: at their foot, at a line's end, and at a line's
+                // start as long as nothing of that line is drawn.
+                let past = piece.height * 0.25
+                let untouched = lines.contains { $0.minX == piece.minX && $0.minY == piece.minY }
+                let top = untouched && piece.minY == lines[0].minY ? past : 0
+                path.addRect(CGRect(x: piece.minX - (untouched ? past : 0), y: piece.minY - top,
+                                    width: piece.width + past * (untouched ? 2 : 1), height: piece.height + past + top)
+                    .offsetBy(dx: -frame.minX, dy: -frame.minY))
+            }
+            mask.path = path
+        }
+    }
+
+    /// Makes whatever is being drawn on the page whole.
+    func finishSweeps() {
+        covering?.finish()
+        if !flowWebView.isHidden { flowWebView.finishSweeps() }
+    }
+
+    /// The page the system's PDF view shows, drawn anew where it lies in [area] of this view.
+    private func pagePicture(of number: Int, in area: CGRect) -> CGImage? {
+        guard !area.isEmpty, let page = pdfView.document?.page(at: number - 1), page === pdfView.currentPage else { return nil }
+        let box = pdfView.displayBox
+        let shown = pdfView.convert(page.bounds(for: box), from: page)
+        let size = page.bounds(for: box).applying(page.transform(for: box)).size
+        guard size.width > 0, size.height > 0, !shown.isEmpty else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = traitCollection.displayScale
+        format.opaque = true
+        return UIGraphicsImageRenderer(bounds: area, format: format).image { renderer in
+            let context = renderer.cgContext
+            (backgroundColor ?? .white).setFill()
+            context.fill(area)
+            UIColor.white.setFill()
+            context.fill(shown)
+            context.translateBy(x: shown.minX, y: shown.maxY)
+            context.scaleBy(x: shown.width / size.width, y: -shown.height / size.height)
+            page.draw(with: box, to: context)
+        }.cgImage
     }
 
     func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?) {

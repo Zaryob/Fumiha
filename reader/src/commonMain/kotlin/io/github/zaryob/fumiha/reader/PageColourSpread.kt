@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.toSize
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.Motion
+import io.github.zaryob.fumiha.core.ui.PageSweeps
 import io.github.zaryob.fumiha.state.UiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -254,6 +255,7 @@ internal class PageColourSpread(
     }
 
     private suspend fun takeShot(): Shot? {
+        PageSweeps.finish()
         picturing = true
         try {
             // The next frame draws the pages into the layer.

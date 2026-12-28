@@ -28,15 +28,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -104,6 +112,8 @@ internal fun PagedTextPage(
     /** Words just gone to, and what is told once they have been lit. */
     litPlace: LitPlace? = null,
     onLitOver: (LitPlace) -> Unit = {},
+    /** The mark just made, while it is drawn over its words. */
+    made: MadeMark? = null,
     renderHandle: PagedTextRenderHandle,
     onMetrics: (PagedTextDocument, List<IntRange>) -> Unit,
     onPageDisplayed: (PagedTextDocument, Int, Int) -> Unit,
@@ -255,9 +265,41 @@ internal fun PagedTextPage(
             )
         }
 
+        // Where a mark has not come yet the page shows itself without it: the same text in the same
+        // layout, so that no letter moves and the page's own text is set once.
+        val coming = made?.let { fresh -> marks.firstOrNull { it.id == fresh.id } }
+        val under = remember(annotated, coming) {
+            if (coming == null) null else UnderPage(
+                buildPagedAnnotatedString(
+                    document = document,
+                    slice = slice,
+                    sliceStart = safeStart,
+                    sliceEnd = safeEndExclusive,
+                    marks = marks - coming,
+                    focus = focus,
+                    lit = null,
+                    colorEnabled = state.markColors,
+                    night = night,
+                    speaking = speaking,
+                ),
+                savedMarkRange(slice, safeStart, coming.target.locator, coming.target.text.trim()),
+            )
+        }
+        val measurer = rememberTextMeasurer(cacheSize = 1)
+
         Text(
             text = annotated,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(
+                if (under == null) Modifier else Modifier.drawWithContent {
+                    val layout = renderHandle.layoutResult
+                    if (layout == null || layout.layoutInput.text != annotated) return@drawWithContent drawContent()
+                    val hidden = Path()
+                    under.mark?.let { hidden.addLines(layout.lineBoxes(it), made?.share ?: 1f, 1f) }
+                    if (hidden.isEmpty) return@drawWithContent drawContent()
+                    clipPath(hidden, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                    clipPath(hidden) { drawText(under.layout(measurer, layout.layoutInput), color = pageTextColor) }
+                },
+            ),
             color = pageTextColor,
             fontFamily = composeFont,
             fontSize = fontSize.sp,
@@ -384,6 +426,25 @@ internal fun savedMarkRange(slice: String, sliceStart: Int, locator: String?, qu
 internal fun AnnotatedString.Builder.lightUp(slice: String, sliceStart: Int, target: TextTarget, strongly: Float) {
     val range = savedMarkRange(slice, sliceStart, target.locator, target.text.trim()) ?: return
     addStyle(SpanStyle(background = Color.Gray.copy(alpha = .5f * strongly)), range.first, range.last + 1)
+}
+
+/** The page without the mark that is coming, and the letters [mark] covers. */
+private class UnderPage(private val text: AnnotatedString, val mark: IntRange?) {
+    private var laid: TextLayoutResult? = null
+
+    /** Laid out just as the page itself is. */
+    fun layout(measurer: TextMeasurer, page: TextLayoutInput): TextLayoutResult = laid ?: measurer.measure(
+        text = text,
+        style = page.style,
+        overflow = page.overflow,
+        softWrap = page.softWrap,
+        maxLines = page.maxLines,
+        placeholders = page.placeholders,
+        constraints = page.constraints,
+        layoutDirection = page.layoutDirection,
+        density = page.density,
+        fontFamilyResolver = page.fontFamilyResolver,
+    ).also { laid = it }
 }
 
 private fun buildPagedAnnotatedString(

@@ -2,6 +2,9 @@ package io.github.zaryob.fumiha
 import kotlinx.coroutines.NonCancellable
 import io.github.zaryob.fumiha.core.ui.litStrength
 import io.github.zaryob.fumiha.core.ui.LocalMotion
+import io.github.zaryob.fumiha.core.ui.PageSweeps
+import io.github.zaryob.fumiha.core.ui.linePieces
+import io.github.zaryob.fumiha.state.MARK_SWEEP_MS
 import io.github.zaryob.fumiha.core.ui.LIT_STILL_MS
 import io.github.zaryob.fumiha.core.ui.LIT_SETTLE_MS
 import io.github.zaryob.fumiha.core.ui.LIT_BLINKS_MS
@@ -2190,6 +2193,10 @@ class ReadingActivity : FragmentActivity() {
         val state = model.state
         val document = model.document
         val dispatch: (String) -> Unit = remember(model) { { action -> dispatchOn(model, action) } }
+        val moves = LocalMotion.current
+        androidx.compose.runtime.SideEffect { model.pageMoves = moves }
+        // An EPUB's page draws the mark itself.
+        if (document !is EpubDocument) DrawMadeMark(model)
         key(document) {
             val reflowContext = LocalContext.current
             val fontKey = state.s("r.f.family", "serif")
@@ -2229,6 +2236,7 @@ class ReadingActivity : FragmentActivity() {
                     focus = model.textFocus,
                     litPlace = model.litPlace,
                     onLitOver = model::unlight,
+                    made = model.madeMark,
                     renderHandle = pagedHandle(model),
                     onMetrics = model::onPagedTextMetrics,
                     onPageDisplayed = { doc, pg, offset ->
@@ -2414,14 +2422,7 @@ class ReadingActivity : FragmentActivity() {
             }
             if (comparison || !spread && frame.page != state.i("r.page")) return@Box
             val marks = model.annotations.filter { it.target.page == frame.page }
-            // A mark just made comes up softly instead of appearing at once.
-            val newest = marks.maxByOrNull { it.createdAt }?.takeIf { System.currentTimeMillis() - it.createdAt < 1_500 }
-            val freshAlpha = remember(newest?.id) { androidx.compose.animation.core.Animatable(if (newest == null) 1f else 0f) }
-            val moving = io.github.zaryob.fumiha.core.ui.LocalMotion.current
-            LaunchedEffect(newest?.id) {
-                if (newest != null && moving) freshAlpha.animateTo(1f, io.github.zaryob.fumiha.core.ui.motionSpec(true, io.github.zaryob.fumiha.core.ui.Motion.MEDIUM))
-                else freshAlpha.snapTo(1f)
-            }
+            val made = model.madeMark
             val focus = model.textFocus?.takeIf { it.page == frame.page }
             // A night page is black: lines are drawn light on it, and washes laid on thicker to show at all.
             val night = !comparison && state.readingBackground() == "night"
@@ -2429,15 +2430,25 @@ class ReadingActivity : FragmentActivity() {
             val lit = model.litPlace?.takeIf { it.target.page == frame.page && it.fresh }
             val litNow = litStrength(lit) { lit?.let(model::unlight) }
             if (marks.isNotEmpty() || focus != null || lit != null) Canvas(Modifier.fillMaxSize()) {
-                fun drawMark(target: TextTarget, style: String, tint: Color) {
+                // [share] of the mark is drawn, from the start of its first line to the end of its last.
+                fun drawMark(target: TextTarget, style: String, tint: Color, share: ClosedFloatingPointRange<Float> = 0f..1f) {
                     val stroke = 2.dp.toPx()
-                    for (box in target.boxes) {
+                    val pieces = linePieces(target.boxes.map { it.width() * frame.scale }, share.start, share.endInclusive)
+                    for ((at, box) in target.boxes.withIndex()) {
+                        val piece = pieces[at] ?: continue
                         val rect = android.graphics.RectF(box)
                         if (!rect.intersect(frame.region)) continue
                         val left = rect.left * frame.scale + frame.offsetX
                         val top = rect.top * frame.scale + frame.offsetY
                         val width = rect.width() * frame.scale
                         val height = rect.height() * frame.scale
+                        // Of a line still on its way only the part that is there; a whole one is drawn as it is.
+                        val partly = piece.start > 0f || piece.endInclusive < box.width() * frame.scale
+                        if (partly) {
+                            val start = box.left * frame.scale + frame.offsetX
+                            drawContext.canvas.save()
+                            drawContext.canvas.clipRect(start + piece.start, 0f, start + piece.endInclusive, size.height)
+                        }
                         when (style) {
                             // Just under the letters' tails, and no thicker than small print can bear.
                             "underline" -> minOf(stroke, (height * .1f).coerceAtLeast(1f)).let { thin ->
@@ -2463,6 +2474,7 @@ class ReadingActivity : FragmentActivity() {
                             }
                             else -> drawRect(tint, Offset(left, top), Size(width, height))
                         }
+                        if (partly) drawContext.canvas.restore()
                     }
                 }
                 for (mark in marks) {
@@ -2478,7 +2490,7 @@ class ReadingActivity : FragmentActivity() {
                             else -> Color(0xFFD4A017).copy(alpha = if (night) .45f else .26f)
                         }
                     } else line.copy(alpha = if (night) .28f else .18f)
-                    drawMark(mark.target, mark.style, if (mark.id == newest?.id) markColor.copy(alpha = markColor.alpha * freshAlpha.value) else markColor)
+                    drawMark(mark.target, mark.style, markColor, 0f..(made?.takeIf { it.id == mark.id }?.share ?: 1f))
                 }
                 lit?.let { drawMark(it.target, "highlight", Color.Gray.copy(alpha = .5f * litNow)) }
                 // The sentence being read aloud is underlined, as in an EPUB; a place just found is washed grey.
@@ -2928,6 +2940,13 @@ class ReadingActivity : FragmentActivity() {
         val focus = model.textFocus?.takeUnless { epubPageSelection }
         val night = state.readingBackground() == "night"
         LaunchedEffect(navigator, marks, focus, night, state.markColors, io.github.zaryob.fumiha.core.ui.highlightsInGrey) {
+            model.madeMark?.let { made ->
+                val view = navigator?.takeIf { it.pageLoaded }
+                if (view != null && marks.any { it.id == made.id } && runCatching { view.sweepMark(made.id) }.getOrDefault(false)) {
+                    lifecycleScope.launch { PageSweeps.away(MARK_SWEEP_MS + 200L) { lifecycleScope.launch { runCatching { view.finishSweeps() } } } }
+                }
+                model.markDrawn(made)
+            }
             navigator?.showMarks(document, marks, state.markColors, night)
             navigator?.showFocus(document.restore(focus?.locator), night)
             // A chapter not laid out yet has nothing to move: it settles its marks as it loads, in

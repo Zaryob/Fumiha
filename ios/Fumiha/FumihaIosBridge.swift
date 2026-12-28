@@ -209,6 +209,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var selectionTask: Task<Void, Never>?
     private var pdfSelection: PDFTextTarget?
     private var speechTarget: PDFTextTarget?
+    /// The mark just made in a flowing book, until its page has it to draw over its words.
+    private var madeMark: String?
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
     nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
@@ -299,6 +301,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         speaker.changed = { [weak self] in self?.syncSpeech() }
         speaker.failed = { [weak self] in self?.showMessage($0) }
         speaker.focus = { [weak self] page, words, range in self?.showSentence(page, words: words, range: range) }
+        FumihaIosRootKt.finishSweepsWith { [weak self] in self?.activeHostView?.finishSweeps() }
         // Unlocking the device, or coming back to the app, takes the reader up again.
         foregroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -1809,7 +1812,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if light.page == Int(page) || options.spread && light.page == Int(page) + 1 { host.lightUp(light, still: motionIsDown) }
         }
         if case .flow = doc {
-            host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init))
+            host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init), made: madeMark)
+            madeMark = nil
         }
     }
 
@@ -6672,9 +6676,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
-    private func saveMark(_ record: CatalogAnnotationRecord, book: Book) {
+    /// A mark [made] just now is kept first and then drawn over its words; one that is changed changes at once.
+    private func saveMark(_ record: CatalogAnnotationRecord, book: Book, made: Bool = false) {
         do {
             try store.database().saveAnnotation(record, bookId: book.id)
+            if made, !motionIsDown {
+                if case .flow = activeOpenedDocument {
+                    madeMark = record.id
+                } else if let pdfSelection {
+                    activeHostView?.sweepMark(on: pdfSelection)
+                }
+            }
             syncBookAnnotations(for: book)
             _ = handleAnnotationAction(command: "dismissTool", payload: "", state: controller.currentState())
         } catch { showMessage(error.localizedDescription) }
@@ -6740,7 +6752,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             record.fields["style"] = style
             record.fields["hlc"] = colorIndex
-            saveMark(record, book: book)
+            saveMark(record, book: book, made: existingId.isEmpty)
             return true
 
         case "annotationInspect":

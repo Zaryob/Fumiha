@@ -2360,6 +2360,14 @@ fun pageInkFrame(): List<Double> = io.github.zaryob.fumiha.reader.PageInkPicture
 /** The turned page has left: the writing is drawn again. */
 fun pageInkRelease() = io.github.zaryob.fumiha.reader.PageInkPicture.release()
 
+/** How much of a new mark is on the page once [at] of its time has passed, both from 0 to 1. */
+fun markSweptShare(at: Double): Double = io.github.zaryob.fumiha.core.ui.markSwept(at.toFloat()).toDouble()
+
+/** [finish] makes the marks that the app's own pages are still drawing whole, before a picture is taken of a page. */
+fun finishSweepsWith(finish: () -> Unit) {
+    io.github.zaryob.fumiha.core.ui.PageSweeps.finishElsewhere = finish
+}
+
 /** The number the foot line shows for the page [state] is at. */
 fun shownPageNumber(state: UiState): Int = state.screenPage
 

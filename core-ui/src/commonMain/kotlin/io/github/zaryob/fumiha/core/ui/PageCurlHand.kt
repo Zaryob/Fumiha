@@ -278,6 +278,8 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
     /** A page that rests is pictured, for a turn that no finger announces. */
     private suspend fun rest() {
         delay(REST_MS)
+        // A mark on its way is not cut short for a picture that nobody has asked for yet.
+        withTimeoutOrNull(REST_MS * 2) { while (PageSweeps.moving) delay(STILL_MS) }
         take()
     }
 
@@ -289,6 +291,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
 
     /** A picture of the page as it is now under whatever lies over it; null when it cannot be taken. */
     private suspend fun pictureNow(): PagePicture? {
+        PageSweeps.finish()
         wanted = true
         try {
             // The next frame draws the page into the layers.

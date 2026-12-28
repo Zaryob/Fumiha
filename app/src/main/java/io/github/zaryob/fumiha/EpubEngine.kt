@@ -11,7 +11,10 @@ import androidx.core.view.children
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commitNow
+import io.github.zaryob.fumiha.state.EPUB_SWEEP_FINISH
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.epubMarkName
+import io.github.zaryob.fumiha.state.epubMarkSweepScript
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.flow.StateFlow
@@ -223,6 +226,18 @@ internal class EpubView private constructor(
             Decoration(mark.id, locator, style)
         }
         fragment.applyDecorations(decorations, "marks")
+    }
+
+    /** Has the mark [id] drawn over its words when [showMarks] next lays it on the page. */
+    suspend fun sweepMark(id: String): Boolean {
+        val name = epubMarkName(id) ?: return false
+        evaluateJavascript(epubMarkSweepScript(name))
+        return true
+    }
+
+    /** Ends whatever is being drawn on the page: it is whole at once. */
+    suspend fun finishSweeps() {
+        evaluateJavascript(EPUB_SWEEP_FINISH)
     }
 
     /** Underlines the words at [focus], or nothing. */

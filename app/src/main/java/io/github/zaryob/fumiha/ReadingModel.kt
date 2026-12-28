@@ -730,6 +730,16 @@ internal class ReadingModel(
         private set
     var textFocus by mutableStateOf<TextTarget?>(null)
         private set
+    /** The mark just made, while it is drawn over its words; none where nothing may move. */
+    var madeMark by mutableStateOf<MadeMark?>(null)
+        private set
+    /** Whether things may move on the page, as the screen that shows it says. */
+    var pageMoves = false
+
+    /** [made] is whole on the page, or the page takes its drawing over. */
+    fun markDrawn(made: MadeMark) {
+        if (madeMark === made) madeMark = null
+    }
     /** The words just gone to, while they light up. */
     var litPlace by mutableStateOf<LitPlace?>(null)
         private set
@@ -5270,9 +5280,11 @@ internal class ReadingModel(
             noteCardInk(state.list("r.tool.ink")),
             createdAt = System.currentTimeMillis(),
         )
+        // Kept first: what is drawn on the page is only its look.
+        write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
+        madeMark = if (pageMoves) MadeMark(mark.id) else null
         updateAnnotations(annotations + mark)
         dismissTool()
-        write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
     }
 
     /**

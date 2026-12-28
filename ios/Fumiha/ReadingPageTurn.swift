@@ -80,6 +80,7 @@ extension ReaderPageHostView {
     /// Lays a picture of the page over it, before it is turned.
     func holdPage() {
         dropHeldPage()
+        finishSweeps()
         // Of the page alone: one turned a moment ago may still be leaving it.
         guard window != nil, !bounds.isEmpty,
               let picture = subviews.last(where: { !$0.isHidden })?.snapshotView(afterScreenUpdates: false) else { return }

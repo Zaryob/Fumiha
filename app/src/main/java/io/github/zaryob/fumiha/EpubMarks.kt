@@ -4,6 +4,8 @@ import io.github.zaryob.fumiha.core.ui.LIT_BLINKS_MS
 import androidx.compose.ui.graphics.toArgb
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.state.EPUB_MARK_NAME
+import io.github.zaryob.fumiha.state.epubMarkName
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.html.HtmlDecorationTemplate
 
@@ -140,11 +142,26 @@ internal fun EpubNavigatorFragment.Configuration.drawOwnMarks() {
     val boxes = HtmlDecorationTemplate.Layout.BOXES
     val wrap = HtmlDecorationTemplate.Width.WRAP
     decorationTemplates.set(EpubStrikeStyle::class, HtmlDecorationTemplate(
-        boxes, wrap, { EpubStrikeStyle.ELEMENT }, EpubStrikeStyle.STYLESHEET))
+        boxes, wrap, { it.named(EpubStrikeStyle.ELEMENT) }, EpubStrikeStyle.STYLESHEET))
     decorationTemplates.set(EpubWavyStyle::class, HtmlDecorationTemplate(
-        boxes, wrap, { EpubWavyStyle.ELEMENT }, EpubWavyStyle.STYLESHEET))
+        boxes, wrap, { it.named(EpubWavyStyle.ELEMENT) }, EpubWavyStyle.STYLESHEET))
     decorationTemplates.set(EpubHighlightStyle::class, HtmlDecorationTemplate(
-        boxes, wrap, EpubHighlightStyle::element, EpubHighlightStyle.STYLESHEET))
+        boxes, wrap, { it.named(EpubHighlightStyle.element(it)) }, EpubHighlightStyle.STYLESHEET))
     decorationTemplates.set(EpubLitStyle::class, HtmlDecorationTemplate(
         boxes, wrap, EpubLitStyle::element, EpubLitStyle.STYLESHEET))
+    // The engine draws an underline itself; it only gets the mark's name.
+    val underline = org.readium.r2.navigator.Decoration.Style.Underline::class
+    decorationTemplates[underline]?.let { own ->
+        decorationTemplates.set(underline, own.copy(element = { it.named(own.element(it)) }))
+    }
 }
+
+/** [element] with the mark's name on it, by which the page finds the boxes of a mark just made. */
+private fun org.readium.r2.navigator.Decoration.named(element: String): String = nameEpubMark(element, id)
+
+internal fun nameEpubMark(element: String, id: String): String {
+    val name = epubMarkName(id) ?: return element
+    return FIRST_TAG.replaceFirst(element, "$1 $EPUB_MARK_NAME=\"$name\"")
+}
+
+private val FIRST_TAG = Regex("(<[a-zA-Z]+)")

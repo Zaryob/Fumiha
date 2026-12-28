@@ -1038,7 +1038,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         guard let data = try? JSONSerialization.data(withJSONObject: config),
               let json = String(data: data, encoding: .utf8) else { return }
         controller.addUserScript(WKUserScript(
-            source: "window.__fumihaConfig = \(json);\n" + Self.bootstrapScript,
+            source: "window.__fumihaConfig = \(json);\n" + EpubSweepScriptKt.EPUB_SWEEP_JS + Self.bootstrapScript,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))
@@ -1068,10 +1068,17 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         isPaginated = true
     }
 
-    func setMarks(_ next: [Mark]) {
+    /// The mark named [made] was made just now and is drawn over its words; every other is simply there.
+    func setMarks(_ next: [Mark], made: String? = nil) {
         guard marks != next else { return }
         marks = next
-        if isPageLoaded { renderMarks() }
+        if isPageLoaded { renderMarks(made: made) }
+    }
+
+    /// Makes whatever is being drawn on the page whole.
+    func finishSweeps() {
+        guard isPageLoaded else { return }
+        webView.evaluateJavaScript(EpubSweepScriptKt.EPUB_SWEEP_FINISH, completionHandler: nil)
     }
 
     func setSpeech(_ next: Mark?) {
@@ -1088,7 +1095,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             """, completionHandler: nil)
     }
 
-    private func renderMarks(speechOnly: Bool = false) {
+    private func renderMarks(speechOnly: Bool = false, made: String? = nil) {
         // Keep the document's text nodes intact so selection offsets survive font and layout changes.
         let active = speechOnly ? [speech].compactMap { $0 } : marks
         let rows: [[String: Any]] = active.map {
@@ -1097,6 +1104,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
         webView.callAsyncJavaScript("""
             if (!CSS.highlights || !document.body) return;
+            const sweep = window.__fumihaSweep;
+            if (!speechOnly && sweep) sweep.finish();
             const keys = speechOnly ? ['speech'] : ['0', '1', '2', '3', 'underline', 'strike', 'wavy'];
             for (const key of keys) {
                 CSS.highlights.delete('fumiha-' + key);
@@ -1152,7 +1161,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 range.setEnd(b.node, end - b.start);
                 const key = 'fumiha-' + style;
                 if (!CSS.highlights.has(key)) CSS.highlights.set(key, new Highlight());
-                CSS.highlights.get(key).add(range);
+                if (!speechOnly && sweep && made && id === made) sweep.grow(CSS.highlights.get(key), range, sweepMs);
+                else CSS.highlights.get(key).add(range);
                 if (!speechOnly && id) window.__fumihaMarkRanges.push({id: id, range: range});
                 if (speechOnly) {
                     const rect = range.getClientRects()[0];
@@ -1162,7 +1172,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                     }
                 }
             }
-            """, arguments: ["rows": rows, "speechOnly": speechOnly], in: nil, in: .page, completionHandler: nil)
+            """, arguments: ["rows": rows, "speechOnly": speechOnly, "made": made ?? "",
+                             "sweepMs": Int(EpubSweepScriptKt.MARK_SWEEP_MS)], in: nil, in: .page, completionHandler: nil)
     }
 
     func applyStyle(_ style: FlowTypographyStyle) {
