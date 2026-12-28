@@ -156,7 +156,9 @@ class ReaderIntegrationTest {
                 <p><def>A West Indian fruit.</def></p>
                 <p><ent>Pencil</ent><def>A tool for writing.</def></p>
             """.trimIndent().toByteArray()
-            TarArchiveOutputStream(XZOutputStream(archive.outputStream(), LZMA2Options())).use { tar ->
+            // The lightest preset: the usual one asks for more memory than a test device with a
+            // 16 MB heap has left, and the test is about reading the archive, not packing it.
+            TarArchiveOutputStream(XZOutputStream(archive.outputStream(), LZMA2Options(0))).use { tar ->
                 tar.putArchiveEntry(TarArchiveEntry("gcide/CIDE.P").apply { size = volume.size.toLong() })
                 tar.write(volume)
                 tar.closeArchiveEntry()
