@@ -94,6 +94,7 @@ import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.changesScreen
 import io.github.zaryob.fumiha.state.closesOnly
 import io.github.zaryob.fumiha.state.draftsLeftBy
 import io.github.zaryob.fumiha.state.draftsPutAway
@@ -1067,10 +1068,29 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         return layer != BackLayer.Leave && layer != BackLayer.Pen && layer != BackLayer.NotebookPen
     }
 
-    /** A swipe in from the screen's left edge: the same Back the drawn buttons send. */
-    fun edgeBack() {
-        if (canEdgeBack()) dispatch("back")
+    /** The swipe from the edge as the library's screens follow it. */
+    internal val backSwipe = io.github.zaryob.fumiha.core.ui.BackSwipe()
+
+    /** The finger has come [x] points in from the edge and [y] down, over a view [width] points wide. */
+    fun edgeBackMoved(x: Double, y: Double, width: Double) {
+        if (!backSwipe.active) {
+            if (voices != null || !backLayerNow().changesScreen) return
+            backSwipe.begin()
+        }
+        backSwipe.move(io.github.zaryob.fumiha.core.ui.backProgress(x.toFloat(), width.toFloat()), y.toFloat())
     }
+
+    /**
+     * The finger is lifted [x] points from the edge, at [speed] points a second away from it. Far
+     * enough in, it is the same Back the drawn buttons send; short of that nothing has changed.
+     */
+    fun edgeBackEnded(x: Double, speed: Double) {
+        backSwipe.end()
+        if (io.github.zaryob.fumiha.core.ui.backFinishes(x.toFloat(), speed.toFloat()) && canEdgeBack()) dispatch("back")
+    }
+
+    /** The system took the swipe away: nothing has changed. */
+    fun edgeBackCancelled() = backSwipe.end()
 
     private fun perform(action: String) {
         try {
@@ -1905,8 +1925,10 @@ private fun FumihaIosAppRoot(
             LocalProfilePhoto provides profilePhoto,
             LocalNotebookPane provides { mod, placement ->
                 val besideNotebook = controller.notebookBeside
+                val beneath = io.github.zaryob.fumiha.library.LocalStateBeneath.current
+                if (beneath != null) ScrapbookPane(notebookReader.notebookHost, beneath, placement, mod, {})
                 // Two notebooks side by side are drawn each from its own reader.
-                if (placement == "full" && besideNotebook != null) {
+                else if (placement == "full" && besideNotebook != null) {
                     io.github.zaryob.fumiha.reader.NotebookPair(
                         io.github.zaryob.fumiha.reader.NotebookSide(controller.notebookHost, controller.notebookFirstState()) { action ->
                             controller.notebookTouched(second = false)
@@ -2006,7 +2028,9 @@ private fun FumihaIosAppRoot(
                             } else null,
                         )
                     }
-                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
+                    else -> CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalBackSwipe provides controller.backSwipe) {
+                        PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
+                    }
                 }
                 // Until its first page is drawn a flowing book is an empty sheet: its cover stands there with the way out.
                 if (awaited) io.github.zaryob.fumiha.reader.OpeningScreen(state, Modifier.consumeBackgroundTaps())

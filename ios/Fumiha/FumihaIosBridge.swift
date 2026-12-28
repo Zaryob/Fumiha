@@ -8547,7 +8547,9 @@ final class FumihaWindowHostController: UIViewController {
         if let controller {
             let back = EdgeBack(
                 canGoBack: { [weak controller] in controller?.canEdgeBack() ?? false },
-                goBack: { [weak controller] in controller?.edgeBack() }
+                moved: { [weak controller] x, y, width in controller?.edgeBackMoved(x: x, y: y, width: width) },
+                ended: { [weak controller] x, speed in controller?.edgeBackEnded(x: x, speed: speed) },
+                cancelled: { [weak controller] in controller?.edgeBackCancelled() }
             )
             back.attach(to: view)
             edgeBack = back
@@ -8602,14 +8604,20 @@ final class FumihaWindowHostController: UIViewController {
 /// A swipe in from the left edge of the screen goes back, as the drawn buttons do. Every other
 /// gesture waits for this one to fail, so the same swipe does not turn the page as well; a touch that
 /// starts anywhere but at the edge fails it at once, and so does one made while nothing is open to
-/// go back from. The Pencil never starts it: it writes up to the edge.
+/// go back from. The Pencil never starts it: it writes up to the edge. The screen follows the finger,
+/// and whether it goes back is settled when the finger is lifted.
 final class EdgeBack: NSObject, UIGestureRecognizerDelegate {
     private let canGoBack: () -> Bool
-    private let goBack: () -> Void
+    private let moved: (Double, Double, Double) -> Void
+    private let ended: (Double, Double) -> Void
+    private let cancelled: () -> Void
 
-    init(canGoBack: @escaping () -> Bool, goBack: @escaping () -> Void) {
+    init(canGoBack: @escaping () -> Bool, moved: @escaping (Double, Double, Double) -> Void,
+         ended: @escaping (Double, Double) -> Void, cancelled: @escaping () -> Void) {
         self.canGoBack = canGoBack
-        self.goBack = goBack
+        self.moved = moved
+        self.ended = ended
+        self.cancelled = cancelled
         super.init()
     }
 
@@ -8622,9 +8630,14 @@ final class EdgeBack: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func swiped(_ pan: UIScreenEdgePanGestureRecognizer) {
-        guard pan.state == .ended, let view = pan.view else { return }
-        // A finger brought back to the edge has changed its mind.
-        if pan.translation(in: view).x > 48 { goBack() }
+        guard let view = pan.view else { return cancelled() }
+        let way = pan.translation(in: view)
+        switch pan.state {
+        case .began, .changed: moved(Double(way.x), Double(way.y), Double(view.bounds.width))
+        case .ended: ended(Double(way.x), Double(pan.velocity(in: view).x))
+        case .cancelled, .failed: cancelled()
+        default: break
+        }
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
