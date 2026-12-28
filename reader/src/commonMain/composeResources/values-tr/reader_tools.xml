@@ -147,6 +147,7 @@
     <string name="tools_underline">Altını çiz</string>
     <string name="tools_sel_strike">Üstünü çiz</string>
     <string name="tools_sel_wavy">Dalgalı çizgi</string>
+    <string name="tools_sel_box">Çerçeve</string>
     <string name="tools_sel_yellow">Sarı</string>
     <string name="tools_sel_blue">Mavi</string>
     <string name="tools_sel_green">Yeşil</string>

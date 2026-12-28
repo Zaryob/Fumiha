@@ -11,8 +11,10 @@ package io.github.zaryob.fumiha.data
  * A mark (kept under the kind "annotation"):
  * - "page": the page it is on, from 1; "text": the words it marks; "locator": where they are in a
  *   reflowable book, as the EPUB engine places them, absent in a PDF;
- * - "style": highlight, underline, strike or wavy; form 0 had only "underline", true or false;
- * - "hlc": the highlight's colour, 0 to 3, or absent for grey; "note": the reader's note;
+ * - "style": highlight, underline, strike, wavy or box, a frame round the words; form 0 had only
+ *   "underline", true or false. A frame says false there and keeps its colour, so an app that does
+ *   not know it shows a highlight of that colour;
+ * - "hlc": the colour of a highlight or a frame, 0 to 3, or absent for grey; "note": the reader's note;
  * - "ink": strokes of handwriting on the note; "boxes": the marked lines' rectangles on a PDF page;
  * - "createdAt": when it was made, in milliseconds since 1970.
  *
@@ -36,7 +38,13 @@ data class MarkRecord(
 )
 
 /** The marks' styles; a record with another is read as a highlight. */
-val MARK_STYLES = setOf("highlight", "underline", "strike", "wavy")
+val MARK_STYLES = setOf("highlight", "underline", "strike", "wavy", "box")
+
+/** Whether a mark of [style] is drawn in a colour of its own; a line is as dark as the words. */
+fun markHasColour(style: String): Boolean = style == "highlight" || style == "box"
+
+/** What a mark of [style] says in the record's "underline", all that an app not knowing the style goes by. */
+fun markSaysUnderline(style: String): Boolean = !markHasColour(style)
 
 /** Reads a mark written by either app in any form; null when it is not a mark at all. */
 fun readMarkRecord(raw: String): MarkRecord? {

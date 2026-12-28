@@ -5406,12 +5406,12 @@ internal class ReadingModel(
     private fun saveMark(note: String, style: String) {
         val book = readingBook ?: return
         val selected = draftSelection ?: return
-        val colorIdx = if (style == "highlight" && (state.color || io.github.zaryob.fumiha.core.ui.highlightsInGrey)) state.i("r.hlc") else -1
+        val colorIdx = if (io.github.zaryob.fumiha.data.markHasColour(style) && (state.color || io.github.zaryob.fumiha.core.ui.highlightsInGrey)) state.i("r.hlc") else -1
         val mark = ReaderAnnotation(
             UUID.randomUUID().toString(),
             selected.copy(text = selected.text.take(4_000)),
             note.trim().take(4_000),
-            style != "highlight",
+            io.github.zaryob.fumiha.data.markSaysUnderline(style),
             colorIdx,
             style,
             noteCardInk(state.list("r.tool.ink")),
@@ -5537,8 +5537,8 @@ internal class ReadingModel(
         val book = readingBook ?: return
         val id = state.s("r.tool.id")
         val before = annotations.firstOrNull { it.id == id } ?: return
-        val colorIdx = if (style == "highlight" && (state.color || io.github.zaryob.fumiha.core.ui.highlightsInGrey)) state.i("r.hlc") else -1
-        val mark = before.copy(underline = style != "highlight", colorIndex = colorIdx, style = style)
+        val colorIdx = if (io.github.zaryob.fumiha.data.markHasColour(style) && (state.color || io.github.zaryob.fumiha.core.ui.highlightsInGrey)) state.i("r.hlc") else -1
+        val mark = before.copy(underline = io.github.zaryob.fumiha.data.markSaysUnderline(style), colorIndex = colorIdx, style = style)
         updateAnnotations(annotations.map { if (it.id == id) mark else it })
         dismissTool()
         if (mark != before) write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
@@ -5550,7 +5550,8 @@ internal class ReadingModel(
         textFocus = mark.target
         state = state.update("r.tool.mode" to "annotation", "r.tool.id" to id,
             "r.tool.text" to mark.target.text, "r.tool.note" to mark.note, "r.tool.ink" to mark.ink,
-            "r.tool.color" to (if (mark.style == "highlight") mark.colorIndex else -1),
+            "r.tool.color" to (if (io.github.zaryob.fumiha.data.markHasColour(mark.style)) mark.colorIndex else -1),
+            "r.tool.style" to mark.style,
             "r.tool.undo" to emptyList<Any>())
     }
 

@@ -123,5 +123,6 @@
 "p. %lld" = "s. %lld";
 "%lld strokes" = "%lld çizim";
 "Underlined" = "Altı çizili";
+"Frame" = "Çerçeve";
 "Highlight" = "Vurgu";
 "%@ cannot be translated on this device." = "%@ bu cihazda çevrilemiyor.";

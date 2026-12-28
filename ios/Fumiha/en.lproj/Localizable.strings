@@ -122,5 +122,6 @@
 "p. %lld" = "p. %lld";
 "%lld strokes" = "%lld strokes";
 "Underlined" = "Underlined";
+"Frame" = "Frame";
 "Highlight" = "Highlight";
 "%@ cannot be translated on this device." = "%@ cannot be translated on this device.";

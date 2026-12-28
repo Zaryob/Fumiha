@@ -523,7 +523,7 @@ final class CatalogDatabase: @unchecked Sendable {
         fields["v"] = 1
         fields["text"] = record.quote
         fields["hlc"] = record.colorIndex
-        fields["underline"] = record.style != "highlight"
+        fields["underline"] = ReadingRecordsKt.markSaysUnderline(style: record.style)
         let json = try String(decoding: JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
         try saveReaderAttachment(bookId: bookId, kind: "annotation", slot: record.id, payload: json)
     }

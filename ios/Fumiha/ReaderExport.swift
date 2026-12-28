@@ -640,7 +640,7 @@ enum ReaderNotesExporter {
         chapters: [DocumentChapter],
         options: NotesExportOptions
     ) -> String {
-        let label = mark.style == "underline" || mark.style == "strike" || mark.style == "wavy" ? String(localized: "Underlined") : String(localized: "Highlight")
+        let label = mark.style == "box" ? String(localized: "Frame") : mark.style == "underline" || mark.style == "strike" || mark.style == "wavy" ? String(localized: "Underlined") : String(localized: "Highlight")
         let pageNum = Int(mark.page)
         var chapterName: String? = mark.chapter.trimmingCharacters(in: .whitespacesAndNewlines)
         if chapterName?.isEmpty != false, pageNum > 0 {

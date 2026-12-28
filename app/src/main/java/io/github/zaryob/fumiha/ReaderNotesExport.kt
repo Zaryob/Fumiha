@@ -63,7 +63,9 @@ internal fun readerNoteHeading(
     chapters: List<DocumentChapter>,
     options: NotesExportOptions,
 ): String {
-    val label = context.getString(if (mark.underline) R.string.tools_underline else R.string.tools_highlight)
+    val label = context.getString(
+        if (mark.style == "box") R.string.tools_sel_box else if (mark.underline) R.string.tools_underline else R.string.tools_highlight,
+    )
     val page = mark.target.page.takeIf { it > 0 }
     val locator = mark.target.locator?.let { runCatching { JSONObject(it) }.getOrNull() }
     val resource = locator?.optString("title")?.takeIf { it.isNotBlank() }

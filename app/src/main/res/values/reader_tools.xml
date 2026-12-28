@@ -156,6 +156,7 @@
     <string name="tools_search_bookmark">Bookmark · page %1$d</string>
     <string name="tools_sel_strike">Strike through</string>
     <string name="tools_sel_wavy">Wavy line</string>
+    <string name="tools_sel_box">Frame</string>
     <string name="tools_sel_note">Write note</string>
     <string name="tools_sel_remove">Remove mark</string>
     <string name="tools_sel_save_note">Highlight with note</string>

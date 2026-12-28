@@ -2500,13 +2500,20 @@ class ReadingActivity : FragmentActivity() {
                                 }
                                 drawPath(path, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke * .75f))
                             }
+                            // Its sides stand just outside the first and the last letter.
+                            "box" -> minOf(stroke, (height * .1f).coerceAtLeast(1f)).let { thin ->
+                                drawRect(tint, Offset(left - thin / 2, top), Size(width + thin, height),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(thin))
+                            }
                             else -> drawRect(tint, Offset(left, top), Size(width, height))
                         }
                         if (partly) drawContext.canvas.restore()
                     }
                 }
                 for (mark in marks) {
-                    val markColor = if (mark.style != "highlight") {
+                    val markColor = if (mark.style == "box") {
+                        io.github.zaryob.fumiha.core.ui.boxMarkColour(mark.colorIndex, state.markColors, night)
+                    } else if (mark.style != "highlight") {
                         line
                     } else if (io.github.zaryob.fumiha.core.ui.highlightsInGrey) {
                         io.github.zaryob.fumiha.core.ui.highlightVeil(mark.colorIndex, night)

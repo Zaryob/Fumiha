@@ -1594,6 +1594,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 "underline" to Res.string.reader_notes_filter_underline,
                 "strike" to Res.string.reader_notes_filter_strike,
                 "wavy" to Res.string.reader_notes_filter_wavy,
+                "box" to Res.string.reader_notes_filter_box,
                 "ink" to Res.string.reader_notes_filter_ink,
             ).forEach { (key, res) ->
                 T(stringResource(res), "set:r.notes.type:$key", selected = notesType == key, horizontalPadding = 8.dp, fontSize = 12)

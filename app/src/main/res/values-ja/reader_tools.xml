@@ -157,6 +157,7 @@
     <string name="tools_search_bookmark">しおり · %1$dページ</string>
     <string name="tools_sel_strike">取り消し線</string>
     <string name="tools_sel_wavy">波線</string>
+    <string name="tools_sel_box">枠囲み</string>
     <string name="tools_sel_note">メモを書く</string>
     <string name="tools_sel_remove">削除</string>
     <string name="tools_sel_save_note">メモ付きでハイライト</string>

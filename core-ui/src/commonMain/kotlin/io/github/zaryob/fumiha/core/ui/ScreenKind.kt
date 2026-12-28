@@ -90,5 +90,18 @@ val HighlightNightGreys = listOf(Color(0xFF666666), Color(0xFF555555), Color(0xF
 /** The grey of highlight colour [index]; a mark kept without a colour takes the first. */
 fun highlightGrey(index: Int, night: Boolean = false): Color = (if (night) HighlightNightGreys else HighlightGreys).let { it.getOrElse(index) { _ -> it[0] } }
 
+/**
+ * The line of a frame round words in highlight colour [index]. On black-and-white e-ink it is that highlight's
+ * grey; with colours off ([colours]) or none kept it is as dark as the words. The highlights' own thin
+ * tints would be lost in a line, so it takes the full colour they are laid from.
+ */
+fun boxMarkColour(index: Int, colours: Boolean, night: Boolean = false): Color = when {
+    highlightsInGrey -> highlightGrey(index, night)
+    !colours || index !in BoxMarkColours.indices -> if (night) Color.White else Color.Black
+    else -> BoxMarkColours[index]
+}
+
+private val BoxMarkColours = listOf(Color(0xFFD4A017), Color(0xFF2E5E8E), Color(0xFF3D7051), Color(0xFFB5527A))
+
 /** What to lay thinly over a page, black on a light one and white on a dark one, for its ground to take that grey while its words stay. */
 fun highlightVeil(index: Int, night: Boolean): Color = highlightGrey(index, night).let { if (night) Color.White.copy(alpha = it.red) else Color.Black.copy(alpha = 1f - it.red) }

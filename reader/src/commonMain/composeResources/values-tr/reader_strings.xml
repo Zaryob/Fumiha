@@ -359,6 +359,7 @@
     <string name="reader_notes_filter_underline">Altı çizili</string>
     <string name="reader_notes_filter_strike">Üstü çizili</string>
     <string name="reader_notes_filter_wavy">Dalgalı</string>
+    <string name="reader_notes_filter_box">Çerçeve</string>
     <string name="reader_notes_filter_ink">El yazısı</string>
     <string name="reader_notes_filter_chapter_all">Tüm bölümler</string>
     <string name="reader_notes_filter_chapter_current">Bu bölüm</string>

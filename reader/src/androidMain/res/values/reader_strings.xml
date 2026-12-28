@@ -265,6 +265,7 @@
     <string name="reader_notes_filter_underline">Underlined</string>
     <string name="reader_notes_filter_strike">Strikethrough</string>
     <string name="reader_notes_filter_wavy">Wavy</string>
+    <string name="reader_notes_filter_box">Frame</string>
     <string name="reader_notes_filter_ink">Handwriting</string>
     <string name="reader_notes_filter_chapter_all">All chapters</string>
     <string name="reader_notes_filter_chapter_current">This chapter</string>

@@ -1,6 +1,9 @@
 package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
+import io.github.zaryob.fumiha.core.ui.boxMarkColour
 import io.github.zaryob.fumiha.core.ui.highlightGrey
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.zaryob.fumiha.core.ui.litStrength
 import io.github.zaryob.fumiha.pdf.TextTarget
 
@@ -290,10 +293,32 @@ internal fun PagedTextPage(
             )
         }
         val measurer = rememberTextMeasurer(cacheSize = 1)
+        val frames = remember(slice, safeStart, marks) {
+            marks.filter { it.style == "box" }.mapNotNull { mark ->
+                savedMarkRange(slice, safeStart, mark.target.locator, mark.target.text.trim())?.let { mark to it }
+            }
+        }
 
         Text(
             text = annotated,
             modifier = Modifier.fillMaxSize().then(
+                if (frames.isEmpty()) Modifier else Modifier.drawWithContent {
+                    drawContent()
+                    val layout = renderHandle.layoutResult?.takeIf { it.layoutInput.text == annotated } ?: return@drawWithContent
+                    val thin = 2.dp.toPx()
+                    for ((mark, words) in frames) {
+                        // As much of it as has been drawn, line after line.
+                        val there = Path().apply { addLines(layout.lineBoxes(words), 0f, made?.takeIf { it.id == mark.id }?.share ?: 1f) }
+                        clipPath(there) {
+                            for (line in layout.lineBoxes(words)) drawRect(
+                                boxMarkColour(mark.colorIndex, state.markColors, night),
+                                line.rect.topLeft + Offset(thin / 2, thin / 2),
+                                Size(line.rect.width - thin, line.rect.height - thin), style = Stroke(thin),
+                            )
+                        }
+                    }
+                },
+            ).then(
                 if (under == null) Modifier else Modifier.drawWithContent {
                     val layout = renderHandle.layoutResult
                     if (layout == null || layout.layoutInput.text != annotated) return@drawWithContent drawContent()
@@ -485,7 +510,8 @@ private fun buildPagedAnnotatedString(
             addStyle(SpanStyle(fontWeight = FontWeight.Bold), localStart, localEnd)
         }
     }
-    for (mark in marks) {
+    // A frame is no look of the letters: the page draws it round them.
+    for (mark in marks) if (mark.style != "box") {
         val quote = mark.target.text.trim()
         if (quote.isEmpty()) continue
         // Only the saved range is painted. The same words can stand elsewhere on the page, and

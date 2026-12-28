@@ -757,7 +757,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 share = place.share
             }
             style = ["underline", "strike", "wavy"].contains(row.style)
-                ? row.style : String((0...3).contains(row.colorIndex) ? row.colorIndex : 0)
+                ? row.style : (row.style == "box" ? "box-" : "") + String((0...3).contains(row.colorIndex) ? row.colorIndex : 0)
         }
     }
 
@@ -1053,7 +1053,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         guard let data = try? JSONSerialization.data(withJSONObject: config),
               let json = String(data: data, encoding: .utf8) else { return }
         controller.addUserScript(WKUserScript(
-            source: "window.__fumihaConfig = \(json);\n" + EpubSweepScriptKt.EPUB_SWEEP_JS + Self.bootstrapScript,
+            source: "window.__fumihaConfig = \(json);\n" + EpubSweepScriptKt.EPUB_SWEEP_JS + EpubFrameScriptKt.EPUB_FRAME_JS + Self.bootstrapScript,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))
@@ -1135,7 +1135,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 CSS.highlights.delete('fumiha-' + key);
             }
             if (!speechOnly) window.__fumihaMarkRanges = [];
-            if (!rows.length) { if (line) sweep.quiet(); return; }
+            // Frames are no highlight of the browser's: they are laid over the words, in the highlights' full colours.
+            const framed = [], frames = window.__fumihaFrames;
+            if (!rows.length) { if (line) sweep.quiet(); else if (!speechOnly && frames) frames.set(framed); return; }
             let lined = false;
             const nodes = [];
             const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -1184,6 +1186,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 const range = document.createRange();
                 range.setStart(a.node, start - a.start);
                 range.setEnd(b.node, end - b.start);
+                if (style.startsWith('box-')) {
+                    framed.push({id: id, range: range, color: ['#D4A017', '#2E5E8E', '#3D7051', '#B5527A'][+style.slice(4)]});
+                    if (id) window.__fumihaMarkRanges.push({id: id, range: range});
+                    continue;
+                }
                 const key = 'fumiha-' + style;
                 if (!line && !CSS.highlights.has(key)) CSS.highlights.set(key, new Highlight());
                 if (line) lined = true;
@@ -1201,6 +1208,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 if (line) sweep.line(range, flows);
             }
             if (line && !lined) sweep.quiet();
+            if (!speechOnly && frames) {
+                if (sweep && made && framed.some(frame => frame.id === made)) sweep.boxes(made, sweepMs);
+                frames.set(framed);
+            }
             """, arguments: ["rows": rows, "speechOnly": speechOnly, "made": made ?? "", "flows": flows,
                              "sweepMs": Int(EpubSweepScriptKt.MARK_SWEEP_MS)], in: nil, in: .page, completionHandler: nil)
     }
@@ -1780,6 +1791,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
         function layout() {
             if (!document.body) return false;
+            var frames = window.__fumihaFrames;
+            if (frames) frames.clear();
             rtl = getComputedStyle(root).direction === 'rtl';
             evenLines();
             snapHeight();
@@ -1796,6 +1809,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             var rect = anchor && anchor !== 'end' ? rectOf(anchor) : null;
             // A place kept in other type or on another device lies on the screen it falls in, not the nearest.
             place(anchor === 'end' ? pages - 1 : rect ? pageOf(rect) : wanted >= 0 ? wanted : start > 0 ? Math.floor(start * pages + 0.01) : page);
+            if (frames) frames.place();
             report();
             return true;
         }

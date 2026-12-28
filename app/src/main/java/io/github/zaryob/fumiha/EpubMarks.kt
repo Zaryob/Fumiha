@@ -51,6 +51,31 @@ internal class EpubWavyStyle() : org.readium.r2.navigator.Decoration.Style {
 }
 
 /**
+ * A frame round the words of each line. It stands a little out from them, and is drawn as a shadow of
+ * full strength inside its box: in night colours the EPUB engine gives every border the colour of the words.
+ */
+internal class EpubBoxStyle(val tint: Int) : org.readium.r2.navigator.Decoration.Style {
+    override fun describeContents() = 0
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = dest.writeInt(tint)
+    override fun equals(other: Any?) = other is EpubBoxStyle && other.tint == tint
+    override fun hashCode() = tint
+
+    companion object {
+        @JvmField val CREATOR = object : android.os.Parcelable.Creator<EpubBoxStyle> {
+            override fun createFromParcel(source: android.os.Parcel) = EpubBoxStyle(source.readInt())
+            override fun newArray(size: Int) = arrayOfNulls<EpubBoxStyle>(size)
+        }
+
+        fun element(tint: Int): String =
+            "<div class=\"fumiha-box\" style=\"--fumiha-frame:#%06X\"></div>".format(tint and 0xFFFFFF)
+
+        const val STYLESHEET = ".fumiha-box{box-sizing:border-box;}" +
+            ".fumiha-box::before{content:\"\";position:absolute;top:0;bottom:0;left:-2px;right:-2px;" +
+            "box-shadow:inset 0 0 0 2px var(--fumiha-frame);}"
+    }
+}
+
+/**
  * A highlight in an EPUB, drawn as the reader's marker is on a book page: a solid tint multiplied
  * onto the text, line box by line box. The EPUB engine's own highlight pads each box, rounds its corners
  * and lays a third-strength tint, so neighbouring boxes overlapped into darker seams and the
@@ -122,6 +147,7 @@ private const val EPUB_NIGHT = ":root[style*='readium-night-on']"
 internal fun ReaderAnnotation.epubStyle(color: Boolean, night: Boolean = false): org.readium.r2.navigator.Decoration.Style = when (style) {
     "strike" -> EpubStrikeStyle()
     "wavy" -> EpubWavyStyle()
+    "box" -> EpubBoxStyle(io.github.zaryob.fumiha.core.ui.boxMarkColour(colorIndex, color, night).toArgb())
     "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
     else -> EpubHighlightStyle(
         // On a night page the stylesheet darkens what is laid here, so the grey is made lighter by as much.
@@ -145,6 +171,8 @@ internal fun EpubNavigatorFragment.Configuration.drawOwnMarks() {
         boxes, wrap, { it.named(EpubStrikeStyle.ELEMENT) }, EpubStrikeStyle.STYLESHEET))
     decorationTemplates.set(EpubWavyStyle::class, HtmlDecorationTemplate(
         boxes, wrap, { it.named(EpubWavyStyle.ELEMENT) }, EpubWavyStyle.STYLESHEET))
+    decorationTemplates.set(EpubBoxStyle::class, HtmlDecorationTemplate(
+        boxes, wrap, { it.named(EpubBoxStyle.element((it.style as? EpubBoxStyle)?.tint ?: 0)) }, EpubBoxStyle.STYLESHEET))
     decorationTemplates.set(EpubHighlightStyle::class, HtmlDecorationTemplate(
         boxes, wrap, { it.named(EpubHighlightStyle.element(it)) }, EpubHighlightStyle.STYLESHEET))
     decorationTemplates.set(EpubLitStyle::class, HtmlDecorationTemplate(

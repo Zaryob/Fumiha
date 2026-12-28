@@ -6558,6 +6558,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             case "strike": .strikeOut
             case "underline": .underline
             case "wavy": .ink
+            case "box": .square
             default: .highlight
             }
             let color = colors.indices.contains(Int(row.colorIndex)) ? colors[Int(row.colorIndex)] : colors[0]
@@ -6568,7 +6569,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             // Joined here too, so a mark saved word by word is drawn as one. Its note shows once.
             for (index, bounds) in PDFTextTarget.joinedByLine(pieces).enumerated() {
                 let mark = PDFAnnotation(bounds: bounds, forType: kind, withProperties: nil)
-                mark.color = kind == .highlight ? color : .black
+                mark.color = kind == .highlight ? color : kind == .square ? color.withAlphaComponent(1) : .black
+                if kind == .square {
+                    // A frame's line is drawn inside its bounds, no thicker than small print can bear.
+                    let border = PDFBorder()
+                    border.lineWidth = min(1.5, max(0.5, bounds.height * 0.1))
+                    mark.border = border
+                }
                 if kind == .ink {
                     // PDFKit has no squiggly subtype. Its ink paths are local to the annotation box.
                     let path = UIBezierPath()
@@ -6842,7 +6849,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !quote.isEmpty else { return true }
             let existingId = state.s(path: "r.tool.id", default: "")
             let style = command == "saveMark" ? "highlight" : (payload.isEmpty ? "highlight" : payload)
-            let colorIndex = style == "highlight" && state.color ? state.i(path: "r.hlc", default: 0) : -1
+            let colorIndex = ReadingRecordsKt.markHasColour(style: style) && state.color ? state.i(path: "r.hlc", default: 0) : -1
             let page = pdfSelection.map { Int32($0.page) } ?? state.i(path: "r.page", default: 1)
             let chapter = state.document.chapters.last(where: { $0.page <= page })?.title ?? ""
             var record: CatalogAnnotationRecord
@@ -6874,7 +6881,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.tool.note": row.note,
                 "r.tool.ink": row.ink,
                 "r.tool.undo": [Any](),
-                "r.tool.color": row.style == "highlight" ? row.colorIndex : -1,
+                "r.tool.color": ReadingRecordsKt.markHasColour(style: row.style) ? row.colorIndex : -1,
+                "r.tool.style": row.style,
                 "r.menu": false,
             ]))
             return true

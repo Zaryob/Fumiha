@@ -123,5 +123,6 @@
 "p. %lld" = "p. %lld";
 "%lld strokes" = "%lld画";
 "Underlined" = "下線";
+"Frame" = "枠囲み";
 "Highlight" = "ハイライト";
 "%@ cannot be translated on this device." = "%@はこの端末では翻訳できません。";

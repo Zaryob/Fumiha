@@ -21,7 +21,7 @@ internal data class SelectionGeometry(
     val grips: Boolean = true,
 )
 
-internal val ANNOTATION_STYLES = listOf("underline", "highlight", "strike", "wavy")
+internal val ANNOTATION_STYLES = listOf("underline", "highlight", "strike", "wavy", "box")
 
 internal data class ReaderAnnotation(
     val id: String,

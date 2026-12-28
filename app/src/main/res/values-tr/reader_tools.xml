@@ -156,6 +156,7 @@
     <string name="tools_search_bookmark">Yer imi · sayfa %1$d</string>
     <string name="tools_sel_strike">Üstünü çiz</string>
     <string name="tools_sel_wavy">Dalgalı çizgi</string>
+    <string name="tools_sel_box">Çerçeve</string>
     <string name="tools_sel_note">Not yaz</string>
     <string name="tools_sel_remove">İşareti sil</string>
     <string name="tools_sel_save_note">Notla vurgula</string>

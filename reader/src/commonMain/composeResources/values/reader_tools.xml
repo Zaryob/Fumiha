@@ -147,6 +147,7 @@
     <string name="tools_underline">Underline</string>
     <string name="tools_sel_strike">Strike through</string>
     <string name="tools_sel_wavy">Wavy line</string>
+    <string name="tools_sel_box">Frame</string>
     <string name="tools_sel_yellow">Yellow</string>
     <string name="tools_sel_blue">Blue</string>
     <string name="tools_sel_green">Green</string>

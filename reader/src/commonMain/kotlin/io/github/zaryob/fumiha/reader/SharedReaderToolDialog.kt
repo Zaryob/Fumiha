@@ -162,6 +162,7 @@ import io.github.zaryob.fumiha.reader.resources.tools_sel_note
 import io.github.zaryob.fumiha.reader.resources.tools_sel_pink
 import io.github.zaryob.fumiha.reader.resources.tools_sel_remove
 import io.github.zaryob.fumiha.reader.resources.tools_sel_save_note
+import io.github.zaryob.fumiha.reader.resources.tools_sel_box
 import io.github.zaryob.fumiha.reader.resources.tools_sel_strike
 import io.github.zaryob.fumiha.reader.resources.tools_sel_wavy
 import io.github.zaryob.fumiha.reader.resources.tools_sel_yellow
@@ -750,6 +751,7 @@ fun SharedSelectionMenu(
                 "underline" to Res.string.tools_underline,
                 "strike" to Res.string.tools_sel_strike,
                 "wavy" to Res.string.tools_sel_wavy,
+                "box" to Res.string.tools_sel_box,
             ).forEachIndexed { index, (style, labelRes) ->
                 if (index > 0) SharedStripDivider()
                 SharedMarkCell(style, stringResource(labelRes), swatch, Modifier.weight(1f)) {
@@ -854,21 +856,22 @@ private fun SharedStripDivider() {
 }
 
 @Composable
-private fun SharedMarkCell(style: String, label: String, swatch: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun SharedMarkCell(style: String, label: String, swatch: Color, modifier: Modifier, tight: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier
             .fillMaxHeight()
             .testTag("selection-style-$style")
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp),
+            // Five of them share a phone's width.
+            .padding(horizontal = if (tight) 2.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             modifier = Modifier.sharedMarkSample(style, swatch),
             color = Ink,
-            fontSize = 14.sp,
+            fontSize = if (tight) 13.sp else 14.sp,
             fontWeight = FontWeight.Medium,
             lineHeight = 16.sp,
             maxLines = 2,
@@ -914,7 +917,7 @@ private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) 
                     }
                     .clickable(role = Role.Button) {
                         dispatch("set:r.hlc:$index")
-                        dispatch("markSelection:highlight")
+                        dispatch(state.colourMark())
                     },
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
@@ -972,6 +975,10 @@ private fun SharedStripCell(
     }
 }
 
+/** What a touch on a colour does once it is chosen: words are highlighted in it, and a frame stays a frame. */
+internal fun UiState.colourMark(): String =
+    if (s("r.tool.mode") == "annotation" && s("r.tool.style") == "box") "markSelection:box" else "markSelection:highlight"
+
 private fun Modifier.sharedMarkSample(style: String, swatch: Color): Modifier = drawWithContent {
     val stroke = 1.5.dp.toPx()
     when (style) {
@@ -1005,6 +1012,12 @@ private fun Modifier.sharedMarkSample(style: String, swatch: Color): Modifier = 
                 }
             }
             drawPath(path, Ink, style = Stroke(1.3.dp.toPx()))
+        }
+        "box" -> {
+            drawContent()
+            val beside = 5.dp.toPx()
+            val over = 2.5.dp.toPx()
+            drawRect(Ink, Offset(-beside, -over), Size(size.width + beside * 2, size.height + over * 2), style = Stroke(stroke))
         }
         else -> drawContent()
     }
@@ -1224,9 +1237,10 @@ private fun PhoneSelectionSheet(
                 "underline" to Res.string.tools_underline,
                 "strike" to Res.string.tools_sel_strike,
                 "wavy" to Res.string.reader_sel_wavy_short,
+                "box" to Res.string.tools_sel_box,
             ).forEachIndexed { index, (style, labelRes) ->
                 if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(rule))
-                SharedMarkCell(style, stringResource(labelRes), swatch, Modifier.weight(1f)) { dispatch("markSelection:$style") }
+                SharedMarkCell(style, stringResource(labelRes), swatch, Modifier.weight(1f), tight = true) { dispatch("markSelection:$style") }
             }
         } }
         val colours = @Composable { place: Modifier ->
@@ -1246,7 +1260,7 @@ private fun PhoneSelectionSheet(
                             .semantics { contentDescription = label; if (active) selected = true }
                             .clickable(role = Role.Button) {
                                 dispatch("set:r.hlc:$index")
-                                dispatch("markSelection:highlight")
+                                dispatch(state.colourMark())
                             },
                     )
                 }

@@ -63,6 +63,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.boxMarkColour
+import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
@@ -393,7 +395,7 @@ private fun PhoneNoteRow(state: UiState, entry: Entry, choosing: Boolean) {
             contentAlignment = Alignment.Center,
         ) { if (entry.selected) Icon("done", Modifier.size(18.dp), Paper) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(words, color = Ink, fontSize = 16.sp, lineHeight = 23.sp, fontFamily = BookWords, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(words, if (entry.noteType == "box") Modifier.border(1.5.dp, boxMarkColour(entry.colorIndex, state.color, currentLook.dark)).padding(horizontal = 5.dp, vertical = 2.dp) else Modifier, color = Ink, fontSize = 16.sp, lineHeight = 23.sp, fontFamily = BookWords, maxLines = 4, overflow = TextOverflow.Ellipsis)
             if (entry.note.isNotEmpty()) Text(entry.note, color = Ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                 fontFamily = UiFont, maxLines = 3, overflow = TextOverflow.Ellipsis)
             // Where the words stand: the chapter by its own name, then the page.
@@ -606,6 +608,7 @@ private fun ColumnScope.PhoneNoteFilter(state: UiState, lists: IndexLists) {
                 "underline" to Res.string.reader_notes_filter_underline,
                 "strike" to Res.string.reader_notes_filter_strike,
                 "wavy" to Res.string.reader_notes_filter_wavy,
+                "box" to Res.string.reader_notes_filter_box,
                 "note" to Res.string.reader_notes_filter_note,
                 "ink" to Res.string.reader_notes_filter_ink,
             ).forEach { (kind, name) ->

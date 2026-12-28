@@ -9,6 +9,14 @@ import org.junit.Test
 
 class MadeMarkTest {
     @Test
+    fun aFrameInABookIsNamedAndKeepsItsColour() {
+        assertEquals(
+            "<div data-fumiha-mark=\"a-1\" class=\"fumiha-box\" style=\"--fumiha-frame:#2E5E8E\"></div>",
+            nameEpubMark(EpubBoxStyle.element(0xFF2E5E8E.toInt()), "a-1"),
+        )
+    }
+
+    @Test
     fun `the boxes of a mark carry its name and keep their look`() {
         assertEquals(
             "<div data-fumiha-mark=\"a-1\" class=\"fumiha-strike\"></div>",
