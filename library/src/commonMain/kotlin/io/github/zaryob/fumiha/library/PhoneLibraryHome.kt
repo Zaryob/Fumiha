@@ -27,7 +27,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +111,28 @@ private object ShelfPlaces {
     private val places = mutableMapOf<String, LazyListState>()
     fun of(list: String): LazyListState = places.getOrPut(list) { LazyListState() }
     fun toTop() = listOf("all", "only", "list").forEach { places[it]?.requestScrollToItem(0) }
+
+    /** The book being read when the library last had it on the screen. */
+    var reading: Int? = null
+}
+
+/**
+ * Whether the list goes to its head, where the book being read stands. It does when that book is
+ * [now] another than it [was] when the library was last on the screen: the book just closed would be
+ * out of sight above. Otherwise the list stays at row [index], [offset] into it, unless it lies at
+ * its head as good as anyway.
+ */
+internal fun toHead(was: Int?, now: Int?, index: Int, offset: Int): Boolean =
+    now != null && (now != was || index <= 1 && offset == 0)
+
+private fun LazyListState.toHead(was: Int?, now: Int?) = toHead(was, now, firstVisibleItemIndex, firstVisibleItemScrollOffset)
+
+/** Remembers [now] as the book being read that the library shows, for when it is next on the screen. */
+@Composable
+internal fun RememberReading(state: UiState, now: Int?) {
+    // A book being opened is the one read last at once, while the library may still lie under its cover.
+    val here = state.s("screen") == "library"
+    SideEffect { if (here && now != null) ShelfPlaces.reading = now }
 }
 
 /** Takes the library's own list back to the book being read. */
@@ -234,12 +258,19 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = coversAcross(maxWidth.value)
                 val shelfList = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list")
+                // Settled before the list is laid out, so that its first frame is already in its place.
+                val back = now != null && state.s("screen") == "library"
+                remember(back, shelfList) {
+                    if (back && Snapshot.withoutReadObservation { shelfList.toHead(ShelfPlaces.reading, now?.id) }) shelfList.requestScrollToItem(0)
+                }
+                RememberReading(state, now?.id)
                 // The book being read comes in above the row that was first, and a list holds on to the
                 // row it shows: at its head the list goes up to the book, or it would stay out of sight.
                 LaunchedEffect(now?.id) {
                     if (now == null) return@LaunchedEffect
                     withFrameNanos { }
-                    if (shelfList.firstVisibleItemIndex <= 1 && shelfList.firstVisibleItemScrollOffset == 0) shelfList.scrollToItem(0)
+                    // On a page that stays on the screen nobody is moved from the row being looked at.
+                    if (shelfList.toHead(was = now.id, now = now.id)) shelfList.scrollToItem(0)
                 }
                 Shelf(state, shown, if (covers) across else 1, { if (covers) PhoneCoverCell(it, state.color, Modifier) else PhoneBookRow(it, state.color) }) {
                     LazyColumn(Modifier.fillMaxSize(), state = shelfList, contentPadding = PaddingValues(bottom = 16.dp)) {

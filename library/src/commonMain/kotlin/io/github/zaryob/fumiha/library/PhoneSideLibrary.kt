@@ -136,6 +136,7 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
     val strip = state.stripBooks()
     val place = rememberStripPlace(strip)
     val now = strip.firstOrNull()
+    RememberReading(state, now?.id)
     val shown = if (now == null || !shelf.covers) shelf.books else shelf.books.filter { it.id != now.id }
     MirroredRow(Modifier.fillMaxSize()) {
         if (now != null) Column(Modifier.width(250.dp).fillMaxHeight()) {

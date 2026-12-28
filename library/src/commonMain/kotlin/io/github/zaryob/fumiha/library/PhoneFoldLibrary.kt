@@ -69,6 +69,7 @@ internal fun PhoneFoldLibrary(state: UiState, supportedFormats: String, part: @C
     val open = state.openBooks()
     val strip = state.stripBooks()
     val place = rememberStripPlace(strip)
+    RememberReading(state, strip.firstOrNull()?.id)
     FoldHalves(
         Modifier.fillMaxSize(),
         first = {
