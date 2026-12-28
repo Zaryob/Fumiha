@@ -57,6 +57,7 @@ import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.state.notebookCover
 import io.github.zaryob.fumiha.state.notebookOfBook
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
+import io.github.zaryob.fumiha.core.ui.notebookCoverPlace
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
@@ -479,7 +480,7 @@ private fun BookInfoSheet(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
-                NotebookCoverArt("", cover.pattern, cover.color, Modifier.width(42.dp).height(56.dp))
+                NotebookCoverArt("", cover.pattern, cover.color, Modifier.width(42.dp).height(56.dp).notebookCoverPlace(notebook.id))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LibraryText(stringResource(Res.string.lib_book_notebook), size = 13, color = Ink, maxLines = 1)
                     LibraryText(notebook.title, size = 17, bold = true, serif = true, maxLines = 1)

@@ -132,6 +132,7 @@ import io.github.zaryob.fumiha.state.notebookCover
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
 import io.github.zaryob.fumiha.core.ui.MessageTimeout
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
+import io.github.zaryob.fumiha.core.ui.notebookCoverPlace
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
@@ -164,8 +165,8 @@ fun PrototypeLibrary(
 ) {
     WatchEmptyLibrary(state)
     CompositionLocalProvider(LocalCloth provides libraryMarks(state)) {
-    // A notebook is written on, and no book opens from its page: its drawing is not kept.
-    Box(if (state.s("screen") == "notes") modifier else modifier.keptForOpening()) {
+    val touched = modifier.endsNotebookMotion()
+    Box(if (state.notebookSpot().notebook != null) touched.keptForClosing() else touched.keptForOpening()) {
     MessageTimeout(state.s("msg"))
     MessageTimeout(state.s("dictionaryImportStatus"), "dictionaryMessageOver")
     FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
@@ -873,7 +874,8 @@ private fun HeroNotebookCard(notebook: StudyNotebookView, modifier: Modifier, co
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NotebookCoverArt(if (compact) "" else notebook.title, cover.pattern, cover.color, Modifier.height(height).width(height / NOTEBOOK_COVER_RATIO))
+        NotebookCoverArt(if (compact) "" else notebook.title, cover.pattern, cover.color,
+            Modifier.height(height).width(height / NOTEBOOK_COVER_RATIO).notebookCoverPlace(notebook.id, ground = cloth.color))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             LibraryText(stringResource(Res.string.lib_home_last_notebook), size = 13, color = words, maxLines = 1)
             LibraryText(notebook.title, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = words)

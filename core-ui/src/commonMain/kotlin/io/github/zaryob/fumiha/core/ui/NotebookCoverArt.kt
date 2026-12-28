@@ -39,15 +39,19 @@ private const val BINDING = 0.13f
 /** How round the outer corners of a phone's cover are, as a share of its width. */
 private const val ROUND = 0.05f
 
+/** How far a band that comes off goes towards the cover's edge and past it, as a share of the cover's width. */
+private const val BAND_AWAY = 0.34f
+
 /**
  * A notebook closed: cloth in [color] printed with [pattern], sewn along the spine in four
  * stitches, with the [title] on a paper slip. Flat fills and full lines only, so it comes out on
  * E Ink as drawn. The caller gives the size, at [NOTEBOOK_COVER_RATIO]. [soft] is the cover of a
  * phone's own shelf, and every cover on a tablet: round at its outer corners, with short
- * stitches and a slip without a frame.
+ * stitches and a slip without a frame. A cover being opened has its elastic band [bandOff], from 0
+ * in its place to 1 when it is gone past the edge, and casts no shadow of its own.
  */
 @Composable
-fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Modifier = Modifier, soft: Boolean = false) {
+fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Modifier = Modifier, soft: Boolean = false, bandOff: (() -> Float)? = null) {
     // On a phone and a tablet the cover is bound in the cloth of its colour's name, has a
     // darker spine and an elastic band, and casts a shadow instead of standing in a frame.
     val bound = notebookCloth(color)
@@ -55,7 +59,7 @@ fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Mo
     val thread = if (bound != null) bound.words else if (cloth.luminance() > 0.5f) Ink else Paper
     val round = bound != null && (soft || tabletLayout())
     BoxWithConstraints(
-        modifier.then(if (round) Modifier.coverDepth(ROUND).clip(RoundedCornerShape(topEndPercent = 5, bottomEndPercent = 5)).background(cloth) else if (bound == null) Modifier.background(cloth).border(1.5.dp, Ink) else Modifier.coverDepth().background(cloth))
+        modifier.then(if (round) (if (bandOff == null) Modifier.coverDepth(ROUND) else Modifier).clip(RoundedCornerShape(topEndPercent = 5, bottomEndPercent = 5)).background(cloth) else if (bound == null) Modifier.background(cloth).border(1.5.dp, Ink) else (if (bandOff == null) Modifier.coverDepth() else Modifier).background(cloth))
             .clipToBounds().clearAndSetSemantics { },
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -67,7 +71,8 @@ fun NotebookCoverArt(title: String, pattern: String, color: String, modifier: Mo
             }
             if (bound != null) {
                 drawRect(bound.deep, size = Size(spine, size.height))
-                drawRect(bound.deep, Offset(size.width * 0.91f, 0f), Size(size.width * 0.045f, size.height))
+                val off = bandOff?.invoke() ?: 0f
+                drawRect(bound.deep, Offset(size.width * (0.91f + BAND_AWAY * Motion.Exit.transform(off)), 0f), Size(size.width * 0.045f, size.height), alpha = 1f - off)
             }
             if (round) {
                 val stitch = Size(size.width * 0.05f, 2.dp.toPx().coerceAtMost(size.height * 0.02f).coerceAtLeast(1.dp.toPx()))

@@ -35,6 +35,7 @@ import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.core.ui.notebookCoverPlace
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
@@ -113,7 +114,7 @@ private fun PhoneSideNotebook(host: NotebookHost, state: UiState, notebook: Stud
             interactionSource = null, indication = null, role = Role.Button, onLongClickLabel = actionsLabel, onLongClick = openMenu,
         ) { dispatch("noteOpen:${notebook.id}") },
     ) {
-        NotebookFace(host, state, notebook, preview, Modifier.size(SIDE_COVER, SIDE_COVER * NOTEBOOK_COVER_RATIO), soft = true)
+        NotebookFace(host, state, notebook, preview, Modifier.size(SIDE_COVER, SIDE_COVER * NOTEBOOK_COVER_RATIO).notebookCoverPlace(notebook.id), soft = true)
         Text(notebook.title, Modifier.padding(top = 8.dp), color = Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
             fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {

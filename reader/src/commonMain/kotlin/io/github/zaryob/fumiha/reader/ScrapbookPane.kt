@@ -135,6 +135,7 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
+import io.github.zaryob.fumiha.core.ui.NotebookCovers
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
@@ -234,6 +235,8 @@ private fun NotebookPane(
         return
     }
     val book = host.scrapbook
+    // The cover this notebook opens from stays shut until its page can be seen.
+    LaunchedEffect(book.notebookId, book.loaded) { if (book.loaded) NotebookCovers.pagesReady += book.notebookId }
     val notebooks = state.studyNotebooks()
     val active = notebooks.firstOrNull { it.id == book.notebookId } ?: notebooks.firstOrNull { it.id == state.s("notes.active") }
     var choosing by remember { mutableStateOf(false) }

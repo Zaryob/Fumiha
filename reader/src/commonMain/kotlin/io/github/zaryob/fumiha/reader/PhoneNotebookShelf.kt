@@ -47,6 +47,7 @@ import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.core.ui.notebookCoverPlace
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.TitleFont
@@ -186,7 +187,7 @@ private fun PhoneNotebookOnShelf(
             interactionSource = null, indication = null, role = Role.Button, onLongClickLabel = actionsLabel, onLongClick = openMenu,
         ) { dispatch("noteOpen:${notebook.id}") },
     ) {
-        NotebookFace(host, state, notebook, preview, Modifier.width(cover).height(cover * NOTEBOOK_COVER_RATIO), soft = true)
+        NotebookFace(host, state, notebook, preview, Modifier.width(cover).height(cover * NOTEBOOK_COVER_RATIO).notebookCoverPlace(notebook.id), soft = true)
         Text(notebook.title, Modifier.padding(top = 7.dp), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
             fontFamily = UiFont, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

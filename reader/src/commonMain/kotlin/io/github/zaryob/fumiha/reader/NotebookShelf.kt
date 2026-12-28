@@ -76,6 +76,7 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.core.ui.notebookCoverPlace
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.core.ui.NotebookCoverBlank
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -196,7 +197,7 @@ private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier,
                                         // The place keeps its full height, so the words under it stand level with the frame of a new notebook.
                                         Box(Modifier.fillMaxWidth().height(cover), contentAlignment = Alignment.TopStart) {
                                             Box(Modifier.width(drawnCover(coverWidth)).height(drawnCover(cover)).chosenFrame(chosen, 4.dp)) {
-                                                NotebookFace(host, state, notebook, preview, Modifier.fillMaxSize())
+                                                NotebookFace(host, state, notebook, preview, Modifier.fillMaxSize().notebookCoverPlace(notebook.id))
                                             }
                                         }
                                         Box(Modifier.fillMaxWidth().height(caption)) {

@@ -63,6 +63,7 @@ import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
+import io.github.zaryob.fumiha.core.ui.notebookCoverPlace
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.action
@@ -410,7 +411,7 @@ internal fun PhoneNotebookRow(notebook: StudyNotebookView, what: String, tag: St
 @Composable
 internal fun PhoneNotebookCover(notebook: StudyNotebookView, width: Int, height: Int) {
     val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
-    NotebookCoverArt("", cover.pattern, cover.color, Modifier.size(width.dp, height.dp))
+    NotebookCoverArt("", cover.pattern, cover.color, Modifier.size(width.dp, height.dp).notebookCoverPlace(notebook.id))
 }
 
 /** What the filter leaves and how many books that is, with the way back to all of them. */

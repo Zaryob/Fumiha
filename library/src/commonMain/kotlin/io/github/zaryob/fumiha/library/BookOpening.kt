@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import io.github.zaryob.fumiha.engine.BookFormat
@@ -70,7 +73,7 @@ object BookOpening {
     internal val pictures = HashMap<Int, ImageBitmap>()
 
     /** The library as it was last drawn, seen around the cover while it grows. */
-    internal var shelf: ShelfPicture? = null
+    internal val shelf = KeptPicture { opening != null || NotebookOpening.flight?.opens == true }
 
     internal var opening by mutableStateOf<Opening?>(null)
 
@@ -137,10 +140,7 @@ object BookOpening {
 
     internal fun end() {
         opening = null
-        shelf?.takeIf { it.left }?.let {
-            it.release()
-            shelf = null
-        }
+        shelf.letGo()
     }
 
     /** The reader has laid out and drawn the first page of the book with [id]: the cover may go. */
@@ -190,17 +190,18 @@ private val EYE = 2400.dp
 private const val CAMERA_UNIT = 72f
 
 /** A cover from a row of a list is laid out no narrower than this, so its words are fit to be seen large. */
-private val LEAST_COVER = 120.dp
+internal val LEAST_COVER = 120.dp
 
 /** The library's room around a cover that its shadow reaches. */
 private val COVER_SHADOW = 16.dp
 
 /**
  * Whether the cover may begin to turn: [flown] ms after it left its place and [sinceTap] ms after the
- * touch. It waits, shut, for the page under it, but never longer than [PAGE_WAIT_MS] after the touch.
+ * touch. It turns no sooner than [from] and waits, shut, for the page under it, but never longer than
+ * [PAGE_WAIT_MS] after the touch.
  */
-internal fun coverMayTurn(flown: Long, sinceTap: Long, pageReady: Boolean): Boolean =
-    flown >= TURN_FROM_MS && (pageReady || sinceTap >= PAGE_WAIT_MS)
+internal fun coverMayTurn(flown: Long, sinceTap: Long, pageReady: Boolean, from: Int = TURN_FROM_MS): Boolean =
+    flown >= from && (pageReady || sinceTap >= PAGE_WAIT_MS)
 
 /** Where an opening book is at one moment, in the window's own measures. */
 internal class CoverFlight(
@@ -242,45 +243,69 @@ internal fun coverFlight(from: Rect, window: Size, grown: Float, turning: Float,
     )
 }
 
-/** The library as it was last drawn, which outlives it while a book opens over it. */
+/** A screen as it was last drawn, which outlives it while a cover opens over it or closes on it. */
 internal class ShelfPicture(private val graphics: GraphicsContext) {
     val layer: GraphicsLayer = graphics.createGraphicsLayer()
     var at = Offset.Zero
     var drawn = false
-    /** The library has left the screen. */
+    /** What it is a picture of has left the screen. */
     var left = false
 
     fun release() = graphics.releaseGraphicsLayer(layer)
 }
 
+/** The one [ShelfPicture] of its kind, let go once its screen has left, unless a cover that moves still has it [wanted]. */
+internal class KeptPicture(private val wanted: () -> Boolean) {
+    private var picture: ShelfPicture? = null
+
+    /** The picture, where there is one fit to be drawn. */
+    val drawn: ShelfPicture? get() = picture?.takeIf { it.drawn && !it.layer.isReleased }
+
+    fun take(next: ShelfPicture) {
+        picture?.takeIf { it.left && it !== next }?.release()
+        picture = next
+    }
+
+    fun leave(gone: ShelfPicture) {
+        gone.left = true
+        if (picture !== gone) gone.release() else letGo()
+    }
+
+    fun letGo() {
+        if (wanted()) return
+        picture?.takeIf { it.left }?.let {
+            it.release()
+            picture = null
+        }
+    }
+}
+
 /** Keeps the library's last drawing for a cover to grow over. Where nothing moves there is nothing to keep. */
 @Composable
-internal fun Modifier.keptForOpening(): Modifier {
+internal fun Modifier.keptForOpening(): Modifier = keptIn(BookOpening.shelf)
+
+/** Keeps in [slot] what this last drew; while [busy] it is drawn straight to the screen and the picture waits. */
+@Composable
+internal fun Modifier.keptIn(slot: KeptPicture, busy: () -> Boolean = { false }): Modifier {
     if (!LocalMotion.current) return this
     val graphics = LocalGraphicsContext.current
     val picture = remember(graphics) { ShelfPicture(graphics) }
     DisposableEffect(picture) {
-        BookOpening.shelf?.takeIf { it.left }?.release()
-        BookOpening.shelf = picture
-        onDispose {
-            picture.left = true
-            if (BookOpening.shelf !== picture) picture.release()
-            else if (BookOpening.opening == null) {
-                picture.release()
-                BookOpening.shelf = null
-            }
-        }
+        slot.take(picture)
+        onDispose { slot.leave(picture) }
     }
     return onGloballyPositioned { picture.at = it.positionInWindow() }.drawWithContent {
+        if (busy()) return@drawWithContent drawContent()
         picture.layer.record { this@drawWithContent.drawContent() }
         picture.drawn = true
         drawLayer(picture.layer)
     }
 }
 
-/** Plays the opening of a book over [state]'s screen. */
+/** Plays the opening of a book, and that of a notebook and its closing, over [state]'s screen. */
 @Composable
 fun BookOpeningOverlay(state: UiState) {
+    NotebookOpeningOverlay(state)
     val opening = BookOpening.opening ?: return
     if (!LocalMotion.current) {
         BookOpening.end()
@@ -318,31 +343,13 @@ fun BookOpeningOverlay(state: UiState) {
         BookOpening.end()
     }
     if (window.width <= 0 || window.height <= 0) return
-    val density = LocalDensity.current
     val whole = window.toSize()
     fun flight() = coverFlight(opening.from, whole, grown.value, turning.value, leftHalf.value)
     val paper = opening.ground ?: Paper
-    // Laid over the whole window and in its measures: bars that come or go as the book takes the screen
-    // move what is under this, and must not move the cover.
-    Box(
-        Modifier.layout { measurable, constraints ->
-            val all = measurable.measure(Constraints.fixed(window.width, window.height))
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                val here = coordinates?.positionInWindow() ?: Offset.Zero
-                all.place(-here.x.roundToInt(), -here.y.roundToInt())
-            }
-        },
-    ) {
+    OverWindow(window) {
         Canvas(Modifier.fillMaxSize()) {
             val at = flight()
-            BookOpening.shelf?.takeIf { it.drawn && !it.layer.isReleased }?.let { shelf ->
-                clipRect(at.page.left, at.page.top, at.page.right, at.page.bottom, ClipOp.Difference) {
-                    translate(shelf.at.x, shelf.at.y) { drawLayer(shelf.layer) }
-                    // The cover has left its place on the shelf.
-                    val shadow = COVER_SHADOW.toPx()
-                    drawRect(paper, opening.from.topLeft, Size(opening.from.width + shadow, opening.from.height + shadow))
-                }
-            }
+            drawShelfAround(at.page, opening.from, paper)
             // The shade the cover throws on the page, drawn in to the hinge as it opens.
             val shut = 1f - at.turned
             val reach = at.cover.width * (0.2f + 0.7f * shut)
@@ -355,30 +362,10 @@ fun BookOpeningOverlay(state: UiState) {
                 at.cover.topLeft, at.cover.size,
             )
         }
-        // Each side of the cover is laid out once and only scaled, moved and turned from frame to frame:
-        // nothing is measured or loaded again, so the frames keep up with the screen.
-        @Composable
-        fun Side(size: Size, inside: Boolean, content: @Composable () -> Unit) = Box(
-            Modifier.align(Alignment.TopStart)
-                .requiredSize(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
-                .graphicsLayer {
-                    val at = flight()
-                    val hinge = if (boundRight) 1f else 0f
-                    transformOrigin = TransformOrigin(hinge, 0.5f)
-                    scaleX = at.cover.width / size.width
-                    scaleY = at.cover.height / size.height
-                    translationX = (if (boundRight) at.cover.right else at.cover.left) - size.width * hinge
-                    translationY = at.cover.center.y - size.height / 2
-                    // The free edge comes up towards the reader.
-                    rotationY = if (boundRight) at.degrees else -at.degrees
-                    cameraDistance = EYE.toPx() / CAMERA_UNIT
-                    alpha = if (inside != at.degrees > 90f) 0f else if (inside) at.lining else 1f
-                },
-        ) { content() }
         val from = opening.from
-        val laid = maxOf(from.width, with(density) { LEAST_COVER.toPx() })
-        val front = Size(laid, from.height * laid / from.width)
-        Side(front, inside = false) {
+        val front = laidCover(from)
+        val density = LocalDensity.current
+        CoverSide(front, inside = false, boundRight, ::flight) {
             CompositionLocalProvider(LocalCatalogCovers provides opening.images) {
                 BookCover(
                     opening.book, opening.color,
@@ -393,12 +380,75 @@ fun BookOpeningOverlay(state: UiState) {
                             Offset(if (boundRight) size.width - spine else 0f, 0f), Size(spine, size.height),
                         )
                     },
-                    padding = with(density) { (laid * 0.07f).toDp() }, bare = true, picture = opening.picture,
+                    padding = with(density) { (front.width * 0.07f).toDp() }, bare = true, picture = opening.picture,
                 )
             }
         }
-        Side(coverFlight(from, whole, 1f, 0f, 0f).cover.size, inside = true) {
+        CoverSide(coverFlight(from, whole, 1f, 0f, 0f).cover.size, inside = true, boundRight, ::flight) {
             Box(Modifier.fillMaxSize().printedCloth(bookCloth(opening.book.id)))
         }
     }
+}
+
+/**
+ * Laid over the whole [window] and in its measures: bars that come or go as a book takes the screen
+ * move what is under this, and must not move the cover.
+ */
+@Composable
+internal fun OverWindow(window: IntSize, content: @Composable BoxScope.() -> Unit) = Box(
+    Modifier.layout { measurable, constraints ->
+        val all = measurable.measure(Constraints.fixed(window.width, window.height))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val here = coordinates?.positionInWindow() ?: Offset.Zero
+            all.place(-here.x.roundToInt(), -here.y.roundToInt())
+        }
+    },
+    content = content,
+)
+
+/** The screen a cover left, around the [page] that opens, with [ground] where the cover stood at [from]. */
+internal fun DrawScope.drawShelfAround(page: Rect, from: Rect, ground: Color) {
+    val shelf = BookOpening.shelf.drawn ?: return
+    clipRect(page.left, page.top, page.right, page.bottom, ClipOp.Difference) {
+        translate(shelf.at.x, shelf.at.y) { drawLayer(shelf.layer) }
+        // The cover has left its place on the shelf.
+        val shadow = COVER_SHADOW.toPx()
+        drawRect(ground, from.topLeft, Size(from.width + shadow, from.height + shadow))
+    }
+}
+
+/** The size a cover that stood at [from] is laid out at before it is scaled to where it flies. */
+@Composable
+internal fun laidCover(from: Rect): Size {
+    val laid = maxOf(from.width, with(LocalDensity.current) { LEAST_COVER.toPx() })
+    return Size(laid, from.height * laid / from.width)
+}
+
+/**
+ * One side of a cover that turns, its outside or its [inside]. It is laid out once at [size] and only
+ * scaled, moved and turned from frame to frame: nothing is measured or loaded again, so the frames
+ * keep up with the screen. [shown] is how much of it can be seen as a whole.
+ */
+@Composable
+internal fun BoxScope.CoverSide(
+    size: Size, inside: Boolean, boundRight: Boolean, flight: () -> CoverFlight, shown: () -> Float = { 1f }, content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    Box(
+        Modifier.align(Alignment.TopStart)
+            .requiredSize(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
+            .graphicsLayer {
+                val at = flight()
+                val hinge = if (boundRight) 1f else 0f
+                transformOrigin = TransformOrigin(hinge, 0.5f)
+                scaleX = at.cover.width / size.width
+                scaleY = at.cover.height / size.height
+                translationX = (if (boundRight) at.cover.right else at.cover.left) - size.width * hinge
+                translationY = at.cover.center.y - size.height / 2
+                // The free edge comes up towards the reader.
+                rotationY = if (boundRight) at.degrees else -at.degrees
+                cameraDistance = EYE.toPx() / CAMERA_UNIT
+                alpha = (if (inside != at.degrees > 90f) 0f else if (inside) at.lining else 1f) * shown()
+            },
+    ) { content() }
 }
