@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.reader
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.initialCatalogState
@@ -100,5 +101,57 @@ class PageRibbonTest {
         assertNotEquals(marked.ribbonPlace(), marked.update("r.page" to 4).ribbonPlace())
         assertNotEquals(marked.ribbonPlace(), marked.update("r.part" to 2).ribbonPlace())
         assertNotEquals(marked.ribbonPlace(), marked.update("r.book" to 2).ribbonPlace())
+    }
+
+    /** A book of flowing text on the screen. */
+    private val novel = initialCatalogState().let { base ->
+        val book = DemoBook(
+            id = 3, t = "Tuz", a = "", f = "EPUB", p = 0, series = "", sn = 0, tags = emptyList(), mb = 1.0, dir = "",
+            last = 0, added = 3, pages = 9, fixed = false,
+        )
+        base.withCatalog(listOf(book), checkNotNull(base.catalog)).update("r.book" to 3, "r.epub" to true)
+    }
+
+    @Test fun aNormalAndAWideMarginKeepTheWholeRibbon() {
+        for (margin in listOf(46, 56, 66, 96, 140)) assertEquals(null, novel.update("r.f.margin" to margin).narrowMargins(3, engine = true), "$margin")
+        assertEquals(RibbonSize(24.dp, 38.dp, 14.dp), phoneRibbon(null))
+    }
+
+    @Test fun aNarrowMarginHoldsTheRibbonBesideTheText() {
+        for (margin in 24..44 step 4) {
+            val margins = checkNotNull(novel.update("r.f.margin" to margin).narrowMargins(3, engine = true))
+            val ribbon = phoneRibbon(margins)
+            assertTrue(ribbon.width >= 7.dp, "$margin")
+            assertTrue((ribbon.end + ribbon.width).value <= margins.side, "$margin")
+            assertEquals(38f / 24f, ribbon.height / ribbon.width, 0.001f)
+        }
+        // At the narrow setting it ends beside the first line, whose hanging hyphen lies lower.
+        assertTrue(phoneRibbon(RibbonMargins(24 * 20f / 56f, null)).height < 12.dp)
+    }
+
+    @Test fun theNarrowestMarginStillHasARibbon() {
+        val ribbon = phoneRibbon(RibbonMargins(8 * 20f / 56f, null))
+        assertEquals(7.dp, ribbon.width)
+        assertEquals(0.dp, ribbon.end)
+    }
+
+    @Test fun aRibbonEndsAboveTheFirstLineWhereTheTopMarginIsKnown() {
+        // Text set by the app itself keeps the whole setting at its side and 22 dp above it.
+        val text = checkNotNull(novel.update("r.f.margin" to 24, "r.f.marginTop" to 0).narrowMargins(3, engine = false))
+        assertEquals(RibbonMargins(24f, 22f), text)
+        assertTrue(phoneRibbon(text).height.value <= 22.001f)
+        assertTrue(phoneRibbon(RibbonMargins(15f, 16f)).height.value <= 16.001f)
+        assertEquals(RibbonMargins(24f, 40f), novel.update("r.f.margin" to 24, "r.f.marginTop" to 40).narrowMargins(3, engine = false))
+    }
+
+    @Test fun aPageThatIsNoFlowingTextKeepsTheWholeRibbon() {
+        val pdf = DemoBook(
+            id = 2, t = "Gelgit", a = "", f = "PDF", p = 0, series = "", sn = 0, tags = emptyList(), mb = 1.0, dir = "",
+            last = 0, added = 2, pages = 6, fixed = true,
+        )
+        val base = initialCatalogState()
+        val fixed = base.withCatalog(listOf(pdf), checkNotNull(base.catalog)).update("r.book" to 2, "r.f.margin" to 24)
+        assertEquals(null, fixed.narrowMargins(2, engine = false))
+        assertEquals(24f, fixed.update("r.pdf.layout" to "reflow").narrowMargins(2, engine = false)?.side)
     }
 }

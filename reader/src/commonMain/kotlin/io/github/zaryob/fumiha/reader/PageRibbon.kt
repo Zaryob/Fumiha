@@ -29,6 +29,8 @@ import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.drawsColour
 import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.windowAllowsTwoPages
+import io.github.zaryob.fumiha.state.PAGE_MARGIN_TOP_DEFAULT
+import io.github.zaryob.fumiha.state.PHONE_MARGIN_DEFAULT
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.pdfSpread
@@ -36,10 +38,57 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 /** How large a bookmark's ribbon is, and how far it hangs from the page's right edge. */
-internal class RibbonSize(val width: Dp, val height: Dp, val end: Dp)
+internal data class RibbonSize(val width: Dp, val height: Dp, val end: Dp)
 
 private val PhoneRibbon = RibbonSize(24.dp, 38.dp, 14.dp)
 private val TabletRibbon = RibbonSize(28.dp, 44.dp, 34.dp)
+
+/**
+ * The narrowest a ribbon gets. A narrower one is a line with no room for the notch at its foot, and
+ * the notch is what tells a ribbon from a stray mark; this wide it fits a phone's narrow margin.
+ */
+private val SmallestRibbon = 7.dp
+
+/** What stays free between a ribbon in a narrow margin and the text beside it. */
+private val RibbonGap = 0.75.dp
+
+/** The room round a flowing page's text, in dp; [top] is null where no top margin was chosen and the text starts at the edge. */
+internal data class RibbonMargins(val side: Float, val top: Float?)
+
+/** The EPUB engine's own side margin, in dp, and the setting that stands for it. */
+private const val ENGINE_SIDE = 20f
+private const val ENGINE_SIDE_SETTING = 56f
+
+/**
+ * The margins the page's text keeps where the reader has set them narrow, and null where the ribbon
+ * has its full size: at the normal and wide settings, and on a page that is no flowing text and so
+ * has no such margin. [engine] says that the page is set by the EPUB engine, whose side margin is a
+ * part of the setting; other text takes the setting as it is and never starts at the very top.
+ */
+internal fun UiState.narrowMargins(book: Int, engine: Boolean): RibbonMargins? {
+    if (books.firstOrNull { it.id == book }?.let(::flow) != true) return null
+    val setting = n("r.f.margin", PHONE_MARGIN_DEFAULT).coerceIn(8.0, 140.0).toFloat()
+    // From here on the setting is shown as the normal one.
+    if (setting >= MARGIN_PRESETS[1] - 10) return null
+    val top = n("r.f.marginTop", PAGE_MARGIN_TOP_DEFAULT).toFloat().takeIf { it > 0f }
+    return if (engine) RibbonMargins(setting * ENGINE_SIDE / ENGINE_SIDE_SETTING, top)
+    else RibbonMargins(setting, top ?: maxOf(22f, setting * 0.55f))
+}
+
+/**
+ * The ribbon of a phone's page with [margins]: as wide as the side margin holds and no longer than
+ * the top margin where there is one, in the shape it always has. It is never narrower than
+ * [SmallestRibbon]; that one is so short that it ends beside the first line.
+ */
+internal fun phoneRibbon(margins: RibbonMargins?): RibbonSize {
+    if (margins == null) return PhoneRibbon
+    val shape = PhoneRibbon.height / PhoneRibbon.width
+    val beside = margins.side.dp - RibbonGap * 2
+    val above = margins.top?.let { it.dp / shape } ?: PhoneRibbon.width
+    val width = minOf(beside, above).coerceIn(SmallestRibbon, PhoneRibbon.width)
+    val end = (margins.side.dp - RibbonGap - width).coerceIn(0.dp, PhoneRibbon.end)
+    return RibbonSize(width, width * shape, end)
+}
 
 /** How far the ribbon goes on above the page's top edge, out of sight. */
 private val RibbonHidden = 12.dp
@@ -161,7 +210,7 @@ internal fun Modifier.pageRibbon(state: UiState): Modifier {
     val flow = state.b("r.epub") && state.i("r.pdf.grid") <= 1
     val columns = state.s("r.a.cols", "auto")
     val smallest = LocalWindowLayout.current.smallestWidthDp
-    return ribbons(state, state.i("r.book"), state.ribbonPlace(), state.ribbonPages(flow)) { width, height ->
+    return ribbons(state, state.i("r.book"), state.ribbonPlace(), state.ribbonPages(flow), engine = state.b("r.epub")) { width, height ->
         !flow || flowColumnsAcross(columns, width, height, smallest, flowAutoSetsTwoColumns, flowUprightTwoColumnsMinDp)
     }
 }
@@ -172,7 +221,7 @@ internal fun Modifier.sidePageRibbon(state: UiState): Modifier {
     val page = state.i("r.compare.page", 1)
     val book = state.i("r.compare.book").takeIf { it > 0 } ?: state.i("r.book")
     val marked = page in state.ints("r.compare.bookmarks") || (state.sideSameBook() && page in state.ints("r.bms"))
-    return ribbons(state, book, listOf(book, page), RibbonPages(marked)) { _, _ -> false }
+    return ribbons(state, book, listOf(book, page), RibbonPages(marked), engine = true) { _, _ -> false }
 }
 
 /**
@@ -185,9 +234,11 @@ private fun Modifier.ribbons(
     book: Int,
     place: Any,
     pages: RibbonPages,
+    /** The EPUB engine sets the text of [book], see [narrowMargins]. */
+    engine: Boolean,
     across: (width: Float, height: Float) -> Boolean,
 ): Modifier {
-    val look = if (phoneLayout()) PhoneRibbon else TabletRibbon
+    val look = if (phoneLayout()) phoneRibbon(state.narrowMargins(book, engine)) else TabletRibbon
     val dark = state.pagePaper().luminance() < 0.3f
     val colour = ribbonColour(bookCloth(book).color, if (dark) state.pageInkColor() else Color.Black, drawsColour, dark)
     val shadow = castsShadow
@@ -223,7 +274,9 @@ private fun DrawScope.drawRibbon(at: Offset, look: RibbonSize, colour: Color, sh
     if (shadow) {
         val under = shape(2.dp.toPx())
         // A soft edge: the same shape a little wider each time, each a thin veil.
-        for (spread in 1..4) drawPath(under, RibbonShadow, style = Stroke(spread.dp.toPx() * 1.5f, join = StrokeJoin.Round))
+        // On a ribbon in a narrow margin it is as much smaller, so that it does not lie on the text.
+        val soft = (look.width / PhoneRibbon.width).coerceAtMost(1f) * 1.5f
+        for (spread in 1..4) drawPath(under, RibbonShadow, style = Stroke(spread.dp.toPx() * soft, join = StrokeJoin.Round))
     }
     drawPath(shape(0f), colour)
 }

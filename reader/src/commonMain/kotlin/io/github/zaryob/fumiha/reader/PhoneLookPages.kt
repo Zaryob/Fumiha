@@ -114,7 +114,7 @@ internal const val ENCODING_PAGE = "encoding"
 internal val LINE_SPACING_PRESETS = listOf(1.3, 1.55, 1.8)
 
 /** The side margin's three named widths, as the tablet's row of them has. */
-private val MARGIN_PRESETS = listOf(24, 56, 96)
+internal val MARGIN_PRESETS = listOf(24, 56, 96)
 
 /**
  * How a flowing book looks, on a phone. The first page holds what is changed most often, each with
