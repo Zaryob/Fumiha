@@ -8,7 +8,7 @@ import org.junit.Test
 class EdgeSwipeTest {
     private val swipe = EdgeSwipe(slop = 20f, restMs = 400)
 
-    private fun from(x: Float, y: Float = 500f) = swipe.down(x, y, at = 0, edge = 60f)
+    private fun from(x: Float, y: Float = 500f, picksWords: Boolean = true) = swipe.down(x, y, at = 0, edge = 60f, picksWords = picksWords)
 
     @Test fun aFingerThatComesInFromTheEdgeGoesBack() {
         from(5f)
@@ -41,5 +41,20 @@ class EdgeSwipeTest {
         from(5f)
         swipe.giveUp()
         assertFalse(swipe.comesIn(90f, 500f, 60))
+    }
+
+    @Test fun whereNoWordCanBePickedAFingerMayRestFirst() {
+        from(0f, picksWords = false)
+        assertFalse(swipe.comesIn(0f, 500f, 700))
+        assertTrue(swipe.comesIn(700f, 500f, 900))
+    }
+
+    @Test fun onlyADeviceWithoutKeysGoesBackByASwipe() {
+        assertTrue(goesBackBySwipe(navigation = 2, edges = 0))
+        assertFalse(goesBackBySwipe(navigation = 0, edges = 80))
+        assertFalse(goesBackBySwipe(navigation = 1, edges = 80))
+        // One that does not say is known by the edges it keeps for it.
+        assertTrue(goesBackBySwipe(navigation = -1, edges = 80))
+        assertFalse(goesBackBySwipe(navigation = -1, edges = 0))
     }
 }

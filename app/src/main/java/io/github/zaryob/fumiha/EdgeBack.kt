@@ -13,16 +13,18 @@ import kotlin.math.abs
 
 /**
  * Tells a finger that comes in from the left edge from every other touch there. It is one only once
- * it has gone [slop] pixels inwards, and more so than up or down, before it has rested long enough to
- * pick a word. Until then the touch is the page's: a tap at the edge turns the page as ever.
+ * it has gone [slop] pixels inwards, and more so than up or down; where a word can be picked, before it
+ * has rested the [restMs] that takes. Until then the touch is the screen's: a tap at the edge is one as ever.
  */
 internal class EdgeSwipe(private val slop: Float, private val restMs: Long) {
     private var waits = false
     private var fromX = 0f
     private var fromY = 0f
     private var since = 0L
+    private var picksWords = false
 
-    fun down(x: Float, y: Float, at: Long, edge: Float) {
+    fun down(x: Float, y: Float, at: Long, edge: Float, picksWords: Boolean) {
+        this.picksWords = picksWords
         waits = x < edge
         fromX = x
         fromY = y
@@ -39,7 +41,7 @@ internal class EdgeSwipe(private val slop: Float, private val restMs: Long) {
         if (!waits) return false
         val across = x - fromX
         val along = abs(y - fromY)
-        if (at - since > restMs || along > slop && along >= across || across < -slop) waits = false
+        if (picksWords && at - since > restMs || along > slop && along >= across || across < -slop) waits = false
         else if (across > slop && across > along) {
             waits = false
             return true
@@ -48,11 +50,14 @@ internal class EdgeSwipe(private val slop: Float, private val restMs: Long) {
     }
 }
 
+/** Whether a device goes back by a swipe from the side: its [navigation] says so (0 and 1 are those with keys), or, where it says nothing, the [edges] it keeps for that. */
+internal fun goesBackBySwipe(navigation: Int, edges: Int): Boolean = navigation == 2 || navigation !in 0..1 && edges > 0
+
 /**
- * Back by a finger from the left edge while a page is on the screen. The system leaves its own gesture
- * out for as long as it hides its bars there: the first swipe would only bring them in. The gesture is
- * handed to the app's Back like the system's, with its progress, and the page's views are told that
- * the touch was not theirs. The pen never starts it.
+ * Back by a finger from the left edge, on every screen. The gesture is handed to the app's Back like
+ * the system's, with its progress, and the views are told that the touch was not theirs, so that what
+ * lies under the finger is not pressed when it lifts. Should the system take the touch for a gesture of
+ * its own after all, the touch is cancelled here and only the system's counts. The pen never starts it.
  */
 internal class EdgeBack(private val back: OnBackPressedDispatcher, private val view: () -> View) {
     /** How wide the edge is, in pixels; none where the device has no such gesture. */
@@ -67,17 +72,18 @@ internal class EdgeBack(private val back: OnBackPressedDispatcher, private val v
 
     /**
      * Whether [event] belongs to the gesture and is not for the views, which are sent what they have to
-     * know through [views]. [may] is asked as a finger comes down on the edge.
+     * know through [views]. [may] is asked as a finger comes down on the edge; [picksWords] says whether
+     * one that rests there picks a word.
      */
     @SuppressLint("VisibleForTests")
-    fun takes(event: MotionEvent, may: () -> Boolean, views: (MotionEvent) -> Unit): Boolean {
+    fun takes(event: MotionEvent, may: () -> Boolean, picksWords: Boolean, views: (MotionEvent) -> Unit): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 stop()
                 if (event.x >= edge || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER || !may()) swipe.giveUp()
                 else {
                     fromX = event.x
-                    swipe.down(event.x, event.y, event.eventTime, edge.toFloat())
+                    swipe.down(event.x, event.y, event.eventTime, edge.toFloat(), picksWords)
                 }
                 return false
             }
