@@ -3,6 +3,8 @@ package io.github.zaryob.fumiha.core.ui
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** How a page follows a Back gesture, when it leaves, and when it stays. */
@@ -76,5 +78,50 @@ class BackStageTest {
         swipe.begin(fromRight = true)
         assertEquals(0f, swipe.progress)
         assertTrue(swipe.fromRight)
+    }
+
+    private fun BackStageState<String>.show(now: BackPlace, under: BackPlace?, swipe: BackSwipe? = null, moves: Boolean = true) =
+        update(now, { under }, swipe, moves)
+
+    @Test fun aPageOpenedFromAPageIsDrawnAgainAndLeavesByAPress() {
+        val stage = BackStageState("first", "second", "below", library) { }
+        stage.show(settings, library)
+        val list = stage.pictureToDraw()
+        val before = stage.changes
+        stage.show(page, settings)
+        // Nothing else tells the page's place that it has to be drawn once more.
+        assertTrue(stage.changes > before)
+        assertNull(stage.leaving)
+        assertEquals(list, stage.pictureToDraw())
+        stage.show(settings, library)
+        assertEquals(list, stage.leaving?.picture)
+        assertEquals(0f, stage.leaving?.progress)
+        // The page that came is drawn apart from the picture of the one that goes, and can leave in its turn.
+        val next = stage.pictureToDraw()
+        assertNotEquals(list, next)
+        stage.show(library, null)
+        assertEquals(next, stage.leaving?.picture)
+    }
+
+    @Test fun aPageLeavesFromWhereTheFingerLetItGo() {
+        val swipe = BackSwipe()
+        val stage = BackStageState("first", "second", "below", settings) { }
+        stage.show(settings, library, swipe)
+        stage.pictureToDraw()
+        swipe.begin()
+        stage.show(settings, library, swipe)
+        assertEquals(library, stage.shown)
+        swipe.move(0.5f, 0f)
+        swipe.end()
+        stage.show(library, null, swipe)
+        assertEquals(0.5f, stage.leaving?.progress)
+        assertNull(stage.shown)
+    }
+
+    @Test fun whereNothingMovesThePageIsJustGone() {
+        val stage = BackStageState("first", "second", "below", settings) { }
+        stage.show(settings, library, moves = false)
+        stage.show(library, null, moves = false)
+        assertNull(stage.leaving)
     }
 }

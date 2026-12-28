@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,7 +22,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -121,19 +121,26 @@ internal fun backLeaves(was: BackPlace, now: BackPlace, under: BackPlace?, shown
     else -> was.page && now == under
 }
 
-/** The page in view, the one shown under it while a finger draws it aside, and the picture of one that is leaving. */
-internal class BackStageState(private var front: GraphicsLayer, private var back: GraphicsLayer, val below: GraphicsLayer, private var place: BackPlace) {
-    class Leaving(val picture: GraphicsLayer, val progress: Float, val lean: Float, val fromRight: Boolean, val overBelow: Boolean)
+/**
+ * The page in view, the one shown under it while a finger draws it aside, and the picture of one that
+ * is leaving. The page is drawn into [front] and keeps it as it goes, while the next one is drawn into
+ * [back]; [empty] lets go of what was drawn in one.
+ */
+internal class BackStageState<P : Any>(private var front: P, private var back: P, val below: P, private var place: BackPlace, private val empty: (P) -> Unit) {
+    class Leaving<P>(val picture: P, val progress: Float, val lean: Float, val fromRight: Boolean, val overBelow: Boolean)
 
     /** What lies under the page in view, asked of the state it was last drawn from. */
     private var under: () -> BackPlace? = { null }
     private var drawn = false
+    /** Counts the changes of place. What is drawn by it is drawn again at each, so that every page has its picture. */
+    var changes by mutableIntStateOf(0)
+        private set
     var belowDrawn = false
 
     /** The place shown underneath, for as long as the page over it is not back at rest. */
     var shown by mutableStateOf<BackPlace?>(null)
         private set
-    var leaving by mutableStateOf<Leaving?>(null)
+    var leaving by mutableStateOf<Leaving<P>?>(null)
         private set
     /** How much is left of the finger's way while the page falls back. */
     var kept by mutableFloatStateOf(0f)
@@ -164,6 +171,7 @@ internal class BackStageState(private var front: GraphicsLayer, private var back
             }
             shown = null
             drawn = false
+            changes++
         }
         if (swipe?.active == true && shown == null) under()?.let {
             stop()
@@ -183,7 +191,7 @@ internal class BackStageState(private var front: GraphicsLayer, private var back
         if (shown == null) return
         animate(1f, 0f, animationSpec = tween(BACK_MS, easing = Motion.Enter)) { left, _ -> kept = left }
         shown = null
-        below.empty()
+        empty(below)
     }
 
     suspend fun leave() {
@@ -195,38 +203,46 @@ internal class BackStageState(private var front: GraphicsLayer, private var back
     fun stop() {
         val picture = leaving?.picture ?: return
         leaving = null
-        picture.empty()
-        below.empty()
+        empty(picture)
+        empty(below)
     }
 
-    fun DrawScope.drawFront(swipe: BackSwipe?, content: DrawScope.() -> Unit) {
-        front.record { content() }
+    /** Where the page in view is to be drawn now. */
+    fun pictureToDraw(): P {
+        changes
         drawn = true
-        drawPage(front, swipe?.let(::progress) ?: 0f, swipe?.lean ?: 0f, 0f, swipe?.fromRight == true)
+        return front
     }
-
-    fun DrawScope.drawLeaving() {
-        val page = leaving ?: return
-        if (page.overBelow) drawLayer(below)
-        drawPage(page.picture, page.progress, page.lean, gone, page.fromRight)
-    }
-
-    private fun DrawScope.drawPage(picture: GraphicsLayer, progress: Float, lean: Float, gone: Float, fromRight: Boolean) {
-        val pose = backPose(progress, lean, gone, size.width / density, fromRight)
-        picture.pivotOffset = Offset(if (fromRight) 0f else size.width, size.height / 2)
-        picture.translationX = pose.x.dp.toPx()
-        picture.translationY = pose.y.dp.toPx()
-        picture.scaleX = pose.scale
-        picture.scaleY = pose.scale
-        picture.alpha = pose.alpha
-        if (pose.lift > 0f) picture.setRectOutline(Offset.Zero, androidx.compose.ui.geometry.Size(size.width, size.height))
-        picture.shadowElevation = pose.lift.dp.toPx()
-        drawLayer(picture)
-    }
-
-    /** Lets go of all that was drawn in it. */
-    private fun GraphicsLayer.empty() = record(Density(1f), LayoutDirection.Ltr, IntSize(1, 1)) { }
 }
+
+/** Draws the page in view with [content], as far aside as the finger has it. */
+private fun DrawScope.drawFront(stage: BackStageState<GraphicsLayer>, swipe: BackSwipe?, content: DrawScope.() -> Unit) {
+    val picture = stage.pictureToDraw()
+    picture.record { content() }
+    drawPage(picture, swipe?.let(stage::progress) ?: 0f, swipe?.lean ?: 0f, 0f, swipe?.fromRight == true)
+}
+
+private fun DrawScope.drawLeaving(stage: BackStageState<GraphicsLayer>) {
+    val page = stage.leaving ?: return
+    if (page.overBelow) drawLayer(stage.below)
+    drawPage(page.picture, page.progress, page.lean, stage.gone, page.fromRight)
+}
+
+private fun DrawScope.drawPage(picture: GraphicsLayer, progress: Float, lean: Float, gone: Float, fromRight: Boolean) {
+    val pose = backPose(progress, lean, gone, size.width / density, fromRight)
+    picture.pivotOffset = Offset(if (fromRight) 0f else size.width, size.height / 2)
+    picture.translationX = pose.x.dp.toPx()
+    picture.translationY = pose.y.dp.toPx()
+    picture.scaleX = pose.scale
+    picture.scaleY = pose.scale
+    picture.alpha = pose.alpha
+    if (pose.lift > 0f) picture.setRectOutline(Offset.Zero, androidx.compose.ui.geometry.Size(size.width, size.height))
+    picture.shadowElevation = pose.lift.dp.toPx()
+    drawLayer(picture)
+}
+
+/** Lets go of all that was drawn in it. */
+private fun GraphicsLayer.empty() = record(Density(1f), LayoutDirection.Ltr, IntSize(1, 1)) { }
 
 /**
  * Shows [content], the screen at [place]. While [swipe] is under way the screen follows the finger,
@@ -250,7 +266,7 @@ fun BackStage(
     val first = rememberGraphicsLayer()
     val second = rememberGraphicsLayer()
     val below = rememberGraphicsLayer()
-    val stage = remember(first, second, below) { BackStageState(first, second, below, place) }
+    val stage = remember(first, second, below) { BackStageState(first, second, below, place) { it.empty() } }
     val moves = LocalMotion.current && !LocalEInk.current
     stage.update(place, under, swipe, moves)
     LaunchedEffect(stage, swipe?.active == true, stage.shown) { if (swipe?.active != true) stage.fallBack() }
@@ -277,10 +293,10 @@ fun BackStage(
         // A page is drawn as a picture that can be moved and that outlasts it; a tab only under a finger.
         val pictured = moves && !place.apart && (place.page || stage.shown != null)
         Box(
-            if (!pictured) Modifier
-            else Modifier.drawWithContent { with(stage) { drawFront(swipe) { this@drawWithContent.drawContent() } } }.graphicsLayer { },
+            // Drawn straight into the picture: a layer in between would go on showing the next page in the one that leaves.
+            if (!pictured) Modifier else Modifier.drawWithContent { drawFront(stage, swipe) { this@drawWithContent.drawContent() } },
         ) { content() }
-        if (stage.leaving != null) Spacer(Modifier.matchParentSize().drawBehind { with(stage) { drawLeaving() } })
+        if (stage.leaving != null) Spacer(Modifier.matchParentSize().drawBehind { drawLeaving(stage) })
     }
 }
 

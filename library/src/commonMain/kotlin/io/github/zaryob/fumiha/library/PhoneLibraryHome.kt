@@ -28,6 +28,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
@@ -164,7 +165,8 @@ internal fun PhoneLibrary(state: UiState, modifier: Modifier, supportedFormats: 
             sheet == "authors" -> PhoneAuthorsPage(state)
             state.b("lib.select") -> PhoneChoosing(state)
             phoneLibraryOpened() -> PhoneFoldLibrary(state, supportedFormats) { PhonePart(state) }
-            part -> PhonePart(state)
+            // Each shelf and folder is a page of its own, also where one is opened from another.
+            part -> key(state.backPlace(BackLayout(phone = true))) { PhonePart(state) }
             onSide -> {
                 Box(Modifier.fillMaxSize().then(if (covered) Modifier.besideHomeBar() else Modifier)) { PhoneSideShelf(state, supportedFormats) }
                 if (covered) PhoneSideHomeBar("library", Modifier.align(homeBarEdge()))
