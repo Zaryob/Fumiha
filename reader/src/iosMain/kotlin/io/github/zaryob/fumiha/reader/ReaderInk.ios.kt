@@ -129,10 +129,8 @@ internal actual fun InkLayer(
     // Beside a notebook a finger writes with the shared pen as with the book's own, unless only
     // the Pencil draws or the touch lock is on.
     // With the pen bar folded the Pencil writes on and the finger is the page's, whichever pen is out.
-    // A phone has no Pencil: there the finger is the pen, and with the bar folded it writes on. Left
-    // to the page, a pen that was out and wrote nothing looked broken.
-    val fingerIsThePen = platform.UIKit.UIDevice.currentDevice.userInterfaceIdiom == platform.UIKit.UIUserInterfaceIdiomPhone
-    val barFolded = enabled && !fingerIsThePen && !(if (sharedPen) penLink?.barOpen != false else state.penExpanded())
+    val bar = penBarStateOf(penOut = enabled, barOpen = if (sharedPen) penLink?.barOpen != false else state.penExpanded())
+    val barFolded = bar == PenBarState.FOLDED
     val stylusOnly = barFolded || sharedPenStylusOnly(
         sharedPen, bookPen,
         fingerMayWrite = sharedPenTakesFinger(

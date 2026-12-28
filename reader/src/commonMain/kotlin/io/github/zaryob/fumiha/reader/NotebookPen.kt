@@ -227,6 +227,33 @@ fun ScrapbookController.putPenAway() {
     if (mode == "pen") mode = "select"
 }
 
+/** How the pen bar stands over a page. */
+enum class PenBarState {
+    /** The pen is in hand and its bar is on the page. */
+    OPEN,
+    /** The bar has made way for the page and the pen is still in hand. */
+    FOLDED,
+    /** The pen is laid down, as "Done" does it. */
+    CLOSED,
+}
+
+fun penBarStateOf(penOut: Boolean, barOpen: Boolean): PenBarState = when {
+    !penOut -> PenBarState.CLOSED
+    barOpen -> PenBarState.OPEN
+    else -> PenBarState.FOLDED
+}
+
+/**
+ * Whether a touch on the page writes, the same on every device. A real pen ([stylus]) writes for as
+ * long as it is in hand, its bar folded or not. A finger writes only while the bar is open, and
+ * there only where [fingerAllowed]; with the bar folded or closed it turns pages and selects.
+ */
+fun touchWrites(stylus: Boolean, bar: PenBarState, fingerAllowed: Boolean): Boolean = when (bar) {
+    PenBarState.OPEN -> stylus || fingerAllowed
+    PenBarState.FOLDED -> stylus
+    PenBarState.CLOSED -> false
+}
+
 /**
  * Whether a finger writes on a page: one rule for a book alone, two books, a book beside a
  * notebook and the notebook itself. While a pen is out ([penOut]) and its bar open ([barOpen]) the
@@ -237,7 +264,10 @@ fun ScrapbookController.putPenAway() {
  */
 fun fingerWritesWithPen(
     penOut: Boolean, nativeStylus: Boolean, penOnly: Boolean, touchLock: Boolean, besidePen: Boolean = false, barOpen: Boolean = true,
-): Boolean = penOut && barOpen && !touchLock && (besidePen || (!nativeStylus && !penOnly))
+): Boolean = touchWrites(
+    stylus = false, bar = penBarStateOf(penOut, barOpen),
+    fingerAllowed = !touchLock && (besidePen || (!nativeStylus && !penOnly)),
+)
 
 /** The action that undoes on [surface]. */
 fun sharedUndoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "undo:page" else "scrapUndo"
