@@ -36,11 +36,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -716,19 +715,24 @@ internal fun PhoneFirstWays() {
 
 /** Where a bird flies in the picture of the empty library, and how wide its wings are. */
 private val birds = listOf(
-    Triple(96f, 84f, 15f), Triple(126f, 70f, 12f), Triple(70f, 102f, 12f), Triple(158f, 60f, 9f), Triple(46f, 120f, 9f),
-    Triple(186f, 54f, 7f), Triple(250f, 110f, 8f), Triple(270f, 102f, 7f), Triple(232f, 120f, 7f),
+    Bird(96f, 84f, 15f), Bird(126f, 70f, 12f), Bird(70f, 102f, 12f), Bird(158f, 60f, 9f), Bird(46f, 120f, 9f),
+    Bird(186f, 54f, 7f), Bird(250f, 110f, 8f), Bird(270f, 102f, 7f), Bird(232f, 120f, 7f),
 )
+
+private val phoneBird = BirdShape(tip = 0.35f, bendAt = 0.35f, bend = 0.55f)
 
 /** Birds flying to a low sun over the sea, on woven cloth. */
 @Composable
 internal fun PhoneSunrise(modifier: Modifier) {
-    Canvas(modifier.wovenCloth(ClothSea.onThisScreen().color, Color.White)) {
+    val arrival = birdsArrival()
+    // A layer of its own, so that the cloth is not woven anew for every step of the birds.
+    Canvas(modifier.wovenCloth(ClothSea.onThisScreen().color, Color.White).graphicsLayer()) {
+        val at = arrival()
         val unit = size.width / 360f
         // In a place taller than the picture it stands at the foot, with more sky over it.
         val sky = (size.height - 250f * unit).let { if (it > 2f) it else 0f }
         translate(top = sky) { scale(unit, unit, Offset.Zero) {
-            drawCircle(Color(0xFFF4B928).onThisScreen(), 60f, Offset(262f, 155f))
+            drawCircle(Color(0xFFF4B928).onThisScreen(), 60f, Offset(262f, 155f + 75f * sunBelow(at)))
             fun wave(left: Float, crest: Float, middle: Float, right: Float, color: Color) = drawPath(Path().apply {
                 moveTo(0f, left)
                 quadraticTo(90f, crest, 180f, middle)
@@ -739,11 +743,7 @@ internal fun PhoneSunrise(modifier: Modifier) {
             }, color)
             wave(195f, 170f, 195f, 190f, ClothSea.onThisScreen().deep)
             wave(225f, 207.5f, 225f, 220f, Color(0xFF063D44).onThisScreen())
-            for ((x, y, wing) in birds) drawPath(Path().apply {
-                moveTo(x - wing, y - wing * 0.35f)
-                quadraticTo(x - wing * 0.35f, y - wing * 0.55f, x, y)
-                quadraticTo(x + wing * 0.35f, y - wing * 0.55f, x + wing, y - wing * 0.35f)
-            }, Color.White, style = Stroke(2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawBirds(birds, at, 85f, phoneBird, Color.White) { 2.4f }
         } }
     }
 }

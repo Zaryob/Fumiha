@@ -162,6 +162,7 @@ fun PrototypeLibrary(
     modifier: Modifier = Modifier,
     supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
+    WatchEmptyLibrary(state)
     CompositionLocalProvider(LocalCloth provides libraryMarks(state)) {
     // A notebook is written on, and no book opens from its page: its drawing is not kept.
     Box(if (state.s("screen") == "notes") modifier else modifier.keptForOpening()) {
@@ -661,6 +662,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
             }
             }
 
+            if (firstRun && catalog?.loading == false) EmptyLibrarySky(this@BoxWithConstraints.maxHeight)
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 when {
                     firstRun -> Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
