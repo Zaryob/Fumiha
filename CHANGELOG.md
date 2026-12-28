@@ -4,6 +4,10 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.3 — 2026-12-28
+
+- On a phone, coming back from a book shows that book's card at the head of the library. The card used to stay out of sight above the covers until the list was pulled down.
+
 ## v1.3.2 — 2026-12-28
 
 - A tap layout of one's own is kept when a ready-made one is chosen, and comes back when "Custom" is chosen again. Changing hands mirrors it either way.
