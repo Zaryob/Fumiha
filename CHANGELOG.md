@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.4 — 2026-12-28
+
+Four things move on a colour screen. On e-ink, with "Reduce motion" on, or when the device asks for less motion, they change at once as before.
+
+- A book opened from its cover: the cover rises from its place, fills the screen and turns on its hinge, with the page ready under it. It waits for the page, 1.5 seconds at most.
+- The reader's menu comes up from the foot of the page in 200 ms and its buttons settle one after another; it goes down in 120 ms. The page under it does not move. The sheets of the library, the notebooks and the reader rise the same way.
+- Coming back to the library from another book, the new book's band spreads out from its cover over the old one.
+- The mark of a chosen option slides to the next one chosen, in choice rows and in the library's tabs. The choice applies on the tap.
+
 ## v1.3.3 — 2026-12-28
 
 - On a phone, coming back from a book shows that book's card at the head of the library. The card used to stay out of sight above the covers until the list was pulled down.
