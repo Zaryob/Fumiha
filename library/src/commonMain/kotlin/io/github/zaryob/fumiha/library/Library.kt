@@ -1299,10 +1299,12 @@ internal fun BookCover(
     val covers = LocalCatalogCovers.current
     val shelf = LocalShelfMemory.current
     val image = if (covers == null) null else key(book.id) {
-        val cover by produceState(picture ?: shelf?.picture(book.id), covers.revision, book.filename) {
-            value = covers.load(book.id)
+        val cover by produceState(picture ?: shelf?.picture(book.id) ?: CoverPictures.of(book.id), covers.revision, book.filename) {
+            val read = covers.load(book.id)
+            value = read
             // The book's colour is taken from its cover as soon as the cover is there.
-            learnBookCloth(book.id, value)
+            learnBookCloth(book.id, read)
+            CoverPictures.keep(book.id, read)
         }
         cover
     }

@@ -344,7 +344,7 @@ internal class ShelfMemory {
     }
 
     /** The cover of book [id] where it is at hand, so that one laid out anew is not bare for a moment. */
-    fun picture(id: Int): ImageBitmap? = pictures[id] ?: BookOpening.pictures[id]
+    fun picture(id: Int): ImageBitmap? = pictures[id] ?: BookOpening.pictures[id] ?: CoverPictures.of(id)
 
     fun keepPicture(id: Int, picture: ImageBitmap) {
         if (id in cells) pictures[id] = picture
