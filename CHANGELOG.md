@@ -4,6 +4,18 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.7 — 2026-12-28
+
+- Coming back to the library, covers that were already shown are drawn with their pictures on the first frame. They used to be drawn bare for a moment.
+- On a phone, coming back from another book shows the head of the library, with that book in the "Continue" band. When the list was scrolled down the book used to vanish from its row with nothing on screen to show it.
+- The quick note to the notebook and a text box written on the page keep what was typed on Back, on rotation, and when the app goes away. Their "Cancel" still throws the draft away.
+- A book's cover opens in about a second, so the turn on its hinge can be seen.
+- A notebook opens from its cover and the cover shuts when the notebook is left, landing on the notebook's cover on the shelf where that is on screen.
+- A new highlight, underline, strike-through or wavy line is drawn over its words from the first to the last, in 450 ms.
+- While a book is read aloud, the line under a finished sentence passes on to the next one in 300 ms.
+- The pens come up one after another as the pen row opens on a phone, and a tablet's pen bar stretches out from the round button. The mark slides to the pen that is chosen. A stroke can start while the bar is still opening.
+- On e-ink, with "Reduce motion" on, or when the device asks for less motion, none of these move.
+
 ## v1.3.6 — 2026-12-28
 
 - A note keeps what was typed however it is left: Back, a touch outside the card, "Close", rotation, or the app going away. It used to be kept only by "Done". After Back a phone shows "Note saved" with "Open".
