@@ -75,9 +75,14 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.footLine
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
@@ -141,17 +146,18 @@ internal fun ColumnScope.PhoneIndexPage(
                 "notesSelectAll:${lists.selectableIds.joinToString(",")}")
         }
     } else {
+        val mark = rememberSlidingMark(if (toc == "bm" || toc == "notes") "index-tab-$toc" else "index-tab-toc")
         val tabs: @Composable () -> Unit = {
-            PhoneIndexTab(stringResource(Res.string.reader_frame_chapters), "set:r.toc:toc", toc !in listOf("bm", "notes"), "index-tab-toc", lying)
-            PhoneIndexTab(tr("Yer imleri"), "set:r.toc:bm", toc == "bm", "index-tab-bm", lying)
-            PhoneIndexTab(stringResource(Res.string.reader_index_notes), "set:r.toc:notes", toc == "notes", "index-tab-notes", lying)
+            PhoneIndexTab(stringResource(Res.string.reader_frame_chapters), "set:r.toc:toc", toc !in listOf("bm", "notes"), "index-tab-toc", mark, lying)
+            PhoneIndexTab(tr("Yer imleri"), "set:r.toc:bm", toc == "bm", "index-tab-bm", mark, lying)
+            PhoneIndexTab(stringResource(Res.string.reader_index_notes), "set:r.toc:notes", toc == "notes", "index-tab-notes", mark, lying)
         }
-        if (lying) PhoneSideIndexHead(tr("İçindekiler"), close = "panel:toc", tabs)
+        if (lying) PhoneSideIndexHead(tr("İçindekiler"), close = "panel:toc", mark, tabs)
         else {
             PhoneIndexHead(tr("İçindekiler"), close = "panel:toc".takeUnless { standing }) {
                 if (standing && state.b("r.searchSupported")) PhoneHeadWord(tr("Ara"), "set:r.toc:find", "index-search")
             }
-            PhoneIndexTabs(gap = if (standing) 20 else 22, height = if (standing) 46 else 48) { tabs() }
+            PhoneIndexTabs(gap = if (standing) 20 else 22, height = if (standing) 46 else 48, mark) { tabs() }
         }
     }
     Column(Modifier.fillMaxWidth()) { if (toc == "notes" && !lists.selectMode) PhoneNotesBar(state, lists) }
@@ -218,15 +224,15 @@ private fun PhoneHeadWord(label: String, action: String, tag: String = "") {
 
 /** The row the plain tabs stand in, over a thin rule. */
 @Composable
-private fun PhoneIndexTabs(gap: Int, height: Int, tabs: @Composable RowScope.() -> Unit) {
-    MirroredRow(Modifier.fillMaxWidth().height(height.dp).bottomRule(1.dp, Hairline).padding(horizontal = 20.dp),
+private fun PhoneIndexTabs(gap: Int, height: Int, mark: SlidingMark, tabs: @Composable RowScope.() -> Unit) {
+    MirroredRow(Modifier.fillMaxWidth().height(height.dp).bottomRule(1.dp, Hairline).padding(horizontal = 20.dp).slidingMarkRow(mark),
         horizontalArrangement = Arrangement.spacedBy(gap.dp), content = tabs)
 }
 
 /** One plain tab: a word as wide as itself, heavier over a line in the book's colour while its list is the open one. */
 @Composable
 private fun PhoneIndexTab(
-    label: String, action: String, chosen: Boolean, tag: String,
+    label: String, action: String, chosen: Boolean, tag: String, mark: SlidingMark,
     /** Beside the page's name, on a phone on its side, the words are a step heavier. */
     heavy: Boolean = false,
 ) {
@@ -235,10 +241,7 @@ private fun PhoneIndexTab(
         Modifier.fillMaxHeight().testTag(tag)
             .semantics { selected = chosen }
             .action(action, role = Role.Tab)
-            .then(if (chosen) Modifier.drawBehind {
-                val thick = 4.dp.toPx()
-                drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
-            } else Modifier),
+            .slidingMark(mark, tag, chosen) { footLine(line, 4.dp) },
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont,
@@ -252,10 +255,10 @@ internal fun sideRows(entries: Int): Int = ((entries + 1) / 2).coerceAtLeast(1)
 
 /** The head of the contents on a phone on its side: the page's name, its tabs and its cross share one low row. */
 @Composable
-private fun PhoneSideIndexHead(title: String, close: String, tabs: @Composable () -> Unit) {
+private fun PhoneSideIndexHead(title: String, close: String, mark: SlidingMark, tabs: @Composable () -> Unit) {
     val shut = tr("Kapat")
     MirroredRow(
-        Modifier.fillMaxWidth().height(56.dp).bottomRule(1.dp, Hairline).padding(start = 20.dp, end = 6.dp).testTag("index-head"),
+        Modifier.fillMaxWidth().height(56.dp).bottomRule(1.dp, Hairline).padding(start = 20.dp, end = 6.dp).slidingMarkRow(mark).testTag("index-head"),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         Text(title, color = Ink, fontSize = 21.sp, lineHeight = 28.sp, fontFamily = UiFont, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp,
@@ -731,12 +734,13 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook, close: Strin
         if (action.startsWith("set:r.search.scope:")) dispatch("searchBook")
     }) {
         val found = if (status == "ready" && !lying) " ${items.size}" else ""
+        val mark = rememberSlidingMark(if (marks) "search-tab-marks" else "search-tab-text")
         val tabs: @Composable () -> Unit = {
-            PhoneIndexTab(stringResource(Res.string.reader_search_in_text) + if (marks) "" else found, "set:r.search.scope:content", !marks, "search-tab-text")
-            PhoneIndexTab(stringResource(Res.string.reader_search_in_notes) + if (marks) found else "", "set:r.search.scope:marks", marks, "search-tab-marks")
+            PhoneIndexTab(stringResource(Res.string.reader_search_in_text) + if (marks) "" else found, "set:r.search.scope:content", !marks, "search-tab-text", mark)
+            PhoneIndexTab(stringResource(Res.string.reader_search_in_notes) + if (marks) found else "", "set:r.search.scope:marks", marks, "search-tab-marks", mark)
         }
-        if (lying) PhoneSideFound(items.size.takeIf { status == "ready" }) { tabs() }
-        else PhoneIndexTabs(gap = 18, height = 56) { tabs() }
+        if (lying) PhoneSideFound(items.size.takeIf { status == "ready" }, mark) { tabs() }
+        else PhoneIndexTabs(gap = 18, height = 56, mark) { tabs() }
         val note = when (status) {
             "busy" -> stringResource(Res.string.tools_searching) to ""
             "empty" -> stringResource(Res.string.reader_search_none, state.s("r.search.query")) to stringResource(Res.string.reader_search_none_hint)

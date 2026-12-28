@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -59,10 +58,15 @@ import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.footLine
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_split_close_notebook
 import io.github.zaryob.fumiha.reader.resources.reader_split_close_tab
@@ -152,18 +156,21 @@ private fun Modifier.inView(shown: Boolean): Modifier = layout { page, room ->
 }.then(if (shown) Modifier else Modifier.clearAndSetSemantics { })
 
 @Composable
-private fun BoxScope.SplitTabRow(names: Pair<String, String>, tabs: PhoneSplitTabs, onClose: () -> Unit) = Row(
+private fun BoxScope.SplitTabRow(
+    names: Pair<String, String>, tabs: PhoneSplitTabs, onClose: () -> Unit, mark: SlidingMark = rememberSlidingMark(tabs.sideFront),
+) = Row(
     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(PhoneSplitTabsHeight).registerOverlayBounds("splitTabs")
-        .risenEdge(1.dp).background(Paper).consumeBackgroundTaps().testTag("phone-split-tabs"),
+        .risenEdge(1.dp).background(Paper).slidingMarkRow(mark).consumeBackgroundTaps().testTag("phone-split-tabs"),
 ) {
     val line = Accent
 
     @Composable
     fun tab(name: String, front: Boolean, tag: String, side: Boolean) = Row(
         Modifier.weight(1f).fillMaxHeight()
-            .then(if (front) Modifier.background(paleCloth(line)).drawBehind {
-                drawRect(line, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()))
-            } else Modifier),
+            .slidingMark(mark, side, front) {
+                drawRect(paleCloth(line))
+                footLine(line, 4.dp)
+            },
     ) {
         Box(
             Modifier.weight(1f).fillMaxHeight().testTag(tag).semantics { selected = front }

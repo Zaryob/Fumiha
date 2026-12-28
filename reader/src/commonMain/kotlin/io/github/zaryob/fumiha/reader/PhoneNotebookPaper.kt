@@ -70,6 +70,10 @@ import io.github.zaryob.fumiha.core.ui.PaperTemplateCategory
 import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.footLine
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
 import io.github.zaryob.fumiha.engine.DatedPlanner
@@ -300,18 +304,16 @@ private fun PhonePaperPage(
 @Composable
 private fun PhonePaperTabs(showCovers: Boolean, shown: PaperTemplateCategory, onTab: (PaperTemplateCategory) -> Unit) {
     val accent = Accent
+    val mark = rememberSlidingMark(shown)
     Row(
-        Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp).height(IntrinsicSize.Min),
+        Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp).slidingMarkRow(mark).height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(19.dp),
     ) {
         PaperTemplateCategory.entries.filter { showCovers || it != PaperTemplateCategory.COVER }.forEach { kind ->
             val chosen = kind == shown
             Box(
                 Modifier.height(48.dp).testTag("template-tab-${kind.id}").semantics { selected = chosen }
-                    .then(if (chosen) Modifier.drawBehind {
-                        val thick = 4.dp.toPx()
-                        drawRect(accent, Offset(0f, size.height - thick), Size(size.width, thick))
-                    } else Modifier).phoneTap { onTab(kind) },
+                    .slidingMark(mark, kind, chosen) { footLine(accent, 4.dp) }.phoneTap { onTab(kind) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(stringResource(if (kind == PaperTemplateCategory.RECENT) Res.string.scrap_paper_recent else categoryLabel(kind)), color = Ink, fontSize = 15.sp,

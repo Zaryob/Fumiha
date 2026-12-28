@@ -233,8 +233,8 @@ private fun TextControl(
     wrapLabel: Boolean = false,
     primary: Boolean = false,
     inkOnTablet: Boolean = false,
-    /** One of a tablet's choices, which lie side by side on a grey plane drawn under all of them. */
-    onPlane: Boolean = false,
+    /** One of a tablet's choices, which lie side by side on a grey plane drawn under all of them: the mark they share, and its place among them. */
+    onPlane: Pair<SlidingMark, Int>? = null,
 ) {
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
@@ -259,7 +259,8 @@ private fun TextControl(
                 when {
                     grey -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark)
                         .then(if (main == MainButton.FramedPlane) Modifier.eInkFrame() else Modifier)
-                    onPlane -> Modifier.greyButton(selected && !disabled, pressed && !disabled, mark, inset = 0.dp)
+                    onPlane != null -> Modifier.slidingMark(onPlane.first, onPlane.second, selected && !disabled, PaperTint) { clothGround(mark) }
+                        .then(if (pressed && !disabled) Modifier.background(PressedTone) else Modifier)
                     outerBorder -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
                     active -> Modifier.drawBehind {
                         val h = markHeight.toPx()
@@ -378,9 +379,11 @@ private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: B
     // that thin grey rules part.
     if (phoneLayout()) return PlaneSegmentRow(options, modifier, equalWidths, fontSize)
     val tablet = tabletLayout()
+    val slide = rememberSegmentMark(options)
     Row(
         modifier
             .plane()
+            .slidingMarkRow(slide)
             .then(if (phone) Modifier.height(IntrinsicSize.Min) else Modifier),
     ) {
         options.forEachIndexed { index, choice ->
@@ -395,7 +398,7 @@ private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: B
                 fontSize = fontSize,
                 outerBorder = false,
                 wrapLabel = phone,
-                onPlane = tablet,
+                onPlane = if (tablet) slide to index else null,
             )
             if (index < options.lastIndex) {
                 Box(
@@ -573,6 +576,11 @@ fun stripTextSize(size: Int): androidx.compose.ui.unit.TextUnit {
 
 private const val STRIP_TEXT_SCALE = 1.2f
 
+/** The mark the [options] share. It slides only where one of them is chosen: several lit at once have no one place. */
+@Composable
+private fun rememberSegmentMark(options: List<Choice>): SlidingMark =
+    rememberSlidingMark(options.indices.filter { options[it].selected && !(options[it].disabled && tabletLayout()) }.singleOrNull(), of = options.map { it.label })
+
 /**
  * A row of choices as a phone shows it: words on a grey plane with nothing between them, the
  * chosen one heavier, on a deeper grey, over a line in the book's colour.
@@ -582,15 +590,17 @@ private fun PlaneSegmentRow(options: List<Choice>, modifier: Modifier, equalWidt
     val line = Accent
     // The chosen one lies on a wash of the book's colour, as a chosen row of a list does.
     val wash = line.copy(alpha = 0.15f)
-    Row(modifier.background(PaperTint).height(IntrinsicSize.Min)) {
-        options.forEach { choice ->
+    val slide = rememberSegmentMark(options)
+    Row(modifier.background(PaperTint).slidingMarkRow(slide).height(IntrinsicSize.Min)) {
+        options.forEachIndexed { index, choice ->
             Box(
                 (if (equalWidths) Modifier.weight(1f) else Modifier)
                     .fillMaxHeight().heightIn(min = 46.dp)
-                    .then(if (choice.selected) Modifier.background(Paper).background(wash).drawBehind {
-                        val thick = 4.dp.toPx()
-                        drawRect(line, androidx.compose.ui.geometry.Offset(0f, size.height - thick), androidx.compose.ui.geometry.Size(size.width, thick))
-                    } else Modifier)
+                    .slidingMark(slide, index, choice.selected) {
+                        drawRect(Paper)
+                        drawRect(wash)
+                        footLine(line, 4.dp)
+                    }
                     .semantics { selected = choice.selected }
                     .action(choice.action, enabled = !choice.disabled, role = androidx.compose.ui.semantics.Role.RadioButton)
                     .padding(horizontal = if (equalWidths) 4.dp else 16.dp, vertical = 6.dp),

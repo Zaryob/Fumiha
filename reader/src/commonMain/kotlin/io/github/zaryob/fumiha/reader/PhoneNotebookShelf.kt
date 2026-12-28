@@ -54,6 +54,9 @@ import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
 import io.github.zaryob.fumiha.core.ui.notebookCloth
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
+import io.github.zaryob.fumiha.core.ui.slidingFrame
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.data.NOTEBOOK_BIN_DAYS
@@ -252,7 +255,8 @@ private fun PhoneNotebookActions(host: NotebookHost, state: UiState, notebook: S
 @Composable
 internal fun PhoneCoverChoices(pattern: String, color: String, swatch: Dp, onPattern: (String) -> Unit, onColor: (String) -> Unit) {
     val accent = Accent
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 11.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+    val mark = rememberSlidingMark(pattern)
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 11.dp).slidingMarkRow(mark, over = true), horizontalArrangement = Arrangement.SpaceBetween) {
         notebookCoverPatterns.forEach { (id, name) ->
             val chosen = id == pattern
             val label = tr(name)
@@ -260,7 +264,7 @@ internal fun PhoneCoverChoices(pattern: String, color: String, swatch: Dp, onPat
                 Modifier.testTag("cover-pattern-$id").semantics { selected = chosen; contentDescription = label }.phoneTap { onPattern(id) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Box(Modifier.then(if (chosen) Modifier.border(2.5.dp, accent) else Modifier).padding(3.dp)) {
+                Box(Modifier.slidingFrame(mark, id, chosen, accent, 2.5.dp).padding(3.dp)) {
                     NotebookCoverArt("", id, color, Modifier.width(swatch).height(swatch * NOTEBOOK_COVER_RATIO), soft = true)
                 }
                 Text(label, color = Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,

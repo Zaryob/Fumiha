@@ -186,6 +186,10 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.WholeWords
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.footLine
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -1469,14 +1473,12 @@ private fun PhoneNotePage(
                 Text(stringResource(Res.string.reader_note_show) + " ›", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = face)
             }
         } else Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, frame)) {
+        val mark = rememberSlidingMark(byHand)
+        Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, frame).slidingMarkRow(mark)) {
             @Composable
             fun way(label: String, chosen: Boolean, tag: String, pick: () -> Unit) = Box(
                 Modifier.weight(1f).fillMaxHeight().testTag(tag).semantics { selected = chosen }
-                    .then(if (chosen) Modifier.drawBehind {
-                        val thick = 4.dp.toPx()
-                        drawRect(line, Offset(0f, size.height - thick), androidx.compose.ui.geometry.Size(size.width, thick))
-                    } else Modifier)
+                    .slidingMark(mark, tag == "note-by-hand", chosen) { footLine(line, 4.dp) }
                     .clickable(role = Role.Tab, onClick = pick),
                 contentAlignment = Alignment.Center,
             ) { Text(label, color = Ink, fontSize = 15.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, fontFamily = face, maxLines = 1) }

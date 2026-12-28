@@ -61,17 +61,21 @@ import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.WholeWords
 import io.github.zaryob.fumiha.core.ui.action
-import io.github.zaryob.fumiha.core.ui.chosenCloth
+import io.github.zaryob.fumiha.core.ui.clothGround
 import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.pressTone
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.UiState
@@ -305,11 +309,12 @@ private fun PhoneZoneMap(zones: List<String>, size: DpSize, modifier: Modifier =
 private fun PhoneZoneLayouts(state: UiState) {
     Text(stringResource(Res.string.reader_zones_layouts), Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
         color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val mark = rememberSlidingMark(state.s("zp").takeIf { zp -> zoneLayouts.any { it.first == zp } })
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).slidingMarkRow(mark), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         zoneLayouts.forEach { (key, label) ->
             val chosen = state.s("zp") == key
             Column(
-                Modifier.weight(1f).heightIn(min = 112.dp).zoneButton(chosen, "set:zp:$key", Role.RadioButton).padding(horizontal = 4.dp, vertical = 8.dp),
+                Modifier.weight(1f).heightIn(min = 112.dp).zoneButton(mark, key, chosen, "set:zp:$key", Role.RadioButton).padding(horizontal = 4.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
             ) {
                 ZoneSketch(layoutZones(state, key), 37.dp, 64.dp)
@@ -322,9 +327,11 @@ private fun PhoneZoneLayouts(state: UiState) {
 
 /** A grey plane to touch, on pale cloth over a line of it where it is chosen. */
 @Composable
-private fun Modifier.zoneButton(chosen: Boolean, action: String, role: Role): Modifier =
-    background(PaperTint).then(if (chosen) Modifier.chosenCloth(Accent) else Modifier)
+private fun Modifier.zoneButton(mark: SlidingMark, key: String, chosen: Boolean, action: String, role: Role): Modifier {
+    val line = Accent
+    return slidingMark(mark, key, chosen, ground = PaperTint) { clothGround(line) }
         .semantics { selected = chosen }.action(action, role = role)
+}
 
 /** Everything the zone [selected] can do, one under the other. A touch chooses and goes back to the map. */
 @Composable
@@ -376,11 +383,12 @@ private fun TabletZones(state: UiState, zones: List<String>, selected: Int?) = B
                 .verticalScroll(rememberScrollState()).padding(horizontal = 21.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (onSide) 8.7.dp else 12.2.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.4.dp)) {
+            val layoutMark = rememberSlidingMark(state.s("zp").takeIf { zp -> zoneLayouts.any { it.first == zp } })
+            Row(Modifier.fillMaxWidth().slidingMarkRow(layoutMark), horizontalArrangement = Arrangement.spacedBy(10.4.dp)) {
                 zoneLayouts.forEach { (key, label) ->
                     val chosen = state.s("zp") == key
                     Row(
-                        Modifier.weight(1f).heightIn(min = 57.4.dp).zoneButton(chosen, "set:zp:$key", Role.RadioButton)
+                        Modifier.weight(1f).heightIn(min = 57.4.dp).zoneButton(layoutMark, key, chosen, "set:zp:$key", Role.RadioButton)
                             .padding(horizontal = 8.dp, vertical = ChosenClothLine),
                         horizontalArrangement = Arrangement.spacedBy(10.4.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
@@ -397,11 +405,12 @@ private fun TabletZones(state: UiState, zones: List<String>, selected: Int?) = B
             if (selected != null) {
                 Text(stringResource(Res.string.reader_zone_ask, stringResource(zoneNames[selected])), color = Ink,
                     fontSize = 15.7.sp, lineHeight = 21.7.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.8.dp), verticalArrangement = Arrangement.spacedBy(7.8.dp)) {
+                val actionMark = rememberSlidingMark(zones.getOrNull(selected), of = selected)
+                FlowRow(Modifier.slidingMarkRow(actionMark), horizontalArrangement = Arrangement.spacedBy(7.8.dp), verticalArrangement = Arrangement.spacedBy(7.8.dp)) {
                     val actions = if (state.leftHand) zoneActions.keys.toList().asReversed() else zoneActions.keys
                     actions.forEach { key ->
                         val chosen = zones.getOrNull(selected) == key
-                        Box(Modifier.heightIn(min = 44.dp).zoneButton(chosen, "zset:$key", Role.Button).padding(horizontal = 13.9.dp),
+                        Box(Modifier.heightIn(min = 44.dp).zoneButton(actionMark, key, chosen, "zset:$key", Role.Button).padding(horizontal = 13.9.dp),
                             contentAlignment = Alignment.Center) {
                             Text(zoneActionName(key, phone = false), color = Ink, fontSize = 14.8.sp, fontFamily = UiFont, maxLines = 1,
                                 fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium)

@@ -60,7 +60,11 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.footLine
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
@@ -276,14 +280,12 @@ internal fun PhoneNotebookHighlights(
     PlatformBackHandler(onBack = close)
     Column(modifier.background(Paper).consumeBackgroundTaps().pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }) {
         PhoneNotebookHead(stringResource(Res.string.scrap_highlights_add), close = close)
-        if (inReader) Row(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        val mark = rememberSlidingMark(allBooks)
+        if (inReader) Row(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(horizontal = 20.dp).slidingMarkRow(mark), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             listOf(false to Res.string.scrap_this_book, true to Res.string.scrap_all_books).forEach { (all, name) ->
                 val chosen = all == allBooks
                 Box(
-                    Modifier.height(48.dp).semantics { selected = chosen }.then(if (chosen) Modifier.drawBehind {
-                        val thick = 4.dp.toPx()
-                        drawRect(accent, Offset(0f, size.height - thick), Size(size.width, thick))
-                    } else Modifier).phoneTap { onAllBooks(all) },
+                    Modifier.height(48.dp).semantics { selected = chosen }.slidingMark(mark, all, chosen) { footLine(accent, 4.dp) }.phoneTap { onAllBooks(all) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(stringResource(name), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,

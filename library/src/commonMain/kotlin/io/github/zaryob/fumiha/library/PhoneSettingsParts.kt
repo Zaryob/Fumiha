@@ -66,9 +66,13 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
+import io.github.zaryob.fumiha.core.ui.footLine
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.prototypeBodyTextStyle
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -287,14 +291,16 @@ internal fun PhoneChoices(choices: List<PhoneChoice>, modifier: Modifier = Modif
             else -> 13f to even
         }
     }
-    Row(Modifier.fillMaxWidth().background(PaperTint).height(IntrinsicSize.Min)) {
+    val mark = rememberSlidingMark(choices.indices.filter { choices[it].chosen }.singleOrNull(), of = choices.map { it.label })
+    Row(Modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).height(IntrinsicSize.Min)) {
         choices.forEachIndexed { index, choice ->
             Box(
                 Modifier.weight(parts[index]).fillMaxHeight().heightIn(min = 46.dp)
-                    .then(if (choice.chosen) Modifier.background(Paper).background(paleCloth(line)).drawBehind {
-                        val thick = 4.dp.toPx()
-                        drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
-                    } else Modifier)
+                    .slidingMark(mark, index, choice.chosen) {
+                        drawRect(Paper)
+                        drawRect(paleCloth(line))
+                        footLine(line, 4.dp)
+                    }
                     .semantics { selected = choice.chosen }
                     .clickable(interactionSource = null, indication = pressTone(), role = Role.RadioButton, onClick = choice.onTouch)
                     .padding(horizontal = 4.dp, vertical = 6.dp),

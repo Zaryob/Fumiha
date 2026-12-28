@@ -52,9 +52,14 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.footLine
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
@@ -89,10 +94,11 @@ internal fun ColumnScope.PhoneToolSheet(pen: PhonePen, dock: String?) {
     // Five shapes and then four, each row sharing the whole width; on a phone on its side they all stand in one.
     val rows = if (lying) listOf(penShapes) else listOf(penShapes.take(5), penShapes.drop(5))
     rows.forEach { keys ->
-        ToolRowFrame(52.dp) {
+        val mark = rememberSlidingMark(shape.takeIf { it in keys })
+        ToolRowFrame(52.dp, mark) {
             keys.forEachIndexed { index, key ->
                 val label = penShapeLabel(key)
-                RuledCell(index > 0, shape == key, line, label, Modifier.weight(1f).action("penShape:$key", role = Role.Button)) {
+                RuledCell(mark, key, index > 0, shape == key, line, label, Modifier.weight(1f).action("penShape:$key", role = Role.Button)) {
                     PenShapeGlyph(key, Ink, Modifier.size(25.dp))
                 }
             }
@@ -118,10 +124,11 @@ internal fun ColumnScope.PhoneToolSheet(pen: PhonePen, dock: String?) {
             if (pen.redoAction != null) PhoneToolCell("redo", stringResource(Res.string.reader_pen_redo), Modifier, enabled = pen.hasRedo, action = pen.redoAction)
         }
     }
-    ToolRowFrame(50.dp) {
+    val dashMark = rememberSlidingMark(state.penDash())
+    ToolRowFrame(50.dp, dashMark) {
         shapeLineStyles.forEachIndexed { index, style ->
             val label = lineStyleLabel(style)
-            RuledCell(index > 0, state.penDash() == style, line, label, Modifier.weight(1f).action("penDash:$style", role = Role.Button)) {
+            RuledCell(dashMark, style, index > 0, state.penDash() == style, line, label, Modifier.weight(1f).action("penDash:$style", role = Role.Button)) {
                 LineStyleGlyph(style, Ink, Modifier.size(34.dp, 20.dp))
             }
         }
@@ -146,14 +153,19 @@ private fun DockChoice(dock: String) {
     val line = Accent
     Column(Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.reader_phone_pen_bar_place), color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
-        Row(Modifier.fillMaxWidth().height(46.dp).background(PaperTint)) {
+        val mark = rememberSlidingMark(dock)
+        Row(Modifier.fillMaxWidth().height(46.dp).background(PaperTint).slidingMarkRow(mark)) {
             listOf(
                 "bottom" to Res.string.reader_phone_pen_bar_foot, "top" to Res.string.reader_phone_pen_bar_head,
                 "left" to Res.string.reader_phone_pen_bar_left, "right" to Res.string.reader_phone_pen_bar_right,
             ).forEach { (key, name) ->
                 val chosen = dock == key
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().then(if (chosen) Modifier.background(paleCloth(line)) else Modifier).chosenLine(chosen, line)
+                    Modifier.weight(1f).fillMaxHeight()
+                        .slidingMark(mark, key, chosen) {
+                            drawRect(paleCloth(line))
+                            footLine(line, 4.dp)
+                        }
                         .testTag("phone-pen-dock-$key").semantics { selected = chosen }.pressed(true) {
                             if (key == "left" || key == "right") {
                                 dispatch(if (key == "left") "fab:0" else "fab:1")
@@ -173,15 +185,15 @@ private fun DockChoice(dock: String) {
 }
 
 @Composable
-private fun ToolRowFrame(high: Dp, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().height(high).bottomRule(1.dp, Hairline), content = content)
+private fun ToolRowFrame(high: Dp, mark: SlidingMark, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().height(high).bottomRule(1.dp, Hairline).slidingMarkRow(mark), content = content)
 
 /** One of a row of signs, ruled off from the one before it; the chosen one is underlined. */
 @Composable
-private fun RuledCell(ruled: Boolean, chosen: Boolean, line: Color, label: String, modifier: Modifier, sign: @Composable () -> Unit) {
+private fun RuledCell(mark: SlidingMark, key: String, ruled: Boolean, chosen: Boolean, line: Color, label: String, modifier: Modifier, sign: @Composable () -> Unit) {
     val rule = Hairline
     Box(
-        modifier.fillMaxHeight().drawBehind { if (ruled) drawRect(rule, Offset.Zero, Size(1.dp.toPx(), size.height)) }.chosenLine(chosen, line)
+        modifier.fillMaxHeight().drawBehind { if (ruled) drawRect(rule, Offset.Zero, Size(1.dp.toPx(), size.height)) }.slidingMark(mark, key, chosen) { footLine(line, 4.dp) }
             .semantics { contentDescription = label; selected = chosen },
         contentAlignment = Alignment.Center,
     ) { sign() }
@@ -317,10 +329,11 @@ private fun TipRow(tips: List<Pair<String, String>>, chosen: (String) -> Boolean
     val line = Accent
     val rule = Hairline
     val dispatch = LocalDispatch.current
-    Row(Modifier.fillMaxWidth().height(66.dp).drawBehind { drawRect(rule, size = Size(size.width, 1.dp.toPx())) }) {
+    val mark = rememberSlidingMark(tips.firstOrNull { chosen(it.first) }?.first, of = tips.map { it.first })
+    Row(Modifier.fillMaxWidth().height(66.dp).drawBehind { drawRect(rule, size = Size(size.width, 1.dp.toPx())) }.slidingMarkRow(mark)) {
         tips.forEach { (tip, label) ->
             val on = chosen(tip)
-            CellFrame(Modifier.weight(1f).fillMaxHeight().chosenLine(on, line, inset = 4.dp).testTag("pen-tip-$tip").semantics { selected = on; contentDescription = label },
+            CellFrame(Modifier.weight(1f).fillMaxHeight().slidingMark(mark, tip, on) { footLine(line, 4.dp, inset = 4.dp) }.testTag("pen-tip-$tip").semantics { selected = on; contentDescription = label },
                 gap = 5.dp, onTouch = { dispatch("penPresetTip:$tip") }) {
                 Icon(penTipIcon(tip), Modifier.size(24.dp), Ink)
                 CellWord(label, Ink, 12, on, light = true)

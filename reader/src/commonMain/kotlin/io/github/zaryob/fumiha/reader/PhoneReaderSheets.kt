@@ -79,11 +79,15 @@ import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.coverDepth
+import io.github.zaryob.fumiha.core.ui.footLine
 import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
@@ -318,14 +322,15 @@ internal fun PhoneSheetPart(name: String, content: @Composable ColumnScope.() ->
 @Composable
 private fun PhoneWordSegment(choices: List<Choice>, modifier: Modifier) {
     val line = Accent
-    Row(modifier.fillMaxWidth().background(PaperTint).height(IntrinsicSize.Min)) {
-        choices.forEach { choice ->
+    val mark = rememberSlidingMark(choices.indexOfFirst { it.selected }.takeIf { it >= 0 }, of = choices.map { it.label })
+    Row(modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).height(IntrinsicSize.Min)) {
+        choices.forEachIndexed { index, choice ->
             Box(
                 Modifier.weight(choice.label.length + 5f).fillMaxHeight().heightIn(min = 46.dp)
-                    .then(if (choice.selected) Modifier.background(paleCloth(line)).drawBehind {
-                        val thick = 4.dp.toPx()
-                        drawRect(line, Offset(0f, size.height - thick), Size(size.width, thick))
-                    } else Modifier)
+                    .slidingMark(mark, index, choice.selected) {
+                        drawRect(paleCloth(line))
+                        footLine(line, 4.dp)
+                    }
                     .semantics { selected = choice.selected }.action(choice.action, role = Role.RadioButton).padding(horizontal = 2.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {

@@ -65,7 +65,10 @@ import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.slidingFrame
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
@@ -443,7 +446,9 @@ private fun PhoneTypeSizeRow(state: UiState, height: Int = 52, tight: Boolean = 
 @Composable
 private fun PhoneGroundTiles(state: UiState) {
     val active = state.readingBackground()
-    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val line = Accent
+    val mark = rememberSlidingMark(active)
+    MirroredRow(Modifier.fillMaxWidth().slidingMarkRow(mark, over = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
             // The book's own ground is shown as the book has it, whatever the menu around it wears.
             Triple("doc", Res.string.reader_bg_book, Color.White to Color(0xFF15171C)),
@@ -462,7 +467,8 @@ private fun PhoneGroundTiles(state: UiState) {
                 Box(
                     // The chosen one stands in a frame a little off it, which shows around the dark ground too.
                     Modifier.fillMaxWidth().height(48.dp)
-                        .then(if (chosen) Modifier.border(3.dp, Accent) else Modifier.border(1.dp, HairlineStrong))
+                        .slidingFrame(mark, key, chosen, line, 3.dp)
+                        .border(1.dp, HairlineStrong)
                         .background(colours.first),
                     contentAlignment = Alignment.Center,
                 ) { Text("Aa", color = colours.second, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) }

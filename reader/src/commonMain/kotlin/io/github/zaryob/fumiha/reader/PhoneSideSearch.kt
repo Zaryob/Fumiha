@@ -34,9 +34,11 @@ import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.bottomRule
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -71,8 +73,8 @@ internal fun Modifier.typingLine(): Modifier {
 
 /** How many places were found, and beside it the choice of where the words are looked for. */
 @Composable
-internal fun PhoneSideFound(count: Int?, tabs: @Composable RowScope.() -> Unit) = MirroredRow(
-    Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(18.dp),
+internal fun PhoneSideFound(count: Int?, mark: SlidingMark, tabs: @Composable RowScope.() -> Unit) = MirroredRow(
+    Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 20.dp).slidingMarkRow(mark), horizontalArrangement = Arrangement.spacedBy(18.dp),
 ) {
     Text(if (count == null) "" else stringResource(Res.string.reader_search_count, count), Modifier.weight(1f).testTag("search-count"), color = Ink,
         fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1)

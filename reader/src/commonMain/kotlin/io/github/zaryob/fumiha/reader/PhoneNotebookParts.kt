@@ -55,7 +55,11 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.footLine
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.reader.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -188,14 +192,16 @@ internal fun PhonePartRow(heading: String, parts: List<PhonePart>, last: Boolean
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (heading.isNotEmpty()) Text(heading, color = Ink, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
-        Row(Modifier.fillMaxWidth().background(PaperTint).height(IntrinsicSize.Min)) {
+        val mark = rememberSlidingMark(parts.firstOrNull { it.chosen }?.tag, of = parts.map { it.tag })
+        Row(Modifier.fillMaxWidth().background(PaperTint).slidingMarkRow(mark).height(IntrinsicSize.Min)) {
             parts.forEach { part ->
                 Box(
                     Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp)
-                        .then(if (part.chosen) Modifier.background(Paper).background(paleCloth(accent)).drawBehind {
-                            val thick = 4.dp.toPx()
-                            drawRect(accent, Offset(0f, size.height - thick), Size(size.width, thick))
-                        } else Modifier)
+                        .slidingMark(mark, part.tag, part.chosen) {
+                            drawRect(Paper)
+                            drawRect(paleCloth(accent))
+                            footLine(accent, 4.dp)
+                        }
                         .testTag(part.tag).semantics { selected = part.chosen }.phoneTap(onClick = part.pick).padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {

@@ -158,14 +158,18 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.SheetTopShape
+import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.Toggle
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.settlesInPlace
+import io.github.zaryob.fumiha.core.ui.slidingMark
+import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -2616,10 +2620,11 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
                 if (state.bookmarksHere.isNotEmpty()) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add,
             ), "bm", io = true, selected = state.bookmarksHere.isNotEmpty())
         }
-        MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            ContentsTab("toc", tr("İçindekiler"), "toc", toc)
-            ContentsTab("bookmark", stringResource(Res.string.reader_bookmarks_plain), "bm", toc)
-            ContentsTab("note", stringResource(Res.string.tools_annotations), "notes", toc)
+        val mark = rememberSlidingMark(toc.takeIf { it in listOf("toc", "bm", "notes") })
+        MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.5.dp).slidingMarkRow(mark), horizontalArrangement = Arrangement.SpaceEvenly) {
+            ContentsTab("toc", tr("İçindekiler"), "toc", toc, mark)
+            ContentsTab("bookmark", stringResource(Res.string.reader_bookmarks_plain), "bm", toc, mark)
+            ContentsTab("note", stringResource(Res.string.tools_annotations), "notes", toc, mark)
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clipToBounds(),
@@ -2662,18 +2667,18 @@ private fun RowScope.IndexTab(
 }
 
 @Composable
-private fun RowScope.ContentsTab(icon: String, label: String, key: String, current: String) {
+private fun RowScope.ContentsTab(icon: String, label: String, key: String, current: String, mark: SlidingMark) {
     val active = key == current
-    val mark = if (tabletLayout()) Accent else Ink
+    val line = if (tabletLayout()) Accent else Ink
     Box(
         Modifier
             .weight(1f)
             .fillMaxHeight()
             .semantics { selected = active; contentDescription = label }
             .action("set:r.toc:$key", role = Role.Tab)
-            .then(if (active) Modifier.drawBehind {
-                drawRect(mark, Offset(size.width * .3f, size.height - 3.dp.toPx()), Size(size.width * .4f, 3.dp.toPx()))
-            } else Modifier),
+            .slidingMark(mark, key, active) {
+                drawRect(line, Offset(size.width * .3f, size.height - 3.dp.toPx()), Size(size.width * .4f, 3.dp.toPx()))
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, Modifier.size(26.dp), if (active) Ink else InkSecondary)

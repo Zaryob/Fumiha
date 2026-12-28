@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.Dp
@@ -64,7 +65,10 @@ enum class ClothEdge { Under, Beside }
  * [Accent], along its [edge]. The line of a button that stands alone keeps [inset] from its edges.
  * It takes no room.
  */
-fun Modifier.chosenCloth(line: Color, edge: ClothEdge = ClothEdge.Under, inset: Dp = 0.dp): Modifier = drawBehind {
+fun Modifier.chosenCloth(line: Color, edge: ClothEdge = ClothEdge.Under, inset: Dp = 0.dp): Modifier = drawBehind { clothGround(line, edge, inset) }
+
+/** The same ground as [chosenCloth] draws, for what draws it itself. */
+fun DrawScope.clothGround(line: Color, edge: ClothEdge = ClothEdge.Under, inset: Dp = 0.dp) {
     drawRect(Paper)
     drawRect(paleCloth(line))
     val gap = inset.toPx()
