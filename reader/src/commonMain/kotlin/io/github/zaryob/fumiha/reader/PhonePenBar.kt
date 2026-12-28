@@ -223,7 +223,7 @@ internal fun PhonePenAbove(
     val dispatch = LocalDispatch.current
     val open = pen.panel != null
     // The way back shuts what is open over the strip before it lays the pen down.
-    if (open) PlatformBackHandler { dispatch("penFold") }
+    if (open) PlatformBackHandler(overPage = false) { dispatch("penFold") }
     Column(modifier.fillMaxWidth()) {
         if (open) Column(
             Modifier.registerOverlayBounds("penPanel").fillMaxWidth().heightIn(max = tallest).background(Paper).consumeBackgroundTaps()

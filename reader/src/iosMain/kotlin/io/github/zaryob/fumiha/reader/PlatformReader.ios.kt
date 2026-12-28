@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.zaryob.fumiha.engine.CalendarDate
+import io.github.zaryob.fumiha.core.ui.InnerBackHandler
+import io.github.zaryob.fumiha.core.ui.InnerPage
 import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_columns_auto_one_page
@@ -165,7 +167,8 @@ internal actual val sharesBookFile: Boolean = false
 internal actual fun windowHeightPx(): Int = LocalWindowInfo.current.containerSize.height
 
 @Composable
-internal actual fun PlatformBackHandler(showsBeneath: Boolean, onBack: () -> Unit) = Unit
+internal actual fun PlatformBackHandler(showsBeneath: Boolean, overPage: Boolean, onBack: () -> Unit) =
+    InnerBackHandler(InnerPage(over = overPage, showsBeneath = showsBeneath), onBack)
 
 @Composable
 internal actual fun NotebookPopup(

@@ -150,7 +150,7 @@ internal actual val sharesBookFile: Boolean = true
 internal actual fun windowHeightPx(): Int = LocalView.current.rootView.height
 
 @Composable
-internal actual fun PlatformBackHandler(showsBeneath: Boolean, onBack: () -> Unit) {
+internal actual fun PlatformBackHandler(showsBeneath: Boolean, overPage: Boolean, onBack: () -> Unit) {
     SwipeBackHandler(swipe = LocalBackSwipe.current.takeIf { showsBeneath }, onBack = onBack)
 }
 

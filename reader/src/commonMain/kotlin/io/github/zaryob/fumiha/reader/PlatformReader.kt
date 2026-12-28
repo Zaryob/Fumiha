@@ -75,10 +75,12 @@ internal expect val sharesBookFile: Boolean
 
 /**
  * Answers the system's Back with [onBack]. [showsBeneath] is for a page whose [onBack] leads where the
- * app's own Back would: a gesture then shows the screen underneath while the finger is down.
+ * app's own Back would: a gesture then shows the screen underneath while the finger is down. What does
+ * not lie over the page that is written on is not [overPage]: where a finger may write from the very
+ * edge, a swipe from there does not close it while a pen is out.
  */
 @Composable
-internal expect fun PlatformBackHandler(showsBeneath: Boolean = false, onBack: () -> Unit)
+internal expect fun PlatformBackHandler(showsBeneath: Boolean = false, overPage: Boolean = true, onBack: () -> Unit)
 
 @Composable
 internal expect fun NotebookPopup(

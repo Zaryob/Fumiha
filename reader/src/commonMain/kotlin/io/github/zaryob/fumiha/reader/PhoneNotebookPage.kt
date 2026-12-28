@@ -129,7 +129,7 @@ internal fun PhoneNotebookPage(
                         openMenu, { type(book, scroll, view - foot) }, dispatch)
                 }
             }
-            if (typing) PlatformBackHandler { endTyping(book) } else if (picked) PlatformBackHandler { book.selection = emptySet() }
+            if (typing) PlatformBackHandler(overPage = false) { endTyping(book) } else if (picked) PlatformBackHandler(overPage = false) { book.selection = emptySet() }
             val barMotion = rememberPenBarMotion()
             barMotion.Leaving()
             if (writing && !beside) NotebookPagePen(host, state, Modifier.fillMaxSize(), dispatch, beside = false, motion = barMotion)

@@ -55,6 +55,29 @@ enum class BackLayer {
 val BackLayer.changesScreen: Boolean
     get() = this == BackLayer.Sheet || this == BackLayer.Folder || this == BackLayer.Source || this == BackLayer.Screen
 
+/** What a swipe in from the screen's edge closes. */
+enum class EdgeSwipe { Nothing, InnerPage, Layer }
+
+/** What is drawn over every screen, and so over a page that is open inside one. */
+private val OVER_INNER_PAGES =
+    setOf(BackLayer.NearbyReceive, BackLayer.ExitQuestion, BackLayer.ToolCard, BackLayer.NearbySend, BackLayer.FolderQuestion, BackLayer.SyncOffer)
+
+/**
+ * What a swipe from the edge closes where this is what lies on top. A page open inside the screen, of
+ * which the state does not know, goes first, as with Android's Back; [innerOver] says whether it lies
+ * over what is written on, and is null when none is open. An app is not left by a swipe. While a pen is
+ * out the swipe is the pen's: a finger writes from the very edge of the page. Only a page that lies
+ * over the writing is closed then.
+ */
+fun BackLayer.edgeSwipe(innerOver: Boolean?): EdgeSwipe {
+    val pen = this == BackLayer.Pen || this == BackLayer.NotebookPen
+    return when {
+        innerOver != null && this !in OVER_INNER_PAGES && (innerOver || !pen) -> EdgeSwipe.InnerPage
+        pen || this == BackLayer.Leave -> EdgeSwipe.Nothing
+        else -> EdgeSwipe.Layer
+    }
+}
+
 /** The filters of the library, as `lib.f.<name>` keeps them. */
 internal val libraryFilterGroups = listOf("status", "fmt", "tag", "series", "author")
 

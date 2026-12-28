@@ -284,7 +284,7 @@ fun BackStage(
                 drawLayer(stage.below)
             },
         ) {
-            CompositionLocalProvider(LocalDispatch provides NoDispatch, content = beneath)
+            CompositionLocalProvider(LocalDispatch provides NoDispatch, LocalInnerBacks provides null, content = beneath)
             // A second finger beside the page that is held touches nothing underneath.
             Box(Modifier.matchParentSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }

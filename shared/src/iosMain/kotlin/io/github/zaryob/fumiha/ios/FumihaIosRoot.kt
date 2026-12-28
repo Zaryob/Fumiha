@@ -106,7 +106,9 @@ import io.github.zaryob.fumiha.state.unkeptNote
 import io.github.zaryob.fumiha.state.writingNote
 import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.BackLayer
+import io.github.zaryob.fumiha.state.EdgeSwipe
 import io.github.zaryob.fumiha.state.backLayer
+import io.github.zaryob.fumiha.state.edgeSwipe
 import io.github.zaryob.fumiha.state.epubInkLayout
 import io.github.zaryob.fumiha.state.epubInkSheet
 import io.github.zaryob.fumiha.state.INK_ANCHOR
@@ -1059,16 +1061,15 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         )
     }
 
-    /**
-     * Whether a swipe in from the screen's left edge has anything to close. An iPhone app is not left
-     * by it. While a pen is what it would close, the swipe is the pen's: a finger writes from the
-     * very edge of the page, and a line begun there put the pen away.
-     */
-    fun canEdgeBack(): Boolean {
-        if (voices != null) return true
-        val layer = backLayerNow()
-        return layer != BackLayer.Leave && layer != BackLayer.Pen && layer != BackLayer.NotebookPen
-    }
+    /** The pages open inside a screen, like a new notebook's papers, that close themselves. */
+    internal val innerBacks = io.github.zaryob.fumiha.core.ui.InnerBacks()
+
+    /** What a swipe in from the screen's left edge closes now. The list of voices lies over all else. */
+    private fun edgeSwipeNow(): EdgeSwipe =
+        if (voices != null) EdgeSwipe.Layer else backLayerNow().edgeSwipe(innerOver = innerBacks.top?.over)
+
+    /** Whether a swipe in from the screen's left edge has anything to close. */
+    fun canEdgeBack(): Boolean = edgeSwipeNow() != EdgeSwipe.Nothing
 
     /** The swipe from the edge as the library's screens follow it. */
     internal val backSwipe = io.github.zaryob.fumiha.core.ui.BackSwipe()
@@ -1077,6 +1078,8 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     fun edgeBackMoved(x: Double, y: Double, width: Double) {
         if (!backSwipe.active) {
             if (voices != null || !backLayerNow().changesScreen) return
+            // A page inside the screen closes where it lies; the screen under it does not come.
+            if (edgeSwipeNow() == EdgeSwipe.InnerPage && innerBacks.top?.showsBeneath != true) return
             backSwipe.begin()
         }
         backSwipe.move(io.github.zaryob.fumiha.core.ui.backProgress(x.toFloat(), width.toFloat()), y.toFloat())
@@ -1088,7 +1091,12 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
      */
     fun edgeBackEnded(x: Double, speed: Double) {
         backSwipe.end()
-        if (io.github.zaryob.fumiha.core.ui.backFinishes(x.toFloat(), speed.toFloat()) && canEdgeBack()) dispatch("back")
+        if (!io.github.zaryob.fumiha.core.ui.backFinishes(x.toFloat(), speed.toFloat())) return
+        when (edgeSwipeNow()) {
+            EdgeSwipe.InnerPage -> innerBacks.close()
+            EdgeSwipe.Layer -> dispatch("back")
+            EdgeSwipe.Nothing -> Unit
+        }
     }
 
     /** The system took the swipe away: nothing has changed. */
@@ -1923,6 +1931,7 @@ private fun FumihaIosAppRoot(
             LocalPencilHover provides pencilHover,
             io.github.zaryob.fumiha.reader.LocalPageTurnsItself provides true,
             io.github.zaryob.fumiha.reader.LocalPageViews provides pageViews,
+            io.github.zaryob.fumiha.core.ui.LocalInnerBacks provides controller.innerBacks,
             io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides io.github.zaryob.fumiha.reader.rememberPencilOnlyDrawing(),
             io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
             LocalCatalogCovers provides covers,
@@ -2192,7 +2201,8 @@ private fun FumihaIosAppRoot(
                 }
             }
         }
-        if (tourOpen) {
+        if (tourOpen) CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalInnerBacks provides controller.innerBacks) {
+            io.github.zaryob.fumiha.core.ui.InnerBackHandler { tourOpen = false }
             Box(Modifier.fillMaxSize().background(Paper)) {
                 DemoTourScreen(
                     onClose = { addBook ->

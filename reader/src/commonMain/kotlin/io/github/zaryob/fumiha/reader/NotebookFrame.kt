@@ -222,7 +222,7 @@ internal fun NotebookMenu(
     val panel = frame.panel
     val sub = frame.sub
     // Back leaves a page of the menu for the page it came from, and the menu for the notebook's page.
-    PlatformBackHandler { if (frame.sub.isNotEmpty()) frame.sub = "" else frame.close() }
+    PlatformBackHandler(overPage = phoneAlone) { if (frame.sub.isNotEmpty()) frame.sub = "" else frame.close() }
     if (phoneAlone) {
         val place = modifier.registerOverlayBounds("notebookMenu")
         if (panel == "pages") PhoneNotebookPages(host, book, notebookTemplate, state.color, place.fillMaxSize()) { frame.close() }
