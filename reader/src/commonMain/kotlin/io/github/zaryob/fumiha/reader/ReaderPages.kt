@@ -93,13 +93,20 @@ private val highlighterHighlights = mapOf("#D4A017" to 0, "#2E5E8E" to 1, "#3D70
 
 /**
  * The line that tells a saved pen's colour in the pen row, [shown] on a screen with colours. On
- * black-and-white e-ink a highlighter has the grey of the highlight of its colour, or yellow and
- * blue would both be black; every other pen is marked in [shown] there as well.
+ * black-and-white e-ink a highlighter has a grey of its own, or yellow and blue would both be black;
+ * every other pen is marked in [shown] there as well.
  */
 internal fun penMarkColour(tool: String, hex: String, shown: Color, grey: Boolean = highlightsInGrey): Color {
     if (!grey || tool != "marker") return shown
-    return highlighterHighlights[hex.trim().uppercase()]?.let { highlightGrey(it) } ?: shown
+    return highlighterHighlights[hex.trim().uppercase()]?.let { PenMarkGreys.getOrNull(it) } ?: shown
 }
+
+/**
+ * The greys of the highlighters' lines in the pen row, in the order of the highlights' own greys and
+ * lighter to darker as they are, but further apart: the line is a few points thick, and two
+ * neighbouring greys of an e-ink screen cannot be told apart on it.
+ */
+internal val PenMarkGreys = listOf(Color(0xFFBBBBBB), Color(0xFF888888), Color(0xFF555555), Color(0xFF333333))
 
 /**
  * What lies behind the words of a mark in a list, in [look]. A light ground takes the highlight as it

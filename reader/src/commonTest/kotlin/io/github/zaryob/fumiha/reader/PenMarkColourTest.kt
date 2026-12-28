@@ -5,7 +5,7 @@ import io.github.zaryob.fumiha.core.ui.HighlightGreys
 import io.github.zaryob.fumiha.state.defaultPenPreset
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /** The line under a saved pen in the pen row. */
 class PenMarkColourTest {
@@ -13,10 +13,17 @@ class PenMarkColourTest {
 
     private fun mark(index: Int, grey: Boolean) = defaultPenPreset(index).let { penMarkColour(it.tool, it.color, shown, grey) }
 
-    @Test fun theYellowAndTheBlueHighlighterHaveTheGreysOfTheirHighlights() {
-        assertEquals(HighlightGreys[0], mark(1, grey = true))
-        assertEquals(HighlightGreys[1], mark(2, grey = true))
-        assertNotEquals(mark(1, grey = true), mark(2, grey = true))
+    @Test fun theYellowAndTheBlueHighlighterHaveGreysThatCanBeToldApart() {
+        assertEquals(PenMarkGreys[0], mark(1, grey = true))
+        assertEquals(PenMarkGreys[1], mark(2, grey = true))
+        // An e-ink screen has sixteen greys, seventeen apart: these lie three of them from each other.
+        PenMarkGreys.zipWithNext { lighter, darker -> assertTrue(lighter.red - darker.red >= 0.13f) }
+    }
+
+    @Test fun theLinesGoLighterToDarkerAsTheHighlightsDo() {
+        assertEquals(HighlightGreys.size, PenMarkGreys.size)
+        assertEquals(HighlightGreys.sortedByDescending { it.red }, HighlightGreys)
+        assertEquals(PenMarkGreys.sortedByDescending { it.red }, PenMarkGreys)
     }
 
     @Test fun aScreenWithColoursShowsTheirOwn() {
