@@ -180,8 +180,8 @@ class PrototypeInteractionTest {
     }
 
     private fun assertTouchActions(first: Pair<String, String>, last: Pair<String, String>) {
-        compose.onNodeWithTag("zone-map-0").assert(hasText(first.first) or hasText(first.second))
-        compose.onNodeWithTag("zone-map-2").assert(hasText(last.first) or hasText(last.second))
+        compose.onNodeWithTag("zone-map-0").assert(hasContentDescription(first.first, substring = true) or hasContentDescription(first.second, substring = true))
+        compose.onNodeWithTag("zone-map-2").assert(hasContentDescription(last.first, substring = true) or hasContentDescription(last.second, substring = true))
     }
 
     private fun back() {

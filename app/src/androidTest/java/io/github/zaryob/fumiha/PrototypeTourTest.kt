@@ -40,7 +40,7 @@ class PrototypeTourTest(private val number: Int, private val screen: String, pri
             "Suç ve Ceza", "MB", "Folders", "Roman", "Tez okumaları", "Ascending", "Reading", "Rename",
             "Select all", "Marks", "Daily reading time", "Hand preference", "Scanning", "Collapse",
             "Go to page", "Liman", "Font size", "Alignment", "Refresh mode", "Wavy line", "Next dictionary",
-            "Go to footnotes", "Slow down", "Cell 5", "Zoom in", "Clear view", "Edit regions", "Bookmark",
+            "Go to footnotes", "Slow down", "Middle zone", "Zoom in", "Clear view", "Edit regions", "Bookmark",
             "Page 11", "Could not open this file", "Pen 1", "Clear page", "Handwriting", "Close split",
             "Contrast", "Quick toolbar", "Suç ve Ceza", "Pink",
         )
@@ -71,7 +71,7 @@ class PrototypeTourTest(private val number: Int, private val screen: String, pri
             "reader" to "Sonraki sözlük",
             "reader" to "Dipnotlar bölümüne git",
             "reader" to "Yavaşlat",
-            "zones" to "Hücre 5",
+            "zones" to "Ortadaki bölge",
             "reader" to "Yakınlaştır",
             "reader" to "Net görünüm",
             "reader" to "Bölgeleri düzenle",

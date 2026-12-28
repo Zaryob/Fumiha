@@ -6,9 +6,7 @@ import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.softRaise
 import io.github.zaryob.fumiha.core.ui.ruleColour
-import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.raisedBox
-import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.Accent
@@ -22,13 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,13 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -97,7 +90,6 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
-import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.ink.pressureOutline
 import io.github.zaryob.fumiha.core.ui.PaperTint
@@ -526,72 +518,6 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                         val aspect = padSize.width.toFloat() / padSize.height.coerceAtLeast(1)
                         dispatch("${prefix}Ink:$penWidth:$penInkHex:$pts:$aspect")
                     }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ZonesScreen(state: UiState, modifier: Modifier) {
-    val selected = (state.value("zsel") as? Number)?.toInt()
-    val zones = state.strings("zones")
-    BoxWithConstraints(modifier.fillMaxSize().background(Paper).clipToBounds().testTag("reader-zones")) {
-        // A phone on its side has no height for a foot: what a zone does is chosen beside the map there.
-        val beside = LocalWindowLayout.current.isShortWindow && LocalWindowLayout.current.showsSideBySide
-        val footerHeight = if (beside) 0.dp else maxHeight * .32f
-        val sideWidth = if (beside) maxWidth * .46f else 0.dp
-        if (state.catalog == null) FlowPage(state, Modifier.fillMaxSize(), preview = true)
-        else PaperTemplateSurface(template = "blank", modifier = Modifier.fillMaxSize()) {}
-        Column(Modifier.fillMaxSize().padding(top = 64.dp, bottom = footerHeight, end = sideWidth)) {
-            repeat(3) { r ->
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    repeat(3) { c ->
-                        val index = r * 3 + c
-                        val active = index == selected
-                        val localLabel = tr(zoneActions[zones.getOrNull(index)].orEmpty())
-                        Box(Modifier.weight(1f).fillMaxHeight().testTag("zone-map-$index")
-                            .semantics { this.selected = active }
-                            .action("zsel:$index", role = Role.Button),
-                            contentAlignment = Alignment.Center) {
-                            Canvas(Modifier.fillMaxSize()) {
-                                val w = 1.dp.toPx()
-                                drawRect(Ink, Offset(w / 2, w / 2),
-                                    Size(size.width - w, size.height - w),
-                                    style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-                            }
-                            Text(localLabel, (if (active && tabletLayout()) Modifier.chosenCloth(Accent) else Modifier.plane(if (active) 2.dp else 1.dp))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                fontSize = 17.sp, color = Ink, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-            }
-        }
-        ReaderHeading(tr("Dokunma bölgeleri"), Modifier.align(Alignment.TopCenter))
-        Column((if (beside) Modifier.align(Alignment.BottomEnd).padding(top = 64.dp).width(sideWidth).fillMaxHeight()
-            else Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight))
-            .then(if (tabletLayout()) Modifier.risenEdge().background(PaperLift) else Modifier.background(PaperLift).topRule())
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Strong("Hazır mod")
-                StateSegment(state, "zp", "classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel",
-                    modifier = Modifier.weight(1f))
-            }
-            if (selected == null) {
-                Caption(tr("Bir hücreye dokun, sonra o hücrenin eylemini seç. Sol el / sağ el ayarı haritayı aynalar."))
-            } else {
-                Text(uppercaseLocalized(stringResource(Res.string.reader_zone_action, selected + 1)), fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold, letterSpacing = .7.sp)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val actions = if (state.leftHand) zoneActions.entries.toList().asReversed() else zoneActions.entries
-                    actions.forEach { (key, label) -> T(label, "zset:$key", selected = zones.getOrNull(selected) == key) }
                 }
             }
         }
