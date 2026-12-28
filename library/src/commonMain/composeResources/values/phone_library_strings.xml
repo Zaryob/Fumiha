@@ -3,6 +3,15 @@
     <string name="phone_lib_add_book">Add book</string>
     <string name="phone_lib_continue">Continue</string>
     <string name="phone_lib_book_menu">What to do with this book</string>
+    <string name="phone_lib_open_count">%1$d open</string>
+    <plurals name="phone_lib_open_about">
+        <item quantity="one">%1$d book open, show the list</item>
+        <item quantity="other">%1$d books open, show the list</item>
+    </plurals>
+    <string name="phone_lib_open_books">Open books</string>
+    <string name="phone_lib_open_bring">Bring %1$s to the front</string>
+    <string name="phone_lib_open_shut">Close %1$s</string>
+    <string name="phone_lib_left_near">%1$s · ~%2$s left</string>
     <string name="phone_lib_show_what">What to show?</string>
     <string name="phone_lib_all_books">All books</string>
     <string name="phone_lib_folder_name">%1$s folder</string>

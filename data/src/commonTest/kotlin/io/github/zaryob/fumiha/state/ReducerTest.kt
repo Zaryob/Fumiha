@@ -869,6 +869,61 @@ class ReducerTest {
         assertTrue(state.b("r.menu"))
     }
 
+    /** Three books begun, the first of them read last. */
+    private fun shelfOfThree(): UiState {
+        val books = (1..3).map { DemoBook(it, "Kitap $it", "Yazar", "EPUB", 40, "", 0, emptyList(), 1.0, "", it, 0, 10, false) }
+        return initialCatalogState().withCatalog(books, CatalogView(recent = books))
+    }
+
+    @Test fun openBooksStandFromTheOneReadLast() {
+        val state = shelfOfThree().reduce("open:1").reduce("open:2").reduce("open:3").reduce("open:1").reduce("lib")
+        assertEquals(listOf(1, 3, 2), state.openBooks().map { it.id })
+        assertEquals(listOf(1, 3, 2), state.stripBooks().map { it.id })
+        assertEquals(listOf(1, 2), state.reduce("tabclose:3").stripBooks().map { it.id })
+    }
+
+    @Test fun theStripHasOneBookWhileNoOtherIsOpen() {
+        val state = shelfOfThree()
+        val last = state.recent.first()
+        assertEquals(listOf(last.id), state.stripBooks().map { it.id })
+        // Once the other is closed, the book still open stands there, not the one that was read last.
+        val other = state.recent.last()
+        val left = state.reduce("open:${other.id}").reduce("open:${last.id}").reduce("lib").reduce("tabclose:${last.id}")
+        assertEquals(listOf(other.id), left.stripBooks().map { it.id })
+    }
+
+    @Test fun closingABookInTheLibrarysListKeepsItInTheLibrary() {
+        var state = shelfOfThree().reduce("open:1").reduce("open:2").reduce("lib").reduce("sheet:open")
+        state = state.reduce("tabclose:2")
+        assertEquals("library", state.s("screen"))
+        assertEquals("open", state.s("sheet"))
+        assertTrue(state.books.any { it.id == 2 })
+        // The list goes away with its last book.
+        state = state.reduce("tabclose:1")
+        assertEquals("", state.s("sheet"))
+        assertEquals("library", state.s("screen"))
+    }
+
+    @Test fun backFromTheListOfOpenBooksShutsTheMenu() {
+        val listed = initialCatalogState().reduce("open:1").reduce("open:2").reduce("zact:menu").reduce("panel:books")
+        assertEquals("books", listed.s("r.panel"))
+        val shut = listed.reduce("back")
+        assertFalse(shut.b("r.menu"))
+        assertEquals("reader", shut.s("screen"))
+        assertEquals("", shut.reduce("zact:menu").s("r.panel"))
+    }
+
+    @Test fun whatIsLeftIsKnownForEveryOpenBook() {
+        val state = initialCatalogState().update(
+            "lib.openLeft" to listOf(BookLeft(1, 12, false), BookLeft(2, 0, true)),
+            "lib.leftBook" to 3, "lib.leftMin" to 40, "lib.leftGuess" to true,
+        )
+        assertEquals(BookLeft(1, 12, false), state.leftInBook(1))
+        assertEquals(null, state.leftInBook(2))
+        assertEquals(BookLeft(3, 40, true), state.leftInBook(3))
+        assertEquals(null, state.leftInBook(4))
+    }
+
     @Test fun openingTheMenuOncePutsItsHintAway() {
         val hinted = initialCatalogState().reduce("open:1").update("r.menuHint" to true)
         // Turning a page is not finding the menu: the hint stays.

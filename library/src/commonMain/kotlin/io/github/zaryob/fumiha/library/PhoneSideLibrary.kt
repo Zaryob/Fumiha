@@ -61,6 +61,8 @@ import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.notebookOfBook
+import io.github.zaryob.fumiha.state.openBooks
+import io.github.zaryob.fumiha.state.stripBooks
 import org.jetbrains.compose.resources.stringResource
 
 /** The width of the bar down the edge of a phone on its side, the same as the reader's there. */
@@ -121,18 +123,28 @@ private fun ColumnScope.PhoneSideHomeTab(way: PhoneHomeWay) {
 internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
     val shelf = phoneShelf(state)
     if (shelf.first) return PhoneSideFirstBook(supportedFormats)
-    val now = state.recent.firstOrNull()
+    val open = state.openBooks()
+    val strip = state.stripBooks()
+    val place = rememberStripPlace(strip)
+    val now = strip.firstOrNull()
     val shown = if (now == null || !shelf.covers) shelf.books else shelf.books.filter { it.id != now.id }
     MirroredRow(Modifier.fillMaxSize()) {
         if (now != null) Column(Modifier.width(250.dp).fillMaxHeight()) {
-            PhoneSideNow(now, state.color, continueWords(state, now), stringResource(Res.string.phone_lib_continue), 88, 123, 20,
-                Modifier.weight(1f).fillMaxWidth(), menu = true)
+            // The field is too narrow for the next book's cover to show beside this one: a swipe brings it, or the list of open books.
+            PhoneOpenStrip(strip, place, Modifier.weight(1f).fillMaxWidth(), peek = 0.dp) {
+                PhoneSideNow(it, state.color, if (strip.size > 1) openWords(state, it) else continueWords(state, it), stringResource(Res.string.phone_lib_continue), 88, 123, 20,
+                    Modifier.fillMaxSize(), menu = true, spot = "strip")
+            }
             state.lastNotebook()?.let { PhoneSideNotebook(it) }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             MirroredRow(Modifier.fillMaxWidth().height(54.dp).padding(start = 18.dp, end = 8.dp).testTag("home-top-bar"),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                PhoneLibText(stringResource(Res.string.lib_tab_books), 20, 26, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.3)
+                val several = open.size > 1 && !shelf.loading
+                // On a short phone the words leave no room for the name, and the page says by itself what it holds.
+                if (several && LocalWindowLayout.current.widthDp < 720) Spacer(Modifier.weight(1f))
+                else PhoneLibText(stringResource(Res.string.lib_tab_books), 20, 26, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.3)
+                if (several) PhoneOpenWord(open.size, 8)
                 if (!shelf.loading) {
                     PhoneSourceWord(8)
                     MirroredRow(Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 6.dp),
@@ -189,17 +201,18 @@ private fun PhoneSideNotebook(notebook: StudyNotebookView) {
 @Composable
 internal fun PhoneSideNow(
     book: DemoBook, color: Boolean, place: String, open: String, coverWidth: Int, coverHeight: Int, title: Int, modifier: Modifier, menu: Boolean = false, side: Int = 18,
+    spot: String = "",
 ) {
     val cloth = bookCloth(book.id)
     val about = stringResource(Res.string.phone_lib_book_menu)
-    val start = phoneOpening(book, color)
+    val start = phoneOpening(book, color, spot)
     Column(
         modifier.wovenCloth(cloth.color, cloth.words).testTag("home-continue")
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = start).padding(side.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-            BookCover(book, color, with(BookOpening) { Modifier.size(coverWidth.dp, coverHeight.dp).coverPlace(book.id) })
+            BookCover(book, color, with(BookOpening) { Modifier.size(coverWidth.dp, coverHeight.dp).coverPlace(book.id, spot) })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PhoneLibText(book.t, title, title + 3, FontWeight.ExtraBold, color = cloth.words, maxLines = 4, spacing = -0.3)
                 if (book.a.isNotBlank()) PhoneLibText(book.a, 14, 18, FontWeight.Medium, color = cloth.words, maxLines = 2)

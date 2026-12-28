@@ -95,7 +95,7 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.chapterHeading
 import io.github.zaryob.fumiha.state.pageAtShown
-import io.github.zaryob.fumiha.state.readerTabs
+import io.github.zaryob.fumiha.state.openBooks
 import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.screenPages
 import io.github.zaryob.fumiha.state.shownPageOf
@@ -170,7 +170,7 @@ internal fun PhoneReaderMenu(
     val ground = if (night) state.pagePaper() else Paper
     val ink = if (night) state.pageInkColor() else Ink
     // A page of the look goes down to the foot of the screen; its cross leads back to the menu and its four.
-    val strip = !lying && !typing && ((panel !in lookPanels && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets)) &&
+    val strip = !lying && !typing && ((panel !in lookPanels && panel != OPEN_BOOKS_PANEL && !(panel == "more" && (moreSub == PLACE_PAGE || moreSub in phoneMoreSheets)) &&
         !(panel == "split" && selectionMenuIsSheet())) || state.menuOnSide())
     Column(
         modifier
@@ -201,6 +201,8 @@ internal fun PhoneReaderMenu(
             }
         } else if (panel == "more" && moreSub in phoneMoreSheets && !onSide) {
             PhoneMoreSheet(state, book, moreSub, penShown, tallest = if (lying) PhoneSideSheetHeight else if (low) bodyMax + 64.dp else viewportHeight * .72f)
+        } else if (panel == OPEN_BOOKS_PANEL && !onSide) {
+            PhoneOpenBooksSheet(state, book, tallest = if (lying) PhoneSideSheetHeight else if (low) bodyMax + 64.dp else viewportHeight * .72f)
         } else if (panel == "split" && !onSide && selectionMenuIsSheet()) {
             PhoneBesideSheet(state, book)
         } else {
@@ -326,9 +328,18 @@ private fun PhoneMenuPlace(
             span = if (epub) 100.0 else (count - 1).toDouble(),
         )
     }
+    val several = state.openBooks().size > 1
     // The book's name and the chapter's share the line; neither pushes the other out of it.
     val named: @Composable (Modifier) -> Unit = { place ->
-        Row(place.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        if (several) BoxWithConstraints(place, contentAlignment = Alignment.CenterStart) {
+            // The name leads to the other open books, so it is read whole where it can be, and the chapter has what is left.
+            val widest = if (lying) 168.dp else maxWidth * 2 / 3
+            Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                PhoneBookName(book, ink, Modifier.fillMaxHeight().widthIn(max = widest))
+                if (chapterText.isNotEmpty()) Text(" · $chapterText", Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp,
+                    lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else Row(place.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             // In the narrower place on a phone's side the book's name takes what it needs, up to two thirds.
             Text(book.t, if (lying) Modifier.widthIn(max = 168.dp) else Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -344,7 +355,7 @@ private fun PhoneMenuPlace(
         Modifier.fillMaxWidth().height(36.dp).padding(start = 18.dp, end = 18.dp, top = 4.dp).testTag("reader-menu-title"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        named(Modifier.weight(1f))
+        named(Modifier.weight(1f).then(if (several) Modifier.fillMaxHeight() else Modifier))
         clock()
     }
     if (!lying && !opened) PhoneActionRow(state, penShown, bookmark = true, ink = ink)
@@ -363,7 +374,7 @@ private fun PhoneMenuPlace(
             .padding(start = if (lying) 18.dp else 10.dp, end = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(if (lying) 14.dp else 10.dp),
     ) {
-        if (lying) named(Modifier.width(if (LocalWindowLayout.current.widthDp < 740) 190.dp else 252.dp).testTag("reader-menu-title"))
+        if (lying) named(Modifier.width(if (LocalWindowLayout.current.widthDp < 740) 190.dp else 252.dp).then(if (several) Modifier.height(46.dp) else Modifier).testTag("reader-menu-title"))
         if (typing) {
             Spacer(Modifier.width(8.dp))
             InlinePageBox(page = shownPage, maxPage = count, epub = epub,
@@ -412,13 +423,31 @@ private fun PhoneMenuPlace(
         first = {
             MirroredRow(Modifier.fillMaxWidth().height(50.dp).padding(start = 10.dp, end = 16.dp).testTag("reader-menu-title"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PhoneAction(tr("Kitaplık"), "lib", ink, stripTextSize(15), icon = "back", word = true)
-                Text(chapterText, Modifier.weight(1f), color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont, textAlign = TextAlign.End,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // With other books open their list is reached from this one's name, which then stands over the chapter's.
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    if (several) PhoneBookName(book, ink, Modifier.height(if (chapterText.isEmpty()) 48.dp else 26.dp))
+                    if (!several || chapterText.isNotEmpty()) Text(chapterText, Modifier.fillMaxWidth(), color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont,
+                        textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 clock()
             }
         },
         second = { placeRow() },
     )
+}
+
+/** The name of the book being read while others are open too: a touch on it lists them. */
+@Composable
+private fun PhoneBookName(book: DemoBook, ink: Color, modifier: Modifier) {
+    val about = stringResource(Res.string.reader_books_list, book.t)
+    Row(
+        modifier.testTag("reader-menu-books").semantics { contentDescription = about }.action("panel:$OPEN_BOOKS_PANEL", role = Role.Button),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(book.t, Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
+            fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(" ⌄", color = ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1, softWrap = false)
+    }
 }
 
 private const val PHONE_RAIL_FOLLOW_MS = 350L
@@ -543,7 +572,7 @@ internal fun PhoneStripButton(
  */
 @Composable
 internal fun PhoneMoreList(state: UiState, book: DemoBook, penShown: Boolean) {
-    val open = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
+    val open = state.openBooks()
     val beside = state.sideKind().isNotEmpty()
     if (penShown) PhoneMenuRow(label = stringResource(Res.string.reader_more_write), action = "penStart", leadsOn = false, icon = "pen", first = true,
         modifier = Modifier.testTag("reader-menu-write"))

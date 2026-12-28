@@ -894,6 +894,8 @@ internal class Reducer(private var state: UiState) {
         val rest = open - id
         save("r.tabs", rest)
         save("r.tabsUsed", ids("r.tabsUsed") - id)
+        // The library's list of open books goes away with the last of them.
+        if (rest.isEmpty() && text("sheet") == "open") save("sheet", null)
         if (!reader || int("r.book") != id) return
         val next = rest.getOrNull(index) ?: rest.lastOrNull()
         if (next == null) library() else open(next)

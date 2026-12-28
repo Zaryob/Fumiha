@@ -328,6 +328,7 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
                 note = stringResource(Res.string.phone_lib_calibre_note), last = true)
         }
         "source" -> PhoneShowSheet(state, close, modifier)
+        "open" -> PhoneSheet(stringResource(Res.string.phone_lib_open_books), close, modifier) { PhoneOpenRows(state) }
         "elsewhere" -> state.elsewhere.firstOrNull { it.id == state.i("lib.book") }?.let { away ->
             PhoneSheet(away.t, close, modifier, foot = {
                 PhoneButtonRow {

@@ -3,6 +3,14 @@
     <string name="phone_lib_add_book">本を追加</string>
     <string name="phone_lib_continue">続きを読む</string>
     <string name="phone_lib_book_menu">この本の操作</string>
+    <string name="phone_lib_open_count">%1$d冊</string>
+    <plurals name="phone_lib_open_about">
+        <item quantity="other">%1$d冊を開いています。一覧を表示</item>
+    </plurals>
+    <string name="phone_lib_open_books">開いている本</string>
+    <string name="phone_lib_open_bring">%1$sを前に出す</string>
+    <string name="phone_lib_open_shut">%1$sを閉じる</string>
+    <string name="phone_lib_left_near">%1$s・残り約%2$s</string>
     <string name="phone_lib_show_what">何を表示しますか？</string>
     <string name="phone_lib_all_books">すべての本</string>
     <string name="phone_lib_folder_name">「%1$s」フォルダ</string>

@@ -138,6 +138,7 @@ import io.github.zaryob.fumiha.state.DemoShelf
 import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.state.DictionarySource
 import io.github.zaryob.fumiha.state.ReaderResult
+import io.github.zaryob.fumiha.state.BookLeft
 import io.github.zaryob.fumiha.state.readerTabs
 import io.github.zaryob.fumiha.state.readingStreakDays
 import io.github.zaryob.fumiha.state.READING_STREAK_WINDOW_DAYS
@@ -8034,19 +8035,35 @@ internal class ReadingModel(
             return
         }
         viewModelScope.launch {
-            val pace = try {
-                val reflowed = book.format in listOf(BookFormat.EPUB, BookFormat.MOBI, BookFormat.FB2)
-                val slots = if (reflowed) EPUB_COVERAGE_SLOTS else book.pages ?: 0
-                val units = if (reflowed) preferences.getInt(BOOK_LENGTH + book.id, 0) else book.pages
-                bookPace(repository.readingMillis(book.id), repository.readingCoverage(book), slots, units,
-                    if (reflowed) POSITION_READING_MILLIS else PAGE_READING_MILLIS.takeUnless { book.format == BookFormat.CBZ || book.format == BookFormat.CBR })
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            }
+            val pace = paceOf(book)
             if (continueLeftKey == key) state = state.update("lib.leftBook" to recent.id,
                 "lib.leftMin" to pace?.let { minutesLeftAt(it.first, book.progress ?: 0) }, "lib.leftGuess" to (pace?.second == true))
+        }
+    }
+
+    private suspend fun paceOf(book: Book): Pair<Long, Boolean>? = try {
+        val reflowed = book.format in listOf(BookFormat.EPUB, BookFormat.MOBI, BookFormat.FB2)
+        val slots = if (reflowed) EPUB_COVERAGE_SLOTS else book.pages ?: 0
+        val units = if (reflowed) preferences.getInt(BOOK_LENGTH + book.id, 0) else book.pages
+        bookPace(repository.readingMillis(book.id), repository.readingCoverage(book), slots, units,
+            if (reflowed) POSITION_READING_MILLIS else PAGE_READING_MILLIS.takeUnless { book.format == BookFormat.CBZ || book.format == BookFormat.CBR })
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
+    private var openLeftKey: List<String> = emptyList()
+
+    /** How long each of the open books still takes, for the lists they stand in. Worked out again only when one of them or its progress changes. */
+    private fun updateOpenTimeLeft() {
+        val open = state.readerTabs().mapNotNull { id -> books[id]?.let { id to it } }
+        val key = open.map { (_, book) -> "${book.id}:${book.progress}" }.sorted()
+        if (key == openLeftKey) return
+        openLeftKey = key
+        viewModelScope.launch {
+            val left = open.mapNotNull { (id, book) -> paceOf(book)?.let { BookLeft(id, minutesLeftAt(it.first, book.progress ?: 0), it.second) } }
+            if (openLeftKey == key) state = state.update("lib.openLeft" to left)
         }
     }
 
@@ -8135,6 +8152,7 @@ internal class ReadingModel(
         updateContinueTimeLeft(catalog.recent.firstOrNull())
         // The open books' tabs are kept by the first reader alone.
         if (leader == null) syncTabs()
+        updateOpenTimeLeft()
         pendingDeepLink?.let { (bookId, page) -> openDeepLink(bookId, page) }
     }
 

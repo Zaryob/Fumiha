@@ -88,7 +88,8 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
-import io.github.zaryob.fumiha.state.readerTabs
+import io.github.zaryob.fumiha.state.leftInBook
+import io.github.zaryob.fumiha.state.openBooks
 import io.github.zaryob.fumiha.state.screenPage
 import io.github.zaryob.fumiha.state.screenPages
 import io.github.zaryob.fumiha.state.screenSleepMinutes
@@ -124,6 +125,30 @@ internal fun PhoneMoreSheet(state: UiState, book: DemoBook, page: String, penSho
             }
         }
     }
+}
+
+/** The menu's page of open books, opened by a touch on the name of the one being read. */
+internal const val OPEN_BOOKS_PANEL = "books"
+
+/** The open books as a sheet of their own. Its cross goes back to the page that is being read. */
+@Composable
+internal fun PhoneOpenBooksSheet(state: UiState, book: DemoBook, tallest: Dp) {
+    Column(Modifier.fillMaxWidth().heightIn(max = tallest).testTag("reader-menu-panel")) {
+        PhoneSheetHead(stringResource(Res.string.reader_frame_open_books), "set:r.menu:false")
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = roundCornerRoom())) {
+            OpenBooks(state, book, low = true)
+        }
+    }
+}
+
+/** How far an open book is: the one on the screen says that it is, another how long the rest of it takes. */
+@Composable
+private fun openBookPlace(state: UiState, book: DemoBook, here: Boolean): String {
+    if (here) return if (book.fixed) stringResource(Res.string.reader_books_here, state.screenPage, state.screenPages.coerceAtLeast(1))
+    else stringResource(Res.string.reader_books_here_share, percent(state.i("r.progress")))
+    if (book.fixed && book.positionLabel.isNotBlank()) return book.positionLabel
+    val left = state.leftInBook(book.id) ?: return percent(book.p)
+    return stringResource(Res.string.reader_books_left, percent(book.p), readingTimeText(left.minutes, left.guess))
 }
 
 /** The head of a phone's sheet: its name in heavy type and the cross that shuts it. */
@@ -165,17 +190,17 @@ internal fun PhoneSmallCover(id: Int, width: Dp = 38.dp, height: Dp = 53.dp) {
     else Image(picture, null, Modifier.size(width, height).coverDepth(), contentScale = ContentScale.Crop)
 }
 
-/** The other open books, each a touch away, and a cross to close it without going to it. */
+/** The other open books, each a touch away, and a cross to close it without going to it. [low] rows are those of the sheet the book's name opens. */
 @Composable
-private fun OpenBooks(state: UiState, book: DemoBook) {
-    val open = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
+private fun OpenBooks(state: UiState, book: DemoBook, low: Boolean = false) {
+    val open = state.openBooks()
         // The book on the screen heads the list.
         .sortedByDescending { it.id == book.id }
     open.forEachIndexed { index, other ->
         val here = other.id == book.id
         val shut = stringResource(Res.string.reader_books_shut, other.t)
         MirroredRow(
-            Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            Modifier.fillMaxWidth().heightIn(min = if (low) 66.dp else 72.dp)
                 .then(if (index == open.lastIndex) Modifier else Modifier.bottomRule(1.dp, Hairline)).padding(end = 8.dp),
         ) {
             MirroredRow(
@@ -184,18 +209,19 @@ private fun OpenBooks(state: UiState, book: DemoBook) {
                     .padding(start = 20.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                PhoneSmallCover(other.id)
+                if (low) PhoneSmallCover(other.id, 34.dp, 48.dp) else PhoneSmallCover(other.id)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(other.t, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = if (here) FontWeight.Bold else FontWeight.SemiBold,
                         fontFamily = UiFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (here) stringResource(Res.string.reader_books_here, state.screenPage, state.screenPages.coerceAtLeast(1)) else percent(other.p),
+                        if (low) openBookPlace(state, other, here)
+                        else if (here) stringResource(Res.string.reader_books_here, state.screenPage, state.screenPages.coerceAtLeast(1)) else percent(other.p),
                         color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont,
                     )
                 }
             }
             Box(Modifier.size(width = 44.dp, height = 48.dp).semantics { contentDescription = shut }.action("tabclose:${other.id}", role = Role.Button),
-                contentAlignment = Alignment.Center) { Icon("close", Modifier.size(18.dp), Ink) }
+                contentAlignment = Alignment.Center) { Icon("close", Modifier.size(if (low) 20.dp else 18.dp), Ink) }
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +73,7 @@ import io.github.zaryob.fumiha.core.ui.veil
 
 /** The sheets [LibrarySheet] draws, by the names `sheet` keeps them under. */
 private val librarySheets = setOf(
-    "add", "source", "home", "sort", "filter", "authors", "book", "elsewhere",
+    "add", "source", "open", "home", "sort", "filter", "authors", "book", "elsewhere",
     "newShelf", "newShelfWith", "renameShelf", "deleteShelf", "shelfpick", "del",
 )
 
@@ -117,6 +118,8 @@ private fun SheetBody(state: UiState, itemCount: Int, modifier: Modifier) {
             SheetListRow(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
             SheetListRow(stringResource(Res.string.catalog_calibre), "openCalibre", lastRow = true)
         }
+        // Only a phone lists the open books here; a window that has grown past a phone's puts the list away.
+        "open" -> LocalDispatch.current.let { dispatch -> LaunchedEffect(Unit) { dispatch(close) } }
         "source" -> Sheet(tr("Koleksiyon"), close, modifier) {
             val activeSource = state.s("lib.source", "all")
             SheetRows(listOf(

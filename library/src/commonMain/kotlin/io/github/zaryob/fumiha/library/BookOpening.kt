@@ -40,7 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * that opens one starts it, and [BookOpeningOverlay], drawn over everything at the app's root, plays it.
  */
 object BookOpening {
-    private val covers = HashMap<Int, Rect>()
+    private val covers = HashMap<Pair<Int, String>, Rect>()
     internal var opening by mutableStateOf<Opening?>(null)
 
     /** The book whose first page the reader has laid out and drawn, and when it said so. */
@@ -63,11 +63,14 @@ object BookOpening {
         val began: TimeSource.Monotonic.ValueTimeMark,
     )
 
-    /** Where a cover stands in the window, kept as it is laid out. */
-    internal fun Modifier.coverPlace(id: Int): Modifier = onGloballyPositioned { covers[id] = it.boundsInWindow() }
+    /**
+     * Where a cover stands in the window, kept as it is laid out. An open book may stand among the
+     * covers too, so a cover in another [spot] than those is kept apart from them.
+     */
+    internal fun Modifier.coverPlace(id: Int, spot: String = ""): Modifier = onGloballyPositioned { covers[id to spot] = it.boundsInWindow() }
 
-    internal fun start(book: DemoBook, color: Boolean, images: CatalogCovers?) {
-        val from = covers[book.id]?.takeIf { it.width > 0f && it.height > 0f } ?: return
+    internal fun start(book: DemoBook, color: Boolean, images: CatalogCovers?, spot: String = "") {
+        val from = covers[book.id to spot]?.takeIf { it.width > 0f && it.height > 0f } ?: return
         val began = TimeSource.Monotonic.markNow()
         // Keep a page this same book showed a moment ago so an opening reported before the tap is
         // not erased; anything older belonged to a reading session that has since been closed.

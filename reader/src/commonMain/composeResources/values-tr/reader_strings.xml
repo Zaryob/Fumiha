@@ -493,6 +493,9 @@
     <string name="reader_pdf_small_type">Yazı küçük mü geldi?</string>
     <string name="reader_pdf_read_as_text">Metin olarak oku</string>
     <string name="reader_books_here">s. %1$d / %2$d · buradasın</string>
+    <string name="reader_books_here_share">%1$s · buradasın</string>
+    <string name="reader_books_left">%1$s · %2$s kaldı</string>
+    <string name="reader_books_list">%1$s, açık kitaplar</string>
     <string name="reader_books_shut">%1$s kapat</string>
     <string name="reader_share_notebook">Kitabın defteri</string>
     <string name="reader_share_written">Üzerine yazdığın sayfalar</string>

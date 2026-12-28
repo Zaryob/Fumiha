@@ -488,6 +488,9 @@
     <string name="reader_pdf_small_type">文字が小さいですか？</string>
     <string name="reader_pdf_read_as_text">テキストで読む</string>
     <string name="reader_books_here">%1$d / %2$dページ・いまここ</string>
+    <string name="reader_books_here_share">%1$s・いまここ</string>
+    <string name="reader_books_left">%1$s・残り%2$s</string>
+    <string name="reader_books_list">%1$s、開いている本</string>
     <string name="reader_books_shut">%1$sを閉じる</string>
     <string name="reader_share_notebook">この本のノート</string>
     <string name="reader_share_written">書き込んだページ</string>

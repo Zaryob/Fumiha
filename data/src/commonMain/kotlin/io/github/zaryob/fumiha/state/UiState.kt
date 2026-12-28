@@ -587,6 +587,22 @@ const val READER_TAB_LIMIT = 5
 /** The books kept open as reader tabs, in the order they are shown. */
 fun UiState.readerTabs(): List<Int> = (value("r.tabs") as? List<*>).orEmpty().filterIsInstance<Number>().map(Number::toInt)
 
+/** The books kept open, the one read last first. */
+fun UiState.openBooks(): List<DemoBook> {
+    val used = ints("r.tabsUsed")
+    return readerTabs().sortedByDescending(used::indexOf).mapNotNull { id -> books.firstOrNull { it.id == id } }
+}
+
+/**
+ * The books a phone's library has on the strip over its covers: all the open ones once there are
+ * several. Otherwise the one open book while it is being read, or else the one read last.
+ */
+fun UiState.stripBooks(): List<DemoBook> {
+    val open = openBooks()
+    if (open.size > 1) return open
+    return listOfNotNull(open.singleOrNull()?.takeIf { one -> recent.any { it.id == one.id } } ?: recent.firstOrNull())
+}
+
 /**
  * Joins the tabs saved by an earlier run with the ones opened since, leaving out books that are gone.
  * Returns the tabs in display order and in order of use, most recent last.

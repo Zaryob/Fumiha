@@ -40,6 +40,8 @@ import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.openBooks
+import io.github.zaryob.fumiha.state.stripBooks
 import org.jetbrains.compose.resources.stringResource
 
 /** The library's own pages on a phone that is opened out: what there is on one side of the fold, the books on the other. */
@@ -64,17 +66,21 @@ internal fun Modifier.foldRule(): Modifier {
 internal fun PhoneFoldLibrary(state: UiState, supportedFormats: String, part: @Composable () -> Unit) {
     val shelf = phoneShelf(state)
     if (shelf.first) return PhoneSideFirstBook(supportedFormats)
+    val open = state.openBooks()
+    val strip = state.stripBooks()
+    val place = rememberStripPlace(strip)
     FoldHalves(
         Modifier.fillMaxSize(),
         first = {
             Column(Modifier.fillMaxSize().foldRule().testTag("fold-places")) {
-                Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
-                    PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.Black, maxLines = 1, spacing = -0.4)
+                MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = if (open.size > 1) 8.dp else 18.dp)) {
+                    PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.Black, Modifier.weight(1f), maxLines = 1, spacing = -0.4)
+                    if (open.size > 1 && !shelf.loading) PhoneOpenWord(open.size)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().padding(end = 1.dp).verticalScroll(rememberScrollState())) {
-                    state.recent.firstOrNull()?.let { now ->
-                        PhoneSideNow(now, state.color, continueWords(state, now), stringResource(Res.string.phone_lib_continue), 112, 157, 23,
-                            Modifier.fillMaxWidth().height(296.dp), menu = true, side = 20)
+                    if (strip.isNotEmpty()) PhoneOpenStrip(strip, place, Modifier.fillMaxWidth().height(296.dp)) {
+                        PhoneSideNow(it, state.color, if (strip.size > 1) openWords(state, it) else continueWords(state, it), stringResource(Res.string.phone_lib_continue), 112, 157, 23,
+                            Modifier.fillMaxSize(), menu = true, side = 20, spot = "strip")
                     }
                     PhoneLastNotebook(state)
                     Spacer(Modifier.height(8.dp))
@@ -115,7 +121,7 @@ private fun PhoneFoldPlaces(state: UiState) {
 /** All the books, after the fold: how they are shown, the way to add one, and their covers. */
 @Composable
 private fun PhoneFoldBooks(state: UiState, shelf: PhoneShelfContents) {
-    val now = state.recent.firstOrNull()
+    val now = state.stripBooks().firstOrNull()
     // The book being read stands before the fold and is not shown a second time among the covers.
     val narrowed = shelf.filtered.isNotEmpty()
     val shown = if (now == null || !shelf.covers || narrowed) shelf.books else shelf.books.filter { it.id != now.id }

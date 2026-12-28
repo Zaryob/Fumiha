@@ -73,7 +73,10 @@ import io.github.zaryob.fumiha.state.CatalogFolder
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.UiState
-import io.github.zaryob.fumiha.state.continueMinutesLeft
+import io.github.zaryob.fumiha.state.BookLeft
+import io.github.zaryob.fumiha.state.leftInBook
+import io.github.zaryob.fumiha.state.openBooks
+import io.github.zaryob.fumiha.state.stripBooks
 import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.state.notebookCover
 import org.jetbrains.compose.resources.pluralStringResource
@@ -198,11 +201,15 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     // The book being read stands over the covers and is not shown a second time among them.
     // While a filter is set the page is the books it leaves and nothing else, that one among them.
     val narrowed = filtered.isNotEmpty() && !shelf.nothingLeft && !shelf.loading && !shelf.first
-    val now = state.recent.firstOrNull().takeIf { covers && !narrowed }
+    val open = state.openBooks()
+    val strip = state.stripBooks()
+    val place = rememberStripPlace(strip)
+    val now = strip.firstOrNull().takeIf { covers && !narrowed }
     val shown = if (now == null) books else books.filter { it.id != now.id }
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 16.dp).testTag("home-top-bar")) {
             PhoneLibText(tr("Kitaplık"), 26, 32, FontWeight.ExtraBold, Modifier.weight(1f), maxLines = 1)
+            if (open.size > 1 && !shelf.first && !shelf.loading && !narrowed) PhoneOpenWord(open.size)
             if (!shelf.first && !shelf.loading && !narrowed) MirroredRow(
                 Modifier.height(48.dp).testTag("home-add").action("sheet:add", role = Role.Button).padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -220,7 +227,9 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                 val across = coversAcross(maxWidth.value)
                 LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (now != null) item("now") {
-                        PhoneNow(now, state.color, continueWords(state, now), stringResource(Res.string.phone_lib_continue), menu = true)
+                        if (strip.size > 1) PhoneOpenStrip(strip, place, Modifier.fillMaxWidth().height(186.dp)) {
+                            PhoneNow(it, state.color, openWords(state, it, short = true), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = "strip")
+                        } else PhoneNow(now, state.color, continueWords(state, now), stringResource(Res.string.phone_lib_continue), menu = true, spot = "strip")
                     }
                     if (narrowed) item("heading") {
                         Column(Modifier.padding(top = 14.dp)) { PhoneShelfNotes(state, "") }
@@ -252,14 +261,22 @@ internal fun coversAcross(width: Float): Int = if (width < 520f) 3 else 4
 
 /** How far the book being read is, and how long the rest of it takes. */
 @Composable
-internal fun continueWords(state: UiState, now: DemoBook): String {
-    val position = now.positionLabel.ifBlank { bookProgress(now) }
-    val minutes = state.continueMinutesLeft(now.id) ?: return position
-    val guess = state.b("lib.leftGuess")
+internal fun continueWords(state: UiState, now: DemoBook): String =
+    placeWords(now.positionLabel.ifBlank { bookProgress(now) }, state.leftInBook(now.id))
+
+/** How far one of several open books is. A book of fixed pages says its page and nothing more; [short] is for the narrow card on the strip. */
+@Composable
+internal fun openWords(state: UiState, book: DemoBook, short: Boolean = false): String =
+    placeWords(book.positionLabel.ifBlank { bookProgress(book) }, if (book.fixed) null else state.leftInBook(book.id), short)
+
+@Composable
+private fun placeWords(position: String, left: BookLeft?, short: Boolean = false): String {
+    if (left == null) return position
+    val minutes = left.minutes
     return stringResource(
-        if (guess) Res.string.lib_continue_left_about else Res.string.lib_continue_left, position,
+        if (!left.guess) Res.string.lib_continue_left else if (short) Res.string.phone_lib_left_near else Res.string.lib_continue_left_about, position,
         if (minutes < 60) stringResource(Res.string.lib_time_minutes, minutes)
-        else if (guess) stringResource(Res.string.lib_time_whole_hours, (minutes + 30) / 60)
+        else if (left.guess) stringResource(Res.string.lib_time_whole_hours, (minutes + 30) / 60)
         else stringResource(Res.string.lib_time_hours, minutes / 60, minutes % 60),
     )
 }
@@ -269,33 +286,33 @@ internal fun Cloth.buttonInk(): Color = if (words == Color.White) deep else word
 
 /** What a touch on the book being read does: it opens, its cover growing from where it stands. */
 @Composable
-internal fun phoneOpening(book: DemoBook, color: Boolean): () -> Unit {
+internal fun phoneOpening(book: DemoBook, color: Boolean, spot: String = ""): () -> Unit {
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
     return {
-        BookOpening.start(book, color, images)
+        BookOpening.start(book, color, images, spot)
         dispatch("open:${book.id}")
     }
 }
 
 /** One book on the cloth of its own cover: the cover, its name, how far it is read, and the way into it. */
 @Composable
-internal fun PhoneNow(book: DemoBook, color: Boolean, place: String, open: String, menu: Boolean = false) {
+internal fun PhoneNow(book: DemoBook, color: Boolean, place: String, open: String, menu: Boolean = false, title: Int = 22, spot: String = "") {
     val cloth = bookCloth(book.id)
     val about = stringResource(Res.string.phone_lib_book_menu)
-    val start = phoneOpening(book, color)
+    val start = phoneOpening(book, color, spot)
     MirroredRow(
         Modifier.fillMaxWidth().height(186.dp).wovenCloth(cloth.color, cloth.words).testTag("home-continue")
             .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = start)
             .padding(start = 20.dp, top = 20.dp, end = 8.dp, bottom = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        BookCover(book, color, with(BookOpening) { Modifier.size(104.dp, 146.dp).coverPlace(book.id) })
+        BookCover(book, color, with(BookOpening) { Modifier.size(104.dp, 146.dp).coverPlace(book.id, spot) })
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
             MirroredRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Three lines of a long name and the author under them just stand over the button.
-                    PhoneLibText(book.t, 22, 25, FontWeight.ExtraBold, color = cloth.words, maxLines = if (book.a.isBlank()) 3 else 2, spacing = -0.3)
+                    PhoneLibText(book.t, title, title + 3, FontWeight.ExtraBold, color = cloth.words, maxLines = if (book.a.isBlank()) 3 else 2, spacing = -0.3)
                     if (book.a.isNotBlank()) PhoneLibText(book.a, 14, 18, FontWeight.Medium, color = cloth.words, maxLines = 1)
                 }
                 if (menu) Box(

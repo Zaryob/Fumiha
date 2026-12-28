@@ -70,6 +70,14 @@ fun minutesLeftAt(wholeMillis: Long, progress: Int): Int =
 fun UiState.continueMinutesLeft(book: Int): Int? =
     (value("lib.leftMin") as? Number)?.toInt()?.takeIf { it > 0 && i("lib.leftBook", -1) == book }
 
+/** What is left to read of an open [book], in minutes, and whether that is still mostly a [guess]. */
+data class BookLeft(val book: Int, val minutes: Int, val guess: Boolean)
+
+/** What is left of [book], known for the open books and for the one read last; null when nothing can be said. */
+fun UiState.leftInBook(book: Int): BookLeft? =
+    list("lib.openLeft").filterIsInstance<BookLeft>().firstOrNull { it.book == book && it.minutes > 0 }
+        ?: continueMinutesLeft(book)?.let { BookLeft(book, it, b("lib.leftGuess")) }
+
 private fun UiState.minutesFor(pages: Double): Int? {
     val whole = (value("r.paceMs") as? Number)?.toLong()?.takeIf { it > 0 } ?: return null
     val count = shownPages.takeIf { it > 0 } ?: return null

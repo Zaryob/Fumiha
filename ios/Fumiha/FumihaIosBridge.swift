@@ -658,6 +658,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.tabs": tabs.first ?? [], "r.tabsUsed": tabs.second ?? [],
         ]))
         keepTabs()
+        // How long each of the open books still takes, for the lists they stand in.
+        let left = controller.currentState().ints(path: "r.tabs").compactMap { tab -> BookLeft? in
+            guard let book = bookById[tab.int32Value], let pace = pace(of: book) else { return nil }
+            let minutes = ReadingPaceKt.minutesLeftAt(wholeMillis: pace.millis, progress: Int32(book.progress ?? 0))
+            return BookLeft(book: tab.int32Value, minutes: minutes, guess: pace.guess)
+        }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: ["lib.openLeft": left]))
     }
 
     /// Tabs are kept by the books' lasting ids; the numbers the screen uses change between runs.

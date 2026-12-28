@@ -494,6 +494,9 @@
     <string name="reader_pdf_small_type">Is the type too small?</string>
     <string name="reader_pdf_read_as_text">Read as text</string>
     <string name="reader_books_here">p. %1$d of %2$d · you are here</string>
+    <string name="reader_books_here_share">%1$s · you are here</string>
+    <string name="reader_books_left">%1$s · %2$s left</string>
+    <string name="reader_books_list">%1$s, open books</string>
     <string name="reader_books_shut">Close %1$s</string>
     <string name="reader_share_notebook">The book’s notebook</string>
     <string name="reader_share_written">Pages you wrote on</string>
