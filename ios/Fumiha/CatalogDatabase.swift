@@ -427,6 +427,15 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    /// When the book's place was last saved, here or on a device it is synced with.
+    func readingPositionSavedAt(bookId: String) throws -> Int64? {
+        try queue.sync {
+            try query("SELECT saved_at FROM reading_position_times WHERE book = ?", bindings: [.text(bookId)]) { stmt in
+                sqlite3_column_int64(stmt, 0)
+            }.first
+        }
+    }
+
     func saveReadingPosition(bookId: String, location: String, progress: Int) throws {
         try queue.sync {
             try transaction {

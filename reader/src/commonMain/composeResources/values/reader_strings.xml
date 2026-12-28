@@ -325,6 +325,8 @@
     <string name="reader_menu_refresh">Screen refresh</string>
     <string name="reader_trail_back">Back</string>
     <string name="reader_trail_back_page">Back to page %1$d</string>
+    <string name="reader_were_here">You were here</string>
+    <string name="reader_chapter_head">Go to chapter start</string>
     <string name="reader_trail_forward">Forward</string>
     <string name="reader_split_on">Open</string>
     <string name="reader_time_about">about %1$s</string>

@@ -111,6 +111,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
+import io.github.zaryob.fumiha.state.wereHere
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.CHOOSE_QUOTE_NOTEBOOK
 import io.github.zaryob.fumiha.state.OPEN_QUOTE_NOTEBOOK
@@ -1746,6 +1747,8 @@ private fun ReadingStatus(
     }
     val statusBg = state.pagePaper()
     val statusInk = state.pageInkColor()
+    // Back after a long break, the line says once that reading stopped here.
+    val here = if (middle == null) state.wereHere() else null
     // Under a side bar the row is one thin line: where the reader is and nothing it has to say twice.
     if (thin) {
         MirroredRow(
@@ -1757,7 +1760,8 @@ private fun ReadingStatus(
                 .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 11.sp,
+            if (here != null) WereHereLine(here, statusInk, 11.sp, stacked = false, Modifier.weight(1f))
+            else Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 11.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "$displayed / $total",
@@ -1824,6 +1828,10 @@ private fun ReadingStatus(
                     fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
                     overflow = TextOverflow.Ellipsis)
             }
+        } else if (here != null) {
+            if (clockLine && !penHere) Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
+            WereHereLine(here, statusInk, if (phoneLine) stripTextSize(13) else 13.sp, stacked = phone,
+                if (phoneLine && !penHere) Modifier.widthIn(max = if (clockLine) 150.dp else 170.dp) else Modifier.weight(1f))
         } else if (clockLine) {
             Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
             // Beside the pen there is room for the clock or the chapter; the clock was asked for.
@@ -1834,7 +1842,8 @@ private fun ReadingStatus(
             // A phone's two lines stand in the row's height in large type too.
             color = statusInk, fontSize = if (phoneLine) stripTextSize(13) else 13.sp, lineHeight = if (phoneLine) stripTextSize(16) else 16.sp,
             maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(
+        // Between the menu and the pen the words need the page number's room too; it is back with the next page.
+        if (!(penHere && back == null && here != null)) Text(
             "$displayed / $total",
             (if (phoneLine && !hint && !penHere && !(clockLine && state.returnOfferPage == null)) Modifier.weight(1f) else end).testTag("reader-page-indicator"),
             color = statusInk,

@@ -321,6 +321,8 @@
     <string name="reader_menu_refresh">画面の更新</string>
     <string name="reader_trail_back">戻る</string>
     <string name="reader_trail_back_page">%1$dページに戻る</string>
+    <string name="reader_were_here">ここまで読みました</string>
+    <string name="reader_chapter_head">章の最初へ</string>
     <string name="reader_trail_forward">進む</string>
     <string name="reader_split_on">表示中</string>
     <string name="reader_time_about">約%1$s</string>

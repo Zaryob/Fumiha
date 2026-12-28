@@ -304,6 +304,10 @@ class LibraryRepository private constructor(private val context: Context) {
         mutex.withLock { database.readingPosition(book.id) }
     }
 
+    internal suspend fun lastReadAt(book: Book): Long? = withContext(Dispatchers.IO) {
+        mutex.withLock { database.lastReadAt(book.id) }
+    }
+
     internal suspend fun readingCoverage(book: Book): BitSet = withContext(Dispatchers.IO) {
         mutex.withLock { database.readingCoverage(book) }
     }

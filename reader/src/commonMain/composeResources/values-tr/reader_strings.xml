@@ -324,6 +324,8 @@
     <string name="reader_menu_refresh">Ekran yenileme</string>
     <string name="reader_trail_back">Geri dön</string>
     <string name="reader_trail_back_page">%1$d. sayfaya dön</string>
+    <string name="reader_were_here">Buradaydın</string>
+    <string name="reader_chapter_head">Bölüm başına dön</string>
     <string name="reader_trail_forward">İleri git</string>
     <string name="reader_split_on">Açık</string>
     <string name="reader_time_about">yaklaşık %1$s</string>

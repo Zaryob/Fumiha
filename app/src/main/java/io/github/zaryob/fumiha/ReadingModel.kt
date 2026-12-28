@@ -11,6 +11,12 @@ import io.github.zaryob.fumiha.state.MOVE_QUOTE
 import io.github.zaryob.fumiha.state.CHOOSE_QUOTE_NOTEBOOK
 import io.github.zaryob.fumiha.state.ADD_QUOTE_HERE
 import io.github.zaryob.fumiha.core.ui.PageSweeps
+import io.github.zaryob.fumiha.state.CHAPTER_HEAD
+import io.github.zaryob.fumiha.state.backInApp
+import io.github.zaryob.fumiha.state.comingBack
+import io.github.zaryob.fumiha.state.movedOn
+import io.github.zaryob.fumiha.state.saysWereHere
+import io.github.zaryob.fumiha.state.turnTakenBack
 import io.github.zaryob.fumiha.state.LINE_FLOW_MS
 import io.github.zaryob.fumiha.state.PACK_WIFI
 import io.github.zaryob.fumiha.state.packStates
@@ -1775,6 +1781,12 @@ internal class ReadingModel(
                 } else navigate("epubSeek:${io.github.zaryob.fumiha.reader.typedPageShare(page, state.document.pages)}")
             }
             "turn", "unturn", "jump", "ch", "backpos", "forwardpos", "bookmarkGo", "epubSeek" -> navigate(action)
+            CHAPTER_HEAD -> {
+                val page = action.substringAfter(':').toIntOrNull() ?: return
+                // The chapter may begin on the page in view, which a jump to that page would take as done.
+                val epub = document as? EpubDocument
+                if (epub != null) epub.locator(page, chapter = true)?.let { jumpEpub(epub, it) } else navigate("jump:$page")
+            }
             "bookMap" -> showBookMap()
             "closeBookMap" -> bookMap = null
             "bookMapEntry" -> payload.toIntOrNull()?.let { bookMap?.entries?.getOrNull(it) }?.let(::jumpFromMap)
@@ -2563,6 +2575,8 @@ internal class ReadingModel(
         // type: until someone turns it, opening the book leaves that place as it was.
         val left = epubLeftAt
         if (person || voice || left == null || left.file != locator.file || movedFromLeft(document, left, locator)) {
+            // Scrolled away from the place, a book has moved on as well as one whose page was turned.
+            if (!person && !voice && (left != null || shown != prevPage)) state = state.movedOn()
             epubLeftAt = null
             savePosition(locatorJson, progress.coerceAtLeast(1))
         } else openPageOfLeft(document, locator)
@@ -3633,6 +3647,8 @@ internal class ReadingModel(
                 }
                 lastWrite?.join()
                 val location = repository.readingPosition(book)
+                // Before anything is saved for this opening.
+                val lastRead = repository.lastReadAt(book)
                 val visited = repository.readingCoverage(book)
                 val readMillis = repository.readingMillis(book.id)
                 val savedMarks = repository.readerAttachments(book, "annotation")
@@ -3746,7 +3762,7 @@ internal class ReadingModel(
                     "r.searchSupported" to (opened !is ComicDocument),
                     "r.ttsHere" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument),
                     "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument || opened is DjvuDocument),
-                )
+                ).comingBack(lastRead, System.currentTimeMillis(), elsewhere = note != null || citationPage != null || citationTarget != null)
                 textFocus = null
                 litPlace = focusTarget?.let(::LitPlace)
                 if (opened is FixedPageDocument) pendingPdfReveal = focusTarget
@@ -3812,7 +3828,7 @@ internal class ReadingModel(
         lastSeekAt = if (seeking) now else 0L
         val left = from != null && !sameDrag
         if (left) trail.leave(from)
-        state = state.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
+        state = state.movedOn().update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
             "r.prev" to (trail.peekBack()?.page ?: state.i("r.prev")), "r.returnOffer" to returnOffer(jumped = true),
             // The page being left still has its number on the foot line: the offer names it by that.
             "r.returnPage" to if (left) state.screenPage else state.i("r.returnPage"))
@@ -3921,7 +3937,15 @@ internal class ReadingModel(
         // A page let go of before it was over: an EPUB turns back the way it came, and any other book has
         // the page it was on, which a turn back need not reach where two pages are in view.
         val unturned = action.takeIf { command == "unturn" }?.split(':')?.getOrNull(1)?.toIntOrNull()
-        if (unturned != null && document is EpubDocument) return navigate("turn:${-(action.substringAfterLast(':').toIntOrNull() ?: return)}")
+        if (unturned != null && document is EpubDocument) {
+            val said = saidBeforeTurn
+            navigate("turn:${-(action.substringAfterLast(':').toIntOrNull() ?: return)}")
+            saidBeforeTurn = said
+            takingBack = true
+            return
+        }
+        takingBack = unturned != null
+        if (command == "turn") saidBeforeTurn = state.saysWereHere
         val delta = action.substringAfterLast(':').toIntOrNull() ?: 0
         val seeking = command == "epubSeek" || command == "set"
         val jumping = command != "turn" && unturned == null && !following
@@ -5499,6 +5523,20 @@ internal class ReadingModel(
         storedDraftsBook = book.id
     }
 
+    private var leftAppAt: Long? = null
+
+    /** The app is left with its books open. */
+    fun leftApp() {
+        leftAppAt = System.currentTimeMillis()
+    }
+
+    /** The app is back: after a long time the open book says where reading stopped. */
+    fun backInApp() {
+        val left = leftAppAt ?: return
+        leftAppAt = null
+        if (document != null && narration?.isActive != true) state = state.backInApp(left, System.currentTimeMillis())
+    }
+
     /** The app is back with everything still open: what was put by is not needed. */
     fun forgetStoredDrafts() {
         beside?.forgetStoredDrafts()
@@ -6126,8 +6164,14 @@ internal class ReadingModel(
         startSpeech()
     }
 
+    /** Whether the foot line said that reading had stopped here before the last turn, and whether that turn is being taken back. */
+    private var saidBeforeTurn = false
+    private var takingBack = false
+
     /** A move of the place, read as what it means for the reading going on, if any. */
     private fun speechTurn(personMoved: Boolean, voiceMoved: Boolean) {
+        if (personMoved || voiceMoved) state = if (takingBack) state.turnTakenBack(saidBeforeTurn) else state.movedOn()
+        takingBack = false
         when (speechTurnFor(personMoved, voiceMoved, speaking = narration?.isActive == true, paused = state.b("r.ttsPaused"))) {
             SpeechTurn.FOLLOW -> followPageInSpeech()
             SpeechTurn.WAIT_FOR_RESUME -> speechResumeAtView = true

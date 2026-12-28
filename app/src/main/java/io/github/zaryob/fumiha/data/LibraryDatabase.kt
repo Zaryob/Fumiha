@@ -188,6 +188,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     /** All the time recorded in one book on this device, which is what its pace here is judged by. */
+    /** When the book was last read, here or on a device it is synced with; null when it never was. */
+    fun lastReadAt(book: String): Long? = readableDatabase.rawQuery(
+        "SELECT MAX(COALESCE(opened, 0), COALESCE((SELECT saved_at FROM reading_position_times WHERE book = books.id), 0)) FROM books WHERE id = ?",
+        arrayOf(book),
+    ).use { if (it.moveToFirst()) it.getLong(0).takeIf { at -> at > 0 } else null }
+
     fun readingMillis(book: String): Long =
         readableDatabase.rawQuery("SELECT COALESCE(SUM(duration), 0) FROM reading_sessions WHERE book = ?", arrayOf(book)).use {
             if (it.moveToFirst()) it.getLong(0) else 0L

@@ -279,7 +279,7 @@ data class UiState internal constructor(
 
     fun withCatalog(books: List<DemoBook>, catalog: CatalogView) = copy(books = books, catalog = catalog)
     fun withDocument(document: DocumentTimeline?) = copy(openDocument = document)
-    fun reduce(action: String) = Reducer(this).dispatch(action)
+    fun reduce(action: String) = Reducer(this).dispatch(action).leavingReaderOf(this)
     fun update(vararg values: Pair<String, Any?>) = Reducer(this).update(values)
 
     /**

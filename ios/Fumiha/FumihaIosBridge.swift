@@ -184,6 +184,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private weak var activeHostView: ReaderPageHostView?
     /// How long the way back was still offered before the last page was turned, for a turn that is taken back.
     private var offerBeforeTurn: Int32 = 0
+    /// What the foot line said of a place come back to, and which screen that was, before the last turn.
+    private var saidBeforeTurn: (said: Bool, at: ReadingPosition?) = (false, nil)
     private weak var activePdfView: PDFView?
     private var activeBookUiId: Int32 = 0
     /// The book being read from its file, and whether it is still wanted once that is done.
@@ -334,6 +336,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             Task { @MainActor in
                 self?.sleepTimer.activity()
                 self?.forgetStoredDrafts()
+                self?.backInApp()
             }
         }
         backgroundObserver = NotificationCenter.default.addObserver(
@@ -343,6 +346,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.finishReadingSession()
+                self?.leftAppAt = Date()
                 if let bridge = self {
                     // The app may not come back to a note that was being written.
                     _ = bridge.controller.keepOpenNote(tell: false)
@@ -1733,6 +1737,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if moved, position == self.readingPosition, let book = self.bookById[self.activeBookUiId] {
                 try? self.store.save(book, before: book)
             }
+            if host.flowWebView.placeSettled {
+                // Turned or scrolled to another screen of the same layout, the place come back to is left.
+                if let shown = self.settledPosition, shown.page != position.page
+                    || shown.screens == position.screens && shown.screen != position.screen {
+                    self.controller.replaceState(next: self.controller.currentState().movedOn())
+                }
+                self.settledPosition = position
+            }
             self.applyReadingPosition(position)
             if host.flowWebView.placeSettled, let positions = position.positions, let book = self.bookById[self.activeBookUiId] {
                 self.recordVisitedPageToday(bookId: book.id, page: position.shownNumber)
@@ -3039,9 +3051,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let turned = controller.currentState()
             let offer = turned.i(path: "r.returnOffer", default: 0)
             offerBeforeTurn = offer
-            if offer > 0, turned.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
+            saidBeforeTurn = (state.saysWereHere, settledPosition)
+            if turned.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
                 || turned.i(path: "r.turns", default: 0) != state.i(path: "r.turns", default: 0) {
-                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: turned, updates: ["r.returnOffer": offer - 1]))
+                let moved = turned.movedOn()
+                controller.replaceState(next: offer > 0
+                    ? FumihaIosRootKt.updateFieldsInState(state: moved, updates: ["r.returnOffer": offer - 1]) : moved)
             }
             return handled
 
@@ -3060,6 +3075,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
                     state: controller.currentState(), updates: ["r.returnOffer": offerBeforeTurn]))
             }
+            // Fallen back, the page was not turned: what the foot line said of the place stands.
+            settledPosition = saidBeforeTurn.at
+            controller.replaceState(next: controller.currentState().turnTakenBack(said: saidBeforeTurn.said))
+            return true
+
+        case LongBreakKt.CHAPTER_HEAD:
+            controller.dispatch(action: "jump:\(payload)")
             return true
 
         case "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
@@ -3248,6 +3270,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return handled
     }
 
+    /// The screen a flowing book last showed once its place had been found.
+    private var settledPosition: ReadingPosition?
+
+    /// When the app was last left, with whatever book was open in it.
+    private var leftAppAt: Date?
+
+    /// After a long time away the open book says where reading stopped.
+    private func backInApp() {
+        guard let left = leftAppAt else { return }
+        leftAppAt = nil
+        guard activeOpenedDocument != nil, !speaker.active else { return }
+        controller.replaceState(next: controller.currentState().backInApp(
+            leftAt: KotlinLong(value: Int64(left.timeIntervalSince1970 * 1000)), now: Int64(Date().timeIntervalSince1970 * 1000)))
+    }
+
     /// Opens a book where it was left, at [initialPage], or at [location], a place in the form both apps
     /// keep. A large one is read while the screen says so; [then] runs once it is open, or would not
     /// open, and never when it was given up.
@@ -3354,6 +3391,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let opening = openingReadingPosition(page: Int(page), pages: totalCount, isFlowing: isFlowing)
         readingPosition = opening
 
+        // Before anything is saved for this opening.
+        let openedAt = Int64(book.lastOpened.timeIntervalSince1970 * 1000)
+        let lastRead = max(openedAt, ((try? store.database().readingPositionSavedAt(bookId: book.id)) ?? nil) ?? 0)
         book.page = Int(page)
         book.lastOpened = Date()
         // The book record takes the opening percent, the same number the menu shows; a page share
@@ -3388,6 +3428,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ] as [String: Any] } ?? NSNull(),
         ].merging(paceFields(of: book)) { $1 })
         returnPlace = nil
+        settledPosition = nil
         searchTarget = nil
         pdfSearchHits = [:]
         coverage = (book, ReadingCoverage(data: (try? store.database().readingCoverage(
@@ -3395,7 +3436,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if opened.isFixedLayout { showCoverage(Int(page) - 1) }
         let withRegions = restoringPageRegions(for: book, in: faced)
         let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
-        controller.replaceState(next: withBookAppearance)
+        controller.replaceState(next: withBookAppearance.comingBack(
+            lastRead: KotlinLong(value: lastRead), now: Int64(Date().timeIntervalSince1970 * 1000),
+            elsewhere: initialPage != nil || !location.isEmpty))
         keepTabs()
         visitedPagesByBook[book.id, default: []].insert(Int(page))
         updateAwakeTimer(inReader: true, state: controller.currentState())
@@ -4438,7 +4481,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let settled = activeHostView?.flowWebView.placeSettled ?? true
             returnPlace = (settled ? chapterPlace(page: Int(page)) : shown).map { (page, $0) }
         }
-        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now.movedOn(), updates: [
             "r.prev": page,
             "r.canReturn": true,
             "r.canForward": false,

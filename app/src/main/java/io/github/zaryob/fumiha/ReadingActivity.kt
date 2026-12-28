@@ -984,6 +984,7 @@ class ReadingActivity : FragmentActivity() {
         super.onStart()
         wakeTimer.returned()
         primary.forgetStoredDrafts()
+        primary.backInApp()
         if (booxDisplay != null) {
             onyxReceiver.register(this)
             for (light in listOf("screen_ctm_brightness", "screen_ctm_temperature")) {
@@ -1014,6 +1015,7 @@ class ReadingActivity : FragmentActivity() {
         updateNativePenFocus()
         if (!isChangingConfigurations) {
             model.stopPdfOcr()
+            primary.leftApp()
             // The app may not come back to a note that was being written.
             primary.keepOpenNote()
             primary.beside?.keepOpenNote()
