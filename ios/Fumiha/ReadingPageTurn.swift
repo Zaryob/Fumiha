@@ -5,6 +5,13 @@ import UIKit
 /// The curl is drawn by the shared code, from a picture of the page; see `PagePull`.
 enum PageTurnStyle: String {
     case slide, curl
+
+    /// The turn an app starts with that has none written down. On a phone that is new to the app, one
+    /// with no [settings] kept at all, the page curls under the finger from the first day. One that had
+    /// the app before keeps the turn it had, which was none.
+    static func first(settings: [String: Any], phone: Bool) -> String {
+        phone && settings.isEmpty ? PageTurnStyle.curl.rawValue : "none"
+    }
 }
 
 /// A picture of the page that was read, lying over the new one.

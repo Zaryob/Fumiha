@@ -1424,6 +1424,32 @@ final class FlowBookTests: XCTestCase {
     }
 }
 
+/// The turn of the page an app starts with.
+final class FirstPageTurnTests: XCTestCase {
+    func testThePageCurlsOnAPhoneThatIsNewToTheApp() {
+        XCTAssertEqual(PageTurnStyle.first(settings: [:], phone: true), "curl")
+        XCTAssertEqual(PageTurnStyle.first(settings: ["r.f.size": 19.0], phone: true), "none")
+        XCTAssertEqual(PageTurnStyle.first(settings: [:], phone: false), "none")
+    }
+
+    @MainActor
+    func testTheFirstTurnIsWrittenDownOnce() throws {
+        let suite = "first-turn-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appending(path: suite, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        defaults.set(["r.f.size": 21.0], forKey: "fumiha.ui.prefs.v1")
+        _ = FumihaIosBridge(store: BookStore(root: root), defaults: defaults)
+        let kept = try XCTUnwrap(defaults.dictionary(forKey: "fumiha.ui.prefs.v1"))
+        XCTAssertEqual(kept["r.turnAnim"] as? String, "none")
+        XCTAssertEqual(kept["r.f.size"] as? Double, 21)
+    }
+}
+
 /// How a finger that pulls the page over is told from the page's other touches.
 final class PagePullTests: XCTestCase {
     private func way(_ x: CGFloat, _ y: CGFloat, after time: TimeInterval = 0.1) -> PagePull.Way {

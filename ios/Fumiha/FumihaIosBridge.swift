@@ -5125,7 +5125,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func restorePreferences() {
         bringTextLayoutForward()
-        let saved = defaults.dictionary(forKey: Self.prefsStorageKey) ?? [:]
+        var saved = defaults.dictionary(forKey: Self.prefsStorageKey) ?? [:]
+        if saved["r.turnAnim"] == nil {
+            saved["r.turnAnim"] = PageTurnStyle.first(settings: saved, phone: UIDevice.current.userInterfaceIdiom == .phone)
+            defaults.set(saved, forKey: Self.prefsStorageKey)
+        }
         var updates: [String: Any] = TextLayoutChoice.standard.fields
         updates["opt.awake"] = true
         updates["opt.sleep"] = Self.defaultSleepMinutes
