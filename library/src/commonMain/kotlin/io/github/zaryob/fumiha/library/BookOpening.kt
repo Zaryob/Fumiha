@@ -110,7 +110,7 @@ object BookOpening {
     }
 
     /** Where the cover of book [id] in [spot] stands in the window. */
-    internal fun coverAt(id: Int, spot: String): Rect? = covers[id to spot]
+    internal fun coverAt(id: Int, spot: String): Rect? = covers[id to spot]?.bounds
 
     internal fun start(book: DemoBook, color: Boolean, images: CatalogCovers?, spot: String = "") {
         // A second touch on the cover that is already opening does not start it over.
