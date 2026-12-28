@@ -8,6 +8,33 @@ import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class ReducerTest {
+    @Test
+    fun aBookKeepsItsPenNearOnceThePenWasTakenUpOrItWasWrittenIn() {
+        val plain = initialCatalogState().update("screen" to "reader", "r.book" to 2, "r.pen.on" to false, "r.ink" to null)
+        assertFalse(plain.penUsedInBook())
+        for (taken in listOf(plain.reduce("penStart"), plain.reduce("penSphere"), plain.reduce("penPreset:1"))) {
+            assertTrue(taken.penUsedInBook())
+            val done = taken.reduce("pendone")
+            assertFalse(done.b("r.pen.on"))
+            assertTrue(done.penUsedInBook())
+            // Another book has not been written in for that.
+            assertFalse(done.update("r.book" to 1).penUsedInBook())
+        }
+        val stroke = mapOf("w" to 3, "c" to "#000", "pts" to "0,0 5,5")
+        assertTrue(plain.update("r.ink" to mapOf("2:7" to listOf(stroke))).penUsedInBook())
+        assertTrue(plain.update("r.inkJoined" to mapOf("2:7" to listOf(stroke))).penUsedInBook())
+        assertFalse(plain.update("r.ink" to mapOf("2:7" to emptyList<Any>(), "22:7" to listOf(stroke))).penUsedInBook())
+    }
+
+    @Test
+    fun thePenOfTheFootLineBringsAClosedOrFoldedBarBack() {
+        val open = initialCatalogState().update("screen" to "reader", "r.book" to 2).reduce("penStart")
+        for (away in listOf(open.reduce("pendone"), open.reduce("penFoldBar"))) {
+            val back = away.reduce("penStart")
+            assertTrue(back.b("r.pen.on") && back.penExpanded())
+        }
+    }
+
     @Test fun escapeClosesTheMenuThenTheSplitAndNeverTheBook() {
         var state = initialCatalogState().update(
             "screen" to "reader", "r.book" to 2, "r.page" to 7, "r.menu" to true, "r.split" to "ink",

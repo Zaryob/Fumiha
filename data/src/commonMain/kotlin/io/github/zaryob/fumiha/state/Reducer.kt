@@ -1578,6 +1578,8 @@ internal class Reducer(private var state: UiState) {
     private fun flag(path: String) = value(path) == true
     private fun list(path: String): List<Any?> = value(path) as? List<*> ?: emptyList()
     private fun save(path: String, value: Any?) {
+        // The book keeps its pen near once the pen was taken up in it.
+        if (path == "r.pen.on" && value == true) fields = fields.updated(PEN_USED_BOOK.split('.'), int("r.book"))
         // Remember the tool that was in hand before this one, so the Pencil can switch back to it.
         if (path == "r.pen.tool") {
             val before = text("r.pen.tool")

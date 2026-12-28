@@ -734,6 +734,14 @@ private fun ReadingScreen(
                     }
                 }
             }
+            // On an upright phone the pen waits in the foot line, where one line runs under the whole page.
+            val penPlace = penButtonPlace(
+                footLine = phoneMenu && !sidePhone && status && !threePanel && !notebookInView &&
+                    (!besidePages || tabletopActive || tabs != null || state.sideAcross()),
+                takesInk = penSupported, penUsed = state.penUsedInBook(),
+            )
+            val footPen = penPlace == PenButtonPlace.FOOT && !(pen && state.penExpanded()) && tabs?.penAway != true &&
+                !tts && !state.liveNoteOpen() && selection.isEmpty()
             // The pages with their paper and their status lines, and nothing that opens over them.
             val pagesArrive = if (arrival == null) Modifier
                 else arrival.pages(Modifier.settlesForPen(pen || LocalNotebookPen.current?.penPicked == true, arrival::settle))
@@ -796,7 +804,7 @@ private fun ReadingScreen(
                 TabletopReader(state, Modifier.fillMaxSize()) { bounds ->
                     Box(bounds) {
                         renderPage(Modifier.fillMaxSize(), footerHeight)
-                        if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
+                        if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penButton = footPen)
                     }
                 }
             } else if (tabs != null) {
@@ -814,7 +822,7 @@ private fun ReadingScreen(
                         else SidePage(state, book, place, ownStatus = false, corner = 0.dp, comparisonContent = comparisonContent)
                     },
                 )
-                if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), middle = "")
+                if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), middle = "", penButton = footPen)
             } else if (besidePages) {
                 // The book and the page beside it are twins: the same paper, one thin divider with
                 // its handle between them, and under each its own half of the status line. Two
@@ -913,11 +921,11 @@ private fun ReadingScreen(
                     }
                 }
                 if (rows && across) ReadingStatus(state, Modifier.align(Alignment.BottomCenter),
-                    middle = if (phoneNotebook) stringResource(Res.string.reader_split_book_and_notebook) else null)
+                    middle = if (phoneNotebook) stringResource(Res.string.reader_split_book_and_notebook) else null, penButton = footPen)
             } else {
                 // A page of a fixed book goes down to the edge: a strip under it would show in another colour.
                 renderPage(Modifier.fillMaxSize().then(underTopBar), if (sidePhone && status && !book.fixed) PhoneSideFoot else footerHeight)
-                if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
+                if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penButton = footPen)
             }
             if (sidePhone && status && !sideHalves && !tts && !fullNotebook && !phoneNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
             if (split.isEmpty()) arrival?.Over(surfaceBg)
@@ -1051,8 +1059,8 @@ private fun ReadingScreen(
                     PdfTextOffer(Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight), cropToo = state.s("r.pdf.layout") == "page")
                 }
                 val penAllowed = penSupported || (!live && pen)
-                // The round pen button is the pen's one way in, the same on every screen: it stands
-                // on the page whenever the page can be written on, and one touch opens the pen bar.
+                // The round pen button stands on the page whenever the page can be written on, and one
+                // touch opens the pen bar. A phone has the pen in its foot line or its menu instead.
                 // Beside a notebook the notebook's bar is the one pen control.
                 // A book's pages laid out small to choose from are not written on: no pen button there.
                 val choosingPage = live && state.i("r.pdf.grid") > 1
@@ -1119,7 +1127,7 @@ private fun ReadingScreen(
                             viewportWidth = if (splitHorizontal) viewportWidth * share else viewportWidth,
                             viewportHeight = if (splitHorizontal) viewportHeight else viewportHeight * share, motion = penBar)
                     }
-                } else if (showFloating) {
+                } else if (showFloating && penPlace == PenButtonPlace.ROUND) {
                     FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
                         viewportWidth = viewportWidth, viewportHeight = viewportHeight, onBar = { penBarBounds = it },
                         menu = menuRise.takeIf { !phoneMenu }, motion = penBar)
@@ -1649,6 +1657,8 @@ private fun ReadingStatus(
     clearOf: androidx.compose.ui.geometry.Rect? = null,
     /** What stands in the middle of a phone's line in the place of the chapter; null for the chapter. */
     middle: String? = null,
+    /** The pen stands at the far end of a phone's line, see [PhoneFootPen]. */
+    penButton: Boolean = false,
 ) {
     val page = state.i("r.page")
     val count = state.document.pages
@@ -1720,6 +1730,8 @@ private fun ReadingStatus(
     val corner = roundCornerRoom()
     val accent = io.github.zaryob.fumiha.core.ui.Accent
     val leftHand = io.github.zaryob.fumiha.core.ui.LocalLeftHand.current
+    // Until the menu has been opened once the line's room is the hint's.
+    val penHere = penButton && phoneLine && !state.b("r.menuHint")
     MirroredRow(
         modifier
             .fillMaxWidth()
@@ -1730,7 +1742,7 @@ private fun ReadingStatus(
                 // A short bar in the book's colour at the very foot: here the menu comes up from.
                 drawRect(accent, Offset(if (leftHand) size.width - 30.dp.toPx() else 0f, size.height - 4.dp.toPx()), Size(30.dp.toPx(), 4.dp.toPx()))
             } else Modifier)
-            .padding(start = if (phoneLine) 14.dp else 22.dp, end = if (phoneLine) 18.dp else 22.dp, bottom = corner),
+            .padding(start = if (phoneLine) 14.dp else 22.dp, end = if (penHere) 0.dp else if (phoneLine) 18.dp else 22.dp, bottom = corner),
         horizontalArrangement = Arrangement.spacedBy(if (clockLine) 10.dp else 12.dp),
     ) {
         // On a phone the middle takes what the two ends leave, on two lines: cut short, it lost the time left.
@@ -1743,7 +1755,8 @@ private fun ReadingStatus(
         else {
             // Once the hint has gone, a small mark stays where the menu opens.
             // The two ends share the line's room alike, so what is said between them stands in its middle.
-            if (!hint) Row((if (clockLine) Modifier else Modifier.weight(1f)).testTag("reader-menu-mark"), horizontalArrangement = Arrangement.spacedBy(9.dp),
+            // With the pen at the far end they take only their own width, and the middle what is left.
+            if (!hint) Row((if (clockLine || penHere) Modifier else Modifier.weight(1f)).testTag("reader-menu-mark"), horizontalArrangement = Arrangement.spacedBy(9.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size(18.dp, 14.dp)) {
                     for (y in listOf(2f, 7f, 12f)) drawLine(statusInk, Offset(1.dp.toPx(), y.dp.toPx()), Offset(17.dp.toPx(), y.dp.toPx()), 1.7.dp.toPx(),
@@ -1752,14 +1765,14 @@ private fun ReadingStatus(
                 Text(tr("Menü"), color = statusInk, fontSize = stripTextSize(14), lineHeight = stripTextSize(18), fontWeight = FontWeight.Bold,
                     fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1, softWrap = false)
             }
-            if (state.b("r.statusClock") && !(clockLine && state.returnOfferPage == null)) Text(deviceStatusText(), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            if (state.b("r.statusClock") && !(clockLine && (penHere || state.returnOfferPage == null))) Text(deviceStatusText(), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
         // After a jump the middle is the way back to the page left, until three pages are turned.
         val back = state.returnOfferPage.takeIf { phoneLine && !hint }
         if (back != null) {
             val label = if (back > 0) stringResource(Res.string.reader_trail_back_page, back) else stringResource(Res.string.reader_trail_back)
             Row(
-                Modifier.fillMaxHeight().testTag("reader-status-return").semantics { contentDescription = label }
+                (if (penHere) Modifier.weight(1f) else Modifier).fillMaxHeight().testTag("reader-status-return").semantics { contentDescription = label }
                     .action("backpos", role = Role.Button),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1770,22 +1783,24 @@ private fun ReadingStatus(
             }
         } else if (clockLine) {
             Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
-            Text(middle ?: chapterProgress, Modifier.widthIn(max = 150.dp).testTag("reader-status-middle"), color = statusInk, fontSize = stripTextSize(13),
+            // Beside the pen there is room for the clock or the chapter; the clock was asked for.
+            if (!penHere) Text(middle ?: chapterProgress, Modifier.widthIn(max = 150.dp).testTag("reader-status-middle"), color = statusInk, fontSize = stripTextSize(13),
                 lineHeight = stripTextSize(16), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
         } else Text(if (hint) stringResource(Res.string.tools_reader_menu_hint) else middle ?: chapterProgress,
-            (if (phoneLine && !hint) Modifier.widthIn(max = 170.dp) else Modifier.weight(1f)).testTag("reader-status-middle"),
+            (if (phoneLine && !hint && !penHere) Modifier.widthIn(max = 170.dp) else Modifier.weight(1f)).testTag("reader-status-middle"),
             // A phone's two lines stand in the row's height in large type too.
             color = statusInk, fontSize = if (phoneLine) stripTextSize(13) else 13.sp, lineHeight = if (phoneLine) stripTextSize(16) else 16.sp,
             maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(
             "$displayed / $total",
-            (if (phoneLine && !hint && !(clockLine && state.returnOfferPage == null)) Modifier.weight(1f) else end).testTag("reader-page-indicator"),
+            (if (phoneLine && !hint && !penHere && !(clockLine && state.returnOfferPage == null)) Modifier.weight(1f) else end).testTag("reader-page-indicator"),
             color = statusInk,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,
             maxLines = 1,
             textAlign = TextAlign.End,
         )
+        if (penHere) PhoneFootPen(statusInk)
     }
 }
 

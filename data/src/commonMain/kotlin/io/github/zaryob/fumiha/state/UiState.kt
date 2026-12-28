@@ -218,6 +218,9 @@ fun sameInk(one: List<Any?>, other: List<Any?>): Boolean =
     one == other || io.github.zaryob.fumiha.ink.parseInkFieldsList(one) == io.github.zaryob.fumiha.ink.parseInkFieldsList(other) &&
         one.filterIsInstance<Map<*, *>>().map(::inkAnchorFields) == other.filterIsInstance<Map<*, *>>().map(::inkAnchorFields)
 
+/** The number of the book the pen was last taken up in. */
+internal const val PEN_USED_BOOK = "r.penBook"
+
 /** Where the strokes of [sheet] of [book] are kept while the book is open. */
 fun inkPath(book: Int, sheet: Int): String = if (sheet < 0) "r.inkJoined.$book:${-sheet}" else "r.ink.$book:$sheet"
 
@@ -379,6 +382,18 @@ data class UiState internal constructor(
 
     /** Whether the pen's bar is showing. It opens with the pen and stays until its own button closes it. */
     fun penExpanded(): Boolean = value("r.pen.expanded") != false
+    /**
+     * Whether the pen belongs to the open book: it is out, this is the book it was last taken up in,
+     * or there is handwriting on any of its pages.
+     */
+    fun penUsedInBook(): Boolean {
+        val book = i("r.book")
+        fun written(key: String) = (value(key) as? Map<*, *>)?.any { (sheet, strokes) ->
+            sheet.toString().startsWith("$book:") && (strokes as? List<*>)?.isNotEmpty() == true
+        } == true
+        return b("r.pen.on") || (value(PEN_USED_BOOK) as? Number)?.toInt() == book || written("r.ink") || written("r.inkJoined")
+    }
+
     /**
      * Where the folded pen button rests, as fractions of the reading area. It always sits on a side
      * edge; until the reader drags it, it waits at the bottom on the writing hand's side.
