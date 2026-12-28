@@ -193,8 +193,13 @@ fun PrototypeReader(
 ) {
     // Here, above everything that is laid out one way upright and another on its side.
     CloseMenusOnTurn(state)
+    val spread = rememberPageColourSpread(state, companion?.state)
     // What is chosen in the reader is marked in the colour of the book that is open.
-    CompositionLocalProvider(io.github.zaryob.fumiha.core.ui.LocalCloth provides io.github.zaryob.fumiha.core.ui.bookCloth(state.i("r.book"))) {
+    CompositionLocalProvider(
+        io.github.zaryob.fumiha.core.ui.LocalCloth provides io.github.zaryob.fumiha.core.ui.bookCloth(state.i("r.book")),
+        LocalPageColourSpread provides spread,
+        LocalDispatch provides spread.dispatching(state),
+    ) {
         when (state.s("screen")) {
             "zones" -> ZonesScreen(state, modifier)
             "qbset" -> QuickSettings(state, modifier)
@@ -630,6 +635,7 @@ private fun ReadingScreen(
         val surfaceBg = state.pagePaper()
         val underTopBar = Modifier.offset { androidx.compose.ui.unit.IntOffset(0, pageShift) }
         BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(surfaceBg).clipToPage().testTag("reader")
+            .colourSpreadsFromTouch(LocalPageColourSpread.current)
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
@@ -717,6 +723,8 @@ private fun ReadingScreen(
                     }
                 }
             }
+            // The pages with their paper and their status lines, and nothing that opens over them.
+            Box(Modifier.fillMaxSize().colourSpreadsHere(LocalPageColourSpread.current).background(surfaceBg)) {
             if (indexInPanel) {
                 // The index on the left turns the book; the notebook (typed or drawn on) keeps the
                 // right, and the book keeps the middle.
@@ -897,6 +905,7 @@ private fun ReadingScreen(
                 if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
             if (sidePhone && status && !sideHalves && !tts && !fullNotebook && !phoneNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))
+            }
             val expanded = pen && state.penExpanded()
             val filling = pen && state.s("r.pen.tool") == "fill"
             var showFillHint by remember(filling) { mutableStateOf(filling) }
