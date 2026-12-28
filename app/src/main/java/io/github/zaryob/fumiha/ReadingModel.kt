@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.core.ui.PageSweeps
+import io.github.zaryob.fumiha.state.LINE_FLOW_MS
 import io.github.zaryob.fumiha.state.REMOVED_BOOKS_MS
 import io.github.zaryob.fumiha.state.puttingBack
 import io.github.zaryob.fumiha.state.removedBooks
@@ -735,6 +737,8 @@ internal class ReadingModel(
         private set
     /** Whether things may move on the page, as the screen that shows it says. */
     var pageMoves = false
+    /** Whether a page is still turning over the one it was turned to, as the same screen says. */
+    var pageTurning: () -> Boolean = { false }
 
     /** [made] is whole on the page, or the page takes its drawing over. */
     fun markDrawn(made: MadeMark) {
@@ -6068,6 +6072,8 @@ internal class ReadingModel(
     }
 
     private var speechFollow: Job? = null
+    /** A sentence of this reading has been underlined in an EPUB: the line passes on from it. */
+    private var speechLined = false
 
     /** Hands the voice what comes after the sentences it holds, for as long as the reading goes on. */
     private var makingAhead: Job? = null
@@ -6090,15 +6096,25 @@ internal class ReadingModel(
             if (!readerForeground && !notificationPromptOpen) return
             speechFollow = viewModelScope.launch {
                 var sent = false
+                var turned = false
                 for (attempt in 0 until 12) {
                     val navigator = epubNavigator
                     if (navigator == null) {
                         delay(180)
                         continue
                     }
+                    // The page turns first, then the line comes on the new one. The voice does not wait.
+                    if (turned && pageMoves) withTimeoutOrNull(SPEECH_TURN_MS) { while (pageTurning()) delay(16) }
                     val here = navigator.place.inFileOf(target)
-                    val script = epubSpeakScript(selector, printed, segment.start, offset)
+                    val flows = pageMoves && speechLined
+                    val script = epubSpeakScript(selector, printed, segment.start, offset, flows)
                     val answer = if (here) runCatching { navigator.evaluateJavascript(script) }.getOrNull()?.trim('"') else null
+                    if (answer == "shown" || answer?.startsWith("next:") == true) {
+                        speechLined = true
+                        if (flows) viewModelScope.launch {
+                            PageSweeps.away(LINE_FLOW_MS + 50L) { viewModelScope.launch { runCatching { navigator.finishSweeps() } } }
+                        }
+                    }
                     when {
                         answer == "shown" -> return@launch
                         answer?.startsWith("next:") == true -> {
@@ -6110,6 +6126,7 @@ internal class ReadingModel(
                             next = Int.MAX_VALUE
                         }
                         answer == "forward" || answer == "backward" -> {
+                            turned = true
                             val forward = answer == "forward"
                             // The voice moving to the next screen is reading on, not the person turning.
                             // The mark is tied to this one move: when the engine has nowhere to go,
@@ -6135,6 +6152,7 @@ internal class ReadingModel(
                             personMove = person
                             voiceMove = voice
                             sent = goEpub(target)
+                            turned = turned || sent
                             if (!sent) {
                                 personMove = false
                                 voiceMove = false
@@ -6156,6 +6174,7 @@ internal class ReadingModel(
     private fun quietSpeech() {
         speechFollow?.cancel()
         speechFollow = null
+        speechLined = false
         pendingSpeechFollow = null
         val navigator = epubNavigator ?: return
         viewModelScope.launch { runCatching { navigator.evaluateJavascript(EPUB_SPEECH_QUIET) } }
@@ -9267,6 +9286,8 @@ private val NOTE_SEARCH_TABS = setOf("notes", "all")
 private val NOTEBOOK_SEARCH_TABS = setOf("notebooks", "all")
 
 /** How long a page rests before its first letter is asked for, and how long it is given to answer. */
+/** The longest the line under the sentence read aloud waits for a page that turns. */
+private const val SPEECH_TURN_MS = 900L
 private const val EPUB_LETTER_REST_MS = 300L
 private const val INK_HOLD_MOST_MS = 6_000L
 private const val EPUB_LETTER_WAIT_MS = 1_500L

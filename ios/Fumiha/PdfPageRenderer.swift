@@ -591,6 +591,13 @@ final class SweepClock: NSObject {
         step(1)
     }
 
+    /// Whether the words in [now] come after those in [before] on a page: further down, or in a column to the right.
+    static func comesAfter(_ before: [CGRect], now: [CGRect]) -> Bool {
+        guard let a = before.first, let b = now.first else { return true }
+        if b.midY >= a.minY, b.midY <= a.maxY { return b.minX >= a.minX }
+        return b.midY > a.maxY || b.minX >= (before.map(\.maxX).max() ?? a.maxX)
+    }
+
     /// The part of the lines between two shares of their whole length, laid end to end.
     static func pieces(of lines: [CGRect], from: Double, to: Double) -> [CGRect] {
         let whole = lines.reduce(0) { $0 + $1.width }
@@ -616,6 +623,12 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     /// The page as it was before a mark was made, over the words the mark has not come to yet.
     private let coverLayer = CALayer()
     private var covering: SweepClock?
+    /// The sentence read aloud whose line is shown, the one its line comes from, and how far it has come.
+    private var speechShown: PDFTextTarget?
+    private var speechBefore: PDFTextTarget?
+    private var speechFlowed = false
+    private var speechAt = 1.0
+    private var flowing: SweepClock?
     private let touchWatch = PageTouchWatch()
     private var refreshImage = false
     let flowWebView = FlowWebReaderView()
@@ -705,7 +718,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.cancelsTouchesInView = false
         addGestureRecognizer(tap)
-        touchWatch.onTouch = { [weak self] in if $0 != nil { self?.covering?.finish() } }
+        touchWatch.onTouch = { [weak self] in if $0 != nil { self?.finishMarks() } }
         addGestureRecognizer(touchWatch)
     }
 
@@ -1038,8 +1051,51 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
 
     /// Makes whatever is being drawn on the page whole.
     func finishSweeps() {
-        covering?.finish()
+        finishMarks()
         if !flowWebView.isHidden { flowWebView.finishSweeps() }
+    }
+
+    private func finishMarks() {
+        covering?.finish()
+        flowing?.finish()
+    }
+
+    /// The line under [speech]. With [flows], as while a book is read aloud, it passes over from the
+    /// sentence before; asked for again for the same sentence, it goes on as it is.
+    private func showSpeech(_ speech: PDFTextTarget?, flows: Bool) {
+        let same = speech?.page == speechShown?.page && speech?.text == speechShown?.text && speech?.bounds == speechShown?.bounds
+        if !same {
+            flowing?.finish()
+            let before = speechFlowed ? speechShown : nil
+            speechShown = speech
+            if flows, let speech, let before {
+                speechBefore = before.page == speech.page ? before : nil
+                flowing = SweepClock(milliseconds: Int(EpubSweepScriptKt.LINE_FLOW_MS)) { [weak self] at in
+                    guard let self else { return }
+                    self.speechAt = at
+                    if at >= 1 {
+                        self.speechBefore = nil
+                        self.flowing = nil
+                    }
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    self.drawSpeech()
+                    CATransaction.commit()
+                }
+            }
+        }
+        speechFlowed = flows
+        drawSpeech()
+    }
+
+    private func drawSpeech() {
+        let now = speechShown.map(project) ?? []
+        guard speechAt < 1, !now.isEmpty else { return update(speechLayer, now) }
+        let before = speechBefore.map(project) ?? []
+        let shares = FumihaIosRootKt.spokenLineShares(at: speechAt, both: !before.isEmpty, ahead: SweepClock.comesAfter(before, now: now))
+            .map(\.doubleValue)
+        update(speechLayer, SweepClock.pieces(of: before, from: shares[0], to: shares[1])
+            + SweepClock.pieces(of: now, from: shares[2], to: shares[3]))
     }
 
     /// The page the system's PDF view shows, drawn anew where it lies in [area] of this view.
@@ -1064,14 +1120,14 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         }.cgImage
     }
 
-    func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?) {
+    func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?, flows: Bool = false) {
         let custom = !scrollView.isHidden
         let surface = highlightSurface
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let rects = selection.map(project) ?? []
         update(selectionLayer, custom || pdfView.currentSelection == nil ? rects : [])
-        update(speechLayer, speech.map(project) ?? [])
+        showSpeech(speech, flows: flows)
         if let first = rects.first, let last = rects.last {
             onSelectionEdges?(surface.convert(first, to: self), surface.convert(last, to: self))
         } else {

@@ -2283,6 +2283,54 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testFlowLinePassesToTheNextSentenceAndEndsUnderIt() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 460))
+        let chapter = FlowChapter(index: 0, title: "A", html: "<p>Listen now. Read on.</p>", plainText: "Listen now. Read on.",
+                                  baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "Demo", author: "", language: "en", chapters: [chapter],
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
+        view.layoutIfNeeded()
+        view.load(book: book, chapterIndex: 0, cacheKey: "line", style: .default)
+        for _ in 0..<200 where view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        view.setSpeech(.init(spokenText: "Listen now.", offset: 0), flows: true)
+        view.setSpeech(.init(spokenText: "Read on.", offset: 12), flows: true)
+        view.finishSweeps()
+        let line = try await view.webView.callAsyncJavaScript(
+            "return Array.from(CSS.highlights.get('fumiha-speech')).map(r => r.toString()).join('|');",
+            arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(line as? String, "Read on.")
+    }
+
+    @MainActor
+    func testANewMarkIsWholeOnceItsDrawingIsEnded() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 460))
+        let chapter = FlowChapter(index: 0, title: "A", html: "<p>Listen now. Read on.</p>", plainText: "Listen now. Read on.",
+                                  baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "Demo", author: "", language: "en", chapters: [chapter],
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
+        view.layoutIfNeeded()
+        view.load(book: book, chapterIndex: 0, cacheKey: "sweep", style: .default)
+        for _ in 0..<200 where view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        view.setMarks([.init(CatalogAnnotationRecord(id: "new", fields: ["text": "Read on.", "style": "underline"]))], made: "new")
+        view.finishSweeps()
+        let mark = try await view.webView.callAsyncJavaScript(
+            "return Array.from(CSS.highlights.get('fumiha-underline')).map(r => r.toString()).join('|');",
+            arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(mark as? String, "Read on.")
+    }
+
+    func testAMarkOnAPdfGoesFromLineToLine() {
+        let lines = [CGRect(x: 10, y: 0, width: 40, height: 10), CGRect(x: 0, y: 12, width: 100, height: 10)]
+        XCTAssertEqual(SweepClock.pieces(of: lines, from: 0, to: 0.5),
+                       [lines[0], CGRect(x: 0, y: 12, width: 30, height: 10)])
+        XCTAssertEqual(SweepClock.pieces(of: lines, from: 0.5, to: 1), [CGRect(x: 30, y: 12, width: 70, height: 10)])
+        XCTAssertEqual(SweepClock.pieces(of: lines, from: 0, to: 1), lines)
+        XCTAssertTrue(SweepClock.pieces(of: lines, from: 1, to: 1).isEmpty)
+        XCTAssertTrue(SweepClock.comesAfter([lines[0]], now: [lines[1]]))
+        XCTAssertFalse(SweepClock.comesAfter([lines[1]], now: [lines[0]]))
+    }
+
+    @MainActor
     func testFlowChapterFromFilePaginatesAcrossScreens() async throws {
         let dir = tempRoot.appending(path: "flow-file")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

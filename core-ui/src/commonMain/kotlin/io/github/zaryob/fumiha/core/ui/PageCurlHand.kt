@@ -88,6 +88,8 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
 
     /** The page that was read, over the book; null while no page turns. */
     private var leaving by mutableStateOf<PagePicture?>(null)
+    /** The page that was read has not left yet. */
+    val turning: Boolean get() = leaving != null
     /** The page turned to. */
     private var coming by mutableStateOf<PagePicture?>(null)
     private var stage by mutableStateOf(Stage.HELD)

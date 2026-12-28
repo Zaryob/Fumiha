@@ -28,6 +28,35 @@ class PageSweepsTest {
     }
 
     @Test
+    fun theLineLeavesOneSentenceForTheNext() {
+        val start = lineFlow(0f, both = true, ahead = true)
+        assertEquals(0f..1f, start.old)
+        assertEquals(0f..0f, start.now)
+        val middle = lineFlow(.5f, both = true, ahead = true)
+        assertTrue(middle.old.start > .5f && middle.old.endInclusive == 1f)
+        assertTrue(middle.now.start == 0f && middle.now.endInclusive > 0f)
+        val end = lineFlow(1f, both = true, ahead = true)
+        assertEquals(1f..1f, end.old)
+        assertEquals(0f..1f, end.now)
+    }
+
+    @Test
+    fun goingBackTheLineRunsTheOtherWay() {
+        val middle = lineFlow(.5f, both = true, ahead = false)
+        assertTrue(middle.old.start == 0f && middle.old.endInclusive < .5f)
+        assertTrue(middle.now.endInclusive == 1f && middle.now.start > 0f)
+        assertEquals(0f..1f, lineFlow(1f, both = true, ahead = false).now)
+    }
+
+    @Test
+    fun onAPageJustTurnedToTheLineOnlyComes() {
+        val start = lineFlow(0f, both = false, ahead = true)
+        assertEquals(1f..1f, start.old)
+        assertEquals(0f..0f, start.now)
+        assertTrue(lineFlow(.2f, both = false, ahead = true).now.endInclusive > 0f)
+    }
+
+    @Test
     fun aMarkBeginsAtNothingAndEndsWhole() {
         assertEquals(0f, markSwept(0f))
         assertEquals(1f, markSwept(1f))

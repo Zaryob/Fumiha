@@ -268,21 +268,25 @@ internal fun PagedTextPage(
         // Where a mark has not come yet the page shows itself without it: the same text in the same
         // layout, so that no letter moves and the page's own text is set once.
         val coming = made?.let { fresh -> marks.firstOrNull { it.id == fresh.id } }
-        val under = remember(annotated, coming) {
-            if (coming == null) null else UnderPage(
+        // Where the line under the sentence read aloud has not left the one before, or not come to this one yet, too.
+        val spoken = spokenLine(focus, speaking) { page -> page == currentPage && pages != null }
+        val under = remember(annotated, coming, spoken) {
+            if (coming == null && spoken == null) null else UnderPage(
                 buildPagedAnnotatedString(
                     document = document,
                     slice = slice,
                     sliceStart = safeStart,
                     sliceEnd = safeEndExclusive,
-                    marks = marks - coming,
-                    focus = focus,
+                    marks = if (coming == null) marks else marks - coming,
+                    focus = if (spoken == null) focus else spoken.before,
                     lit = null,
                     colorEnabled = state.markColors,
                     night = night,
                     speaking = speaking,
                 ),
-                savedMarkRange(slice, safeStart, coming.target.locator, coming.target.text.trim()),
+                coming?.let { savedMarkRange(slice, safeStart, it.target.locator, it.target.text.trim()) },
+                spoken?.before?.let { focusRange(slice, it.text.trim(), speaking = true) },
+                spoken?.let { focusRange(slice, it.now.text.trim(), speaking = true) },
             )
         }
         val measurer = rememberTextMeasurer(cacheSize = 1)
@@ -295,6 +299,15 @@ internal fun PagedTextPage(
                     if (layout == null || layout.layoutInput.text != annotated) return@drawWithContent drawContent()
                     val hidden = Path()
                     under.mark?.let { hidden.addLines(layout.lineBoxes(it), made?.share ?: 1f, 1f) }
+                    if (spoken != null && spoken.at < 1f) {
+                        val ahead = under.before == null || under.now == null || under.before.first <= under.now.first
+                        val parts = spoken.parts(ahead)
+                        under.before?.let { hidden.addLines(layout.lineBoxes(it), parts.old.start, parts.old.endInclusive) }
+                        under.now?.let {
+                            if (ahead) hidden.addLines(layout.lineBoxes(it), parts.now.endInclusive, 1f)
+                            else hidden.addLines(layout.lineBoxes(it), 0f, parts.now.start)
+                        }
+                    }
                     if (hidden.isEmpty) return@drawWithContent drawContent()
                     clipPath(hidden, ClipOp.Difference) { this@drawWithContent.drawContent() }
                     clipPath(hidden) { drawText(under.layout(measurer, layout.layoutInput), color = pageTextColor) }
@@ -428,8 +441,11 @@ internal fun AnnotatedString.Builder.lightUp(slice: String, sliceStart: Int, tar
     addStyle(SpanStyle(background = Color.Gray.copy(alpha = .5f * strongly)), range.first, range.last + 1)
 }
 
-/** The page without the mark that is coming, and the letters [mark] covers. */
-private class UnderPage(private val text: AnnotatedString, val mark: IntRange?) {
+/**
+ * The page without the mark that is coming and with the line still under the sentence read before:
+ * the letters [mark] covers, those of the sentence [before] and those of the one read [now].
+ */
+private class UnderPage(private val text: AnnotatedString, val mark: IntRange?, val before: IntRange?, val now: IntRange?) {
     private var laid: TextLayoutResult? = null
 
     /** Laid out just as the page itself is. */
@@ -498,14 +514,19 @@ private fun buildPagedAnnotatedString(
     if (lit != null) lightUp(slice, sliceStart, lit.first, lit.second)
     val needle = focus?.text?.trim().orEmpty()
     if (needle.isNotEmpty() && (speaking || needle.length <= 200)) {
-        // A sentence read aloud may run over the page's end; what is on this page of it is marked.
-        val whole = slice.indexOf(needle, ignoreCase = true)
-        val reach = if (whole >= 0) whole until whole + needle.length else if (speaking) pagePart(slice, needle) else null
+        val reach = focusRange(slice, needle, speaking)
         // Read aloud, a sentence is underlined as in every other book; a place just found is washed as well.
         val style = if (speaking) SpanStyle(textDecoration = TextDecoration.Underline)
         else SpanStyle(background = Color(0xFFCBC6BC), color = if (night) NIGHT_MARK_INK else Color.Unspecified, textDecoration = TextDecoration.Underline)
         if (reach != null) addStyle(style, reach.first, reach.last + 1)
     }
+}
+
+/** Where [needle] stands on the page. A sentence read aloud may run over the page's end; what is on this page of it counts. */
+private fun focusRange(slice: String, needle: String, speaking: Boolean): IntRange? {
+    if (needle.isEmpty()) return null
+    val whole = slice.indexOf(needle, ignoreCase = true)
+    return if (whole >= 0) whole until whole + needle.length else if (speaking) pagePart(slice, needle) else null
 }
 
 /** The part of [sentence] on a page: the page ends with its beginning, or begins with its end. */

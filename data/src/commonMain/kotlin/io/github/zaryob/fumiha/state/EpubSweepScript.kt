@@ -3,6 +3,9 @@ package io.github.zaryob.fumiha.state
 /** How long a new mark takes over its words, however many lines they fill. */
 const val MARK_SWEEP_MS = 450
 
+/** How long the line under the sentence read aloud takes to pass to the next one. */
+const val LINE_FLOW_MS = 300
+
 /** The name a mark's boxes carry in a book's page on Android, so that the script finds them. */
 const val EPUB_MARK_NAME = "data-fumiha-mark"
 
@@ -10,7 +13,8 @@ const val EPUB_MARK_NAME = "data-fumiha-mark"
  * How a new mark is drawn over its words in a book's own page, for both apps. The page asks for it
  * only where things may move; everywhere else a mark is simply put there. No text is touched or laid
  * out again: `grow` lengthens the range of a highlight letter by letter, and `boxes` uncovers the
- * boxes Android lays over the lines, one after another.
+ * boxes Android lays over the lines, one after another. `line` keeps the line under the sentence
+ * read aloud and has it flow from one sentence to the next.
  */
 const val EPUB_SWEEP_JS = """
 (function(){
@@ -95,6 +99,51 @@ const val EPUB_SWEEP_JS = """
       if(next)highlight.add(next);
       shown=next;
     });
+  };
+
+  function shown(name,ranges){
+    if(!ranges.length){CSS.highlights.delete(name);return;}
+    var highlight=new Highlight();
+    ranges.forEach(function(range){highlight.add(range);});
+    CSS.highlights.set(name,highlight);
+  }
+  function inView(range){
+    return Array.prototype.some.call(range.getClientRects(),function(r){
+      return r.right>1&&r.left<window.innerWidth-1&&r.bottom>0&&r.top<window.innerHeight-1;
+    });
+  }
+  var LINE='fumiha-speech',spoken=null,passing=null;
+  // Which parts of the line under the sentence before and of the one under this sentence are there.
+  S.flow=function(at,both,ahead){
+    var gone=both?eased(at/.7):1,come=both?eased((at-.3)/.7):eased(at);
+    return ahead?{old:[gone,1],now:[0,come]}:{old:[0,1-gone],now:[1-come,1]};
+  };
+  // Puts the line under range: at once, or flowing there from the sentence before. After a page has
+  // turned that sentence is out of view, and the line only comes.
+  S.line=function(range,flows){
+    var before=spoken,same=false,ahead=true;
+    try{
+      same=!!before&&before.compareBoundaryPoints(Range.START_TO_START,range)===0&&before.compareBoundaryPoints(Range.END_TO_END,range)===0;
+      ahead=!before||before.compareBoundaryPoints(Range.START_TO_START,range)<=0;
+    }catch(e){before=null;}
+    // The same sentence, asked for again while it is read: what is on its way goes on.
+    if(same&&passing)return;
+    if(passing)passing();
+    spoken=range;
+    if(!flows||same){shown(LINE,[range]);return;}
+    var old=before&&inView(before)?letters(before):null,now=letters(range),ended=false;
+    var end=run($LINE_FLOW_MS,function(at){
+      if(at>=1){ended=true;passing=null;if(spoken===range)shown(LINE,[range]);return;}
+      var parts=S.flow(at,!!old,ahead);
+      shown(LINE,[old&&piece(old,parts.old[0],parts.old[1]),piece(now,parts.now[0],parts.now[1])].filter(Boolean));
+    });
+    if(!ended)passing=end;
+  };
+  // Nothing is read any more.
+  S.quiet=function(){
+    spoken=null;
+    if(passing)passing();
+    shown(LINE,[]);
   };
 
   // How far each box is covered with the first share of them all drawn, in the order they are read.

@@ -784,6 +784,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     private var marks: [Mark] = []
     private var speech: Mark?
+    /// The line has yet to pass to the sentence read, whose chapter may still be on its way.
+    private var speechFlows = false
 
     private var loadedChapterKey: String?
     private var currentStyle: FlowTypographyStyle = .default
@@ -1053,7 +1055,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             applyStyle(currentStyle)
         }
         if !marks.isEmpty { renderMarks() }
-        if speech != nil { renderMarks(speechOnly: true) }
+        if speech != nil { renderSpeech() }
         if let target = waitingTarget {
             waitingTarget = nil
             reveal(target)
@@ -1081,10 +1083,17 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         webView.evaluateJavaScript(EpubSweepScriptKt.EPUB_SWEEP_FINISH, completionHandler: nil)
     }
 
-    func setSpeech(_ next: Mark?) {
+    /// With [flows] the line under the sentence read before passes over to this one; the first is simply there.
+    func setSpeech(_ next: Mark?, flows: Bool = false) {
         guard speech != next else { return }
+        speechFlows = flows && speech != nil && next != nil
         speech = next
-        if isPageLoaded { renderMarks(speechOnly: true) }
+        if isPageLoaded { renderSpeech() }
+    }
+
+    private func renderSpeech() {
+        renderMarks(speechOnly: true, flows: speechFlows)
+        speechFlows = false
     }
 
     func clearSelection() {
@@ -1095,7 +1104,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             """, completionHandler: nil)
     }
 
-    private func renderMarks(speechOnly: Bool = false, made: String? = nil) {
+    private func renderMarks(speechOnly: Bool = false, made: String? = nil, flows: Bool = false) {
         // Keep the document's text nodes intact so selection offsets survive font and layout changes.
         let active = speechOnly ? [speech].compactMap { $0 } : marks
         let rows: [[String: Any]] = active.map {
@@ -1107,11 +1116,14 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             const sweep = window.__fumihaSweep;
             if (!speechOnly && sweep) sweep.finish();
             const keys = speechOnly ? ['speech'] : ['0', '1', '2', '3', 'underline', 'strike', 'wavy'];
-            for (const key of keys) {
+            // The line under what is read is the script's to move and to take away.
+            const line = speechOnly && sweep;
+            if (!line) for (const key of keys) {
                 CSS.highlights.delete('fumiha-' + key);
             }
             if (!speechOnly) window.__fumihaMarkRanges = [];
-            if (!rows.length) return;
+            if (!rows.length) { if (line) sweep.quiet(); return; }
+            let lined = false;
             const nodes = [];
             const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
             let text = '';
@@ -1160,8 +1172,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 range.setStart(a.node, start - a.start);
                 range.setEnd(b.node, end - b.start);
                 const key = 'fumiha-' + style;
-                if (!CSS.highlights.has(key)) CSS.highlights.set(key, new Highlight());
-                if (!speechOnly && sweep && made && id === made) sweep.grow(CSS.highlights.get(key), range, sweepMs);
+                if (!line && !CSS.highlights.has(key)) CSS.highlights.set(key, new Highlight());
+                if (line) lined = true;
+                else if (!speechOnly && sweep && made && id === made) sweep.grow(CSS.highlights.get(key), range, sweepMs);
                 else CSS.highlights.get(key).add(range);
                 if (!speechOnly && id) window.__fumihaMarkRanges.push({id: id, range: range});
                 if (speechOnly) {
@@ -1171,8 +1184,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                                         rect.top + rect.height / 2 - innerHeight / 2);
                     }
                 }
+                // Once the page has turned to it.
+                if (line) sweep.line(range, flows);
             }
-            """, arguments: ["rows": rows, "speechOnly": speechOnly, "made": made ?? "",
+            if (line && !lined) sweep.quiet();
+            """, arguments: ["rows": rows, "speechOnly": speechOnly, "made": made ?? "", "flows": flows,
                              "sweepMs": Int(EpubSweepScriptKt.MARK_SWEEP_MS)], in: nil, in: .page, completionHandler: nil)
     }
 

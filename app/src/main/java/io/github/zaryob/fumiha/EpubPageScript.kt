@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.state.EPUB_SILENT_TAGS
+import io.github.zaryob.fumiha.state.EPUB_SWEEP_JS
 import io.github.zaryob.fumiha.state.EPUB_TEXT_JS
 import io.github.zaryob.fumiha.state.EPUB_INK_SNIPPET
 import io.github.zaryob.fumiha.state.EpubInkAnchor
@@ -87,7 +88,7 @@ private val EPUB_LETTERS_JS = """
   }
 """.trim()
 
-internal val EPUB_PAGE_SCRIPT = """
+internal val EPUB_PAGE_SCRIPT = EPUB_SWEEP_JS + """
 (function(){
   if(window.__fumiha){window.__fumiha.settle();return;}
   var F=window.__fumiha={};
@@ -100,7 +101,7 @@ internal val EPUB_PAGE_SCRIPT = """
       ['marks','focus'].forEach(function(g){readium.getDecorations(g).requestLayout();});
     });});
   };
-  F.quiet=function(){if(window.CSS&&CSS.highlights)CSS.highlights.delete('fumiha-speech');};
+  F.quiet=function(){if(window.CSS&&CSS.highlights&&window.Highlight)window.__fumihaSweep.quiet();};
   $EPUB_LETTERS_JS
   // A book of vertical lines cuts its own pages, narrower than the screen and laid right to left.
   function onPage(r){
@@ -120,7 +121,8 @@ internal val EPUB_PAGE_SCRIPT = """
     }
     return 0;
   };
-  F.speak=function(selector,sentence,hint,offset){
+  // With flows the line under the sentence before passes over to this one, once its page is shown.
+  F.speak=function(selector,sentence,hint,offset,flows){
     var all=letters(selector);
     if(!all)return 'missing';
     var text=all.text,nodes=all.nodes,offsets=all.offsets;
@@ -133,13 +135,14 @@ internal val EPUB_PAGE_SCRIPT = """
     var range=document.createRange();
     range.setStart(nodes[best],offsets[best]);
     range.setEnd(nodes[last],offsets[last]+1);
-    if(window.CSS&&CSS.highlights&&window.Highlight){
+    var lines=window.CSS&&CSS.highlights&&window.Highlight;
+    if(lines){
       if(!document.getElementById('fumiha-speech-style')){
         var style=document.createElement('style');style.id='fumiha-speech-style';
         style.textContent='::highlight(fumiha-speech){text-decoration:underline 3px;text-underline-offset:0.22em;}';
         document.head.appendChild(style);
       }
-      CSS.highlights.set('fumiha-speech',new Highlight(range));
+      if(!flows)window.__fumihaSweep.line(range,false);
     }
     function rect(i){
       var point=document.createRange();
@@ -147,13 +150,14 @@ internal val EPUB_PAGE_SCRIPT = """
       return point.getClientRects()[0];
     }
     var here=Math.min(last,best+offset),r=rect(here);
-    if(!r)return 'missing';
+    if(!r){if(lines)window.__fumihaSweep.line(range,false);return 'missing';}
     if(!onPage(r)){
       if(window.__fumihaPages)return window.__fumihaPages.side(r)>0?'forward':'backward';
       var rtl=getComputedStyle(document.documentElement).direction==='rtl';
       var ahead=r.top>=window.innerHeight-1||(rtl?r.left< -1:r.left>=window.innerWidth-1);
       return ahead?'forward':'backward';
     }
+    if(lines&&flows)window.__fumihaSweep.line(range,true);
     var end=rect(last);
     if(!end||onPage(end))return 'shown';
     // A sentence can span several columns. Find the first character beyond the current screen.
@@ -219,8 +223,8 @@ internal val EPUB_PICKED_SCRIPT = """
 internal const val EPUB_SPEECH_QUIET = "window.__fumiha&&window.__fumiha.quiet();"
 
 /** Highlight the full sentence while following the character currently being spoken. */
-internal fun epubSpeakScript(selector: String?, sentence: String, hint: Int, offset: Int): String =
-    EPUB_PAGE_SCRIPT + "\nwindow.__fumiha.speak(${selector?.let(JSONObject::quote) ?: "null"},${JSONObject.quote(sentence)},$hint,$offset);"
+internal fun epubSpeakScript(selector: String?, sentence: String, hint: Int, offset: Int, flows: Boolean): String =
+    EPUB_PAGE_SCRIPT + "\nwindow.__fumiha.speak(${selector?.let(JSONObject::quote) ?: "null"},${JSONObject.quote(sentence)},$hint,$offset,$flows);"
 
 /** How far into the element at [selector] the page in view begins, in letters. */
 internal fun epubFirstSeenScript(selector: String?): String =

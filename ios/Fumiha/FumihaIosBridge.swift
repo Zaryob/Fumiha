@@ -1598,7 +1598,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
                   bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
             self.updatePageMarks(numbers: [number + 1])
-            host.showHighlights(selection: self.pdfSelection, speech: self.litTarget)
+            host.showHighlights(selection: self.pdfSelection, speech: self.litTarget, flows: self.lineFlows)
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(number + 1),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
@@ -1806,7 +1806,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             flowTarget: flowTarget,
             isSyncingPage: &isSyncingPage
         )
-        host.showHighlights(selection: pdfSelection, speech: litTarget)
+        host.showHighlights(selection: pdfSelection, speech: litTarget, flows: lineFlows)
         if let light = waitingLight {
             waitingLight = nil
             if light.page == Int(page) || options.spread && light.page == Int(page) + 1 { host.lightUp(light, still: motionIsDown) }
@@ -5820,7 +5820,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func showSentence(_ number: Int, words: PageWords, range: NSRange?) {
         speechTarget = nil
-        defer { activeHostView?.showHighlights(selection: pdfSelection, speech: litTarget) }
+        defer { activeHostView?.showHighlights(selection: pdfSelection, speech: litTarget, flows: lineFlows) }
         guard let range, NSMaxRange(range) <= words.text.utf16.count else {
             activeHostView?.flowWebView.setSpeech(nil)
             return
@@ -5848,7 +5848,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         if case .flow = activeOpenedDocument {
             let sentence = (words.text as NSString).substring(with: range)
-            activeHostView?.flowWebView.setSpeech(.init(spokenText: sentence, offset: range.location))
+            activeHostView?.flowWebView.setSpeech(.init(spokenText: sentence, offset: range.location), flows: !motionIsDown)
             return
         }
         speechTarget = pdfTarget(on: number, words: words, range: range)
@@ -5892,6 +5892,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var pdfSearchHits: [Int32: (words: PageWords, range: NSRange)] = [:]
     /// The words lit on the page: the ones being read aloud, or the ones a search has led to.
     var litTarget: PDFTextTarget? { speechTarget ?? searchTarget }
+    /// The line under a sentence read aloud passes on to the next one; a place found is simply there.
+    private var lineFlows: Bool { speechTarget != nil && !motionIsDown }
 
     // MARK: - Page text, OCR and book search
 
@@ -6409,7 +6411,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let mode = state.s(path: "r.tool.mode", default: "")
         guard mode.isEmpty || mode == "selection" else { return }
         pdfSelection = target
-        activeHostView?.showHighlights(selection: target, speech: litTarget)
+        activeHostView?.showHighlights(selection: target, speech: litTarget, flows: lineFlows)
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
             "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false, "r.ttsHere": true,
             "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.tool.text": target.text,
@@ -6420,7 +6422,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         selectionTask?.cancel()
         selectionTask = nil
         pdfSelection = nil
-        activeHostView?.showHighlights(selection: nil, speech: litTarget)
+        activeHostView?.showHighlights(selection: nil, speech: litTarget, flows: lineFlows)
         activePdfView?.clearSelection()
         if case .flow = activeOpenedDocument { activeHostView?.flowWebView.clearSelection() }
     }

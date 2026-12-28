@@ -67,6 +67,27 @@ object PageSweeps {
 fun markSwept(at: Float): Float = Motion.Standard.transform(at.coerceIn(0f, 1f))
 
 /**
+ * The line under the sentence read aloud as it passes from one to the next: which share of the line
+ * under the sentence before ([old]) and of the one under this sentence ([now]) is there.
+ */
+class LineFlow(val old: ClosedFloatingPointRange<Float>, val now: ClosedFloatingPointRange<Float>)
+
+/**
+ * The line once [at] of its time has passed. It leaves the sentence before towards this one and is
+ * stretched from this one's start, or the other way round where the reading goes back and is not
+ * [ahead]. After a page has turned there is no sentence before it on the page, and [both] is false.
+ */
+fun lineFlow(at: Float, both: Boolean, ahead: Boolean): LineFlow {
+    fun eased(from: Float, to: Float) = Motion.Standard.transform(((at - from) / (to - from)).coerceIn(0f, 1f))
+    val gathered = if (both) eased(0f, LINE_LEAVES) else 1f
+    val stretched = if (both) eased(LINE_COMES, 1f) else eased(0f, 1f)
+    return if (ahead) LineFlow(gathered..1f, 0f..stretched) else LineFlow(0f..1f - gathered, 1f - stretched..1f)
+}
+
+private const val LINE_LEAVES = .7f
+private const val LINE_COMES = .3f
+
+/**
  * Which part of each line lies between the shares [from] and [to] of all the lines laid end to end:
  * where it begins and ends on the line, in the measure of [lengths]. Null for a line with no part in it.
  */

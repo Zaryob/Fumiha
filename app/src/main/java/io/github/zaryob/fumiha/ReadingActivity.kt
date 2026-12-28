@@ -2194,7 +2194,11 @@ class ReadingActivity : FragmentActivity() {
         val document = model.document
         val dispatch: (String) -> Unit = remember(model) { { action -> dispatchOn(model, action) } }
         val moves = LocalMotion.current
-        androidx.compose.runtime.SideEffect { model.pageMoves = moves }
+        val turning = io.github.zaryob.fumiha.reader.LocalPageCurl.current
+        androidx.compose.runtime.SideEffect {
+            model.pageMoves = moves
+            model.pageTurning = { turning?.turning == true }
+        }
         // An EPUB's page draws the mark itself.
         if (document !is EpubDocument) DrawMadeMark(model)
         key(document) {
@@ -2279,6 +2283,7 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
         }
+        val spoken = spokenLine(model.textFocus, state.b("r.tts")) { page -> image?.let { it.first.page == page || it.facing?.page == page } == true }
         fun tone(key: String) = state.i("r.tonePreview.$key", state.i("r.pdf.$key")).coerceIn(0, 100)
         val contrast = tone("contrast")
         val enh = tone("enh")
@@ -2299,10 +2304,10 @@ class ReadingActivity : FragmentActivity() {
                     Row(Modifier.fillMaxSize()) {
                         // A right-to-left book opens with its earlier page on the right.
                         val sides = if (state.rightToLeft) listOf(facing, pages.first) else listOf(pages.first, facing)
-                        sides.forEach { PdfSurface(model, dispatch, state, it, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen) }
+                        sides.forEach { PdfSurface(model, dispatch, state, it, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen, spoken = spoken) }
                     }
                 } else if (!spread && facing == null) {
-                    PdfSurface(model, dispatch, state, pages.first, filter, false, Modifier.fillMaxSize(), sharpen = sharpen)
+                    PdfSurface(model, dispatch, state, pages.first, filter, false, Modifier.fillMaxSize(), sharpen = sharpen, spoken = spoken)
                 }
             }
         }
@@ -2368,6 +2373,7 @@ class ReadingActivity : FragmentActivity() {
         model: ReadingModel, dispatch: (String) -> Unit, state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false, sharpen: Int = 0,
         /** A page beside the book that is the book's own keeps the book's paper; another book's page is shown as printed. */
         bookPaper: Boolean = !comparison,
+        spoken: SpokenLine? = null,
     ) {
         var origin by remember { mutableStateOf(Offset.Zero) }
         val accessibleText = if (comparison) null else model.currentPdfAccessibleText(frame.page)
@@ -2494,7 +2500,13 @@ class ReadingActivity : FragmentActivity() {
                 }
                 lit?.let { drawMark(it.target, "highlight", Color.Gray.copy(alpha = .5f * litNow)) }
                 // The sentence being read aloud is underlined, as in an EPUB; a place just found is washed grey.
-                focus?.let { if (state.b("r.tts")) drawMark(it, "underline", line) else drawMark(it, "highlight", line.copy(alpha = if (night) .32f else .26f)) }
+                focus?.let {
+                    val passing = spoken?.takeIf { line -> line.now == it }
+                    if (state.b("r.tts") && passing != null) {
+                        val parts = passing.parts(ahead = passing.before == null || comesAfter(passing.before.boxes, it.boxes))
+                        passing.before?.let { before -> drawMark(before, "underline", line, parts.old) }
+                        drawMark(it, "underline", line, parts.now)
+                    } else if (state.b("r.tts")) drawMark(it, "underline", line) else drawMark(it, "highlight", line.copy(alpha = if (night) .32f else .26f)) }
             }
             val tool = state.s("r.tool.mode")
             val shown = focus?.boxes.orEmpty().mapNotNull { box ->
