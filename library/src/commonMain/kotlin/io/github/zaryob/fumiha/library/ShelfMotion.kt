@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.Motion
-import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
 import kotlin.math.roundToInt
@@ -82,6 +81,9 @@ internal class ShelfChange(
     val wait: Float get() = if (removed.isEmpty()) 0f else 0.22f
     /** How much later than the first cover the last one in view sets out, so that it still comes in time. */
     val lastLag: Float get() = minOf(LAST_LAG, 1f - wait - SLIDE)
+
+    /** Whether the label of book [id] is put on once its cover is in its place: only a book new to the library has it so. */
+    fun labelledLast(id: Int): Boolean = id in arrived && id !in returned
 }
 
 /**
@@ -237,7 +239,7 @@ internal class ShelfFlight(
     private fun sameRow(id: Int): Boolean = old.getValue(id) / across == new.getValue(id) / across
 
     /** How large the label of book [id] is, which is put on a new cover once that is in its place. */
-    fun labelOf(id: Int): Float = if (id in change.arrived && id !in change.returned) labelSize(progress.value) else 1f
+    fun labelOf(id: Int): Float = if (change.labelledLast(id)) labelSize(progress.value) else 1f
 
     /** What was in view and is not among the covers laid out now, which are those in [laid]. */
     fun ghosts(laid: Set<Int>): List<ShelfGhost> {
@@ -463,19 +465,18 @@ internal fun Modifier.onShelf(book: DemoBook): Modifier {
     }
 }
 
-/** The label on the cover of book [id]. It comes softly with its cover, and stays on one that is on its way to another place. */
+/**
+ * The label on the cover of book [id]. On a book that comes while the shelf is on the screen it is
+ * put on last; wherever else a cover is shown, its label is there with it from the first frame.
+ */
 @Composable
-internal fun Modifier.labelOnShelf(id: Int): Modifier {
-    val memory = LocalShelfMemory.current
-    val carried = remember(memory, id) { Snapshot.withoutReadObservation { memory?.flight } != null }
-    return if (carried) putOnLast(id) else appearSoftly()
-}
+internal fun Modifier.labelOnShelf(id: Int): Modifier = putOnLast(id)
 
 /** What says that book [id] is new: it is put on once the new cover is in its place, growing from [origin]. */
 @Composable
 internal fun Modifier.putOnLast(id: Int, origin: TransformOrigin = TransformOrigin.Center): Modifier {
     val memory = LocalShelfMemory.current
-    val flight = remember(memory, id) { Snapshot.withoutReadObservation { memory?.flight }?.takeIf { id in it.change.arrived && id !in it.change.returned } } ?: return this
+    val flight = remember(memory, id) { Snapshot.withoutReadObservation { memory?.flight }?.takeIf { it.change.labelledLast(id) } } ?: return this
     return graphicsLayer {
         val size = if (memory?.flight === flight) flight.labelOf(id) else 1f
         scaleX = size

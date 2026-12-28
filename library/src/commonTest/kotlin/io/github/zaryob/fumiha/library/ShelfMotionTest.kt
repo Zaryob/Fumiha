@@ -188,4 +188,12 @@ class ShelfMotionTest {
         assertEquals(ShelfPose(x = -100f, y = 28f), flight.poseOf(2, place(2) + up, size, frame, 1f, 0f))
         assertEquals(0f, flight.poseOf(3, place(3) + up, size, frame, 1f, 0f).alpha)
     }
+
+    @Test fun onlyABookNewToTheShelfOnTheScreenHasItsLabelPutOnLast() {
+        val change = assertNotNull(shelfChange(shown(1, 2, library = setOf(1, 2)), shown(3, 4, 1, 2, library = setOf(1, 2, 3, 4)), taken = setOf(4)))
+        assertTrue(change.labelledLast(3))
+        assertEquals(listOf(false, false, false), listOf(1, 2, 4).map(change::labelledLast))
+        // A library that has just come on the screen has no change to show, so all its labels are there.
+        assertNull(shelfChange(null, shown(1, 2, 3)))
+    }
 }
