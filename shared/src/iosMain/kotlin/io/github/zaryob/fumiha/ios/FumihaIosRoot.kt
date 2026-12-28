@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.reader.pageGround
 import io.github.zaryob.fumiha.reader.pagePaper
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
@@ -1988,7 +1989,7 @@ private fun FumihaIosAppRoot(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(if (readerShown) state.pagePaper() else Paper)
+                    .pageGround(if (readerShown) state.pagePaper() else Paper, ofPage = readerShown)
                     .windowInsetsPadding(screen?.insets ?: WindowInsets.safeDrawing)
                     .onGloballyPositioned { rootOrigin = it.positionInRoot() }
                     .onSizeChanged { controller.updateOrientation(it.width > it.height) },
@@ -2404,6 +2405,18 @@ fun pageInkFrame(): List<Double> = io.github.zaryob.fumiha.reader.PageInkPicture
 
 /** The turned page has left: the writing is drawn again. */
 fun pageInkRelease() = io.github.zaryob.fumiha.reader.PageInkPicture.release()
+
+/** The circle a page's new colour spreads in, for the page's own view; see [io.github.zaryob.fumiha.reader.SystemPageSpread.circle]. */
+fun pageColourCircle(): List<Double> = io.github.zaryob.fumiha.reader.SystemPageSpread.circle()
+
+/** A picture of the page in its old colour lies over it. */
+fun pageColourHeld() = io.github.zaryob.fumiha.reader.SystemPageSpread.held()
+
+/** That picture has begun to open on the new colour. */
+fun pageColourBegun() = io.github.zaryob.fumiha.reader.SystemPageSpread.begun()
+
+/** That picture is gone. */
+fun pageColourGone() = io.github.zaryob.fumiha.reader.SystemPageSpread.gone()
 
 /** How much of a new mark is on the page once [at] of its time has passed, both from 0 to 1. */
 fun markSweptShare(at: Double): Double = io.github.zaryob.fumiha.core.ui.markSwept(at.toFloat()).toDouble()

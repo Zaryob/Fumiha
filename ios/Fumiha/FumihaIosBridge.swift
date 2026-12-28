@@ -1801,6 +1801,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             flowTarget = pendingFlowTarget.flatMap { $0.page == page ? $0.target : nil }
             pendingFlowTarget = nil
         }
+        let spreads = host.coverOldColour(for: PageLook(state: state, region: currentRegionIndex), still: motionIsDown)
         host.update(
             openedDocument: doc,
             bookId: bookId,
@@ -1812,6 +1813,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             flowTarget: flowTarget,
             isSyncingPage: &isSyncingPage
         )
+        if spreads { host.openColourCover() }
         host.showHighlights(selection: pdfSelection, speech: litTarget, flows: lineFlows)
         if let light = waitingLight {
             waitingLight = nil

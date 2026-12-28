@@ -19,7 +19,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -102,6 +104,9 @@ internal fun UiState.turnsMade(): String =
 internal fun spreadRadius(at: Offset, size: Size): Float =
     hypot(maxOf(abs(at.x), abs(size.width - at.x)), maxOf(abs(at.y), abs(size.height - at.y)))
 
+/** The circle around [at] that covers the whole of [area], wherever that lies around it. */
+internal fun spreadRadius(at: Offset, area: Rect): Float = spreadRadius(at - area.topLeft, area.size)
+
 /** The share of pixels, given as ARGB, that differ between two pictures. */
 internal fun changedShare(before: IntArray, now: IntArray): Float {
     if (before.size != now.size || before.isEmpty()) return 1f
@@ -127,16 +132,32 @@ internal fun pageRepainted(before: IntArray, last: IntArray?, now: IntArray): Bo
  *
  * Another colour chosen meanwhile lays its own picture under the first and opens both: each picture
  * is seen only outside its own circle and those that came after it.
+ *
+ * Where the pages are views of the system's ([systemPages]) the picture has holes in their places,
+ * with only the handwriting and the ribbon in them. The view under such a hole spreads its own colour
+ * in the same circle and says when it begins; see [SystemPageSpread].
  */
 internal class PageColourSpread(
     private val scope: CoroutineScope,
     private val pageLayer: GraphicsLayer,
     private val probeLayer: GraphicsLayer,
+    private val systemPages: Boolean = false,
 ) {
     private class Shot(val picture: ImageBitmap, val probe: IntArray)
 
-    private class Cover(val shot: Shot, val at: Offset) {
+    /** [paper] is the colour the page had. */
+    private class Cover(val shot: Shot, val at: Offset, val paper: Color) {
         val grown = Animatable(0f)
+
+        /** How far it had opened when a later colour came, where it stops there; see [stand]. */
+        var stoodAt by mutableStateOf<Float?>(null)
+            private set
+        val open get() = stoodAt ?: grown.value
+
+        /** The view of the system's pictures its circle as it is and opens a new one over it, so this one stops too. */
+        fun stand() {
+            if (stoodAt == null) stoodAt = grown.value
+        }
     }
 
     /** Whether the next touch may change the colour; see [pageColourInReach]. */
@@ -155,6 +176,7 @@ internal class PageColourSpread(
     private var waiting: Pair<Job, () -> Unit>? = null
 
     private var background: String? = null
+    private var paper = Color.Unspecified
     private var place: String? = null
     private var type: String? = null
     private var relaid = false
@@ -211,13 +233,15 @@ internal class PageColourSpread(
 
     /**
      * Called as the reader is composed, with the pages' colours, the place in the books and the type
-     * they are set in. The old page's picture is laid over the pages in the frame their colour changes.
+     * they are set in; [paper] is the colour of the ground around them. The old page's picture is laid over the pages in the frame their colour changes.
      */
-    fun follow(background: String, place: String, type: String) {
+    fun follow(background: String, place: String, type: String, paper: Color) {
         val recoloured = this.background != null && background != this.background
         val moved = this.place != null && place != this.place
         val reset = this.type != null && type != this.type
+        val oldPaper = this.paper
         this.background = background
+        this.paper = paper
         this.place = place
         this.type = type
         // A ready-made look sets the type as well, and the page finds its place again under the picture.
@@ -231,14 +255,17 @@ internal class PageColourSpread(
         shot = null
         shooting?.cancel()
         if (old == null) return
-        val cover = Cover(old, touch)
+        val cover = Cover(old, touch, oldPaper)
+        if (systemPages) covers.forEach { it.stand() }
         covers += cover
         scope.launch { open(cover) }
     }
 
     private suspend fun open(cover: Cover) {
         try {
-            withTimeoutOrNull(REPAINT_LIMIT_MS) {
+            if (systemPages) {
+                if (!SystemPageSpread.opens { withFrameNanos { } }) return
+            } else withTimeoutOrNull(REPAINT_LIMIT_MS) {
                 var last: IntArray? = null
                 while (true) {
                     val now = probe() ?: break
@@ -248,8 +275,8 @@ internal class PageColourSpread(
             }
             cover.grown.animateTo(1f, tween(Motion.LONG, easing = Motion.Standard))
         } finally {
-            // Whatever was laid before this one is open wherever this one is.
-            val index = covers.indexOf(cover)
+            // Whatever was laid before this one is open wherever this one is; one that stands goes with the later one.
+            val index = if (cover.stoodAt == null) covers.indexOf(cover) else -1
             if (index >= 0) covers.removeRange(0, index + 1)
         }
     }
@@ -262,7 +289,8 @@ internal class PageColourSpread(
             withFrameNanos { }
             withFrameNanos { }
             val picture = picture(pageLayer) ?: return null
-            return Shot(picture, probe() ?: return null)
+            // The system's page says itself when it has changed.
+            return Shot(picture, if (systemPages) IntArray(0) else probe() ?: return null)
         } finally {
             picturing = false
         }
@@ -312,7 +340,8 @@ internal class PageColourSpread(
         }
         if (picturing) {
             pageLayer.record { this@drawWithContent.drawContent() }
-            drawLayer(pageLayer)
+            // The holes for the system's views are cut in what is drawn straight onto the screen.
+            if (systemPages) drawContent() else drawLayer(pageLayer)
         } else drawContent()
         drawCovers()
     }
@@ -322,37 +351,70 @@ internal class PageColourSpread(
         val later = covers.asReversed()
         later.forEachIndexed { index, cover ->
             // The window was turned or resized: the picture is of a page that is no longer there.
-            if (size != IntSize(cover.shot.picture.width, cover.shot.picture.height).toSize()) return
+            if (!cover.fits(size)) return
             val open = Path()
-            for (i in 0..index) open.addOval(Rect(later[i].at, spreadRadius(later[i].at, size) * later[i].grown.value))
+            for (i in 0..index) open.addOval(Rect(later[i].at, reach(later[i].at, size) * later[i].open))
             clipPath(open, ClipOp.Difference) {
-                drawImage(cover.shot.picture)
+                // In place of what is drawn there now, so that the holes in the picture stay holes.
+                drawImage(cover.shot.picture, blendMode = if (systemPages) BlendMode.Src else BlendMode.SrcOver)
             }
+        }
+    }
+
+    private fun Cover.fits(size: Size) = size == IntSize(shot.picture.width, shot.picture.height).toSize()
+
+    /** How far the circle around [at] grows: over the pages, [size] large, and over the ground around them where that has their colour. */
+    private fun reach(at: Offset, size: Size): Float {
+        val pages = content?.takeIf { it.isAttached }
+        val ground = SystemPageSpread.ground?.takeIf { systemPages && SystemPageSpread.groundOfPage && it.isAttached }
+        if (pages == null || ground == null) return spreadRadius(at, size)
+        return spreadRadius(at, pages.localBoundingBoxOf(ground, clipBounds = false))
+    }
+
+    /** The circle a colour chosen just now spreads in, in the window's pixels: its middle and how far it grows. */
+    internal fun circle(): Pair<Offset, Float>? {
+        val pages = content?.takeIf { it.isAttached && touchedLately() } ?: return null
+        return pages.localToWindow(touch) to reach(touch, pages.size.toSize())
+    }
+
+    /** Draws the old colour of the [ground] the pages lie on, wherever it is not open yet. */
+    internal fun DrawScope.drawOldGround(ground: LayoutCoordinates) {
+        val pages = content?.takeIf { it.isAttached && ground.isAttached } ?: return
+        val open = Path()
+        for (cover in covers.asReversed()) {
+            if (!cover.fits(pages.size.toSize())) return
+            open.addOval(Rect(ground.localPositionOf(pages, cover.at), reach(cover.at, pages.size.toSize()) * cover.open))
+            clipPath(open, ClipOp.Difference) { drawRect(cover.paper) }
         }
     }
 }
 
-/**
- * The spread of the reader showing [state], and [beside] it another book; null where nothing may move,
- * and where the page is a view of the system's, which cannot be pictured from here: its colour changes at once.
- */
+/** The spread of the reader showing [state], and [beside] it another book; null where nothing may move. */
 @Composable
 internal fun rememberPageColourSpread(state: UiState, beside: UiState?): PageColourSpread? {
-    if (!LocalMotion.current || LocalPageTurnsItself.current) return null
+    if (!LocalMotion.current) return null
+    val systemPages = LocalPageTurnsItself.current
     val scope = rememberCoroutineScope()
     val pageLayer = rememberGraphicsLayer()
     val probeLayer = rememberGraphicsLayer()
-    val spread = remember { PageColourSpread(scope, pageLayer, probeLayer) }
+    val spread = remember(systemPages) { PageColourSpread(scope, pageLayer, probeLayer, systemPages) }
     // Which of two books was touched last changes nothing on the screen: they are named in one order.
     val books = listOfNotNull(state, beside).let { if (beside != null && state.readsBeside()) it.asReversed() else it }
     spread.follow(
         background = books.joinToString { it.readingBackground() },
         place = books.joinToString { it.turnsMade() },
         type = books.joinToString { book -> listOf("size", "line", "margin", "weight", "family").joinToString(":") { book.value("r.f.$it").toString() } },
+        paper = state.pagePaper(),
     )
     SideEffect { spread.inReach = state.pageColourInReach() }
     // The reader is left with a colour still waiting: it was chosen all the same.
-    DisposableEffect(spread) { onDispose { spread.flush() } }
+    DisposableEffect(spread) {
+        if (systemPages) SystemPageSpread.spread = spread
+        onDispose {
+            spread.flush()
+            if (SystemPageSpread.spread === spread) SystemPageSpread.spread = null
+        }
+    }
     return spread
 }
 

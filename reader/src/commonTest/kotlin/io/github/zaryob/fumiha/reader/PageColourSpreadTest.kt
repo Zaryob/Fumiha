@@ -1,8 +1,13 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import io.github.zaryob.fumiha.state.initialCatalogState
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -55,6 +60,40 @@ class PageColourSpreadTest {
         assertEquals(500f, spreadRadius(Offset(0f, 0f), size))
         assertEquals(500f, spreadRadius(Offset(300f, 400f), size))
         assertEquals(250f, spreadRadius(Offset(150f, 200f), size))
+    }
+
+    @Test
+    fun theCircleReachesOverTheGroundAroundThePages() {
+        // Thirty above the pages and twenty below them.
+        assertEquals(500f, spreadRadius(Offset(0f, 370f), Rect(0f, -30f, 300f, 390f)), 0.01f)
+        assertEquals(spreadRadius(Offset(40f, 60f), Size(300f, 400f)), spreadRadius(Offset(40f, 60f), Rect(0f, 0f, 300f, 400f)))
+    }
+
+    /** Whether the system's page opens, with [inFrame] done to it before each frame, and how many frames that took. */
+    private fun waited(inFrame: (Int) -> Unit): Pair<Boolean, Int> {
+        var frames = 0
+        var opens: Boolean? = null
+        suspend { SystemPageSpread.opens { inFrame(++frames) } }
+            .startCoroutine(Continuation(EmptyCoroutineContext) { opens = it.getOrThrow() })
+        return opens!! to frames
+    }
+
+    @AfterTest
+    fun noPageIsLeftHeld() = SystemPageSpread.gone()
+
+    @Test
+    fun whatLiesOnTheSystemsPageOpensWithIt() {
+        assertEquals(true to 20, waited { if (it == 2) SystemPageSpread.held() else if (it == 20) SystemPageSpread.begun() })
+        // A page drawn at once has begun before this side looks.
+        SystemPageSpread.gone()
+        assertEquals(true to 1, waited { SystemPageSpread.begun() })
+    }
+
+    @Test
+    fun whatLiesOnTheSystemsPageDoesNotWaitForOneThatChangesAtOnce() {
+        assertEquals(false to 3, waited { })
+        // Dropped before it opened: the page was turned, or took too long.
+        assertEquals(false to 5, waited { if (it == 1) SystemPageSpread.held() else if (it == 5) SystemPageSpread.gone() })
     }
 
     @Test

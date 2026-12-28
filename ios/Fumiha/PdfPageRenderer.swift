@@ -648,6 +648,9 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
 
     /// The page that was read, over the new one, until it has left; see `ReadingPageTurn`.
     var leavingPage: LeavingPage?
+    /// The page in its old colour, over the new one, until the new colour has spread; see `PageColourCover`.
+    var colourCover: PageColourCover?
+    var shownLook: PageLook?
 
     private var currentBookId: Int32 = 0
     private var currentPage: Int32 = 1

@@ -30,6 +30,30 @@ final class FumihaTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    /// The old page is kept outside the circle and gone inside it, also where the touch was beside the page.
+    @MainActor
+    func testPageColourOpensInACircle() {
+        let area = CGRect(x: -500, y: -500, width: 1400, height: 1800)
+        let hole = PageColourCover.outside(CGPoint(x: 200, y: 850), radius: 100, of: area)
+        XCTAssertTrue(hole.contains(CGPoint(x: 200, y: 700), using: .evenOdd))
+        XCTAssertFalse(hole.contains(CGPoint(x: 200, y: 790), using: .evenOdd))
+        let whole = PageColourCover.outside(CGPoint(x: 200, y: 850), radius: 400, of: area)
+        XCTAssertFalse(whole.contains(CGPoint(x: 200, y: 500), using: .evenOdd))
+    }
+
+    /// A page that is laid out in another size does not keep the picture of the old one.
+    @MainActor
+    func testPageColourCoverGoesWhenThePageIsResized() {
+        let cover = PageColourCover(picture: UIView(), frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        var gone = 0
+        cover.onGone = { gone += 1 }
+        cover.layoutIfNeeded()
+        XCTAssertEqual(gone, 0)
+        cover.frame.size = CGSize(width: 600, height: 300)
+        cover.layoutIfNeeded()
+        XCTAssertEqual(gone, 1)
+    }
+
     func testImportPDFStoresBookCoverAndMetadata() async throws {
         let source = try makeSamplePDF(
             named: "sample-note.pdf",
