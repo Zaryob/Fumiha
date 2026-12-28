@@ -1222,6 +1222,9 @@ private fun ReadingScreen(
                         stringResource(Res.string.reader_scan_stop) to { dispatch("ttsPrepare") },
                     )
                 }
+                PackNotices(state, phoneNotices, free = !state.b("r.menu") && !toolOpen && !tts && !making && removedText == null &&
+                    toastNoteId.isEmpty() && state.s(NOTE_KEPT).isEmpty() && !fullNotebook,
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp))
                 if (state.b("r.pen.textDraft.open")) {
                     InkTextBoxDialog(state, Modifier.align(Alignment.Center))
                 }

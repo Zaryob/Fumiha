@@ -2936,6 +2936,15 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.translate.dst", default: ""), "ja")
     }
 
+    func testALanguagePackWaitsForWifiOnlyWhereThatWasAskedFor() {
+        XCTAssertEqual(PackRoute.over(wifiOnly: true, online: true, wifi: true, waited: false), .open)
+        XCTAssertEqual(PackRoute.over(wifiOnly: false, online: true, wifi: false, waited: false), .open)
+        XCTAssertEqual(PackRoute.over(wifiOnly: true, online: true, wifi: false, waited: false), .wifi)
+        XCTAssertEqual(PackRoute.over(wifiOnly: true, online: false, wifi: false, waited: true), .wifi)
+        XCTAssertEqual(PackRoute.over(wifiOnly: true, online: false, wifi: true, waited: false), .offline)
+        XCTAssertEqual(PackRoute.over(wifiOnly: false, online: false, wifi: false, waited: true), .offline)
+    }
+
     @MainActor
     func testUncompressedAndCompressedCbrArchive() async throws {
         // Minimal 1x1 PNG image bytes.

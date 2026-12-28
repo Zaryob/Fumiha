@@ -56,6 +56,7 @@ import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.packStates
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -232,7 +233,8 @@ internal fun PhoneBesideTranslation(state: UiState, modifier: Modifier, text: @C
         text(Modifier.weight(1f).fillMaxWidth())
     }
     picking?.let { side ->
-        PhoneLanguagePage(side, src, dst, onBack = { picking = null }) { code ->
+        PhoneLanguagePage(side, src, dst, state.packStates(), onLook = { dispatch("translatePacks") }, onStop = { dispatch("translatePackStop:$it") },
+            onBack = { picking = null }) { code ->
             picking = null
             if (code != (if (side == "src") src else dst)) dispatch("translateLang:$side:$code")
         }

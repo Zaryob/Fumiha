@@ -1,6 +1,9 @@
 package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.core.ui.PageSweeps
 import io.github.zaryob.fumiha.state.LINE_FLOW_MS
+import io.github.zaryob.fumiha.state.PACK_WIFI
+import io.github.zaryob.fumiha.state.packStates
+import io.github.zaryob.fumiha.state.translationAwaits
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.REMOVED_BOOKS_MS
 import io.github.zaryob.fumiha.state.puttingBack
@@ -689,7 +692,9 @@ internal class ReadingModel(
     private var dictionaryWrite: Job? = null
     private var dictionaryLookup: Job? = null
     private var dictionarySourcesLoad: Job? = null
-    private val offlineTranslator = OfflineTranslator(application)
+    private val offlineTranslator = OfflineTranslator(application, viewModelScope, ::packChanged)
+    /** The words whose translation waits for a pack last asked for; null when it is the page beside the book that waits. */
+    private var textAwaitingPack: String? = null
     private var selectionTranslationJob: Job? = null
     private var pageTranslationJob: Job? = null
     /** Opens the device's page where the app is allowed to set the sleep time. */
@@ -1931,10 +1936,16 @@ internal class ReadingModel(
             }
             "dictionary" -> lookupDefinition()
             "elsewhere" -> showTextApps(payload)
+            "elsewhereTranslate" -> showTextApps(payload, toTranslate = true)
             "translateSelection" -> translateSelection()
             "translatePage" -> translateCurrentPage()
             "translateDownload" -> translateCurrentPage(allowDownload = true, wifiOnly = payload != "any")
             "translateSelDownload" -> translateSelection(allowDownload = true, wifiOnly = payload != "any")
+            "translatePacks" -> lookForPacks()
+            "translatePackStop" -> offlineTranslator.packs.stop(payload.split('+').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty {
+                listOf(state.s("r.translate.src", "en").ifBlank { "en" }, state.s("r.translate.dst", "tr").ifBlank { "tr" })
+            })
+            "translateOpen" -> openAwaitedTranslation()
             "translateLang" -> {
                 val side = payload.substringBefore(':')
                 val code = normalizeTranslationLang(payload.substringAfter(':', ""), if (side == "src") "en" else "tr")
@@ -3542,6 +3553,8 @@ internal class ReadingModel(
         }
         closeDocument()
         readingBook = book
+        // Words chosen in another book are not brought up over this one.
+        textAwaitingPack = null
         state = state.reduce("open:$id").update(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.returnOffer" to 0, "r.progress" to (book.progress ?: 0),
@@ -5633,6 +5646,41 @@ internal class ReadingModel(
         return currentSrc
     }
 
+    /** Puts into the state how the pack of every language is. */
+    private fun lookForPacks() {
+        viewModelScope.launch {
+            val here = offlineTranslator.packsHere()
+            state = state.update("r.translate.packs" to packStates(here, offlineTranslator.packs.coming()))
+        }
+    }
+
+    private fun packChanged(fetch: LanguagePacks.Fetch) {
+        val coming = offlineTranslator.packs.coming()
+        state = state.update("r.translate.coming" to coming.keys.joinToString(" + "),
+            "r.translate.comingWifi" to (coming.isNotEmpty() && coming.values.all { it == PACK_WIFI }))
+        // Whoever waits for the translation sees it come; anyone else is told that it can be opened now.
+        if (fetch.state.value == PackFetch.HERE && !state.translationAwaits(fetch.codes)) {
+            state = state.update("r.translate.arrived" to fetch.codes.joinToString(" + "),
+                "r.translate.arrivedPair" to "${fetch.pair.first}:${fetch.pair.second}")
+        }
+        lookForPacks()
+    }
+
+    /** Shows the translation a pack has come for: the words that waited, or the page beside the book. */
+    private fun openAwaitedTranslation() {
+        val pair = state.s("r.translate.arrivedPair")
+        state = state.update("r.translate.arrived" to "", "r.translate.arrivedPair" to "")
+        if (':' in pair) state = state.update("r.translate.src" to pair.substringBefore(':'), "r.translate.dst" to pair.substringAfter(':'))
+        val words = textAwaitingPack
+        if (words == null) {
+            if (state.s("r.split") != "translate") dispatch("split:translate")
+            return
+        }
+        draftSelection = null
+        state = state.update("r.tool.text" to words)
+        translateSelection()
+    }
+
     private fun translateSelection(allowDownload: Boolean = false, wifiOnly: Boolean = true) {
         val text = draftSelection?.text?.trim()?.take(4_000)
             ?: state.s("r.tool.text").trim().take(4_000)
@@ -5640,6 +5688,7 @@ internal class ReadingModel(
         val src = resolveSourceLangForText(text)
         val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
         selectionTranslationJob?.cancel()
+        if (allowDownload) textAwaitingPack = text
         state = state.update(
             "r.tool.mode" to "translate",
             "r.tool.text" to text,
@@ -5647,8 +5696,11 @@ internal class ReadingModel(
             "r.translate.selResult" to "",
             "r.translate.selError" to "",
             "r.translate.selMissing" to "",
+            "r.translate.arrived" to "",
         )
         selectionTranslationJob = viewModelScope.launch {
+            val elsewhere = withContext(Dispatchers.IO) { textApps(getApplication()).isNotEmpty() }
+            state = state.update("r.tool.elsewhere" to elsewhere)
             val outcome = offlineTranslator.translate(text, src, dst, allowDownload = allowDownload, wifiOnly = wifiOnly) { status ->
                 if (state.s("r.tool.mode") == "translate") {
                     state = state.update("r.translate.selStatus" to status)
@@ -5670,6 +5722,10 @@ internal class ReadingModel(
                     "r.translate.selStatus" to "same_lang",
                     "r.translate.selResult" to "",
                 )
+                is TranslationOutcome.Offline -> {
+                    lookForPacks()
+                    state = state.update("r.translate.selStatus" to "offline")
+                }
                 is TranslationOutcome.Failure -> state = state.update(
                     "r.translate.selStatus" to "error",
                     "r.translate.selError" to "",
@@ -5684,7 +5740,8 @@ internal class ReadingModel(
         val page = state.i("r.page", 1)
         val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
         pageTranslationJob?.cancel()
-        state = state.update("r.translate.status" to "translating", "r.translate.error" to "", "r.translate.missing" to "")
+        if (allowDownload) textAwaitingPack = null
+        state = state.update("r.translate.status" to "translating", "r.translate.error" to "", "r.translate.missing" to "", "r.translate.arrived" to "")
         pageTranslationJob = viewModelScope.launch {
             val pageText = extractCurrentPageText(book, active, page).trim().take(6_000)
             if (document !== active || state.s("r.split") != "translate") return@launch
@@ -5714,6 +5771,10 @@ internal class ReadingModel(
                     "r.translate.status" to "same_lang",
                     "r.translate.text" to "",
                 )
+                is TranslationOutcome.Offline -> {
+                    lookForPacks()
+                    state = state.update("r.translate.status" to "offline")
+                }
                 is TranslationOutcome.Failure -> state = state.update(
                     "r.translate.status" to "error",
                     "r.translate.error" to "",
@@ -5742,12 +5803,13 @@ internal class ReadingModel(
         else -> ""
     }
 
-    /** Asks which of the device's other apps [text] is to be looked up in. */
-    private fun showTextApps(text: String) {
+    /** Asks which of the device's other apps [text] is to be looked up in, or with [toTranslate] translated in. */
+    private fun showTextApps(text: String, toTranslate: Boolean = false) {
         val words = text.ifBlank { state.s("r.tool.text") }.trim()
         if (words.isEmpty()) return
         val apps = textApps(getApplication())
-        state = state.update("r.tool.mode" to "elsewhere", "r.tool.text" to words, "r.tool.apps" to apps)
+        state = state.update("r.tool.mode" to "elsewhere", "r.tool.text" to words, "r.tool.apps" to apps,
+            "r.tool.appsTranslate" to toTranslate)
     }
 
     private fun lookupDefinition(fallBack: Boolean = true) {

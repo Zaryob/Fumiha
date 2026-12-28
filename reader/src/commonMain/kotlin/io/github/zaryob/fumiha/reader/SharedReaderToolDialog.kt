@@ -21,9 +21,15 @@ import androidx.compose.ui.focus.focusRequester
 import io.github.zaryob.fumiha.reader.resources.reader_name_hint_short
 import io.github.zaryob.fumiha.reader.resources.reader_name_how
 import io.github.zaryob.fumiha.reader.resources.reader_translation_title
+import io.github.zaryob.fumiha.reader.resources.reader_pack_offline
+import io.github.zaryob.fumiha.reader.resources.reader_pack_offline_body
+import io.github.zaryob.fumiha.reader.resources.reader_pack_wifi
+import io.github.zaryob.fumiha.reader.resources.reader_pack_wifi_body
+import io.github.zaryob.fumiha.reader.resources.reader_side_pack_mobile
 import io.github.zaryob.fumiha.reader.resources.reader_word_elsewhere
 import io.github.zaryob.fumiha.reader.resources.reader_word_fix_reading
 import io.github.zaryob.fumiha.reader.resources.reader_word_where
+import io.github.zaryob.fumiha.reader.resources.reader_word_where_translate
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.bookCloth
@@ -115,6 +121,8 @@ import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
 import io.github.zaryob.fumiha.state.TextApp
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.noteDraft
+import io.github.zaryob.fumiha.state.otherTarget
+import io.github.zaryob.fumiha.state.packStates
 import io.github.zaryob.fumiha.state.penMarkTools
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_marker_pen
@@ -389,7 +397,7 @@ fun SharedReaderToolCard(
         }
         // Where to look it up is asked with the word itself; a passage is cut to its beginning.
         val where = tool == "elsewhere"
-        val whereTitle = text.replace(Regex("\\s+"), " ").trim().let { if (it.length > 40) it.take(40).trimEnd() + "…" else it }
+        val whereTitle = if (state.b("r.tool.appsTranslate")) stringResource(Res.string.reader_word_where_translate) else text.replace(Regex("\\s+"), " ").trim().let { if (it.length > 40) it.take(40).trimEnd() + "…" else it }
             .let { stringResource(Res.string.reader_word_where, it) }
         // While the translation waits for a language pack, the sheet speaks of the pack alone.
         val packShown = selectionMenuIsSheet() && tool == "translate" && packStateShown(state.s("r.translate.selStatus"))
@@ -516,7 +524,8 @@ fun SharedReaderToolCard(
                     val activeCode = if (side == "src") src else dst
                     // On a phone the languages are a page of their own.
                     if (sheet) {
-                        PhoneLanguagePage(side, src, dst, onBack = { pickingSide = null }) { code ->
+                        PhoneLanguagePage(side, src, dst, state.packStates(), onLook = { dispatch("translatePacks") },
+                            onStop = { dispatch("translatePackStop:$it") }, onBack = { pickingSide = null }) { code ->
                             pickingSide = null
                             if (code != activeCode) dispatch("translateLang:$side:$code")
                         }
@@ -541,13 +550,19 @@ fun SharedReaderToolCard(
                 }
                 if (sheet) {
                     val watch = rememberPackWatch(selStatus, missingModels, src, dst)
+                    val other = otherTarget(src, dst, state.packStates())
                     if (packShown) PhonePackState(selStatus, watch, page = false, Ink, onDownload = { dispatch("translateSelDownload:$it") },
-                        onAgain = { dispatch("translateSelection") }, onBack = { dispatch("dismissTool") })
+                        onAgain = { dispatch("translateSelection") }, onBack = { dispatch("dismissTool") },
+                        onGiveUp = { dispatch("translatePackStop:"); dispatch("dismissTool") },
+                        other = other, onOther = { dispatch("translateLang:dst:$other") },
+                        onElsewhere = if (state.b("r.tool.elsewhere")) ({ dispatch("elsewhereTranslate:$text") }) else null)
                 }
                 val statusText = if (packShown) "" else when (selStatus) {
                     "need_model" -> stringResource(Res.string.tools_translate_need_model, missingModels.ifBlank { "${src.uppercase()} / ${dst.uppercase()}" })
                     "same_lang" -> stringResource(Res.string.tools_translate_same_lang, src.uppercase())
                     "downloading" -> stringResource(Res.string.tools_translate_downloading)
+                    "waiting_wifi" -> stringResource(Res.string.reader_pack_wifi) + ". " + stringResource(Res.string.reader_pack_wifi_body, 30)
+                    "offline" -> stringResource(Res.string.reader_pack_offline) + " " + stringResource(Res.string.reader_pack_offline_body)
                     "translating" -> stringResource(Res.string.tools_translate_working)
                     "empty" -> stringResource(Res.string.tools_translate_empty)
                     "error" -> state.s("r.translate.selError").ifBlank { stringResource(Res.string.tools_translate_error) }
@@ -562,6 +577,7 @@ fun SharedReaderToolCard(
                         T(stringResource(Res.string.tools_translate_download_any), "translateSelDownload:any")
                     }
                 }
+                if (selStatus == "waiting_wifi" && !sheet) T(stringResource(Res.string.reader_side_pack_mobile), "translateSelDownload:any")
                 if (selResult.isNotBlank()) {
                     Text(
                         selResult,
@@ -700,7 +716,7 @@ fun SharedReaderToolCard(
                     if (state.s("r.translate.selResult").isNotBlank()) {
                         T(stringResource(Res.string.tools_translate_copy), "copyTranslation", primary = true)
                     }
-                    if (state.s("r.translate.selStatus") == "error" && !selectionMenuIsSheet()) {
+                    if (state.s("r.translate.selStatus") in listOf("error", "offline") && !selectionMenuIsSheet()) {
                         T(stringResource(Res.string.tools_translate_retry), "translateSelection")
                     }
                 } else if (tool == "inkMark") {

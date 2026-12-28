@@ -68,6 +68,8 @@ import io.github.zaryob.fumiha.core.ui.eInkPress
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.otherTarget
+import io.github.zaryob.fumiha.state.packStates
 import io.github.zaryob.fumiha.state.readerPenTips
 import io.github.zaryob.fumiha.state.InkProjection
 import org.jetbrains.compose.resources.stringResource
@@ -516,9 +518,11 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
     val phone = selectionMenuIsSheet()
     if (phone && unsupported.isBlank() && packStateShown(status)) {
         val watch = rememberPackWatch(status, state.s("r.translate.missing"), src, dst)
+        val other = otherTarget(src, dst, state.packStates())
         Box(modifier.then(menu).verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 20.dp), contentAlignment = Alignment.Center) {
             PhonePackState(status, watch, page = true, ink, onDownload = { dispatch("translateDownload:$it") },
-                onAgain = { dispatch("translatePage") }, onBack = {})
+                onAgain = { dispatch("translatePage") }, onBack = {}, onGiveUp = { dispatch("translatePackStop:") },
+                other = other, onOther = { dispatch("translateLang:dst:$other") })
         }
         return
     }
@@ -554,6 +558,12 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
             stringResource(Res.string.reader_translate_same_lang, languageName(src)),
         )
         status == "downloading" -> said("", stringResource(Res.string.reader_translate_downloading))
+        status == "waiting_wifi" -> said(stringResource(Res.string.reader_pack_wifi), stringResource(Res.string.reader_pack_wifi_body, 30)) {
+            T(stringResource(Res.string.reader_side_pack_mobile), "translateDownload:any", wrapLabel = true)
+        }
+        status == "offline" -> said(stringResource(Res.string.reader_pack_offline), stringResource(Res.string.reader_pack_offline_body)) {
+            T(stringResource(Res.string.tools_translate_retry), "translatePage", wrapLabel = true)
+        }
         status == "translating" && result.isBlank() -> said("", stringResource(Res.string.reader_translate_working))
         status == "empty" -> said("", stringResource(Res.string.reader_translate_empty))
         status == "error" -> said("", state.s("r.translate.error").ifBlank { stringResource(Res.string.reader_translate_error) }) {

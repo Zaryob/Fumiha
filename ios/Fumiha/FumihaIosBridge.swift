@@ -207,6 +207,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var searchTask: Task<Void, Never>?
     let translator = IosTranslator()
     private var translateTask: Task<Void, Never>?
+    /// The words whose translation waits for a language pack, to be opened once it is here.
+    private var textAwaitingPack = ""
     private var calibreTask: Task<Void, Never>?
     private var calibreRootURL: URL?
     private var calibreHistory: [CalibreUiFeed] = []
@@ -2516,7 +2518,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if controller.currentState().s(path: "r.split", default: "") == "translate" {
                     translateCurrentPage(allowDownload: false)
                 } else {
-                    translateTask?.cancel()
+                    stopTranslation()
                 }
                 return true
             }
@@ -2549,7 +2551,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return false
 
         case "translatePage", "translateSelection", "translateSwap", "translateLang",
-             "translateDownload", "translateSelDownload", "copyTranslation":
+             "translateDownload", "translateSelDownload", "copyTranslation",
+             "translatePacks", "translatePackStop", "translateOpen":
             return handleTranslationAction(command: command, payload: payload, state: state)
 
         case "markSelection", "saveMark", "annotationInspect", "annotationEdit",
@@ -6059,7 +6062,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         pdfTextLayoutPrefetchTask?.cancel()
         pdfTextLayoutCache.removeAll()
         searchTask?.cancel()
-        translateTask?.cancel()
+        stopTranslation()
         pdfTextSource = nil
         anyTextSource = nil
         controller.closeOcr()
@@ -6818,7 +6821,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let prevMode = state.s(path: "r.tool.mode", default: "")
             let wasTranslating = prevMode == "translate"
             if prevMode == "relink" { pendingRelink = nil }
-            if wasTranslating { translateTask?.cancel() }
+            // A pack asked for goes on coming after the sheet is closed; its arrival is said over the page.
+            if wasTranslating && state.s(path: "r.translate.coming", default: "").isEmpty { translateTask?.cancel() }
             controller.flowSelectionBottom = nil
             controller.flowSelectionTop = nil
             clearTextSelection()
@@ -7719,6 +7723,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
+        case "translatePacks":
+            lookForPacks()
+            return true
+
+        case "translatePackStop":
+            stopTranslation()
+            if state.s(path: "r.split", default: "") == "translate",
+               ["downloading", "waiting_wifi"].contains(state.s(path: "r.translate.status", default: "")) {
+                translateCurrentPage(allowDownload: false)
+            }
+            return true
+
+        case "translateOpen":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.translate.arrived": "", "r.tool.text": textAwaitingPack,
+            ]))
+            if !textAwaitingPack.isEmpty { translateSelectionText(state: controller.currentState(), allowDownload: false) }
+            return true
+
         case "copyTranslation":
             let text = state.s(path: "r.translate.selResult", default: "")
             if !text.isEmpty { UIPasteboard.general.string = text }
@@ -7727,6 +7750,35 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         default:
             return false
         }
+    }
+
+    /// Ends the translation under way, and the wait for its language pack with it.
+    private func stopTranslation() {
+        translateTask?.cancel()
+        let state = controller.currentState()
+        guard !state.s(path: "r.translate.coming", default: "").isEmpty else { return }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.translate.coming": ""]))
+    }
+
+    private func lookForPacks() {
+        let beside = controller.currentState().s(path: "r.translate.src", default: "en")
+        Task { @MainActor [weak self] in
+            let packs = await IosTranslator.packStates(beside: beside)
+            guard let self else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: self.controller.currentState(), updates: ["r.translate.packs": packs]
+            ))
+        }
+    }
+
+    /// Says in the field named [status] whether the pack comes or waits for Wi-Fi. The system does not tell
+    /// which of the two languages it fetches, so the word over the page names none.
+    private func packIsComing(status: String, waitingForWifi: Bool) {
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            status: waitingForWifi ? "waiting_wifi" : "downloading",
+            "r.translate.coming": "+",
+            "r.translate.comingWifi": waitingForWifi,
+        ]))
     }
 
     private func translateCurrentPage(allowDownload: Bool, wifiOnly: Bool = true) {
@@ -7741,6 +7793,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.translate.error": "",
             "r.translate.missing": "",
             "r.translate.unsupportedLang": "",
+            "r.translate.coming": "",
+            "r.translate.arrived": "",
         ]))
 
         let source = anyTextSource
@@ -7753,11 +7807,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             guard !Task.isCancelled else { return }
             let result = await translator.translate(
-                text: text, sourceCode: src, targetCode: dst, allowDownload: allowDownload, wifiOnly: wifiOnly
+                text: text, sourceCode: src, targetCode: dst, allowDownload: allowDownload, wifiOnly: wifiOnly,
+                onWaitingForWifi: { packIsComing(status: "r.translate.status", waitingForWifi: true) },
+                onFetching: { packIsComing(status: "r.translate.status", waitingForWifi: false) }
             )
             guard !Task.isCancelled else { return }
-            let cur = controller.currentState()
+            let cur = FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: ["r.translate.coming": ""])
             switch result {
+            case .offline:
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.status": "offline",
+                ]))
+                lookForPacks()
             case let .ready(translated):
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
                     "r.translate.status": "ready",
@@ -7795,8 +7856,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let src = state.s(path: "r.translate.src", default: "en")
         let dst = state.s(path: "r.translate.dst", default: "tr")
         translateTask?.cancel()
+        if allowDownload { textAwaitingPack = text }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
             "r.tool.mode": "translate",
+            "r.translate.coming": "",
+            "r.translate.arrived": "",
             "r.translate.selStatus": allowDownload ? "downloading" : "translating",
             "r.translate.selResult": "",
             "r.translate.selError": "",
@@ -7804,15 +7868,24 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         ]))
         translateTask = Task { @MainActor in
             let result = await translator.translate(
-                text: text, sourceCode: src, targetCode: dst, allowDownload: allowDownload, wifiOnly: wifiOnly
+                text: text, sourceCode: src, targetCode: dst, allowDownload: allowDownload, wifiOnly: wifiOnly,
+                onWaitingForWifi: { packIsComing(status: "r.translate.selStatus", waitingForWifi: true) },
+                onFetching: { packIsComing(status: "r.translate.selStatus", waitingForWifi: false) }
             )
             guard !Task.isCancelled else { return }
-            let cur = controller.currentState()
+            let cur = FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: ["r.translate.coming": ""])
+            let sheetClosed = cur.s(path: "r.tool.mode", default: "") != "translate"
             switch result {
+            case .offline:
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.selStatus": "offline",
+                ]))
+                lookForPacks()
             case let .ready(translated):
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
                     "r.translate.selStatus": "ready",
                     "r.translate.selResult": translated,
+                    "r.translate.arrived": allowDownload && sheetClosed ? "+" : "",
                 ]))
             case .sameLang:
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [

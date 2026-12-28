@@ -1,4 +1,5 @@
 import Foundation
+import FumihaKit
 import Network
 import SwiftUI
 import Translation
@@ -8,6 +9,8 @@ enum IosTranslationResult: Sendable, Equatable {
     case sameLang
     case empty
     case needModel(String)
+    /// A pack is missing, and there is no connection for it to come over.
+    case offline
     case unsupportedLang(String)
     case error(String)
 }
@@ -30,7 +33,9 @@ final class IosTranslator: ObservableObject {
         sourceCode: String,
         targetCode: String,
         allowDownload: Bool,
-        wifiOnly: Bool = true
+        wifiOnly: Bool = true,
+        onWaitingForWifi: () -> Void = {},
+        onFetching: () -> Void = {}
     ) async -> IosTranslationResult {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return .empty }
@@ -48,13 +53,24 @@ final class IosTranslator: ObservableObject {
         case .supported:
             let missing = IosTranslationResult.needModel("\(sourceCode.uppercased()) / \(targetCode.uppercased())")
             guard allowDownload else { return missing }
-            if wifiOnly {
-                let monitor = NWPathMonitor()
-                defer { monitor.cancel() }
-                var paths = monitor.makeAsyncIterator()
-                guard let path = await paths.next(), path.status == .satisfied, path.usesInterfaceType(.wifi)
-                else { return missing }
+            let monitor = NWPathMonitor()
+            defer { monitor.cancel() }
+            var paths = monitor.makeAsyncIterator()
+            var waited = false
+            waiting: while let path = await paths.next() {
+                switch PackRoute.over(
+                    wifiOnly: wifiOnly, online: path.status == .satisfied,
+                    wifi: path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet), waited: waited
+                ) {
+                case .open: break waiting
+                case .offline: return .offline
+                case .wifi:
+                    waited = true
+                    onWaitingForWifi()
+                }
             }
+            guard !Task.isCancelled else { return .empty }
+            onFetching()
         case .installed:
             break
         @unknown default:
@@ -82,6 +98,35 @@ final class IosTranslator: ObservableObject {
         request = nil
         pending?.resume(returning: result)
         pending = nil
+    }
+}
+
+/// What a language pack can do over the connection there is: one allowed over Wi-Fi alone waits for
+/// it while the device is online some other way, and goes on waiting once it has begun to.
+enum PackRoute: Equatable {
+    case open, wifi, offline
+
+    static func over(wifiOnly: Bool, online: Bool, wifi: Bool, waited: Bool) -> PackRoute {
+        if online && (wifi || !wifiOnly) { return .open }
+        return wifiOnly && (online || waited) ? .wifi : .offline
+    }
+}
+
+extension IosTranslator {
+    /// How the pack of every language is, as the list of languages says it. The system answers for two
+    /// languages at a time, so each is asked about with English and with the one now chosen beside it.
+    static func packStates(beside code: String) async -> [String: String] {
+        guard #available(iOS 18.0, *) else { return [:] }
+        let codes = TranslationLanguagesKt.TRANSLATION_LANGUAGES.map(\.code)
+        let availability = LanguageAvailability()
+        var here = Set<String>()
+        for partner in Set(["en", code]) {
+            for other in codes where other != partner && !(here.contains(other) && here.contains(partner)) {
+                let status = await availability.status(from: Locale.Language(identifier: other), to: Locale.Language(identifier: partner))
+                if status == .installed { here.formUnion([other, partner]) }
+            }
+        }
+        return Dictionary(uniqueKeysWithValues: codes.map { ($0, here.contains($0) ? "here" : "none") })
     }
 }
 

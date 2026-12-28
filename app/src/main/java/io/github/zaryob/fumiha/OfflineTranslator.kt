@@ -16,9 +16,12 @@ import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -140,10 +143,13 @@ internal sealed interface TranslationOutcome {
     data class Success(val translated: String) : TranslationOutcome
     data class ModelRequired(val missingCodes: List<String>) : TranslationOutcome
     data object SameLanguage : TranslationOutcome
+    /** A pack is missing, and there is no connection for it to come over. */
+    data object Offline : TranslationOutcome
     data class Failure(val reason: String) : TranslationOutcome
 }
 
-internal class OfflineTranslator(private val context: Context) {
+/** [packsChanged] hears, on the thread of [scope], of each step of a language pack that is being fetched. */
+internal class OfflineTranslator(private val context: Context, scope: CoroutineScope, packsChanged: (LanguagePacks.Fetch) -> Unit) {
     private val clients = HashMap<Pair<String, String>, Translator>()
     private var initialized = false
 
@@ -183,11 +189,17 @@ internal class OfflineTranslator(private val context: Context) {
         }
     }
 
-    private suspend fun missingModelCodes(srcCode: String, dstCode: String): List<String> {
+    /** The languages whose pack is on the device. */
+    suspend fun packsHere(): Set<String> = withContext(Dispatchers.Default) {
+        val codes = TRANSLATION_LANGUAGES.map { it.code }
+        codes.toSet() - missingModelCodes(*codes.toTypedArray()).map { it.lowercase() }.toSet()
+    }
+
+    private suspend fun missingModelCodes(vararg codes: String): List<String> {
         ensureMlKitInitialized()
         val manager = RemoteModelManager.getInstance()
         val missing = ArrayList<String>(2)
-        for (code in listOf(srcCode, dstCode).distinct()) {
+        for (code in codes.distinct()) {
             // English is bundled as ML Kit's pivot model in some configurations, but checking
             // RemoteModelManager accurately reports whether download is still needed.
             val mlCode = mlKitCode(code) ?: continue
@@ -208,15 +220,11 @@ internal class OfflineTranslator(private val context: Context) {
         return carries.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || carries.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
-    /**
-     * Waits for [download] as long as there is something for it to come over. ML Kit itself never
-     * gives up without a connection, so the page would say it is downloading for good.
-     */
-    private suspend fun whileConnected(wifiOnly: Boolean, download: suspend () -> Unit) =
-        failWhenGone({ connected(wifiOnly) }, download)
-
-    /** The models being fetched, by their two languages, and whether only over Wi-Fi. */
-    private val fetching = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Boolean>()
+    /** The packs being fetched. Asked for once, one comes to its end though the card that asked is closed meanwhile. */
+    val packs = LanguagePacks(scope, online = { connected(wifiOnly = false) }, wifi = { connected(wifiOnly = true) }, fetch = { (src, dst), wifiOnly ->
+        val conditions = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
+        clientFor(src, dst)?.downloadModelIfNeeded(conditions)?.awaitResult()
+    }, changed = packsChanged)
 
     suspend fun translate(
         text: String,
@@ -235,16 +243,19 @@ internal class OfflineTranslator(private val context: Context) {
             val translator = clientFor(src, dst) ?: return@withContext TranslationOutcome.Failure("unsupported")
             val missing = missingModelCodes(src, dst)
             if (missing.isNotEmpty()) {
-                // Asked for once, a model is fetched to the end: a card closed meanwhile and opened
-                // again shows the download going on instead of asking for it a second time.
-                if (allowDownload) fetching[src to dst] = wifiOnly
-                val onWifiOnly = fetching[src to dst] ?: return@withContext TranslationOutcome.ModelRequired(missing)
-                onStatus("downloading")
-                val conditions = DownloadConditions.Builder().apply {
-                    if (onWifiOnly) requireWifi()
-                }.build()
-                whileConnected(onWifiOnly) { translator.downloadModelIfNeeded(conditions).awaitResult() }
-                fetching.remove(src to dst)
+                // A card opened again shows the download going on instead of asking for it a second time.
+                val codes = missing.map { it.lowercase() }
+                val fetch = (if (allowDownload) packs.ask(src to dst, codes, wifiOnly) else packs.on(codes))
+                    ?: return@withContext TranslationOutcome.ModelRequired(missing)
+                val end = fetch.state.onEach { step ->
+                    if (step == PackFetch.COMING) onStatus("downloading") else if (step == PackFetch.WIFI) onStatus("waiting_wifi")
+                }.first { it.over }
+                when (end) {
+                    PackFetch.OFFLINE -> return@withContext TranslationOutcome.Offline
+                    PackFetch.STOPPED -> return@withContext TranslationOutcome.ModelRequired(missing)
+                    PackFetch.FAILED -> return@withContext TranslationOutcome.Failure("pack")
+                    else -> Unit
+                }
             }
             onStatus("translating")
             // ML Kit collapses newlines inside a single call, so translate paragraph by paragraph.
@@ -256,7 +267,6 @@ internal class OfflineTranslator(private val context: Context) {
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Throwable) {
-            fetching.remove(src to dst)
             TranslationOutcome.Failure(error.message ?: error.javaClass.simpleName)
         }
     }

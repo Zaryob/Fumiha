@@ -69,7 +69,12 @@ import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.topRule
 import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.LeadsOn
+import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
+import io.github.zaryob.fumiha.state.PACK_COMING
+import io.github.zaryob.fumiha.state.PACK_HERE
+import io.github.zaryob.fumiha.state.PACK_NONE
+import io.github.zaryob.fumiha.state.PACK_WIFI
 import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
 import io.github.zaryob.fumiha.state.TextApp
 import io.github.zaryob.fumiha.state.WEB_SEARCH_APP
@@ -213,7 +218,7 @@ internal fun rememberPackWatch(status: String, missing: String, src: String, dst
     LaunchedEffect(watch, missing) { languageCodesIn(missing).takeIf { it.isNotEmpty() }?.let { watch.missing = it } }
     LaunchedEffect(watch, status) {
         // An error that follows a download is the download's; once the text itself is being translated, the packs are here.
-        if (status == "downloading") watch.coming = true else if (status != "error") watch.coming = false
+        if (status == "downloading" || status == "waiting_wifi") watch.coming = true else if (status != "error") watch.coming = false
     }
     LaunchedEffect(watch, status == "downloading", watch.round) {
         watch.slow = false
@@ -226,38 +231,45 @@ internal fun rememberPackWatch(status: String, missing: String, src: String, dst
 }
 
 /** Whether [status] is one of those [PhonePackState] speaks for. */
-internal fun packStateShown(status: String): Boolean = status == "need_model" || status == "downloading" || status == "error"
+internal fun packStateShown(status: String): Boolean = status in listOf("need_model", "downloading", "waiting_wifi", "offline", "error")
 
 /**
  * What the translation still waits for, with the ways on: whether the packs may be downloaded, that
- * they are coming, or that they did not come. [page] sets it for the page beside the book, larger
- * and without a way back to the reading, which goes on above it.
+ * they are coming or wait for Wi-Fi, or that they did not come. [page] sets it for the page beside
+ * the book, larger and without a way back to the reading, which goes on above it. [other] is a
+ * language that can be translated into at once, and [onElsewhere] hands the words to another app.
  */
 @Composable
 internal fun PhonePackState(
     status: String, watch: PackWatch, page: Boolean, ink: Color,
-    onDownload: (String) -> Unit, onAgain: () -> Unit, onBack: () -> Unit,
+    onDownload: (String) -> Unit, onAgain: () -> Unit, onBack: () -> Unit, onGiveUp: () -> Unit,
+    other: String? = null, onOther: () -> Unit = {}, onElsewhere: (() -> Unit)? = null,
 ) {
     val names = watch.missing.map { languageName(it) }
-    val megabytes = watch.missing.size * PACK_MEGABYTES
+    val megabytes = (watch.missing.size * PACK_MEGABYTES).coerceAtLeast(PACK_MEGABYTES)
     val title: String
     val body: String
     when {
         status == "need_model" -> {
             title = if (names.size > 1) stringResource(Res.string.reader_pack_ask_two, names[0], names[1])
                 else stringResource(Res.string.reader_pack_ask_one, names.firstOrNull().orEmpty())
-            body = stringResource(Res.string.reader_pack_ask_body, megabytes.coerceAtLeast(PACK_MEGABYTES))
+            body = stringResource(Res.string.reader_pack_ask_body, megabytes)
+        }
+        status == "waiting_wifi" -> {
+            title = stringResource(Res.string.reader_pack_wifi)
+            body = stringResource(Res.string.reader_pack_wifi_body, megabytes)
+        }
+        status == "offline" -> {
+            title = stringResource(Res.string.reader_pack_offline)
+            body = if (other == null) stringResource(Res.string.reader_pack_offline_body)
+                else stringResource(Res.string.reader_pack_offline_other, languageName(other))
         }
         status == "downloading" && watch.slow -> {
             title = stringResource(Res.string.reader_pack_slow)
             body = stringResource(Res.string.reader_pack_slow_body)
         }
         status == "downloading" -> {
-            title = when (names.size) {
-                0 -> stringResource(Res.string.reader_pack_coming_any)
-                1 -> stringResource(Res.string.reader_pack_coming_one, names[0])
-                else -> stringResource(Res.string.reader_pack_coming_two, names[0], names[1])
-            }
+            title = packsComing(watch.missing)
             body = when {
                 names.isEmpty() -> stringResource(if (page) Res.string.reader_pack_coming_page_any else Res.string.reader_pack_coming_body_any)
                 else -> stringResource(if (page) Res.string.reader_pack_coming_page else Res.string.reader_pack_coming_body, megabytes)
@@ -273,6 +285,9 @@ internal fun PhonePackState(
         }
     }
     val coming = status == "downloading"
+    val giveUp = tr("Vazgeç")
+    // While the pack is not on its way as it should be, another app is one more way to the translation.
+    val elsewhere = onElsewhere?.takeIf { !page && status != "need_model" && (!coming || watch.slow) }
     Column(Modifier.fillMaxWidth().padding(top = if (page) 0.dp else 4.dp).testTag("pack-$status")) {
         if (title.isNotEmpty()) Text(title, color = ink, fontSize = if (page) 21.sp else 17.sp, lineHeight = if (page) 27.sp else 24.sp,
             fontWeight = FontWeight.Bold, fontFamily = UiFont)
@@ -280,17 +295,30 @@ internal fun PhonePackState(
         Text(body, Modifier.padding(top = if (title.isEmpty()) 0.dp else if (page) 10.dp else 8.dp), color = ink, fontSize = 15.sp, lineHeight = 22.sp,
             fontFamily = UiFont)
         if (coming && page) PhoneStripes(Modifier.padding(top = 20.dp))
-        Row(Modifier.fillMaxWidth().padding(top = if (page) 18.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = if (page) 18.dp else 16.dp, bottom = if (elsewhere != null) 16.dp else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val half = Modifier.weight(1f)
+            val narrow = Modifier.width(104.dp)
             when {
                 status == "need_model" -> {
                     PhoneSheetButton(stringResource(Res.string.reader_pack_wifi_only), main = false, tag = "pack-wifi", half) { onDownload(watch.ask(wifi = true)) }
                     PhoneSheetButton(stringResource(Res.string.reader_pack_now), main = true, tag = "pack-now", half) { onDownload(watch.ask(wifi = false)) }
                 }
+                status == "waiting_wifi" -> {
+                    PhoneSheetButton(giveUp, main = false, tag = "pack-stop", narrow, onGiveUp)
+                    PhoneSheetButton(stringResource(Res.string.reader_side_pack_mobile), main = true, tag = "pack-any", half) { onDownload(watch.ask(wifi = false)) }
+                }
+                coming && watch.slow -> {
+                    PhoneSheetButton(giveUp, main = false, tag = "pack-stop", narrow, onGiveUp)
+                    PhoneSheetButton(stringResource(Res.string.reader_pack_wait_on), main = true, tag = "pack-wait", half) { watch.waitOn() }
+                }
                 coming -> {
-                    // A download once asked for goes on to its end: there is a way back to the book, none to call it off.
+                    PhoneSheetButton(giveUp, main = false, tag = "pack-stop", half, onGiveUp)
                     if (!page) PhoneSheetButton(stringResource(Res.string.reader_pack_back_to_book), main = false, tag = "pack-back", half, onBack)
-                    if (watch.slow) PhoneSheetButton(stringResource(Res.string.reader_pack_wait_on), main = true, tag = "pack-wait", Modifier.weight(1.6f)) { watch.waitOn() }
+                }
+                status == "offline" -> {
+                    if (other != null) PhoneSheetButton(translateInto(other), main = false, tag = "pack-other", half, onOther)
+                    PhoneSheetButton(stringResource(Res.string.tools_translate_retry), main = true, tag = "pack-again", half) { onDownload(watch.ask(watch.wifiOnly)) }
                 }
                 watch.coming -> {
                     if (watch.wifiOnly) PhoneSheetButton(stringResource(Res.string.reader_side_pack_mobile), main = false, tag = "pack-any", Modifier.weight(1.3f)) {
@@ -301,8 +329,48 @@ internal fun PhonePackState(
                 else -> PhoneSheetButton(stringResource(Res.string.tools_translate_retry), main = true, tag = "translate-again", half, onAgain)
             }
         }
+        if (elsewhere != null) Row(
+            Modifier.toSheetEdges().fillMaxWidth().heightIn(min = 54.dp).topRule(1.dp, Hairline).testTag("pack-elsewhere")
+                .clickable(role = Role.Button, onClick = elsewhere).padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(Res.string.reader_pack_elsewhere), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
+                fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+            Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont)
+        }
     }
 }
+
+/** That the packs of [codes] are on their way, by their names where those are known. */
+@Composable
+internal fun packsComing(codes: List<String>): String = when (codes.size) {
+    0 -> stringResource(Res.string.reader_pack_coming_any)
+    1 -> stringResource(Res.string.reader_pack_coming_one, languageName(codes[0]))
+    else -> stringResource(Res.string.reader_pack_coming_two, languageName(codes[0]), languageName(codes[1]))
+}
+
+/** That the packs of [codes] are here now. */
+@Composable
+internal fun packsHere(codes: List<String>): String = when (codes.size) {
+    0 -> stringResource(Res.string.reader_pack_here_any)
+    1 -> stringResource(Res.string.reader_pack_here_one, languageName(codes[0]))
+    else -> stringResource(Res.string.reader_pack_here_two, languageName(codes[0]), languageName(codes[1]))
+}
+
+/** "Translate into" the language with [code]; whole for each, as its ending changes with the name. */
+@Composable
+private fun translateInto(code: String): String = stringResource(when (code) {
+    "tr" -> Res.string.reader_pack_into_tr
+    "de" -> Res.string.reader_pack_into_de
+    "fr" -> Res.string.reader_pack_into_fr
+    "es" -> Res.string.reader_pack_into_es
+    "it" -> Res.string.reader_pack_into_it
+    "ja" -> Res.string.reader_pack_into_ja
+    "ru" -> Res.string.reader_pack_into_ru
+    "ar" -> Res.string.reader_pack_into_ar
+    "zh" -> Res.string.reader_pack_into_zh
+    else -> Res.string.reader_pack_into_en
+})
 
 /** The two languages of a translation in words, with the turn between them; a touch on one opens the list. */
 @Composable
@@ -336,9 +404,16 @@ internal fun PhoneLanguagePair(
     }
 }
 
-/** The languages, on a page of the whole screen: the one in use on a wash of the book's colour, and which one the text is in. */
+/**
+ * The languages, on a page of the whole screen: the one in use on a wash of the book's colour, which
+ * one the text is in, and how the pack of every other is, by [packs], which [onLook] asks for.
+ */
 @Composable
-internal fun PhoneLanguagePage(side: String, src: String, dst: String, onBack: () -> Unit, onPick: (String) -> Unit) {
+internal fun PhoneLanguagePage(
+    side: String, src: String, dst: String, packs: Map<String, String>, onLook: () -> Unit, onStop: (String) -> Unit,
+    onBack: () -> Unit, onPick: (String) -> Unit,
+) {
+    LaunchedEffect(Unit) { onLook() }
     val active = if (side == "src") src else dst
     val line = Accent
     Dialog(onDismissRequest = onBack, properties = sheetWindow()) {
@@ -348,19 +423,36 @@ internal fun PhoneLanguagePage(side: String, src: String, dst: String, onBack: (
                 TRANSLATION_LANGUAGES.forEach { lang ->
                     val chosen = lang.code == active
                     val other = lang.code == (if (side == "src") dst else src)
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 62.dp).bottomRule(1.dp, Hairline)
+                    val pack = packs[lang.code]
+                    val coming = pack == PACK_COMING
+                    Column(
+                        Modifier.fillMaxWidth().bottomRule(1.dp, Hairline)
                             .then(if (chosen) Modifier.background(paleCloth(line)).drawBehind { drawRect(line, Offset.Zero, Size(5.dp.toPx(), size.height)) }
                                 else Modifier)
                             .testTag("translate-lang-${lang.code}").semantics(mergeDescendants = true) { selected = chosen }
-                            .clickable(role = Role.RadioButton) { onPick(lang.code) }.padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+                            .clickable(role = Role.RadioButton) { onPick(lang.code) }.padding(horizontal = 20.dp),
                     ) {
-                        Text(languageName(lang.code).ifBlank { lang.label }, Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
-                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, fontFamily = UiFont, maxLines = 1)
-                        if (chosen) Icon("done", Modifier.size(22.dp), Ink)
-                        else if (other) Text(stringResource(if (side == "src") Res.string.reader_side_translate_to else Res.string.reader_side_translate_from),
-                            color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont)
+                        Row(Modifier.fillMaxWidth().heightIn(min = if (coming) 54.dp else 62.dp).padding(top = if (coming) 0.dp else 8.dp, bottom = if (coming) 0.dp else 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(languageName(lang.code).ifBlank { lang.label }, Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
+                                fontWeight = if (chosen || coming) FontWeight.Bold else FontWeight.Medium, fontFamily = UiFont, maxLines = 1)
+                            val says = when {
+                                coming -> stringResource(Res.string.reader_pack_row_coming)
+                                pack == PACK_WIFI -> stringResource(Res.string.reader_pack_row_wifi)
+                                chosen -> ""
+                                other -> stringResource(if (side == "src") Res.string.reader_side_translate_to else Res.string.reader_side_translate_from)
+                                pack == PACK_NONE -> stringResource(Res.string.reader_pack_row_none, PACK_MEGABYTES)
+                                pack == PACK_HERE -> stringResource(Res.string.reader_pack_row_here)
+                                else -> ""
+                            }
+                            if (says.isNotEmpty()) Text(says, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont)
+                            if (coming) Box(Modifier.height(48.dp).testTag("pack-stop-${lang.code}").clickable(role = Role.Button) { onStop(lang.code) },
+                                contentAlignment = Alignment.Center) {
+                                Text(tr("Vazgeç"), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
+                            }
+                            if (chosen) Icon("done", Modifier.size(22.dp), Ink)
+                        }
+                        if (coming) PhoneStripes(Modifier.padding(bottom = 11.dp))
                     }
                 }
                 Spacer(Modifier.height(24.dp))
