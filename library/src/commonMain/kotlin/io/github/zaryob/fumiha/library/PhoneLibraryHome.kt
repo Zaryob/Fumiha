@@ -28,6 +28,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -229,7 +230,15 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
             shelf.nothingLeft -> PhoneNoMatch(filtered, Modifier.fillMaxSize())
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = coversAcross(maxWidth.value)
-                LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+                val shelfList = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list")
+                // The book being read comes in above the row that was first, and a list holds on to the
+                // row it shows: at its head the list goes up to the book, or it would stay out of sight.
+                LaunchedEffect(now?.id) {
+                    if (now == null) return@LaunchedEffect
+                    withFrameNanos { }
+                    if (shelfList.firstVisibleItemIndex <= 1 && shelfList.firstVisibleItemScrollOffset == 0) shelfList.scrollToItem(0)
+                }
+                LazyColumn(Modifier.fillMaxSize(), state = shelfList, contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (now != null) item("now") {
                         if (strip.size > 1) PhoneOpenStrip(strip, place, Modifier.fillMaxWidth().height(186.dp)) {
                             PhoneNow(it, state.color, openWords(state, it), stringResource(Res.string.phone_lib_continue), menu = true, title = 20, spot = "strip")
