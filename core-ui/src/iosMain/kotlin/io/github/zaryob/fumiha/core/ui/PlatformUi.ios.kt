@@ -216,7 +216,7 @@ suspend fun paperPrinter(templates: Set<String>, textMeasurer: TextMeasurer, dra
         }
     }
     return PaperPrinter { template, image, tileUnitPx ->
-        drawBackdrop(template, image, PaperLift, tileUnitPx, dated[template] ?: plain, textMeasurer, drawText)
+        drawBackdrop(template, image, lightLook.lift, tileUnitPx, dated[template] ?: plain, textMeasurer, drawText)
     }
 }
 

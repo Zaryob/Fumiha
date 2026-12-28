@@ -73,7 +73,7 @@ import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
-import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
+import io.github.zaryob.fumiha.core.ui.paperLook
 import io.github.zaryob.fumiha.state.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -365,7 +365,8 @@ private fun PhoneRestingPage(
     fingerWrites: Boolean, held: Boolean, dispatch: (String) -> Unit, open: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val drawStroke = rememberNotebookStrokeDrawer()
+    val look = paperLook(template)
+    val drawStroke = rememberNotebookStrokeDrawer(look.dark)
     val openNow by rememberUpdatedState(open)
     PaperTemplateSurface(
         template, tileUnitPx = scale,
@@ -387,7 +388,7 @@ private fun PhoneRestingPage(
             }
         },
     ) {
-        Canvas(Modifier.fillMaxSize()) { page.strokes.forEach { drawScrapStroke(it, scale, state.color, page, drawStroke) } }
+        Canvas(Modifier.fillMaxSize()) { page.strokes.forEach { drawScrapStroke(it, scale, state.color, page, look.dark, drawStroke) } }
         val tool = state.notebookTool()
         // A shape is drawn against the open page, so with one in hand a touch opens this page first.
         if (book.mode == "pen" && book.pending == null && book.editing == null && !held && tool !in notebookShapeTools) {
@@ -395,7 +396,7 @@ private fun PhoneRestingPage(
             val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
             val color = state.s("r.pen.color", "#1E1D1B")
             NotebookInkSurface(
-                tool, parsePaperInkColor(notebookInkColor(tool, color)), width, fingerOnly = book.nativePen,
+                tool, notebookLiveInk(tool, color, state.color, look.dark), width, fingerOnly = book.nativePen,
                 passFingers = !fingerWrites && !book.penBarOpen,
                 onStart = {
                     link?.wrote(PEN_ON_NOTEBOOK)
@@ -417,7 +418,7 @@ private fun PhoneRestingPage(
                     if (item.isQuote) QuoteCard(item, false, ::unit, ::font) {
                         openNow()
                         dispatch("scrapSource:${item.id}")
-                    } else TextBox(item, false, book, ::unit, ::font)
+                    } else TextBox(item, false, book, ::unit, ::font, look)
                 }
             }
         }

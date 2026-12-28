@@ -701,9 +701,10 @@ private fun IosSimpleInkSurface(
             }
             return@Canvas
         }
-        val baseOpacity = inkStrokeOpacity(tool, widthDp)
-        val drawColor = color.copy(alpha = baseOpacity)
-        val multiplyStroke = !isWhiteInkColor(color) && inkMultipliesOntoPage(tool)
+        // A marker asked for in less ink lies on a dark page: it is laid over the page and does not darken it.
+        val overDark = tool == "marker" && color.alpha < CommonSoftwareInk.MARKER_NIGHT_ALPHA
+        val drawColor = color.copy(alpha = if (overDark) color.alpha else inkStrokeOpacity(tool, widthDp))
+        val multiplyStroke = !overDark && !isWhiteInkColor(color) && inkMultipliesOntoPage(tool)
         val strokeWidthPx = widthDp.dp.toPx().coerceAtLeast(1f)
         if (livePoints.size == 1) {
             val pt = livePoints[0]
@@ -751,7 +752,7 @@ private fun IosSimpleInkSurface(
 }
 
 @Composable
-internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
+internal actual fun rememberNotebookStrokeDrawer(dark: Boolean): DrawScope.(
     kind: String,
     color: String,
     width: Float,
@@ -760,8 +761,8 @@ internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
     sheetWidth: Float,
     sheetHeight: Float,
     dash: String,
-) -> Unit = remember {
+) -> Unit = remember(dark) {
     { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
-        drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash)
+        drawNotebookStroke(kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash, dark = dark)
     }
 }

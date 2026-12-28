@@ -780,6 +780,8 @@ fun DrawScope.drawNotebookInk(
     sheetWidth: Float = READER_INK_WIDTH.toFloat(),
     sheetHeight: Float = READER_INK_HEIGHT.toFloat(),
     dash: String = "",
+    /** The sheet is a dark page: ink that would be lost on it is light. */
+    dark: Boolean = false,
 ) {
     val sheet = InkProjection(0f, 0f, size.width, size.height)
     // A book page's drawing measures every sheet as an upright one; a sheet on its side is fitted to that.
@@ -788,8 +790,11 @@ fun DrawScope.drawNotebookInk(
     val fitted = if (toWidth == 1f && toHeight == 1f) samples else samples.map { it.copy(x = it.x * toWidth, y = it.y * toHeight) }
     val pageWidth = width * toWidth
     val widthDp = pageWidth / READER_INK_WIDTH * size.width / density
-    drawStrokeEntry(StrokeData(widthDp, color, fitted, kind, pageWidth = pageWidth, dash = dash), sheet, colorScreen, nativeRenderer,
-        isPreview = false, isLassoPreview = false)
+    // The device's marker darkens what it is laid on, which leaves nothing of it on a dark page.
+    val renderer = nativeRenderer.takeUnless { dark && kind == "marker" }
+    val shown = if (dark) inkForDarkPaper(color) else color
+    drawStrokeEntry(StrokeData(widthDp, shown, fitted, kind, pageWidth = pageWidth, dash = dash), sheet, colorScreen, renderer,
+        isPreview = false, isLassoPreview = false, nightMode = dark)
 }
 
 @Composable
@@ -818,7 +823,7 @@ internal actual fun NotebookInkSurface(
 }
 
 @Composable
-internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
+internal actual fun rememberNotebookStrokeDrawer(dark: Boolean): DrawScope.(
     kind: String,
     color: String,
     width: Float,
@@ -829,9 +834,9 @@ internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
     dash: String,
 ) -> Unit {
     val renderer = LocalNativeStrokeRenderer.current
-    return remember(renderer) {
+    return remember(renderer, dark) {
         { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight, dash ->
-            drawNotebookInk(kind, color, width, samples, colorScreen, renderer, sheetWidth, sheetHeight, dash)
+            drawNotebookInk(kind, color, width, samples, colorScreen, renderer, sheetWidth, sheetHeight, dash, dark)
         }
     }
 }

@@ -19,11 +19,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.DrawText
-import io.github.zaryob.fumiha.core.ui.Hairline
-import io.github.zaryob.fumiha.core.ui.HairlineStrong
-import io.github.zaryob.fumiha.core.ui.Ink
-import io.github.zaryob.fumiha.core.ui.InkSecondary
-import io.github.zaryob.fumiha.core.ui.PaperLift
+import io.github.zaryob.fumiha.core.ui.lightLook
 import io.github.zaryob.fumiha.core.ui.PaperPrinter
 import io.github.zaryob.fumiha.core.ui.ScreenText
 import io.github.zaryob.fumiha.core.ui.drawIcon
@@ -110,7 +106,8 @@ suspend fun notebookPagePrinter(
  * A whole notebook page as the page's own screen shows it, over a canvas of [notebookPrintPixels]:
  * the paper, the ink over it, then the quotes and the text boxes in the order they were placed.
  * [template] is the notebook's paper, for a page that has none of its own; [image] the picture of a
- * paper the reader brought in. Every colour is kept, whatever the screen it was written on could show.
+ * paper the reader brought in. Every colour is kept, whatever the screen it was written on could show,
+ * and the paper is the light one, on whatever ground a book is read meanwhile.
  */
 fun DrawScope.drawNotebookPage(page: ScrapPage, template: String, image: ImageBitmap?, printer: NotebookPagePrinter) {
     val scale = size.width / page.width
@@ -135,13 +132,14 @@ private fun DrawScope.measured(
 
 private fun DrawScope.drawTextBox(item: ScrapItem, scale: Float, printer: NotebookPagePrinter) {
     fun unit(value: Float) = (value * scale).roundToInt()
-    val style = TextStyle(color = Ink, fontSize = (ScrapMeasures.TEXT * scale).toSp(), lineHeight = (ScrapMeasures.TEXT_LINE * scale).toSp())
+    val style = TextStyle(color = lightLook.ink, fontSize = (ScrapMeasures.TEXT * scale).toSp(), lineHeight = (ScrapMeasures.TEXT_LINE * scale).toSp())
     val padding = unit(ScrapMeasures.BOX_PADDING)
     val text = measured(printer, item.text, style, unit(item.w) - 2 * padding)
     printer.drawText(this, text, Offset((unit(item.x) + padding).toFloat(), (unit(item.y) + padding).toFloat()))
 }
 
 private fun DrawScope.drawQuoteCard(item: ScrapItem, scale: Float, printer: NotebookPagePrinter) {
+    val look = lightLook
     fun unit(value: Float) = (value * scale).roundToInt()
     val left = unit(item.x)
     val top = unit(item.y)
@@ -156,10 +154,10 @@ private fun DrawScope.drawQuoteCard(item: ScrapItem, scale: Float, printer: Note
     // What the card's words inherit on screen: the theme's body text over Material's own.
     val base = Typography().bodyLarge.merge(prototypeBodyTextStyle())
     val quote = measured(printer, item.text, base.copy(
-        color = Ink, fontFamily = FontFamily.Serif,
+        color = look.ink, fontFamily = FontFamily.Serif,
         fontSize = (ScrapMeasures.TEXT * scale).toSp(), lineHeight = (ScrapMeasures.TEXT_LINE * scale).toSp(),
     ), textWidth)
-    val sourceStyle = base.copy(color = InkSecondary, fontSize = (ScrapMeasures.SOURCE * scale).toSp())
+    val sourceStyle = base.copy(color = look.secondary, fontSize = (ScrapMeasures.SOURCE * scale).toSp())
     val sourceGap = unit(ScrapMeasures.SOURCE_GAP)
     val arrow = measured(printer, "↗", sourceStyle, textWidth, maxLines = 1, wrap = false)
     val badge = printer.badge(item).takeIf { it.isNotEmpty() }?.let { measured(printer, it, sourceStyle, textWidth, maxLines = 1, wrap = false) }
@@ -174,17 +172,17 @@ private fun DrawScope.drawQuoteCard(item: ScrapItem, scale: Float, printer: Note
 
     val corner = ScrapMeasures.CARD_CORNER * scale
     val at = Offset(left.toFloat(), top.toFloat())
-    drawRoundRect(PaperLift, at, Size(width.toFloat(), height.toFloat()), CornerRadius(corner))
-    drawIcon("drag", Offset((left + padding).toFloat(), (quoteTop + unit(ScrapMeasures.GRIP_TOP)).toFloat()), grip.toFloat(), InkSecondary)
+    drawRoundRect(look.lift, at, Size(width.toFloat(), height.toFloat()), CornerRadius(corner))
+    drawIcon("drag", Offset((left + padding).toFloat(), (quoteTop + unit(ScrapMeasures.GRIP_TOP)).toFloat()), grip.toFloat(), look.secondary)
     printer.drawText(this, quote, Offset(textLeft.toFloat(), quoteTop.toFloat()))
-    drawRect(Hairline, Offset(textLeft.toFloat(), ruleTop.toFloat()), Size(textWidth.toFloat(), rule.toFloat()))
+    drawRect(look.hairline, Offset(textLeft.toFloat(), ruleTop.toFloat()), Size(textWidth.toFloat(), rule.toFloat()))
     printer.drawText(this, title, Offset(textLeft.toFloat(), sourceTop.toFloat()))
     val arrowLeft = textLeft + textWidth - arrow.size.width
     if (badge != null) printer.drawText(this, badge, Offset((arrowLeft - sourceGap - badge.size.width).toFloat(), sourceTop.toFloat()))
     printer.drawText(this, arrow, Offset(arrowLeft.toFloat(), sourceTop.toFloat()))
     // The frame lies inside the card's edge, as a border does.
     val line = ceil(1.dp.toPx())
-    drawRoundRect(HairlineStrong, at + Offset(line / 2f, line / 2f), Size(width - line, height - line),
+    drawRoundRect(look.hairlineStrong, at + Offset(line / 2f, line / 2f), Size(width - line, height - line),
         CornerRadius((corner - line / 2f).coerceAtLeast(0f)), style = Stroke(line))
 }
 
@@ -202,15 +200,17 @@ internal fun DrawScope.drawNotebookStroke(
     sheetHeight: Float,
     dash: String = "",
     compact: Boolean = false,
+    /** The sheet is a dark page: ink that would be lost on it is light. */
+    dark: Boolean = false,
 ) {
     if (samples.isEmpty()) return
     val safeW = sheetWidth.coerceAtLeast(1f)
     val safeH = sheetHeight.coerceAtLeast(1f)
-    val rawColor: Color = resolveDisplayInkColor(color, colorScreen, nightMode = false)
+    val rawColor: Color = resolveDisplayInkColor(if (dark) inkForDarkPaper(color) else color, colorScreen, nightMode = dark)
     val displayWidth = (width / safeW * size.width).coerceAtLeast(1f)
     val widthDp = displayWidth / density
-    val drawColor = rawColor.copy(alpha = inkStrokeOpacity(kind, widthDp))
-    val multiplyStroke = !isWhiteInkHex(color) && inkMultipliesOntoPage(kind)
+    val drawColor = rawColor.copy(alpha = if (dark && kind == "marker") DARK_PAPER_MARKER_OPACITY else inkStrokeOpacity(kind, widthDp))
+    val multiplyStroke = !dark && !isWhiteInkHex(color) && inkMultipliesOntoPage(kind)
     val displayed = samples.map { sample ->
         Offset(sample.x / safeW * size.width, sample.y / safeH * size.height) to sample.pressure
     }

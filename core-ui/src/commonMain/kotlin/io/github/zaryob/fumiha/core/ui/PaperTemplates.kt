@@ -16,12 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.zaryob.fumiha.engine.inkWidthFactor
+import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.ink.pressureOutline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +38,22 @@ val NoteTemplateChoices: List<Pair<String, String>> = listOf(
 )
 
 /**
+ * The look a page on [template] is drawn in: as dark as what is around it, except on a paper the
+ * reader brought in, which is a picture made to be written on in dark ink and stays light.
+ */
+fun paperLook(template: String): Look = if (isCustomTemplateId(template)) lightLook else currentLook
+
+/** Whether a paper of this colour is a dark one, with light rules on it. */
+internal fun isDarkPaper(surface: Color): Boolean = surface.luminance() < 0.2f
+
+/** The dark ink the rules of every paper are thinned from. */
+private val RuleInk = Color(0xFF1E1D1B)
+
+/** A [tone] of a paper's rules on a paper that may be [dark]: there it is as thin, but of the light ink. Colours stay. */
+internal fun paperRule(tone: Color, dark: Boolean): Color =
+    if (dark && tone.copy(alpha = 1f) == RuleInk) NightLook.ink.copy(alpha = tone.alpha) else tone
+
+/**
  * Vector paper template backdrop shared across Çalışma Notları, Live Note Card, and Split Pane.
  * Draws crisp e-ink-tuned guides, covers, or aspect-fitted custom templates directly onto native Canvas.
  */
@@ -43,7 +61,7 @@ val NoteTemplateChoices: List<Pair<String, String>> = listOf(
 fun PaperTemplateSurface(
     template: String,
     modifier: Modifier = Modifier,
-    surfaceColor: Color = PaperLift,
+    surfaceColor: Color = paperLook(template).lift,
     /** Pixels to a page unit for papers that repeat; by default half a dp, off the page shape. */
     tileUnitPx: Float? = null,
     content: @Composable BoxScope.() -> Unit,

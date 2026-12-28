@@ -21,9 +21,13 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 
 private const val LOGICAL_WIDTH = 1000f
 private const val LOGICAL_HEIGHT = 1333f
+
+private fun paperRule(tone: Int, dark: Boolean): Int = if (dark) paperRule(Color(tone), true).toArgb() else tone
 
 private const val DEFAULT_PAPER_BG = 0xFFFAF8F4.toInt()
 private const val COLOR_FINE = 0x291E1D1B
@@ -190,7 +194,7 @@ fun drawPaperTemplate(
             sidewaysPage && step == null && resolvedId !in SQUARE_LAYOUTS ->
                 TemplateViewport(canvas, width, height, backgroundColor, scratch, words).drawBuiltIn(resolvedId)
             // A note pad or an ink strip: repeat the paper over all of it, at one scale for both directions.
-            step != null -> drawTiled(canvas, width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH), scratch)
+            step != null -> drawTiled(canvas, width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH), scratch, isDarkPaper(Color(backgroundColor)))
             // A layout or a cover has one right shape: fit the whole page and centre it.
             else -> {
                 val fit = min(width / LOGICAL_WIDTH, height / LOGICAL_HEIGHT)
@@ -213,12 +217,13 @@ private fun drawTiled(
     step: Float,
     unit: Float,
     s: TemplateCanvasScratch,
+    dark: Boolean,
 ) {
     val gap = max(4f, step * unit)
     val first = gap / 2f
     fun snap(value: Float) = floor(value) + 0.5f
     if (id.startsWith("dot")) {
-        s.fillPaint.color = COLOR_DOT
+        s.fillPaint.color = paperRule(COLOR_DOT, dark)
         val radius = max(1.1f, (if (id == "dot") 2.2f else 1.8f) * unit)
         var y = first
         while (y < height) {
@@ -231,7 +236,7 @@ private fun drawTiled(
         }
         return
     }
-    s.linePaint.color = COLOR_SECONDARY
+    s.linePaint.color = paperRule(COLOR_SECONDARY, dark)
     s.linePaint.strokeWidth = max(1f, 1.4f * unit)
     s.linePaint.pathEffect = null
     if (id == "isometric") {
@@ -257,7 +262,7 @@ private fun drawTiled(
         }
     }
     if (id == "ruled") {
-        s.linePaint.color = COLOR_ACCENT
+        s.linePaint.color = paperRule(COLOR_ACCENT, dark)
         s.linePaint.strokeWidth = max(1.1f, 1.8f * unit)
         val margin = snap(min(138f * unit, width))
         canvas.drawLine(margin, 0f, margin, height, s.linePaint)
@@ -272,6 +277,7 @@ private class TemplateViewport(
     private val s: TemplateCanvasScratch,
     private val words: TemplateWords,
 ) {
+    private val dark = isDarkPaper(Color(backgroundColor))
     val sx: Float = width / LOGICAL_WIDTH
     val sy: Float = height / LOGICAL_HEIGHT
     val scale: Float = min(sx, sy)
@@ -292,12 +298,12 @@ private class TemplateViewport(
         (floor(ly * sy) + 0.5f).coerceIn(0.5f, max(0.5f, height - 0.5f))
 
     fun stroke(color: Int, strokeWidth: Float, dashPx: Float = 0f): Paint = s.linePaint.apply {
-        this.color = color
+        this.color = paperRule(color, dark)
         this.strokeWidth = strokeWidth
         this.pathEffect = if (dashPx > 0f) DashPathEffect(floatArrayOf(dashPx, dashPx), 0f) else null
     }
 
-    fun fill(color: Int): Paint = s.fillPaint.apply { this.color = color }
+    fun fill(color: Int): Paint = s.fillPaint.apply { this.color = paperRule(color, dark) }
 
     fun hLine(lx1: Float, lx2: Float, ly: Float, color: Int = COLOR_SECONDARY, strokeWidth: Float = secondaryStroke) {
         val py = snapY(ly)
@@ -329,7 +335,7 @@ private class TemplateViewport(
     fun drawLabel(text: String, lx: Float, ly: Float, logicalSize: Float, color: Int = COLOR_PRIMARY) {
         val pxSize = logicalSize * scale
         if (pxSize < 2.5f) return
-        s.textPaint.color = color
+        s.textPaint.color = paperRule(color, dark)
         s.textPaint.textSize = pxSize
         canvas.drawText(text, x(lx), y(ly), s.textPaint)
     }

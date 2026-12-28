@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.runtime.SideEffect
+import io.github.zaryob.fumiha.core.ui.paperLook
+import io.github.zaryob.fumiha.core.ui.Look
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawWithContent
@@ -107,7 +110,6 @@ import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.defaultNotebookCover
 import io.github.zaryob.fumiha.state.notebookCover
-import io.github.zaryob.fumiha.state.notebookInkColor
 import io.github.zaryob.fumiha.state.notebookShapeTools
 import io.github.zaryob.fumiha.state.penToolWidth
 import io.github.zaryob.fumiha.core.ui.ControlShape
@@ -130,7 +132,6 @@ import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
-import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -949,6 +950,8 @@ internal fun DrawScope.drawScrapStroke(
     scale: Float,
     colorScreen: Boolean,
     sheet: ScrapPage,
+    /** The page is a dark one, for which [drawNativeStroke] was made as well. */
+    dark: Boolean = false,
     drawNativeStroke: DrawScope.(String, String, Float, List<InkSample>, Boolean, Float, Float, String) -> Unit,
 ) {
     if (stroke.kind.isNotEmpty()) {
@@ -958,7 +961,7 @@ internal fun DrawScope.drawScrapStroke(
         return
     }
     // Saved before notebooks kept the pen: a plain line, as it has always looked.
-    val color = parsePaperInkColor(stroke.color)
+    val color = notebookInkShown(stroke.color, colorScreen, dark)
     val width = (stroke.width * scale).coerceAtLeast(1f)
     if (stroke.points.size == 1) {
         val (x, y) = stroke.points.first()
@@ -973,14 +976,15 @@ internal fun DrawScope.drawScrapStroke(
 /** A page in miniature: ink as drawn, quotes and text as their outlines with the first words. */
 @Composable
 fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: Boolean, modifier: Modifier) {
+    val look = paperLook(page.template ?: notebookTemplate)
     BoxWithConstraints(modifier.border(1.dp, frameColour())) {
         val density = LocalDensity.current
         val scale = with(density) { maxWidth.toPx() / page.width }
         val height = with(density) { (page.height * scale).toDp() }
-        val drawStroke = rememberNotebookStrokeDrawer()
+        val drawStroke = rememberNotebookStrokeDrawer(look.dark)
         PaperTemplateSurface(page.template ?: notebookTemplate, Modifier.fillMaxWidth().height(height).clipToBounds(), tileUnitPx = scale) {
             Canvas(Modifier.fillMaxSize()) {
-                page.strokes.forEach { drawScrapStroke(it, scale, colorScreen, page, drawStroke) }
+                page.strokes.forEach { drawScrapStroke(it, scale, colorScreen, page, look.dark, drawStroke) }
             }
             page.items.forEach { item ->
                 val shape = RoundedCornerShape(2.dp)
@@ -992,7 +996,7 @@ fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: Boolean,
                         .heightIn(max = with(density) { (max(item.h, 60f) * scale).toDp() })
                         .then(if (item.isQuote) Modifier.border(0.75.dp, Ink, shape).background(Paper, shape) else Modifier)
                         .padding(with(density) { (10f * scale).toDp() }),
-                    color = Ink,
+                    color = if (item.isQuote) Ink else look.ink,
                     fontSize = with(density) { (30f * scale).toSp() },
                     lineHeight = with(density) { (42f * scale).toSp() },
                     fontFamily = if (item.isQuote) FontFamily.Serif else FontFamily.Default,
@@ -1177,6 +1181,8 @@ internal fun ScrapSheet(
         var band by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
         var movePreview by remember { mutableStateOf<ScrapPage?>(null) }
         val page = movePreview ?: book.page
+        val look = paperLook(template)
+        SideEffect { book.sheetDark = look.dark }
         DisposableEffect(book) { onDispose { book.sheetBounds = null; book.penSheet = null; book.cancelDrag() } }
         // Leaving pen mode, a quote waiting for its place or typing all hand the sheet back to touch.
         val writable = book.mode == "pen" && book.pending == null && book.editing == null && !held
@@ -1195,7 +1201,7 @@ internal fun ScrapSheet(
             val floor = minOf((windowHeight - keyboard).toFloat(), if (boxBottom > 0f) boxBottom else Float.MAX_VALUE)
             (itemBottom - floor).coerceAtLeast(0f)
         } else 0f
-        val drawStroke = rememberNotebookStrokeDrawer()
+        val drawStroke = rememberNotebookStrokeDrawer(look.dark)
         Box(
             if (tall) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier,
             contentAlignment = Alignment.TopCenter,
@@ -1322,18 +1328,18 @@ internal fun ScrapSheet(
                 // The written ink has its own layer, so the device's engine does not redraw it all while
                 // something is being dragged over it.
                 Canvas(Modifier.fillMaxSize()) {
-                    page.strokes.forEach { drawScrapStroke(it, scale, state.color, page, drawStroke) }
+                    page.strokes.forEach { drawScrapStroke(it, scale, state.color, page, look.dark, drawStroke) }
                 }
                 Canvas(Modifier.fillMaxSize()) {
                     page.strokes.forEach { stroke ->
                         if (stroke.id in book.selection) {
-                            drawRect(Ink, Offset(stroke.left * scale - 6f, stroke.top * scale - 6f),
+                            drawRect(look.ink, Offset(stroke.left * scale - 6f, stroke.top * scale - 6f),
                                 Size((stroke.right - stroke.left) * scale + 12f, (stroke.bottom - stroke.top) * scale + 12f),
                                 style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
                         }
                     }
                     band?.let { (a, b) ->
-                        drawRect(Ink, Offset(min(a.x, b.x), min(a.y, b.y)), Size(abs(b.x - a.x), abs(b.y - a.y)),
+                        drawRect(look.ink, Offset(min(a.x, b.x), min(a.y, b.y)), Size(abs(b.x - a.x), abs(b.y - a.y)),
                             style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
                     }
                 }
@@ -1348,7 +1354,7 @@ internal fun ScrapSheet(
                             book.penTouches++
                         },
                     ) else NotebookInkSurface(
-                        tool, parsePaperInkColor(notebookInkColor(tool, color)), width,
+                        tool, notebookLiveInk(tool, color, state.color, look.dark), width,
                         fingerOnly = book.nativePen,
                         passFingers = !fingerWrites && !book.penBarOpen,
                         onStart = {
@@ -1389,7 +1395,7 @@ internal fun ScrapSheet(
                                 .testTag("scrapbook-item-${item.kind}"),
                         ) {
                             if (item.isQuote) QuoteCard(item, selected, ::unit, ::font, phone = stacked) { dispatch("scrapSource:${item.id}") }
-                            else TextBox(item, selected, book, ::unit, ::font, phone = stacked)
+                            else TextBox(item, selected, book, ::unit, ::font, look, phone = stacked)
                         }
                     }
                 }
@@ -1490,15 +1496,17 @@ internal fun TextBox(
     book: ScrapbookController,
     unit: (Float) -> Dp,
     font: (Float) -> TextUnit,
+    /** The look of the page the box lies on. */
+    look: Look,
     /** On a phone a picked box has a frame of the notebook's colour, and typing is done over the page, in letters of a size to read. */
     phone: Boolean = false,
 ) {
     val editing = book.editing == item.id
-    val style = TextStyle(color = Ink, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
+    val style = TextStyle(color = if (editing && tabletLayout()) Ink else look.ink, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
     val frame = when {
-        phone -> if (selected && !editing) Modifier.background(Paper).border(2.5.dp, Accent) else Modifier
-        editing -> if (tabletLayout()) Modifier.raisedBox(shape = ControlShape) else Modifier.border(1.5.dp, Ink, ControlShape)
-        selected -> Modifier.border(2.5.dp, Ink, ControlShape)
+        phone -> if (selected && !editing) Modifier.background(look.paper).border(2.5.dp, Accent) else Modifier
+        editing -> if (tabletLayout()) Modifier.raisedBox(shape = ControlShape) else Modifier.border(1.5.dp, look.ink, ControlShape)
+        selected -> Modifier.border(2.5.dp, look.ink, ControlShape)
         else -> Modifier
     }
     Box(Modifier.fillMaxWidth().then(frame).padding(unit(ScrapMeasures.BOX_PADDING))) {
@@ -1518,7 +1526,7 @@ internal fun TextBox(
                     if (change.isFocused) focused = true else if (focused && book.editing == item.id) book.finishEditing()
                 },
                 textStyle = style,
-                cursorBrush = SolidColor(Ink),
+                cursorBrush = SolidColor(style.color),
             )
         } else {
             Text(item.text, style = style)

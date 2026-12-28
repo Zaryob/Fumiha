@@ -109,6 +109,9 @@ internal fun lookFor(kind: ScreenKind, night: Boolean): Look = when {
     else -> EInkMonoLook
 }
 
+/** The look by day on this screen, whatever ground a book is read on now: what goes into a file is drawn in it. */
+val lightLook: Look get() = lookFor(screenKindNow, night = false)
+
 private fun settle() {
     val wanted = lookFor(screenKindNow, nightNow)
     if (currentLook != wanted) currentLook = wanted

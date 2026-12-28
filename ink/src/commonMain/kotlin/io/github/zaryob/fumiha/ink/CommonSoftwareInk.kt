@@ -42,7 +42,7 @@ import kotlin.random.Random
 object CommonSoftwareInk {
     const val SAMPLE_STRIDE = 5
     const val MARKER_ALPHA = 0.55f
-    private const val MARKER_NIGHT_ALPHA = 0.38f
+    const val MARKER_NIGHT_ALPHA = 0.38f
     private const val PENCIL_ALPHA = 0.85f
     private const val CHARCOAL_ALPHA = 0.95f
     private const val PENCIL_TILE = 64

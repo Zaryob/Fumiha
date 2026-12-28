@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.state.notebookInkColor
+import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
+import io.github.zaryob.fumiha.core.ui.NightLook
+import androidx.compose.ui.graphics.luminance
 import io.github.zaryob.fumiha.reader.resources.*
 
 import androidx.compose.foundation.Canvas
@@ -173,7 +177,10 @@ internal expect fun NotebookInkSurface(
 )
 
 @Composable
-internal expect fun rememberNotebookStrokeDrawer(): DrawScope.(
+internal expect fun rememberNotebookStrokeDrawer(
+    /** The strokes lie on a dark page. */
+    dark: Boolean,
+): DrawScope.(
     kind: String,
     color: String,
     width: Float,
@@ -191,6 +198,38 @@ internal val monochromeInkWhitelist = setOf(
     "#777", "#8C867C",
     "#FFF", "#FFFFFF", "#F2EFE9",
 )
+
+/** Ink this close to a dark paper is lost on it: black and what is nearly black, but none of the pens' other colours. */
+private const val LOST_INK_CONTRAST = 2f
+
+/** How much of its colour a marker has on a dark page, where it is laid over the page and does not darken it. */
+internal const val DARK_PAPER_MARKER_OPACITY = 0.36f
+
+/**
+ * The colour a notebook's ink is drawn from on a dark page: black for ink that would be lost there,
+ * which [resolveDisplayInkColor] shows light as it does on a book's night page; its own for any other.
+ */
+internal fun inkForDarkPaper(hex: String): String {
+    val ink = parsePaperInkColor(hex, Color.Black).copy(alpha = 1f)
+    return if ((ink.luminance() + 0.05f) / (NightLook.lift.luminance() + 0.05f) < LOST_INK_CONTRAST) "#1E1D1B" else hex
+}
+
+/**
+ * The colour a notebook's ink kept as [hex] has on a page, [dark] or light. Only what is shown
+ * changes; the stroke keeps its own colour, and a file is written in it.
+ */
+fun notebookInkShown(hex: String, colorScreen: Boolean, dark: Boolean): Color {
+    val own = parsePaperInkColor(hex)
+    if (!dark) return own
+    val solid = hex.trim().removePrefix("#").let { if (it.length == 8) it.takeLast(6) else it }
+    return resolveDisplayInkColor(inkForDarkPaper("#$solid"), colorScreen, nightMode = true).copy(alpha = own.alpha)
+}
+
+/** The colour the stroke being written on a notebook's page has under the pen. */
+internal fun notebookLiveInk(tool: String, hex: String, colorScreen: Boolean, dark: Boolean): Color {
+    val shown = notebookInkShown(notebookInkColor(tool, hex), colorScreen, dark)
+    return if (dark && tool == "marker") shown.copy(alpha = DARK_PAPER_MARKER_OPACITY) else shown
+}
 
 internal fun isWhiteInkHex(hex: String): Boolean = hex.uppercase() in setOf("#FFF", "#FFFFFF", "#F2EFE9")
 

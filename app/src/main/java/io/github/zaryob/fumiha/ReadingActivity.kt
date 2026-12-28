@@ -111,6 +111,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1694,17 +1695,17 @@ class ReadingActivity : FragmentActivity() {
         // The notebook writes with the reader's pen in hand, so a pen set up once writes the same
         // on the page, in the notebook and in the live note.
         val density = LocalDensity.current.density
-        val pen = notePen(model.state, sheet, density)
+        val pen = notePen(model.state, sheet, density, notebook.sheetDark)
         val target = OnyxPenTarget(NOTEBOOK_PEN_TARGET, notebook.pageIndex, InkProjection(sheet.left, sheet.top, sheet.width, sheet.height), bounds,
             pen.tool, pen.mode, pen.color, pen.argb, pen.widthDp, pen.widthPx, false)
         // Beside the book the notebook's bar is the one pen menu, and its pen writes on the page
         // too. The notebook leads: its bar chose the brush the engine holds.
         val bookTarget = if (bookBeside && penLink?.penPicked == true) {
-            sharedBookPenTarget(model.state, bookRegion, hasModal, pen)
+            sharedBookPenTarget(model.state, bookRegion, hasModal, notePen(model.state, sheet, density))
         } else null
         // The second notebook's sheet is a target of its own: the same pen in hand, its own bounds.
         val besideTarget = if (besideNotebook != null && besideSheet != null) {
-            val besidePen = notePen(model.state, besideSheet, density)
+            val besidePen = notePen(model.state, besideSheet, density, besideNotebook.sheetDark)
             io.github.zaryob.fumiha.boox.notebookSheetTarget(
                 NOTEBOOK_BESIDE_PEN_TARGET, besideNotebook.pageIndex,
                 BooxRect(besideSheet.left.roundToInt(), besideSheet.top.roundToInt(), besideSheet.right.roundToInt(), besideSheet.bottom.roundToInt()),
@@ -1835,10 +1836,14 @@ class ReadingActivity : FragmentActivity() {
     /** The pen in hand, as a notebook page or the live note's pad draws with it. */
     private data class NotePen(val tool: String, val mode: String, val color: String, val argb: Int, val widthDp: Float, val widthPx: Float)
 
-    private fun notePen(state: UiState, surface: androidx.compose.ui.geometry.Rect, density: Float): NotePen {
+    private fun notePen(
+        state: UiState, surface: androidx.compose.ui.geometry.Rect, density: Float,
+        /** The pen writes on a dark page, where black is shown light; the stroke keeps the pen's own colour. */
+        dark: Boolean = false,
+    ): NotePen {
         val tool = state.notePenTool()
         val color = state.s("r.pen.color", "#1E1D1B")
-        val argb = runCatching {
+        val argb = if (dark) io.github.zaryob.fumiha.reader.notebookInkShown(color, state.color, dark = true).toArgb() else runCatching {
             val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
             android.graphics.Color.parseColor(hex)
         }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
@@ -1895,7 +1900,7 @@ class ReadingActivity : FragmentActivity() {
     @Composable
     private fun LiveNotePenHost(boox: BooxDisplay, pad: androidx.compose.ui.geometry.Rect, overlays: List<BooxRect>) {
         val bounds = BooxRect(pad.left.roundToInt(), pad.top.roundToInt(), pad.right.roundToInt(), pad.bottom.roundToInt())
-        val pen = notePen(model.state, pad, LocalDensity.current.density)
+        val pen = notePen(model.state, pad, LocalDensity.current.density, io.github.zaryob.fumiha.core.ui.currentLook.dark)
         val target = OnyxPenTarget(-2, 0, InkProjection(pad.left, pad.top, pad.width, pad.height), bounds,
             pen.tool, pen.mode, pen.color, pen.argb, pen.widthDp, pen.widthPx, false)
         var surface by remember { mutableStateOf<SurfaceView?>(null) }

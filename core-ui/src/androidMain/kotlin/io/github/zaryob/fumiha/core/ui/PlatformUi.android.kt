@@ -122,7 +122,7 @@ fun paperPrinter(resources: android.content.res.Resources): PaperPrinter {
     )
     return PaperPrinter { template, image, tileUnitPx ->
         drawIntoCanvas {
-            drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, image?.asAndroidBitmap(), PaperLift.toArgb(), tileUnitPx, words)
+            drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, image?.asAndroidBitmap(), lightLook.lift.toArgb(), tileUnitPx, words)
         }
     }
 }

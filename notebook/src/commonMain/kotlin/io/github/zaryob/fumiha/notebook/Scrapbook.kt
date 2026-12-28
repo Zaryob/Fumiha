@@ -850,6 +850,8 @@ class ScrapbookController(
     var canRedo by mutableStateOf(false)
         private set
     var sheetBounds: Rect? = null
+    /** Whether the open page is shown dark: the pen engine then writes in the ink that page shows. */
+    var sheetDark by mutableStateOf(false)
     var dragPreview by mutableStateOf<ScrapItem?>(null)
         private set
 

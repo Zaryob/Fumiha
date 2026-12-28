@@ -38,14 +38,18 @@ import org.jetbrains.compose.resources.stringResource
 private const val LOGICAL_WIDTH = 1000f
 private const val LOGICAL_HEIGHT = 1333f
 
-private val COLOR_FINE = Color(0x291E1D1B)
-private val COLOR_SHADE = Color(0x141E1D1B)
-private val COLOR_SUBTLE = Color(0x0C1E1D1B)
-private val COLOR_BAND_FILL = Color(0x591E1D1B)
-private val COLOR_SECONDARY = Color(0x4D1E1D1B)
-private val COLOR_DOT = Color(0x661E1D1B)
-private val COLOR_PRIMARY = Color(0x801E1D1B)
-private val COLOR_ACCENT = Color(0xA69E4740)
+/** The tones the rules of a paper are drawn in, for a paper of this colour. */
+private open class PaperRules(surfaceColor: Color) {
+    private val dark = isDarkPaper(surfaceColor)
+    val COLOR_FINE = paperRule(Color(0x291E1D1B), dark)
+    val COLOR_SHADE = paperRule(Color(0x141E1D1B), dark)
+    val COLOR_SUBTLE = paperRule(Color(0x0C1E1D1B), dark)
+    val COLOR_BAND_FILL = paperRule(Color(0x591E1D1B), dark)
+    val COLOR_SECONDARY = paperRule(Color(0x4D1E1D1B), dark)
+    val COLOR_DOT = paperRule(Color(0x661E1D1B), dark)
+    val COLOR_PRIMARY = paperRule(Color(0x801E1D1B), dark)
+    val COLOR_ACCENT = paperRule(Color(0xA69E4740), dark)
+}
 
 private const val PAGE_SHAPE_TOLERANCE = 0.01f
 
@@ -139,7 +143,7 @@ internal fun DrawScope.drawPaperTemplateCompose(
             pageShaped -> ComposeTemplateViewport(this, width, height, surfaceColor, words, textMeasurer, drawText).drawBuiltIn(resolvedId)
             sidewaysPage && step == null && resolvedId !in SQUARE_LAYOUTS ->
                 ComposeTemplateViewport(this, width, height, surfaceColor, words, textMeasurer, drawText).drawBuiltIn(resolvedId)
-            step != null -> drawTiledCompose(width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH))
+            step != null -> drawTiledCompose(width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH), PaperRules(surfaceColor))
             else -> {
                 val fit = min(width / LOGICAL_WIDTH, height / LOGICAL_HEIGHT)
                 translate((width - LOGICAL_WIDTH * fit) / 2f, (height - LOGICAL_HEIGHT * fit) / 2f) {
@@ -223,6 +227,7 @@ private fun DrawScope.drawTiledCompose(
     id: String,
     step: Float,
     unit: Float,
+    rules: PaperRules,
 ) {
     val gap = max(4f, step * unit)
     val first = gap / 2f
@@ -233,7 +238,7 @@ private fun DrawScope.drawTiledCompose(
         while (y < height) {
             var x = first
             while (x < width) {
-                drawCircle(COLOR_DOT, radius, Offset(snap(x), snap(y)))
+                drawCircle(rules.COLOR_DOT, radius, Offset(snap(x), snap(y)))
                 x += gap
             }
             y += gap
@@ -242,31 +247,31 @@ private fun DrawScope.drawTiledCompose(
     }
     val lineStroke = max(1f, 1.4f * unit)
     if (id == "isometric") {
-        drawIsometricLines(0f, 0f, width, height, gap, COLOR_SECONDARY, lineStroke)
+        drawIsometricLines(0f, 0f, width, height, gap, rules.COLOR_SECONDARY, lineStroke)
         return
     }
     if (id == "hexagon") {
-        drawHexagons(0f, 0f, width, height, gap, COLOR_SECONDARY, lineStroke)
+        drawHexagons(0f, 0f, width, height, gap, rules.COLOR_SECONDARY, lineStroke)
         return
     }
     if (id != "vertical") {
         var y = first
         while (y < height) {
-            drawLine(COLOR_SECONDARY, Offset(0f, snap(y)), Offset(width, snap(y)), lineStroke)
+            drawLine(rules.COLOR_SECONDARY, Offset(0f, snap(y)), Offset(width, snap(y)), lineStroke)
             y += gap
         }
     }
     if (id == "vertical" || id.startsWith("grid")) {
         var x = first
         while (x < width) {
-            drawLine(COLOR_SECONDARY, Offset(snap(x), 0f), Offset(snap(x), height), lineStroke)
+            drawLine(rules.COLOR_SECONDARY, Offset(snap(x), 0f), Offset(snap(x), height), lineStroke)
             x += gap
         }
     }
     if (id == "ruled") {
         val marginStroke = max(1.1f, 1.8f * unit)
         val margin = snap(min(138f * unit, width))
-        drawLine(COLOR_ACCENT, Offset(margin, 0f), Offset(margin, height), marginStroke)
+        drawLine(rules.COLOR_ACCENT, Offset(margin, 0f), Offset(margin, height), marginStroke)
     }
 }
 
@@ -278,7 +283,7 @@ private class ComposeTemplateViewport(
     private val words: CommonTemplateWords,
     private val textMeasurer: TextMeasurer,
     private val drawText: DrawText,
-) {
+) : PaperRules(surfaceColor) {
     val sx: Float = width / LOGICAL_WIDTH
     val sy: Float = height / LOGICAL_HEIGHT
     val scale: Float = min(sx, sy)
