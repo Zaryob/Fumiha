@@ -4,6 +4,13 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.6 — 2026-12-29
+
+- In a flowing book shown in two columns on Android, the bookmark ribbon hangs on the page the bookmark belongs to. The bookmark button takes off the bookmarks of both pages, as on an iPad.
+- Where a chapter's last column stands alone in the middle, the ribbon hangs at the screen's corner, clear of the words.
+- The selection, dictionary, translation and note cards, the read-aloud bar and "go to page" go down as they close.
+- On an e-ink tablet the pen's panels and the text box have the square, ruled buttons of the rest of the app.
+
 ## v1.4.5 — 2026-12-29
 
 Phones
