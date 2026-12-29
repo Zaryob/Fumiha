@@ -2598,6 +2598,7 @@ internal class ReadingModel(
             "r.inkSheet" to sheet,
             // The book has said where it is: what was named ahead of it has done its work.
             "r.inkAhead" to null,
+            *epubBookmarksShown(shown),
         )
         epubAheadEnd?.cancel()
         epubAheadEnd = null
@@ -2733,9 +2734,63 @@ internal class ReadingModel(
                         state = state.update("r.part" to screens.first, "r.parts" to screens.second, *counted.toTypedArray())
                     }
                 }
+                askEpubColumns(document)
                 if (attempt < attempts - 1) delay(EPUB_SCREENS_RETRY_MS)
             }
         }
+    }
+
+    /** What the chapters of the layout in view said of their columns, by file, and what the last one to answer said. */
+    private var epubColumns: Pair<Int, Map<String, EpubColumns>>? = null
+    private var epubColumnCount = 0
+
+    /** Where the open book's bookmarks lie, by how they were written down. */
+    private val epubBookmarkSpots = mutableMapOf<String, EpubBookmarkSpot?>()
+
+    private fun epubBookmarkSpot(document: EpubDocument, location: String): EpubBookmarkSpot? =
+        epubBookmarkSpots.getOrPut(location) {
+            document.restore(location)?.let { EpubBookmarkSpot(it.file, it.share ?: 0.0) }
+        }
+
+    /**
+     * Asks the chapter in view how many columns and screens it is laid out in, where it has bookmarks,
+     * and shows these on the page of the two they lie on. Turning waits for none of it: what the
+     * chapter said before holds until it answers again.
+     */
+    private suspend fun askEpubColumns(document: EpubDocument) {
+        val layout = epubLayout ?: return
+        val file = document.current?.file ?: return
+        if (document.vertical || document.screenFiles.isEmpty()) return
+        if (bookmarks.values.none { epubBookmarkSpot(document, it)?.file == file }) return
+        val answer = withTimeoutOrNull(1_500) { runCatching { epubNavigator?.evaluateJavascript(EPUB_COLUMNS_SCRIPT) }.getOrNull() }
+        val said = parseEpubColumns(epubScriptText(answer), file) ?: return
+        if (this.document !== document || epubLayout != layout || document.current?.file != file) return
+        epubColumns = layout to (epubColumns?.takeIf { it.first == layout }?.second.orEmpty() + (file to said))
+        epubColumnCount = said.columns
+        val shown = epubBookmarksShown()
+        if (shown.any { (key, value) -> state.value(key) != value }) state = state.update(*shown)
+    }
+
+    /**
+     * The bookmarks on the screen of an EPUB that shows [page], and those on the second of its two
+     * pages, as the state keeps them; see `bookmarksHere`. Nothing where the screen is one page or the
+     * chapter has not said yet how it is laid out.
+     */
+    private fun epubBookmarksShown(page: Int = state.i("r.page")): Array<Pair<String, Any?>> {
+        val epub = document as? EpubDocument ?: return emptyArray()
+        val place = epub.current
+        val on = if (place == null || bookmarks.isEmpty() || epub.vertical || epub.screenFiles.isEmpty()) EpubScreenBookmarks() else {
+            val said = epubColumns?.takeIf { it.first == epubLayout }?.second
+            // A chapter not asked yet stands in the columns the others do, and the engine has counted it.
+            val layout = said?.get(place.file) ?: said?.let {
+                epubNavigator?.screensAt(place, false)?.let { (_, screens) -> EpubColumns(epubColumnCount, screens) }
+            }
+            val spots = buildMap {
+                for ((number, location) in bookmarks) epubBookmarkSpot(epub, location)?.let { put(number, it) }
+            }
+            epubScreenBookmarks(spots, place.file, place.share ?: 0.0, layout)
+        }
+        return arrayOf("r.pos.page" to page, "r.pos.here" to on.here, "r.pos.far" to on.far)
     }
 
     /** The screens of the open EPUB in the layout it has now; see [BookScreens]. */
@@ -3661,7 +3716,7 @@ internal class ReadingModel(
             loadTypography(book.takeIf { custom })
         }
         bookmarks.clear()
-        state = state.update("r.bms" to emptyList<Int>(), "r.toc" to "toc", "r.tocPage" to 0)
+        state = state.update("r.bms" to emptyList<Int>(), "r.pos.page" to 0, "r.toc" to "toc", "r.tocPage" to 0)
         opening = viewModelScope.launch {
             var created: ReadingDocument? = null
             try {
@@ -5680,7 +5735,7 @@ internal class ReadingModel(
         if (pages.isNotEmpty()) {
             bookmarks.putAll(pages)
             write { for ((page, location) in pages) repository.saveReaderAttachment(book, "bookmark", page.toString(), location) }
-            state = state.update("r.bms" to bookmarks.keys.sorted())
+            state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
         }
     }
 
@@ -8471,6 +8526,7 @@ internal class ReadingModel(
 
     private fun loadBookmarks(saved: Map<String, String>) {
         bookmarks.clear()
+        epubBookmarkSpots.clear()
         val epub = document as? EpubDocument
         saved.forEach { (slot, position) ->
             val number = slot.toIntOrNull() ?: return@forEach
@@ -8484,21 +8540,21 @@ internal class ReadingModel(
                 }
             }
         }
-        state = state.update("r.bms" to bookmarks.keys.sorted())
+        state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
     }
 
     private fun toggleBookmark() {
         val book = readingBook ?: return
         val page = state.i("r.page")
         // Two pages standing across have one button: where the other one is marked, a tap takes
-        // the bookmarks of both off.
+        // the bookmarks of both off. With none on either, the mark goes to the place the screen begins at.
         val here = state.bookmarksHere
-        if (document is FixedPageDocument && here.any { it != page }) {
+        if (here.any { it != page }) {
             here.forEach { marked ->
                 bookmarks.remove(marked)
                 write { repository.saveReaderAttachment(book, "bookmark", marked.toString(), null) }
             }
-            state = state.update("r.bms" to bookmarks.keys.sorted())
+            state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
             return
         }
         val location = when (document) {
@@ -8513,7 +8569,7 @@ internal class ReadingModel(
         }
         val saved = if (bookmarks.remove(page) == null) location.also { bookmarks[page] = it } else null
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), saved) }
-        state = state.update("r.bms" to bookmarks.keys.sorted())
+        state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
     }
 
     /** A tap on the page folds the open pen bars and panels into the pen button, and does nothing else. */
@@ -8528,7 +8584,7 @@ internal class ReadingModel(
         val location = bookmarks.remove(page) ?: return
         rememberRemoved(bookmarks = mapOf(page to location))
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), null) }
-        state = state.update("r.bms" to bookmarks.keys.sorted())
+        state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
     }
 
     private fun scan(queueAfterActive: Boolean = false, action: suspend () -> Unit) {
@@ -8897,6 +8953,8 @@ internal class ReadingModel(
         removedMarks = emptyList()
         removedBookmarks = emptyMap()
         epubLayout = null
+        epubColumns = null
+        epubBookmarkSpots.clear()
         epubScreen = null
         epubScreenAsk?.cancel()
         epubScreenSeen.clear()

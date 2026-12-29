@@ -34,6 +34,15 @@ class PageRibbonTest {
         assertEquals(RibbonPages(true), two.update("r.pos.far" to listOf(12)).ribbonPages(false))
     }
 
+    @Test fun twoPagesNumberedByTheBookItselfAreToldApart() {
+        val two = flowing.update("r.bms" to listOf(3, 4), "r.pos.page" to 3, "r.pos.here" to listOf(3, 4), "r.pos.far" to listOf(4))
+        assertEquals(RibbonPages(first = true, second = true, across = true), two.ribbonPages(true))
+        assertEquals(RibbonPages(first = false, second = true, across = true), two.update("r.bms" to listOf(4)).ribbonPages(true))
+        // One kept further down the same position hangs on the second page alone.
+        val late = flowing.update("r.bms" to listOf(3), "r.pos.page" to 3, "r.pos.here" to listOf(3), "r.pos.far" to listOf(3))
+        assertEquals(RibbonPages(first = false, second = true, across = true), late.ribbonPages(true))
+    }
+
     @Test fun eachOfTwoFacingPagesHasItsOwnRibbon() {
         val base = initialCatalogState()
         val pdf = DemoBook(

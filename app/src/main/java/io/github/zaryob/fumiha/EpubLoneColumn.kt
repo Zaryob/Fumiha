@@ -41,10 +41,13 @@ internal fun loneColumnHidesInk(strokes: List<Any?>): Boolean = strokes.any { st
 /** What a chapter's page answered: its file, its last screen from 0, and whether only the first column of that holds anything. */
 internal data class LoneColumnAnswer(val path: String, val last: Int, val lone: Boolean) {
     /** Whether this is the chapter the book calls [file]. */
-    fun speaksFor(file: String): Boolean {
-        fun plain(text: String) = runCatching { URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text)
-        return plain(path).endsWith("/" + plain(file).removePrefix("/"))
-    }
+    fun speaksFor(file: String): Boolean = chapterIs(path, file)
+}
+
+/** Whether the page at [path] is the chapter the book calls [file]. */
+internal fun chapterIs(path: String, file: String): Boolean {
+    fun plain(text: String) = runCatching { URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text)
+    return plain(path).endsWith("/" + plain(file).removePrefix("/"))
 }
 
 /** Reads the text [EPUB_LONE_COLUMN_SCRIPT] answered; null while the page is still being laid out. */

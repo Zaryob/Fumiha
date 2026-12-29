@@ -54,6 +54,19 @@ class ShownPagesTest {
         assertEquals(emptyList(), screen.update("r.page" to 4).bookmarksHere)
     }
 
+    @Test fun aBookmarkOnTheSecondOfTwoFlowingPagesIsHereToo() {
+        val open = pages.update("r.page" to 3, "r.bms" to listOf(4))
+        // Where nothing says what else the screen holds, only its own number counts.
+        assertEquals(emptyList(), open.bookmarksHere)
+        val two = open.update("r.pos.page" to 3, "r.pos.here" to listOf(4), "r.pos.far" to listOf(4))
+        assertEquals(listOf(4), two.bookmarksHere)
+        assertEquals(emptyList(), two.reduce("bm").ints("r.bms"))
+        // What was said of one page says nothing of the next.
+        assertEquals(emptyList(), two.update("r.page" to 2).bookmarksHere)
+        // With none on the screen the mark goes to where it begins.
+        assertEquals(listOf(3), open.update("r.bms" to emptyList<Int>()).reduce("bm").ints("r.bms"))
+    }
+
     @Test fun bothPagesOfASpreadAreBookmarkedTogether() {
         val book = DemoBook(1, "T", "A", "", 1, "", 0, emptyList(), 0.0, "", 0, 0, 10, fixed = true)
         val spread = pages.withCatalog(listOf(book), CatalogView())
