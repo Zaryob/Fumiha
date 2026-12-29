@@ -18,12 +18,15 @@ iPhone and iPad
 - The sentence being read aloud is underlined instead of having a yellow ground.
 - A flowing book's screen can be held upright or on its side, and the book's file is among the things to share.
 - A PDF with small type offers once to crop its margins on an iPhone.
+- The cover of a PDF or a comic opens once its first page is there.
+- A book left on its first pages is among the books to go on with.
 - An iPad's page grid has a heading, column buttons and a box for the page number.
 
 Tablets and e-ink
 - "To notebook" puts a quote in its place by itself; it stays picked, to be moved. On colour tablets its card flies there from the sentence.
 
 Everywhere
+- The eraser's line is light on dark paper.
 - A touch ends a cover's opening or closing, the shelf's movement and the other effects at once.
 - The selection, dictionary, translation and note cards come up from the foot of a phone's page.
 
