@@ -1284,7 +1284,8 @@ private fun ReadingScreen(
                     toastNoteId.isEmpty() && state.s(NOTE_KEPT).isEmpty() && !fullNotebook,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp))
                 if (state.b("r.pen.textDraft.open")) {
-                    InkTextBoxDialog(state, Modifier.align(Alignment.Center))
+                    // A phone has no room for a window over its keyboard: there the box is a sheet at the foot.
+                    if (phoneMenu) PhoneTextBoxSheet(state) else InkTextBoxDialog(state, Modifier.align(Alignment.Center))
                 }
                 if (state.b("r.exitConfirm")) {
                     // On a phone on its side the frame around the page asks, across the bar as well.
