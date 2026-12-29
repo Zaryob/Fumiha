@@ -3153,8 +3153,21 @@ internal class ReadingModel(
         return InkProjection(left.toFloat(), 0f, width.toFloat(), height.toFloat())
     }
 
-    /** Moves the handwriting's paper with the page. */
+    /**
+     * Whether the page the book is at stands as a lone column in the middle. Unlike [epubPaper] it says
+     * nothing of a page only being turned to: the ribbon hangs on the page shown until that one is.
+     */
+    private fun epubStandsAlone(): Boolean {
+        val place = (document as? EpubDocument)?.current ?: return false
+        val last = epubLoneColumns[place.file] ?: return false
+        val layout = epubLayout ?: return false
+        return last == (epubScreen?.takeIf { it.first == place }?.second ?: likelyEpubScreen(layout, place))
+    }
+
+    /** Moves the handwriting's paper and the bookmark's ribbon with the page. */
     private fun placeEpubPaper() {
+        val alone = epubStandsAlone()
+        if (alone != state.b("r.pos.lone")) state = state.update("r.pos.lone" to alone)
         if (document !is EpubDocument || epubPaperSize.first <= 0 || state.value("r.inkProjection") !is InkProjection) return
         val paper = epubPaper()
         if (paper != state.value("r.inkProjection")) state = state.update("r.inkProjection" to paper)
@@ -3716,7 +3729,7 @@ internal class ReadingModel(
             loadTypography(book.takeIf { custom })
         }
         bookmarks.clear()
-        state = state.update("r.bms" to emptyList<Int>(), "r.pos.page" to 0, "r.toc" to "toc", "r.tocPage" to 0)
+        state = state.update("r.bms" to emptyList<Int>(), "r.pos.page" to 0, "r.pos.lone" to false, "r.toc" to "toc", "r.tocPage" to 0)
         opening = viewModelScope.launch {
             var created: ReadingDocument? = null
             try {

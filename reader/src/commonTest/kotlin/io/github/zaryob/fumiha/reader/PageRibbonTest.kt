@@ -43,6 +43,16 @@ class PageRibbonTest {
         assertEquals(RibbonPages(first = false, second = true, across = true), late.ribbonPages(true))
     }
 
+    @Test fun aLoneColumnInTheMiddleWearsTheRibbonOfOnePage() {
+        val last = flowing.update("r.bms" to listOf(3), "r.pos.page" to 3, "r.pos.here" to listOf(3))
+        // In its own place the column is the first of two pages.
+        assertEquals(RibbonPages(first = true, second = false, across = true), last.ribbonPages(true))
+        val alone = last.update("r.pos.lone" to true)
+        assertEquals(RibbonPages(true), alone.ribbonPages(true))
+        assertEquals(RibbonPages(true), alone.update("r.pos.far" to listOf(3)).ribbonPages(true))
+        assertEquals(RibbonPages(false), alone.update("r.bms" to emptyList<Int>(), "r.pos.here" to emptyList<Int>()).ribbonPages(true))
+    }
+
     @Test fun eachOfTwoFacingPagesHasItsOwnRibbon() {
         val base = initialCatalogState()
         val pdf = DemoBook(

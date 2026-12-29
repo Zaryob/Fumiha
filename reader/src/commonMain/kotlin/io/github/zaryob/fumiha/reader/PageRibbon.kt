@@ -107,7 +107,8 @@ internal data class RibbonPages(val first: Boolean, val second: Boolean = false,
 
 /**
  * The bookmarked ones of the pages on the screen. [flowAcross] says whether a flowing book stands
- * as two pages, see [flowColumnsAcross].
+ * as two pages, see [flowColumnsAcross]. Where "r.pos.lone" says that the last column of a chapter
+ * stands by itself in the middle of the screen, that screen is one page, with its ribbon at the corner.
  */
 internal fun UiState.ribbonPages(flowAcross: Boolean): RibbonPages {
     val page = i("r.page")
@@ -116,7 +117,7 @@ internal fun UiState.ribbonPages(flowAcross: Boolean): RibbonPages {
         return RibbonPages(page in kept, page + 1 in kept, across = true)
     }
     val here = bookmarksHere
-    if (!flowAcross) return RibbonPages(here.isNotEmpty())
+    if (!flowAcross || b("r.pos.lone")) return RibbonPages(here.isNotEmpty())
     val second = ints("r.pos.far")
     return RibbonPages(here.any { it !in second }, here.any { it in second }, across = true)
 }
