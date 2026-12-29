@@ -229,6 +229,8 @@ internal fun ReaderField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     number: Boolean = false,
+    /** The field's ground where it is not the usual one: see [plane]. */
+    ground: Modifier? = null,
     onDone: () -> Unit = {},
 ) {
     val localLabel = tr(label)
@@ -245,7 +247,7 @@ internal fun ReaderField(
         },
         modifier
             .heightIn(min = 48.dp)
-            .plane()
+            .then(ground ?: Modifier.plane())
             .semantics { contentDescription = localLabel },
         textStyle = style,
         cursorBrush = SolidColor(Ink),

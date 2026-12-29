@@ -16,6 +16,9 @@ import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.chosenCloth
+import io.github.zaryob.fumiha.core.ui.SliderLine
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 
@@ -1456,6 +1459,9 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val draftText = state.s("r.pen.textDraft.text")
     val draftSize = state.i("r.pen.textDraft.size", 16)
+    // On a colour tablet the window is raised by a shadow, its field is white in a thin grey frame,
+    // and the chosen size lies on pale cloth over a line.
+    val raised = penPanelsRaised()
     Box(
         modifier
             .fillMaxSize()
@@ -1469,8 +1475,7 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
             Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth(0.88f)
-                .background(Paper, CardShape)
-                .border(1.5.dp, Ink, CardShape)
+                .then(if (raised) Modifier.raisedBox(1.5.dp, CardShape) else Modifier.background(Paper, CardShape).border(1.5.dp, Ink, CardShape))
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1486,14 +1491,19 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
                 label = stringResource(Res.string.reader_pen_textbox_hint),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
                 singleLine = false,
+                ground = if (raised) Modifier.background(Paper).border(1.dp, SliderLine) else null,
             )
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(Res.string.reader_pen_textbox_size), color = InkSecondary, fontSize = 13.sp)
                 listOf(12, 16, 22, 28).forEach { sz ->
                     Box(
                         Modifier
-                            .border(if (draftSize == sz) 1.5.dp else 1.dp, if (draftSize == sz) Ink else HairlineStrong, ControlShape)
-                            .background(if (draftSize == sz) PaperTint else Paper, ControlShape)
+                            .then(
+                                if (raised && draftSize == sz) Modifier.clip(ControlShape).chosenCloth(Accent)
+                                else Modifier
+                                    .border(if (draftSize == sz) 1.5.dp else 1.dp, if (draftSize == sz) Ink else HairlineStrong, ControlShape)
+                                    .background(if (draftSize == sz) PaperTint else Paper, ControlShape)
+                            )
                             .clickable(role = Role.Button) { dispatch("inkTextSize:$sz") }
                             .heightIn(min = touchSize(0.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
