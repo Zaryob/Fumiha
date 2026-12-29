@@ -4,6 +4,11 @@ import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.slidingMark
 import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.tabletLayout
+import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.PillShape
+import io.github.zaryob.fumiha.core.ui.SliderLine
+import io.github.zaryob.fumiha.core.ui.chosenCloth
+import io.github.zaryob.fumiha.core.ui.softRaise
 import io.github.zaryob.fumiha.core.ui.SlidingMark
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import androidx.compose.animation.animateColorAsState
@@ -1396,10 +1401,14 @@ private fun barEnd(state: UiState, vertical: Boolean, bottom: Boolean): PenBarSi
     else -> if (state.fabSide() == "right") PenBarSide.RIGHT else PenBarSide.LEFT
 }
 
-/** In a settings panel a choice keeps its own colours, so it is framed heavily instead. */
-private fun Modifier.penSelection(selected: Boolean, shape: RoundedCornerShape = ControlShape): Modifier = this
-    .clip(shape)
-    .border(if (selected) 2.5.dp else 0.dp, if (selected) Ink else Color.Transparent, shape)
+/**
+ * In a settings panel a choice keeps its own colours, so it is framed heavily instead. On a colour
+ * tablet it lies on pale cloth over a line, as what is chosen does there.
+ */
+@Composable
+private fun Modifier.penSelection(selected: Boolean, shape: RoundedCornerShape = ControlShape): Modifier =
+    if (penPanelsRaised()) clip(shape).then(if (selected) Modifier.chosenCloth(Accent) else Modifier)
+    else clip(shape).border(if (selected) 2.5.dp else 0.dp, if (selected) Ink else Color.Transparent, shape)
 
 @Composable
 private fun PenBarButton(
@@ -1546,17 +1555,18 @@ private fun PenPanel(
 ) {
     // Only split into two side-by-side columns when horizontal space actually accommodates them.
     val twoColumns = (kind == "style" || kind == "shapes") && maxHeight < PEN_STYLE_HEIGHT && maxWidth >= 420.dp
+    // A colour tablet raises the panel over the page by a shadow; everything else frames it in ink.
+    val ground = if (penPanelsRaised()) Modifier.softRaise(PanelShape).clip(PanelShape).background(Paper)
+    else Modifier.clip(PanelShape).background(Paper).border(1.5.dp, Ink, PanelShape)
     Column(
         Modifier
             .registerOverlayBounds("penPanel")
             .width(if (twoColumns) (width * 1.9f).coerceAtMost(maxWidth) else width)
             .heightIn(max = maxHeight)
-            .clip(PanelShape)
-            .background(Paper)
-            .border(1.5.dp, Ink, PanelShape)
+            .then(ground)
             .consumeBackgroundTaps()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp)
+            .padding(penPanelInset(kind, tabletLayout()))
             .testTag("reader-pen-panel-$kind"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1590,7 +1600,7 @@ private fun PanelLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PanelRule() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(if (penPanelsRaised()) SliderLine else Ink))
 }
 
 @Composable
@@ -1843,6 +1853,7 @@ internal fun penColours(state: UiState): List<Pair<String, String>> = if (state.
 private fun PenColorRow(state: UiState) {
     val colors = penColours(state)
     val active = state.s("r.pen.color", "#1E1D1B")
+    val raised = penPanelsRaised()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         colors.chunked(4).forEach { rowColors ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1855,7 +1866,8 @@ private fun PenColorRow(state: UiState) {
                         Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(ControlShape)
+                            // On a colour tablet the chosen colour lies on the cloth, which goes to the cell's corners.
+                            .then(if (!raised) Modifier.clip(ControlShape) else if (selected) Modifier.chosenCloth(Accent) else Modifier)
                             .semantics {
                                 contentDescription = label
                                 if (selected) this.selected = true
@@ -1864,8 +1876,8 @@ private fun PenColorRow(state: UiState) {
                         contentAlignment = Alignment.Center,
                     ) {
                         // The ring and check mark the choice without relying on hue.
-                        if (selected) Box(Modifier.size(42.dp).border(2.5.dp, Ink, CircleShape))
-                        Box(Modifier.size(32.dp).clip(CircleShape).background(fill).border(1.dp, Ink, CircleShape))
+                        if (selected && !raised) Box(Modifier.size(42.dp).border(2.5.dp, Ink, CircleShape))
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(fill).then(if (raised) Modifier else Modifier.border(1.dp, Ink, CircleShape)))
                         if (selected) Icon("done", Modifier.size(16.dp), if (fill.luminance() > 0.45f) Ink else Paper)
                     }
                 }
@@ -1941,17 +1953,24 @@ private fun PenRow(
     switch: Boolean = false,
 ) {
     val fg = if (disabled) DisabledInk else Ink
+    val chosen = selected && !switch
+    // On a colour tablet the chosen row lies on the cloth and has no frame; the others keep their thin one.
+    val ground = if (penPanelsRaised()) {
+        if (chosen) Modifier.chosenCloth(Accent)
+        else Modifier.border(if (framed) 0.75.dp else 0.dp, if (framed) InkTertiary else Color.Transparent, ControlShape)
+    } else Modifier
+        .background(if (chosen) PaperDeep else Color.Transparent)
+        .border(
+            if (framed && selected) 2.5.dp else if (framed) 0.75.dp else 0.dp,
+            if (framed && selected) Ink else if (framed) InkTertiary else Color.Transparent,
+            ControlShape,
+        )
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(ControlShape)
-            .background(if (selected && !switch) PaperDeep else Color.Transparent)
-            .border(
-                if (framed && selected) 2.5.dp else if (framed) 0.75.dp else 0.dp,
-                if (framed && selected) Ink else if (framed) InkTertiary else Color.Transparent,
-                ControlShape,
-            )
+            .then(ground)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1967,6 +1986,16 @@ private fun PenRow(
 /** On is a black track with its knob at the end; off is an empty track with the knob at the start. */
 @Composable
 private fun SwitchMark(on: Boolean) {
+    if (penPanelsRaised()) {
+        // On a colour tablet: the book's colour when on, and off a white track raised a little with the knob in that colour.
+        val accent = Accent
+        val track = if (on) Modifier.background(accent, PillShape) else Modifier.softRaise(PillShape).background(Paper, PillShape)
+        Canvas(Modifier.size(width = 46.dp, height = 26.dp).then(track)) {
+            val middle = size.height / 2
+            drawCircle(if (on) Paper else accent, middle - 5.dp.toPx(), Offset(if (on) size.width - middle else middle, middle))
+        }
+        return
+    }
     Canvas(Modifier.size(width = 46.dp, height = 26.dp)) {
         val line = 2.dp.toPx()
         val corner = CornerRadius(size.height / 2)
@@ -2232,6 +2261,7 @@ private fun PenMorePanel(state: UiState) {
 @Composable
 private fun PenDockPanel(effectiveDock: String) {
     val dock = if (effectiveDock == "left" || effectiveDock == "right") "side" else effectiveDock
+    val raised = penPanelsRaised()
     PanelTitle(stringResource(Res.string.reader_pen_dock))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(
@@ -2246,7 +2276,8 @@ private fun PenDockPanel(effectiveDock: String) {
                     .heightIn(min = 48.dp)
                     .clip(ControlShape)
                     .background(if (active) PaperTint else Color.Transparent)
-                    .border(if (active) 1.5.dp else 0.75.dp, if (active) Ink else InkTertiary, ControlShape)
+                    // On a colour tablet the grey plane alone says which one it is.
+                    .border(if (active && raised) 0.dp else if (active) 1.5.dp else 0.75.dp, if (active && raised) Color.Transparent else if (active) Ink else InkTertiary, ControlShape)
                     .semantics {
                         contentDescription = label
                         if (active) selected = true
