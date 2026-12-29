@@ -540,7 +540,7 @@ internal actual fun InkLayer(
     val nightMode = state.readingBackground() == "night"
     val mono = highlightsInGrey
     fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
-        drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode, mono = mono)
+        drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode, mono = mono, boldLasso = phone)
 
     LaunchedEffect(inked, canvasSize, projection, colorScreen, nightMode, mono, density) {
         val size = canvasSize
@@ -687,14 +687,16 @@ private fun DrawScope.drawStrokeEntry(
     nightMode: Boolean = false,
     /** Black-and-white e-ink shows it: the highlighters are greys. */
     mono: Boolean = false,
+    /** A phone keeps the loop on the page to be acted on, so it is drawn plain to see. */
+    boldLasso: Boolean = false,
 ) {
     if (entry.points.isEmpty()) return
     val rawColor = strokeInkShown(entry.kind, entry.color, colorScreen, nightMode, mono)
     val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
-    val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
+    val color = if (isLassoPreview) (if (boldLasso) Ink else InkSecondary) else rawColor.copy(alpha = baseOpacity)
     val multiplyStroke = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color) && inkMultipliesOntoPage(entry.kind)
     val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
-    val displayWidth = if (entry.pageWidth > 0f && projection != null) {
+    val displayWidth = if (isLassoPreview && boldLasso) 2.dp.toPx() else if (entry.pageWidth > 0f && projection != null) {
         entry.pageWidth / READER_INK_WIDTH * projection.width
     } else entry.width.dp.toPx()
     val displayed = entry.points.map { sample -> displayPoint(sample, projection) to sample.pressure }

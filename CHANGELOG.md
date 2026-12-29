@@ -4,6 +4,29 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.5 — 2026-12-29
+
+Phones
+- A loop drawn with the lasso stays on the page with four choices: to the notebook, copy, delete and leave. One Undo takes back a copy or a deletion.
+- With one word chosen, its meaning from an offline dictionary stands at the head of the menu.
+- A notebook's text box has smaller and larger letters while it is typed.
+- The settings have the typeface, the names whose reading was corrected, and a way to remove every book from the library. The files, notes and reading places stay.
+- The questions about downloading a voice and about disconnecting sync rise from the foot of the page.
+
+iPhone and iPad
+- A book that cannot be opened says so on a page of its own, with "Open with" and the way back.
+- The sentence being read aloud is underlined instead of having a yellow ground.
+- A flowing book's screen can be held upright or on its side, and the book's file is among the things to share.
+- A PDF with small type offers once to crop its margins on an iPhone.
+- An iPad's page grid has a heading, column buttons and a box for the page number.
+
+Tablets and e-ink
+- "To notebook" puts a quote in its place by itself; it stays picked, to be moved. On colour tablets its card flies there from the sentence.
+
+Everywhere
+- A touch ends a cover's opening or closing, the shelf's movement and the other effects at once.
+- The selection, dictionary, translation and note cards come up from the foot of a phone's page.
+
 ## v1.4.4 — 2026-12-29
 
 Phones
