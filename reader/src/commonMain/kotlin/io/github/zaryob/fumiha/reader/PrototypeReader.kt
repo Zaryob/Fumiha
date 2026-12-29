@@ -177,6 +177,8 @@ import io.github.zaryob.fumiha.core.ui.formatOneDecimal
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.rememberFootPanel
 import io.github.zaryob.fumiha.core.ui.risesFromFoot
+import io.github.zaryob.fumiha.core.ui.comesUpFromFoot
+import io.github.zaryob.fumiha.core.ui.RisenOnce
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.tr
@@ -1008,6 +1010,12 @@ private fun ReadingScreen(
             // On a phone the question whether to leave takes the menu's place at the foot.
             val asksToLeave = phoneMenu && state.b("r.exitConfirm") && !(contents && indexInPanel)
             val menuStands = menuUp && !sideContents && !(contents && indexInPanel) && !asksToLeave
+            // What stands along the page's foot comes up from it once. A menu that covers it for a while finds it standing.
+            val noteStands = state.liveNoteOpen()
+            val noteRisen = remember(noteStands) { RisenOnce() }
+            val cardRisen = remember(!noteStands && selection in listOf("dict", "note", "foot")) { RisenOnce() }
+            val speechRisen = remember(tts && !sidePhone && !tabletopActive) { RisenOnce() }
+            val gotoRisen = remember(live && state.b("r.goto") && !noteStands) { RisenOnce() }
             val menuRise = rememberFootPanel(
                 if (!menuStands) FootLevel.NONE else if (phoneMenu && !notebookMenu) phoneMenuLevel(state) else FootLevel.MENU,
                 // A page of the menu in a column down the side does not come from the foot.
@@ -1076,9 +1084,9 @@ private fun ReadingScreen(
                     )
                 }
                 if (state.liveNoteOpen()) {
-                    LiveNoteCard(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "note"))
+                    LiveNoteCard(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "note").comesUpFromFoot(noteRisen))
                 } else if (selection in listOf("dict", "note", "foot")) {
-                    SelectionCard(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "card").registerOverlayBounds("selectionCard"))
+                    SelectionCard(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "card").registerOverlayBounds("selectionCard").comesUpFromFoot(cardRisen))
                 }
                 // As tall as the bar turns out: it is taller where its labels take two lines.
                 var speechBarHeight by remember { mutableStateOf(0) }
@@ -1100,11 +1108,11 @@ private fun ReadingScreen(
                     TtsBar(
                         state,
                         Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "speech").then(if (live) Modifier else Modifier.offset(y = -statusHeight))
-                            .onSizeChanged { speechBarHeight = it.height },
+                            .onSizeChanged { speechBarHeight = it.height }.comesUpFromFoot(speechRisen),
                     )
                 }
                 if (live && state.b("r.goto") && !state.liveNoteOpen()) {
-                    GotoPageBar(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "goto").imePadding())
+                    GotoPageBar(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "goto").imePadding().comesUpFromFoot(gotoRisen))
                 }
                 // A PDF whose type is small on a phone offers to be read as text, over the foot of its page.
                 if (live && state.b("r.pdf.textOffer") && phoneReader() && !pen && !tts && !toolOpen && !state.liveNoteOpen() &&

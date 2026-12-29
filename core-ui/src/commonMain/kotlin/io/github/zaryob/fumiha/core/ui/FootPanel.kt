@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.core.ui
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
@@ -261,6 +262,35 @@ fun Modifier.risesFromFoot(panel: FootPanel? = LocalFootPanel.current): Modifier
             panel.drawn = true
             drawLayer(picture)
         }
+}
+
+/** Whether something that comes up from the foot once has done so; see [comesUpFromFoot]. */
+@Stable
+class RisenOnce {
+    var up by mutableStateOf(false)
+}
+
+/**
+ * For something at the foot, or at the head with [fromHead], that no [FootSheet] keeps: it comes in
+ * once over its own height as it first appears. Only its drawing moves, so it is laid out and
+ * touched in its place from the first frame, and once it is there nothing of this is left on it.
+ * [once] is kept by whoever takes it off the screen for a while and puts it back as it was.
+ */
+@Composable
+fun Modifier.comesUpFromFoot(once: RisenOnce = remember { RisenOnce() }, fromHead: () -> Boolean = { false }): Modifier {
+    if (!LocalMotion.current || once.up) return this
+    val ms = remember(once) { Animatable(0f) }
+    LaunchedEffect(once) {
+        try {
+            ms.animateTo(FootMotion.RISE.toFloat(), tween(FootMotion.RISE, easing = LinearEasing))
+        } finally {
+            once.up = true
+        }
+    }
+    return drawWithContent {
+        val away = (1f - FootMotion.risen(ms.value)) * (size.height + PastFoot.toPx())
+        translate(top = if (fromHead()) -away else away) { this@drawWithContent.drawContent() }
+    }
 }
 
 /** The [veil] behind a sheet, which comes and goes with it. */

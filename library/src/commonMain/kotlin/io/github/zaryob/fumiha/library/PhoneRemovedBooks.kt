@@ -27,6 +27,7 @@ import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.comesUpFromFoot
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.softRaise
 import io.github.zaryob.fumiha.core.ui.tr
@@ -60,7 +61,8 @@ internal fun PhoneRemovedNotice(state: UiState, modifier: Modifier = Modifier) {
     val dispatch = LocalDispatch.current
     val line = Accent
     MirroredRow(
-        modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 56.dp).softRaise().background(Paper)
+        // It comes up from the foot once the book is off the shelf.
+        modifier.comesUpFromFoot().fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 56.dp).softRaise().background(Paper)
             .drawBehind { drawRect(line, size = Size(6.dp.toPx(), size.height)) }
             .consumeBackgroundTaps().padding(start = 16.dp, end = 4.dp).testTag("removed-books"),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

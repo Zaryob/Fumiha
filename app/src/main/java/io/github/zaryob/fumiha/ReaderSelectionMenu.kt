@@ -3,6 +3,7 @@ import io.github.zaryob.fumiha.engine.SpokenNames
 
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.appearSoftly
+import io.github.zaryob.fumiha.core.ui.comesUpFromFoot
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -56,7 +57,9 @@ internal fun SelectionLayer(
             SelectionGrip("start", geometry.start - origin, geometry.startLine, geometry.surface, dispatch)
             SelectionGrip("end", geometry.end - origin, geometry.endLine, geometry.surface, dispatch)
         }
-        Box(Modifier.padding(bottom = listeningBarRoom(state)).appearSoftly(rise = 6.dp).layout { measurable, constraints ->
+        // A phone's sheet lies along the foot, or along the head where the words would be under it, and comes in from there.
+        var atHead by remember { mutableStateOf(false) }
+        Box(Modifier.padding(bottom = listeningBarRoom(state)).then(if (sheet) Modifier else Modifier.appearSoftly(rise = 6.dp)).layout { measurable, constraints ->
             val margin = 12.dp.roundToPx()
             // On a phone on its side the menu is taller than the room over or under the words, and lay
             // on them. It takes the larger of the two there, and scrolls in it.
@@ -76,6 +79,7 @@ internal fun SelectionLayer(
                 val words = geometry?.bounds?.translate(-origin)
                 val atFoot = constraints.maxHeight - menu.height
                 val covered = words != null && words.bottom + 28.dp.toPx() > atFoot && words.top - 28.dp.toPx() > menu.height
+                atHead = covered
                 return@layout layout(constraints.maxWidth, constraints.maxHeight) { menu.place(0, if (covered) 0 else atFoot) }
             }
             val (x, y) = if (geometry == null) {
@@ -111,7 +115,7 @@ internal fun SelectionLayer(
                 existing = existing,
                 landscape = widthDp > heightDp,
                 dispatch = dispatch,
-                modifier = if (sheet) Modifier.fillMaxWidth() else Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
+                modifier = if (sheet) Modifier.fillMaxWidth().comesUpFromFoot(fromHead = { atHead }) else Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
                 dragHandle = dragHandle,
                 spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(state.s("r.tool.text")).isNotEmpty()) {
                     stringResource(ReaderR.string.tools_name_fix)

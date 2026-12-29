@@ -199,6 +199,7 @@ import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.comesUpFromFoot
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.WholeWords
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
@@ -297,7 +298,9 @@ fun SharedReaderToolDialog(
                 existing = mode == "annotation",
                 landscape = landscape,
                 dispatch = dispatch,
-                modifier = Modifier.align(if (place.above) Alignment.TopCenter else Alignment.BottomCenter).heightIn(max = tallest),
+                modifier = Modifier.align(if (place.above) Alignment.TopCenter else Alignment.BottomCenter).heightIn(max = tallest)
+                    // A phone's sheet comes in from the edge it lies along.
+                    .then(if (selectionMenuLies()) Modifier.comesUpFromFoot(fromHead = { place.above }) else Modifier),
                 dragHandle = dragHandle,
                 spokenNameLabel = spokenNameLabel,
                 showClose = !dismissOnBackgroundTap,
@@ -329,6 +332,7 @@ fun SharedReaderToolDialog(
             dispatch = dispatch,
             modifier = if (sheet) Modifier
                 .fillMaxWidth()
+                .comesUpFromFoot()
                 .risenEdge()
                 .background(Paper)
                 .clickable(interactionSource = interactionSource, indication = null) {}

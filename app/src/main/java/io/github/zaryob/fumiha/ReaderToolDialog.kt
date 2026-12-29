@@ -34,6 +34,7 @@ import io.github.zaryob.fumiha.state.noteDraft
 import io.github.zaryob.fumiha.reader.SharedReaderToolCard
 import io.github.zaryob.fumiha.reader.SharedRelinkDialog
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.comesUpFromFoot
 
 @Composable
 internal fun ReaderToolDialog(
@@ -147,6 +148,7 @@ internal fun ReaderToolDialog(
                 modifier = if (sheet) Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { layout[1] = it }
+                    .comesUpFromFoot()
                     .risenEdge()
                     .background(Paper)
                     .clickable(interactionSource = interactionSource, indication = null) {}
