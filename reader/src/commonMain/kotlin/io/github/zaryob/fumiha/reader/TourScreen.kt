@@ -364,6 +364,7 @@ private fun TourNotebook(state: UiState, texts: DemoTourTexts, modifier: Modifie
     val source = listOf(entry?.bookTitle ?: texts.book, entry?.citation ?: texts.citation)
         .filter { it.isNotEmpty() }
         .joinToString(" · ")
+    val tablet = tabletLayout()
     Box(modifier.fillMaxSize().background(PaperLift)) {
         // The notebook's dotted page, still: a sheet of paper the reader would write on.
         Canvas(Modifier.matchParentSize()) {
@@ -386,7 +387,7 @@ private fun TourNotebook(state: UiState, texts: DemoTourTexts, modifier: Modifie
                 notebook?.title?.takeIf { it.isNotEmpty() } ?: texts.notebook,
                 color = Ink,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (tablet) FontWeight.Medium else FontWeight.SemiBold,
                 maxLines = 1,
             )
             Row(
@@ -398,12 +399,14 @@ private fun TourNotebook(state: UiState, texts: DemoTourTexts, modifier: Modifie
                     quote,
                     modifier = Modifier.weight(1f),
                     color = Ink,
-                    fontFamily = TitleFont,
+                    // A tablet sets the book's own words in a serif, as its notebook does.
+                    fontFamily = if (tablet) FontFamily.Serif else TitleFont,
+                    fontWeight = if (tablet) FontWeight.Medium else null,
                     fontSize = 15.sp,
                     lineHeight = 23.sp,
                 )
             }
-            Text(source, color = InkSecondary, fontSize = 12.sp)
+            Text(source, color = InkSecondary, fontSize = 12.sp, fontWeight = if (tablet) FontWeight.Medium else null)
         }
     }
 }
@@ -465,6 +468,7 @@ private fun TourCard(
 ) {
     val close = stringResource(Res.string.tour_close)
     val count = stringResource(Res.string.tour_step_count, step + 1, DEMO_TOUR_STEPS)
+    val words = tourWords(tabletLayout(), last = false)
     Column(
         modifier
             .heightIn(max = limit)
@@ -478,7 +482,7 @@ private fun TourCard(
                 modifier = Modifier.weight(1f),
                 color = InkSecondary,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = words.count,
             )
             B("close", close, "tour:close", Modifier.size(48.dp).testTag("tour-close"), io = true)
         }
@@ -489,8 +493,9 @@ private fun TourCard(
                 .padding(vertical = 4.dp),
             color = Ink,
             fontFamily = TitleFont,
-            fontSize = 16.sp,
-            lineHeight = 23.sp,
+            fontSize = words.size.sp,
+            lineHeight = words.line.sp,
+            fontWeight = words.weight,
             textAlign = TextAlign.Start,
         )
         MirroredRow(
@@ -521,6 +526,7 @@ private fun TourCard(
 private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Modifier = Modifier) {
     val close = stringResource(Res.string.tour_close)
     val count = stringResource(Res.string.tour_step_count, step + 1, DEMO_TOUR_STEPS)
+    val words = tourWords(tabletLayout(), last = true)
     Column(
         modifier
             .widthIn(max = 480.dp)
@@ -534,15 +540,16 @@ private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Mo
             count,
             color = InkSecondary,
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = words.count,
         )
         Text(
             texts.steps.getOrElse(step) { "" },
             modifier = Modifier.verticalScroll(rememberScrollState()),
             color = Ink,
             fontFamily = TitleFont,
-            fontSize = 17.sp,
-            lineHeight = 25.sp,
+            fontSize = words.size.sp,
+            lineHeight = words.line.sp,
+            fontWeight = words.weight,
         )
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             T(
@@ -563,6 +570,18 @@ private fun TourEndCard(step: Int, texts: DemoTourTexts, limit: Dp, modifier: Mo
             )
         }
     }
+}
+
+/** How a card's words are set: the size and line of what it says, its weight, and the weight of the step's number. */
+internal data class TourWords(val size: Int, val line: Int, val weight: FontWeight?, val count: FontWeight)
+
+/**
+ * A tablet says each step in bold a little larger, so the card is read from where the page is held;
+ * the [last] card, which has more room, keeps its size. Elsewhere the words stay as light as the page's.
+ */
+internal fun tourWords(tablet: Boolean, last: Boolean): TourWords = when {
+    tablet -> TourWords(if (last) 17 else 18, 25, FontWeight.Bold, FontWeight.Medium)
+    else -> TourWords(if (last) 17 else 16, if (last) 25 else 23, null, FontWeight.SemiBold)
 }
 
 /** The ground of the tour's card. */
