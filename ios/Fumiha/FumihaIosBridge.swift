@@ -1237,10 +1237,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return (0..<7).map { index in index <= today ? days[6 - (today - index)] : 0 }
     }
 
+    /// Reads the statistics anew. A read that fails says so on the page, which then offers to try again.
     private func refreshReadingStats() {
-        guard let stats = try? store.database().readingStatsSnapshot() else { return }
-        let updated = applyStats(stats, to: controller.currentState())
-        controller.replaceState(next: updated)
+        do {
+            let stats = try store.database().readingStatsSnapshot()
+            let updated = applyStats(stats, to: controller.currentState())
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: updated, updates: ["readingStatsError": false]))
+        } catch {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: ["readingStats": NSNull(), "readingStatsError": true]
+            ))
+        }
     }
 
     // MARK: - Nearby sharing
@@ -3152,6 +3159,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if state.s(path: "screen", default: "") == "reader", activeBookUiId != state.i(path: "r.book", default: 0) {
                 controller.dispatch(action: "libDirect")
             }
+            return true
+
+        case "statsRetry":
+            refreshReadingStats()
             return true
 
         case "go", "back", "tabclose", "lib", "libDirect", "exitDocumentConfirm":
