@@ -232,6 +232,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var spokenNames: [String: String] = [:]
     private var nameFromVoices = false
     private let dictionaryStore: DictionaryStore
+    private var meaningTask: Task<Void, Never>?
     private var annotations: [CatalogAnnotationRecord] = []
     private var removedBookId: String?
     private var removedMarks: [CatalogAnnotationRecord] = []
@@ -1711,8 +1712,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                     "r.tool.mode": "selection", "r.tool.id": "", "r.tool.flowOffset": offset, "r.ttsHere": true,
                     "r.tool.ink": [Any](), "r.tool.undo": [Any](),
-                    "r.tool.text": text,
+                    "r.tool.text": text, "r.tool.meaning": self.meaning(of: text, in: state),
                 ]))
+                self.lookUpFirstMeaning(of: text)
             }
         }
 
@@ -6774,7 +6776,42 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
             "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false, "r.ttsHere": true,
             "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.tool.text": target.text,
+            "r.tool.meaning": meaning(of: target.text, in: state),
         ]))
+        lookUpFirstMeaning(of: target.text)
+    }
+
+    /// The meaning that already stands over [text] while the same words are only told of again; none for others.
+    private func meaning(of text: String, in state: UiState) -> Any {
+        guard state.s(path: "r.tool.mode", default: "") == "selection", state.s(path: "r.tool.text", default: "") == text
+        else { return NSNull() }
+        return state.value(path: "r.tool.meaning") ?? NSNull()
+    }
+
+    /// What a dictionary on the device says first about the one word chosen, for the head of the menu
+    /// over it. More words, no dictionary and a word it does not have leave the menu as it is.
+    private func lookUpFirstMeaning(of text: String) {
+        meaningTask?.cancel()
+        meaningTask = nil
+        guard let word = DictionaryMarkupKt.singleWord(text: text) else { return }
+        let state = controller.currentState()
+        let book = state.i(path: "r.book", default: 0)
+        let preferred = (state.value(path: "r.tool.dictionary") as? NSNumber)?.int64Value
+        meaningTask = Task { @MainActor [weak self, dictionaryStore] in
+            // While the handles are dragged the choice changes with every letter: it is asked about once it rests.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let found = await Task.detached(priority: .userInitiated) {
+                dictionaryStore.firstMeaning(of: word, preferredSourceId: preferred)
+            }.value
+            guard let self, let found, !Task.isCancelled else { return }
+            let now = self.controller.currentState()
+            guard now.i(path: "r.book", default: 0) == book, now.s(path: "r.tool.mode", default: "") == "selection",
+                  now.s(path: "r.tool.text", default: "") == text else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
+                "r.tool.meaning": ["text": found.text, "source": found.source],
+            ]))
+        }
     }
 
     private func clearTextSelection() {

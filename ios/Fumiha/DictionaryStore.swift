@@ -154,6 +154,20 @@ final class DictionaryStore: @unchecked Sendable {
         )
     }
 
+    /// The first meaning of [word] in the dictionaries here, the preferred one asked first, and the
+    /// name of the one that has it. Reads files, so it is not for the main thread.
+    func firstMeaning(of word: String, preferredSourceId: Int64?) -> (text: String, source: String)? {
+        let term = Self.normalizeLookupTerm(word)
+        guard !term.isEmpty else { return nil }
+        let stored = loadStoredSources()
+        for source in stored.filter({ $0.id == preferredSourceId }) + stored.filter({ $0.id != preferredSourceId }) {
+            guard let entry = lookupInSource(source, term: term) else { continue }
+            let text = DictionaryMarkupKt.firstMeaning(word: term, definition: entry)
+            if !text.isEmpty { return (text, source.name) }
+        }
+        return nil
+    }
+
     // MARK: - Storage
 
     private func loadStoredSources() -> [StoredSource] {

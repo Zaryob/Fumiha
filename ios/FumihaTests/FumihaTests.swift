@@ -1428,6 +1428,18 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testTheFirstMeaningOfAWordNamesItsDictionary() throws {
+        let tsv = tempRoot.appending(path: "Sozluk.tsv")
+        try "kitap\t1. Ciltli yapraklar. 2. Kutsal metin.\n".write(to: tsv, atomically: true, encoding: .utf8)
+        let dictionaries = DictionaryStore(root: store.root)
+        let source = try dictionaries.importFiles([tsv])
+        let found = try XCTUnwrap(dictionaries.firstMeaning(of: "Kitap", preferredSourceId: nil))
+        XCTAssertEqual(found.text, "Ciltli yapraklar.")
+        XCTAssertEqual(found.source, source.name)
+        XCTAssertNil(dictionaries.firstMeaning(of: "defter", preferredSourceId: source.id))
+    }
+
+    @MainActor
     func testSharedReaderProjectsInkOnTheDisplayedPage() async throws {
         let url = try makeSamplePDF(named: "layout.pdf", pageCount: 2, title: "Fumiha", author: nil)
         _ = try await store.importPDF(from: url)
