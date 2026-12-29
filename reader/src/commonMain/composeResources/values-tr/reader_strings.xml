@@ -660,6 +660,7 @@
     <string name="reader_phone_pen_circle_short">Daire çizince vurgula</string>
     <string name="reader_phone_pen_fill_touch">Kapalı bir şeklin içine dokun</string>
     <string name="reader_phone_pen_tool_leave">Bu aracı bırak</string>
+    <string name="reader_phone_pen_tool_leave_short">Bırak</string>
     <string name="reader_phone_pen_colour_choose">Renk seç</string>
     <string name="reader_phone_pen_erase_stroke">Çizgiyi sil</string>
     <string name="reader_phone_pen_erase_stroke_note">Dokunduğun çizgi bütün olarak gider</string>

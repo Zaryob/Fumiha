@@ -661,6 +661,7 @@
     <string name="reader_phone_pen_circle_short">Highlight by circling</string>
     <string name="reader_phone_pen_fill_touch">Touch inside a closed shape</string>
     <string name="reader_phone_pen_tool_leave">Put this tool down</string>
+    <string name="reader_phone_pen_tool_leave_short">Put down</string>
     <string name="reader_phone_pen_colour_choose">Choose a colour</string>
     <string name="reader_phone_pen_erase_stroke">Erase the line</string>
     <string name="reader_phone_pen_erase_stroke_note">The whole line you touch goes</string>

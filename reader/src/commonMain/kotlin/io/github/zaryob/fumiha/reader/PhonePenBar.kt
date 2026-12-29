@@ -276,7 +276,7 @@ private fun PhonePenRow(pen: PhonePen) {
         pen.tool == "fill" || pen.tool == "shapes" -> PhoneToolRow(pen, ground)
         pen.tool == "lasso" -> Row(ground.height(60.dp)) {
             PhoneToolCell("notes", stringResource(Res.string.reader_pen_lasso_capture), Modifier.weight(1f), action = "lassoNote")
-            PhoneToolCell("close", stringResource(Res.string.reader_phone_pen_tool_leave), Modifier.weight(1f), action = "lassoCancel")
+            PhoneToolCell("close", stringResource(Res.string.reader_phone_pen_tool_leave_short), Modifier.weight(1f), action = "lassoCancel")
         }
         else -> Unit
     }

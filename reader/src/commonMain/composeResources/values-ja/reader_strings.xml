@@ -653,6 +653,7 @@
     <string name="reader_phone_pen_circle_short">囲んでハイライト</string>
     <string name="reader_phone_pen_fill_touch">閉じた図形の中をタッチ</string>
     <string name="reader_phone_pen_tool_leave">このツールをやめる</string>
+    <string name="reader_phone_pen_tool_leave_short">やめる</string>
     <string name="reader_phone_pen_colour_choose">色を選ぶ</string>
     <string name="reader_phone_pen_erase_stroke">線を消す</string>
     <string name="reader_phone_pen_erase_stroke_note">触れた線がまるごと消えます</string>
