@@ -57,6 +57,7 @@ import io.github.zaryob.fumiha.core.ui.HighlightAmber
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -272,6 +273,9 @@ private fun ZoneMap(
                             WholeWords(name, Modifier.fillMaxWidth(), fontSize = type, fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center, leading = leading)
                         }
+                        // The chosen zone says what it does itself, where its area's name stands in another.
+                        else if (index == selected) WholeWords(name, Modifier.fillMaxWidth().padding(horizontal = 8.dp), fontSize = type,
+                            fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, leading = leading)
                     }
                 }
             }
@@ -408,32 +412,48 @@ private fun TabletZones(state: UiState, zones: List<String>, selected: Int?) = B
     val foot = maxHeight * .32f
     Column(Modifier.fillMaxSize()) {
         ReaderHeading(tr("Dokunma bölgeleri"))
-        ZoneMap(zones, phone = false, line = 2.6.dp, dashed = 1.3.dp, sign = 40.dp, gap = 10.4.dp, type = 19, leading = 5,
+        ZoneMap(zones, phone = false, line = 2.6.dp, dashed = 1.3.dp, sign = 40.dp, gap = 10.7.dp, type = 19, leading = 5,
             modifier = Modifier.weight(1f).fillMaxWidth(), selected = selected)
         Column(
             Modifier.fillMaxWidth().height(foot).background(PaperLift).topRule()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 21.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (onSide) 8.7.dp else 12.2.dp),
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.9.dp, vertical = if (selected == null) 19.dp else 12.1.dp),
+            verticalArrangement = Arrangement.spacedBy(if (onSide) 8.7.dp else 12.1.dp),
         ) {
+            // Until a zone is chosen the foot has the room to say what to do and to show the layouts large.
+            if (selected == null) Text(stringResource(Res.string.reader_zones_tablet_hint), color = Ink,
+                fontSize = 15.7.sp, lineHeight = 21.7.sp, fontWeight = FontWeight.Normal, fontFamily = UiFont)
             val layoutMark = rememberSlidingMark(state.s("zp").takeIf { zp -> zoneLayouts.any { it.first == zp } })
-            Row(Modifier.fillMaxWidth().slidingMarkRow(layoutMark), horizontalArrangement = Arrangement.spacedBy(10.4.dp)) {
+            Row(Modifier.fillMaxWidth().slidingMarkRow(layoutMark), horizontalArrangement = Arrangement.spacedBy(10.7.dp)) {
                 zoneLayouts.forEach { (key, label) ->
                     val chosen = state.s("zp") == key
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 57.4.dp).zoneButton(layoutMark, key, chosen, "set:zp:$key", Role.RadioButton)
-                            .padding(horizontal = 8.dp, vertical = ChosenClothLine),
-                        horizontalArrangement = Arrangement.spacedBy(10.4.dp, Alignment.CenterHorizontally),
+                    val card = Modifier.weight(1f).zoneButton(layoutMark, key, chosen, "set:zp:$key", Role.RadioButton)
+                    val name: @Composable (Modifier, TextAlign) -> Unit = { modifier, align ->
+                        Text(tr(label), modifier, color = Ink, fontSize = 15.7.sp, lineHeight = 19.sp,
+                            fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium, fontFamily = UiFont,
+                            textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    // The picture lies as the tablet does: above its name while nothing is chosen, small beside it after.
+                    if (selected == null) Column(
+                        card.heightIn(min = 132.2.dp).padding(horizontal = 8.dp, vertical = 12.5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(7.9.dp, Alignment.CenterVertically),
+                    ) {
+                        ZoneSketch(layoutZones(state, key), if (onSide) 91.dp else 61.dp, if (onSide) 70.dp else 80.dp,
+                            line = 1.3.dp, edge = 1.85.dp)
+                        name(Modifier.fillMaxWidth(), TextAlign.Center)
+                    } else Row(
+                        card.heightIn(min = 57.4.dp).padding(horizontal = 8.dp, vertical = ChosenClothLine),
+                        horizontalArrangement = Arrangement.spacedBy(10.7.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // The picture lies as the tablet does.
                         ZoneSketch(layoutZones(state, key), if (onSide) 48.7.dp else 32.2.dp, if (onSide) 37.4.dp else 41.7.dp,
                             line = 1.3.dp, edge = 1.7.dp)
-                        Text(tr(label), Modifier.weight(1f, fill = false), color = Ink, fontSize = 15.7.sp, lineHeight = 19.sp,
-                            fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium, fontFamily = UiFont,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        name(Modifier.weight(1f, fill = false), TextAlign.Start)
                     }
                 }
             }
+            if (selected == null) Text(stringResource(Res.string.reader_zones_left_hand), color = InkSecondary,
+                fontSize = 13.9.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, fontFamily = UiFont)
             if (selected != null) {
                 Text(stringResource(Res.string.reader_zone_ask, stringResource(zoneNames[selected])), color = Ink,
                     fontSize = 15.7.sp, lineHeight = 21.7.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
@@ -442,7 +462,7 @@ private fun TabletZones(state: UiState, zones: List<String>, selected: Int?) = B
                     val actions = if (state.leftHand) zoneActions.keys.toList().asReversed() else zoneActions.keys
                     actions.forEach { key ->
                         val chosen = zones.getOrNull(selected) == key
-                        Box(Modifier.heightIn(min = 44.dp).zoneButton(actionMark, key, chosen, "zset:$key", Role.Button).padding(horizontal = 13.9.dp),
+                        Box(Modifier.heightIn(min = 43.6.dp).zoneButton(actionMark, key, chosen, "zset:$key", Role.Button).padding(horizontal = 13.9.dp),
                             contentAlignment = Alignment.Center) {
                             Text(zoneActionName(key, phone = false), color = Ink, fontSize = 14.8.sp, fontFamily = UiFont, maxLines = 1,
                                 fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium)

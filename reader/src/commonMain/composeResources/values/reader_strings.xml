@@ -106,6 +106,8 @@
     <string name="reader_zone_bottom_right">Bottom right zone</string>
     <string name="reader_zone_ask">%1$s: what should it do?</string>
     <string name="reader_zones_hint">Touch a zone to choose what it does.</string>
+    <string name="reader_zones_tablet_hint">Touch a zone, then choose what it does.</string>
+    <string name="reader_zones_left_hand">With the left hand chosen the map is mirrored.</string>
     <string name="reader_zones_layouts">Ready-made layouts</string>
     <string name="reader_zones_own_title">Replace your own layout?</string>
     <string name="reader_zones_own_body">This change takes the place of the Custom layout you have kept.</string>

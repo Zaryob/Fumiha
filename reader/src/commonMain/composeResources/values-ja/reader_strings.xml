@@ -105,6 +105,8 @@
     <string name="reader_zone_bottom_right">右下の領域</string>
     <string name="reader_zone_ask">%1$sでは何をしますか？</string>
     <string name="reader_zones_hint">領域をタップして、動作を選びます。</string>
+    <string name="reader_zones_tablet_hint">領域をタップしてから、動作を選びます。</string>
+    <string name="reader_zones_left_hand">左手を選ぶと、マップは左右が入れ替わります。</string>
     <string name="reader_zones_layouts">用意された配置</string>
     <string name="reader_zones_own_title">カスタム配置を置き換えますか？</string>
     <string name="reader_zones_own_body">この変更で、保存してあるカスタム配置が上書きされます。</string>
