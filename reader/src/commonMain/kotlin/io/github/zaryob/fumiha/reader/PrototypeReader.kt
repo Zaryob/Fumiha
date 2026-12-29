@@ -995,6 +995,8 @@ private fun ReadingScreen(
             }
             if (fullNotebook) {
                 notebook?.invoke(Modifier.fillMaxSize(), "overlay")
+                // The book's page is not drawn under a whole notebook, so its quote flies over this one.
+                QuoteFlightLayer()
                 return@BoxWithConstraints
             }
             // In a wide, low window the menu's pages are in the bar down the side: the position is
