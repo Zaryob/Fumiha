@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +121,11 @@ private fun SheetBody(state: UiState, itemCount: Int, modifier: Modifier) {
         "add" -> Sheet(stringResource(Res.string.lib_home_add), close, modifier) {
             SheetListRow(stringResource(Res.string.catalog_add_folder), "catalog:import")
             SheetListRow(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
-            SheetListRow(stringResource(Res.string.catalog_calibre), "openCalibre", lastRow = true)
+            // The catalogue opens in a window of its own, and this sheet does not stay behind it.
+            val dispatch = LocalDispatch.current
+            CompositionLocalProvider(LocalDispatch provides { action -> dispatch(close); dispatch(action) }) {
+                SheetListRow(stringResource(Res.string.catalog_calibre), "openCalibre", lastRow = true)
+            }
         }
         // Only a phone lists the open books here; a window that has grown past a phone's puts the list away.
         "open" -> LocalDispatch.current.let { dispatch -> LaunchedEffect(Unit) { dispatch(close) } }
