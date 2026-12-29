@@ -784,8 +784,9 @@ private fun NotebookPenCell(host: NotebookHost, state: UiState, modifier: Modifi
 
 /**
  * The notebook's pen: the round button in the corner a book's pen button has, and the bar it opens.
- * Select and Text stand at the bar's head with their names, so typing is never out of reach; the
- * pens after them write on the notebook and, where a book stands [beside] it, on the book alike.
+ * The bar has the order a book's has, with Select where a book has its other tools; on a phone Select
+ * and Text are at its head. Its pens write on the notebook and, where a book stands [beside] it, on
+ * the book alike.
  */
 @Composable
 internal fun NotebookPagePen(
@@ -886,10 +887,7 @@ internal fun NotebookPagePen(
         }
         val barPlace = when {
             phone -> Modifier.align(Alignment.BottomCenter).padding(bottom = lift)
-            upper -> Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart)
-                .padding(top = buttonTop + buttonHeight - 14.dp)
-            else -> Modifier.align(if (right) Alignment.BottomEnd else Alignment.BottomStart)
-                .padding(bottom = maxHeight - buttonTop - 14.dp)
+            else -> Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).standsAtPenButton(buttonTop, buttonHeight, buttonAbove = upper)
         }
         // The page under a bar along the foot is told where the bar lies, and keeps clear of it.
         DisposableEffect(ground, phone) {
@@ -904,7 +902,9 @@ internal fun NotebookPagePen(
                 canRedo = pairRedo ?: if (penLink != null) redoOn != null else book.canRedo,
                 redoAction = sharedRedoAction(redoOn),
                 hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk", shapes = true,
-                modifier = barPlace.padding(horizontal = 8.dp, vertical = if (phone) 8.dp else 0.dp),
+                // On a tablet the bar is centred on the button.
+                modifier = if (phone) barPlace.padding(8.dp) else barPlace.padding(horizontal = 6.dp),
+                maxLength = if (upper) maxHeight - buttonTop - buttonHeight else buttonTop,
                 rise = !upper || phone,
                 // A pen touch on the notebook's page folds the panel, and so does a tap on the book beside it.
                 foldOn = book.penTouches + (penLink?.folds ?: 0),
@@ -912,13 +912,10 @@ internal fun NotebookPagePen(
                     book.penPanel = it
                     penLink?.panelOpen = it != null
                 },
-                head = {
-                    PenBarWordButton("select", stringResource(Res.string.scrap_select), book.mode == "select", "scrapbook-mode-select") { take("select") }
-                    PenBarWordButton("keyboard", stringResource(Res.string.scrap_text), book.mode == "text", "scrapbook-mode-text") { take("text") }
-                    if (book.selection.isNotEmpty()) {
-                        PenBarWordButton("trash", stringResource(Res.string.scrap_delete), false, "scrapbook-delete-selection") { book.deleteSelection() }
-                    }
-                },
+                notebook = NotebookTools(
+                    selecting = book.mode == "select", typing = book.mode == "text", picked = book.selection.isNotEmpty(),
+                    onSelect = { take("select") }, onText = { take("text") }, onDelete = { book.deleteSelection() },
+                ),
                 onClose = {
                     penAfterNotebook(state)?.let(dispatch)
                     take("select")

@@ -206,6 +206,8 @@
     <string name="reader_pen_clear_undo_hint">「元に戻す」で復元できます。</string>
     <string name="reader_pen_clear_confirm">消去</string>
     <string name="reader_pen_more">その他のツール</string>
+    <string name="reader_pen_bar_more">その他</string>
+    <string name="reader_pen_bar_shape">図形</string>
     <string name="reader_pen_smart">スマート機能</string>
     <string name="reader_pen_scribble_erase">塗りつぶして消去</string>
     <string name="reader_pen_circle_highlight">丸で囲んでハイライト</string>

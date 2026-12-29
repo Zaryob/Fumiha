@@ -207,6 +207,8 @@
     <string name="reader_pen_clear_undo_hint">You can bring it back with Undo.</string>
     <string name="reader_pen_clear_confirm">Clear</string>
     <string name="reader_pen_more">More tools</string>
+    <string name="reader_pen_bar_more">More</string>
+    <string name="reader_pen_bar_shape">Shape</string>
     <string name="reader_pen_smart">Smart gestures</string>
     <string name="reader_pen_scribble_erase">Scribble to erase</string>
     <string name="reader_pen_circle_highlight">Circle to highlight</string>

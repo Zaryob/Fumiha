@@ -207,6 +207,8 @@
     <string name="reader_pen_clear_undo_hint">Geri al ile geri getirebilirsin.</string>
     <string name="reader_pen_clear_confirm">Temizle</string>
     <string name="reader_pen_more">Diğer araçlar</string>
+    <string name="reader_pen_bar_more">Diğer</string>
+    <string name="reader_pen_bar_shape">Şekil</string>
     <string name="reader_pen_smart">Akıllı işlevler</string>
     <string name="reader_pen_scribble_erase">Karalayarak silme</string>
     <string name="reader_pen_circle_highlight">Daire içine alarak vurgulama</string>
