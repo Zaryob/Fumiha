@@ -291,8 +291,7 @@ internal fun PhoneLookFixed(state: UiState, isPdf: Boolean): Boolean {
         }
         "pdfCrop" -> {
             PhonePageHead(stringResource(Res.string.reader_pdf_look_crop), up, "")
-            PdfLayoutChoices(mode, includeReflow = false)
-            LayoutModeOptions(state, mode)
+            PhoneCropRows(state, mode)
             return false
         }
         "pdfTurn" -> {

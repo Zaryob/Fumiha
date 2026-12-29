@@ -416,6 +416,16 @@
     <string name="reader_pdf_layout_split">見開き分割</string>
     <string name="reader_pdf_split_rtl">右から左</string>
     <string name="reader_pdf_split_hint">見開きスキャンを左右のページに分割します。</string>
+    <string name="reader_crop_edges_note">「手動」を選ぶと枠を自分で描けます</string>
+    <string name="reader_crop_split">見開きを分ける</string>
+    <string name="reader_crop_split_note">並べてスキャンされた2ページを分けます</string>
+    <string name="reader_crop_columns">段ごとに読む</string>
+    <string name="reader_crop_comic_note">コマを右から左へ1つずつ表示します</string>
+    <string name="reader_crop_regions">自分で決めた範囲</string>
+    <plurals name="reader_crop_regions_count">
+        <item quantity="other">%1$dか所</item>
+    </plurals>
+    <string name="reader_crop_clear_all">切り取りと範囲を消す</string>
     <string name="reader_pen_more_tools">その他の道具</string>
     <string name="reader_shortcut_group">読書</string>
     <string name="reader_shortcut_previous_page">前のページ</string>

@@ -419,6 +419,17 @@
     <string name="reader_pdf_layout_split">Çift sayfa böl</string>
     <string name="reader_pdf_split_rtl">Sağdan sola</string>
     <string name="reader_pdf_split_hint">Geniş çift sayfa taramalarını iki ayrı yarım sayfaya böler.</string>
+    <string name="reader_crop_edges_note">Elle seçince çerçeveyi sen çizersin</string>
+    <string name="reader_crop_split">Çift sayfayı böl</string>
+    <string name="reader_crop_split_note">Yan yana taranmış iki sayfayı ayırır</string>
+    <string name="reader_crop_columns">Sütun sütun oku</string>
+    <string name="reader_crop_comic_note">Kareleri sağdan sola tek tek gösterir</string>
+    <string name="reader_crop_regions">Kendi bölgelerin</string>
+    <plurals name="reader_crop_regions_count">
+        <item quantity="one">%1$d bölge</item>
+        <item quantity="other">%1$d bölge</item>
+    </plurals>
+    <string name="reader_crop_clear_all">Kırpmayı ve bölgeleri temizle</string>
     <string name="reader_pen_more_tools">Diğer araçlar</string>
     <string name="reader_shortcut_group">Okuma</string>
     <string name="reader_shortcut_previous_page">Önceki sayfa</string>

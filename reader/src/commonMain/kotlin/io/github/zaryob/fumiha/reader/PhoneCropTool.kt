@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,11 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -37,16 +41,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.Choice
+import io.github.zaryob.fumiha.core.ui.EInkSwitch
+import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.LeadsOn
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.Segment
 import io.github.zaryob.fumiha.core.ui.UiFont
+import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.risenEdge
+import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.UiState
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The least a crop may leave of the page, along either side. */
@@ -181,6 +195,137 @@ internal fun PhoneCropSheet(state: UiState, modifier: Modifier) {
                     .clickable { dispatch("reader:cropRect:${box.left}:${box.top}:${box.right}:${box.bottom}") }, contentAlignment = Alignment.Center) {
                     Text(stringResource(Res.string.reader_note_done), color = Paper, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont)
                 }
+            }
+        }
+    }
+}
+
+/** How the edges of a page are cut, from the page's layout and the way of cropping kept beside it: "off", "auto" or "manual". */
+internal fun cropChoice(layout: String, crop: String): String = when {
+    layout != "crop" -> "off"
+    crop == "manual" -> "manual"
+    else -> "auto"
+}
+
+/** Whether there is anything for "clear the crop and the regions" to take away. */
+internal fun cropHasSomethingToClear(layout: String, cropRect: String, cropRectOdd: String, regions: Int): Boolean =
+    layout == "crop" || layout == "custom" || cropRect.isNotEmpty() || cropRectOdd.isNotEmpty() || regions > 0
+
+/**
+ * How a book of fixed pages is cropped and parted, on a phone: each way a row that says what it
+ * does, with a switch or what it is set to at its end, and one row under them all that takes the
+ * crop and the regions away. A page is laid out one way at a time, so switching one on switches
+ * the one before it off.
+ */
+@Composable
+internal fun PhoneCropRows(state: UiState, mode: String) {
+    val dispatch = LocalDispatch.current
+    var open by remember { mutableStateOf("") }
+    val layout: (String) -> Unit = { key -> dispatch("set:r.pdf.layout:${if (mode == key) "page" else key}") }
+    val crop = cropChoice(mode, state.s("r.pdf.crop"))
+    CropRow(
+        stringResource(Res.string.reader_pdf_crop_edges), stringResource(Res.string.reader_crop_edges_note), "crop-edges",
+        value = tr(when (crop) { "auto" -> "Otomatik"; "manual" -> "Elle"; else -> "Kapalı" }), ruled = open != "crop",
+    ) { open = if (open == "crop") "" else "crop" }
+    if (open == "crop") CropChoices("crop-edges-choice") {
+        CompositionLocalProvider(LocalDispatch provides { chosen ->
+            when (chosen) {
+                "off" -> if (mode == "crop") dispatch("set:r.pdf.layout:page")
+                "auto" -> { dispatch("set:r.pdf.crop:auto"); dispatch("set:r.pdf.layout:crop") }
+                // By hand the frame is drawn on the page itself, which the menu gives way to.
+                else -> { dispatch("set:r.pdf.crop:manual"); dispatch("set:r.pdf.layout:crop"); dispatch("pdfCropSelect") }
+            }
+        }) {
+            Segment(listOf(Choice("Kapalı", "off", crop == "off"), Choice("Otomatik", "auto", crop == "auto"), Choice("Elle", "manual", crop == "manual")),
+                Modifier.fillMaxWidth())
+        }
+    }
+    CropRow(stringResource(Res.string.reader_crop_split), stringResource(Res.string.reader_crop_split_note), "crop-split", on = mode == "split") { layout("split") }
+    if (mode == "split") CropRow(stringResource(Res.string.reader_pdf_split_rtl), "", "crop-split-rtl", on = state.b("r.pdf.splitRtl"), inner = true) {
+        dispatch("tog:r.pdf.splitRtl")
+    }
+    CropRow(stringResource(Res.string.reader_crop_columns), "", "crop-columns", on = mode == "columns") { layout("columns") }
+    CropRow(tr("Çizgi roman"), stringResource(Res.string.reader_crop_comic_note), "crop-comic", on = mode == "comic") { layout("comic") }
+    val regions = state.strings("r.pdf.regions").size
+    CropRow(
+        stringResource(Res.string.reader_crop_regions), "", "crop-regions",
+        value = if (regions > 0) pluralStringResource(Res.plurals.reader_crop_regions_count, regions, regions) else tr("Kapalı").takeIf { mode != "custom" }.orEmpty(),
+        ruled = open != "regions",
+    ) { open = if (open == "regions") "" else "regions" }
+    if (open == "regions") CropChoices("crop-regions-choice") {
+        val draw = { if (mode != "custom") dispatch("set:r.pdf.layout:custom"); dispatch("pdfRegionSelect") }
+        CompositionLocalProvider(LocalDispatch provides { chosen ->
+            when {
+                chosen == "off" -> if (mode == "custom") dispatch("set:r.pdf.layout:page")
+                // With no region yet there is nothing to show the page by: the first one is drawn.
+                regions == 0 -> draw()
+                else -> dispatch("set:r.pdf.layout:custom")
+            }
+        }) {
+            Segment(listOf(Choice("Kapalı", "off", mode != "custom"), Choice("Açık", "on", mode == "custom")), Modifier.fillMaxWidth())
+        }
+        Box(Modifier.fillMaxWidth().height(48.dp).background(PaperTint).testTag("crop-region-draw").semantics { role = Role.Button }.clickable { draw() },
+            contentAlignment = Alignment.Center) {
+            Text(tr("Bölge çiz"), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
+        }
+    }
+    val clears = cropHasSomethingToClear(mode, state.s("r.pdf.cropRect"), state.s("r.pdf.cropRectOdd"), regions)
+    MirroredRow(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).alpha(if (clears) 1f else .45f).testTag("crop-clear-all").semantics { role = Role.Button }
+            .clickable(enabled = clears) {
+                dispatch("pdfManualCropReset")
+                dispatch("pdfRegionClear")
+                if (mode == "crop" || mode == "custom") dispatch("set:r.pdf.layout:page")
+                open = ""
+            },
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon("trash", Modifier.size(22.dp), Ink)
+        Text(stringResource(Res.string.reader_crop_clear_all), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold,
+            fontFamily = UiFont)
+    }
+}
+
+/** The choices a row opens, in its place under it and ruled off from the next row. */
+@Composable
+private fun CropChoices(tag: String, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(bottom = 12.dp).testTag(tag), verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+)
+
+/**
+ * One way of cropping or parting the page: its name, under it what it does, and at its end either
+ * a switch ([on] is set) or what it is set to and the mark of a row that leads on.
+ */
+@Composable
+private fun CropRow(
+    label: String, note: String, tag: String, value: String = "", on: Boolean? = null,
+    /** A row that belongs to the one over it stands a step in. */
+    inner: Boolean = false,
+    ruled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val fill = if (on == true) Accent else HairlineStrong
+    MirroredRow(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).then(if (ruled) Modifier.bottomRule(1.dp, Hairline) else Modifier).testTag(tag)
+            .semantics(mergeDescendants = true) {
+                if (on != null) { role = Role.Switch; stateDescription = if (on) "on" else "off" } else role = Role.Button
+            }
+            .clickable(onClick = onClick).padding(start = if (inner) 20.dp else 0.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+            if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont)
+        }
+        when {
+            on == null -> {
+                if (value.isNotEmpty()) Text(value, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1)
+                LeadsOn { Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont) }
+            }
+            LocalEInk.current -> EInkSwitch(on)
+            else -> Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
+                drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                drawCircle(Color.White, size.height / 2 - 4.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, size.height / 2))
             }
         }
     }

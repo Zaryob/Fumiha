@@ -420,6 +420,17 @@
     <string name="reader_pdf_layout_split">Split pages</string>
     <string name="reader_pdf_split_rtl">Right-to-left</string>
     <string name="reader_pdf_split_hint">Splits wide two-page scans into separate halves.</string>
+    <string name="reader_crop_edges_note">Choose By hand to draw the frame yourself</string>
+    <string name="reader_crop_split">Split double pages</string>
+    <string name="reader_crop_split_note">Parts two pages scanned side by side</string>
+    <string name="reader_crop_columns">Read column by column</string>
+    <string name="reader_crop_comic_note">Shows the panels one by one, from right to left</string>
+    <string name="reader_crop_regions">Your own regions</string>
+    <plurals name="reader_crop_regions_count">
+        <item quantity="one">%1$d region</item>
+        <item quantity="other">%1$d regions</item>
+    </plurals>
+    <string name="reader_crop_clear_all">Clear the crop and the regions</string>
     <string name="reader_pen_more_tools">More tools</string>
     <string name="reader_shortcut_group">Reading</string>
     <string name="reader_shortcut_previous_page">Previous page</string>
