@@ -4,6 +4,12 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.3.10 — 2026-12-29
+
+- The tour's sample book stays in the library when the tour is over, in the app's language, with the highlight made in the tour, a note and a quote in the notebook. A phone that has only the sample book shows it with "Open the sample" and the way to add a book of one's own. It can be removed like any book, and only the tour brings it back. It is left out of syncs and backups and does not count in reading time.
+- The tour's first card moves on by itself once the page has been turned.
+- The question about syncing waits for a book of the reader's own.
+
 ## v1.3.9 — 2026-12-29
 
 Reading
