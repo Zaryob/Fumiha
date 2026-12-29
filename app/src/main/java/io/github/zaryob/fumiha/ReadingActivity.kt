@@ -335,6 +335,9 @@ class ReadingActivity : FragmentActivity() {
     private var epubSelectionSettle: Job? = null
     private var epubSelectionShown: String? = null
     private var epubSelectionDismiss: Job? = null
+    /** When the words were picked, and the tap that let them go: see [PageTaps.last]. That tap has done its work and turns no page. */
+    private var epubSelectionPickedAt = 0L
+    private var epubSelectionEndedBy: Long? = null
     /** Whether the page shows its own selection, which the reader's focus mark must not cover twice. */
     private var epubPageSelection by mutableStateOf(false)
     /**
@@ -3010,7 +3013,7 @@ class ReadingActivity : FragmentActivity() {
                         classLoader = classLoader,
                         document = document,
                         look = preferences,
-                        selectionMenu = epubSelectionMenu(model, dispatch) { latestOrigin },
+                        selectionMenu = epubSelectionMenu(model, dispatch, host.taps) { latestOrigin },
                         fontName = customFontName,
                         fontFaces = customFaces,
                         followLink = { place ->
@@ -3062,6 +3065,7 @@ class ReadingActivity : FragmentActivity() {
                     // A tap on a pen mark opens the words it marks instead of turning the page.
                     val across = tap.x + model.epubPageShift
                     if (model.openEpubInkMark(across, tap.y)) return@onTap true
+                    if (host.taps.last.let { it != null && it == epubSelectionEndedBy }) return@onTap true
                     dispatch("zone:${touchZoneIndex(across / tap.width, tap.y / tap.height)}")
                     true
                 }
@@ -3074,6 +3078,7 @@ class ReadingActivity : FragmentActivity() {
                             toolsOpen = now.s("r.tool.mode") == "annotation" && now.s("r.tool.id") == id)
                     ) {
                         if (now.s("r.tool.mode") == "annotation") model.dispatch("dismissTool")
+                        if (host.taps.last.let { it != null && it == epubSelectionEndedBy }) return@onMarkTap true
                         // The tools' own place on the page opens the menu, and the sides turn the page.
                         dispatch("zone:${touchZoneIndex((at.x + shift) / width, at.y / host.height)}")
                         return@onMarkTap true
@@ -3200,7 +3205,9 @@ class ReadingActivity : FragmentActivity() {
      * started without items, so it never shows; it used to come first and offer half of the same
      * actions, and a mark like underline took a second menu to reach.
      */
-    private fun epubSelectionMenu(model: ReadingModel, dispatch: (String) -> Unit, surfaceOrigin: () -> Offset) = object : ActionMode.Callback2() {
+    private fun epubSelectionMenu(
+        model: ReadingModel, dispatch: (String) -> Unit, taps: PageTaps, surfaceOrigin: () -> Offset,
+    ) = object : ActionMode.Callback2() {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             if (model.state.liveNoteOpen()) return false
             // Of two books side by side, the one a selection is made in is the one its strip is for.
@@ -3208,6 +3215,7 @@ class ReadingActivity : FragmentActivity() {
             epubSelectionDismiss?.cancel()
             epubSelectionOwner = model
             epubSelectionMode = mode
+            epubSelectionPickedAt = android.os.SystemClock.uptimeMillis()
             epubPageSelection = true
             epubSelectionShown = null
             settle(mode)
@@ -3234,11 +3242,18 @@ class ReadingActivity : FragmentActivity() {
             epubSelectionSettle?.cancel()
             // The selection was let go on the page, not through the strip: the strip goes with it.
             // A handle dragged makes the web view end its action mode and start a new one at once,
-            // so the strip waits a moment: closing it at once also ended the new selection.
+            // so the strip waits a moment: closing it at once also ended the new selection. A tap that
+            // let the words go starts nothing anew, and is not waited for.
             epubSelectionDismiss?.cancel()
             epubSelectionDismiss = lifecycleScope.launch {
-                delay(EPUB_SELECTION_SETTLE_MS)
+                val tap = withTimeoutOrNull(EPUB_SELECTION_SETTLE_MS) {
+                    while (taps.last.let { it == null || it < epubSelectionPickedAt } ||
+                        !epubTapLetGo(taps.last, epubSelectionPickedAt, model.epubNavigator?.evaluateJavascript(EPUB_SELECTION_CHANGING_SCRIPT))
+                    ) delay(EPUB_TAP_CHECK_MS)
+                    taps.last
+                }
                 if (epubSelectionMode != null) return@launch
+                if (tap != null) epubSelectionEndedBy = tap
                 epubPageSelection = false
                 if (model.state.s("r.tool.mode") == "selection") dispatch("dismissTool")
             }
@@ -3311,6 +3326,9 @@ private val LONE_COLUMN_ASKS_MS = longArrayOf(0L, 300L, 900L)
 private const val LONE_COLUMN_WAIT_MS = 1_500L
 
 private const val EPUB_SELECTION_SETTLE_MS = 450L
+
+/** How often it is looked meanwhile whether a tap has let the words go. */
+private const val EPUB_TAP_CHECK_MS = 16L
 
 /** How long a book takes to lay its text out again in a page of another size. */
 private const val EPUB_RESHAPE_MS = 600L

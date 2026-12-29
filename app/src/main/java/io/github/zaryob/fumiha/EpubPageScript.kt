@@ -195,8 +195,22 @@ private const val EPUB_DRAG_STILL_MS = 300L
  * dragged. A tap on the page changes the selection too, by letting the words go: that is no drag.
  */
 internal fun epubSelectionDragged(answer: String?): Boolean {
-    val (since, picked) = answer?.trim('[', ']')?.split(',')?.takeIf { it.size == 2 } ?: return false
-    return picked.trim() == "true" && (since.trim().toLongOrNull() ?: return false) in 0 until EPUB_DRAG_STILL_MS
+    val (since, picked) = epubSelectionSaid(answer) ?: return false
+    return picked && since in 0 until EPUB_DRAG_STILL_MS
+}
+
+/**
+ * Whether a tap on the page has let the picked words go, by the same [answer]: the finger of the last
+ * whole [tap] came down after the words were picked, at [pickedAt], and no words are picked any more.
+ * While a handle is dragged the words stay picked, and a finger still held down may be picking others.
+ */
+internal fun epubTapLetGo(tap: Long?, pickedAt: Long, answer: String?): Boolean =
+    tap != null && tap >= pickedAt && epubSelectionSaid(answer)?.second == false
+
+/** The two things [EPUB_SELECTION_CHANGING_SCRIPT] answers, or null where the page did not. */
+private fun epubSelectionSaid(answer: String?): Pair<Long, Boolean>? {
+    val (since, picked) = answer?.trim('[', ']')?.split(',')?.takeIf { it.size == 2 } ?: return null
+    return (since.trim().toLongOrNull() ?: return null) to (picked.trim().toBooleanStrictOrNull() ?: return null)
 }
 
 /**

@@ -30,6 +30,39 @@ internal fun dragDirection(dx: Float, dy: Float, least: Float): Int = when {
  */
 internal fun swipeTurn(direction: Int, rightToLeft: Boolean): Int = if (rightToLeft) direction else -direction
 
+/**
+ * The taps of one finger on the page: down and up again in its place, before it would have picked a word.
+ * A handle of picked words is a window of the system's own, so dragging one is no touch on the page at all.
+ */
+internal class PageTaps(private val slop: Float, private val longPressMs: Long) {
+    /** When the finger of the last whole tap came down, which also tells one tap from another. */
+    var last: Long? = null
+        private set
+    private var downAt: Long? = null
+    private var x = 0f
+    private var y = 0f
+
+    fun down(x: Float, y: Float, at: Long) {
+        this.x = x
+        this.y = y
+        downAt = at
+    }
+
+    fun moved(x: Float, y: Float) {
+        if (abs(x - this.x) >= slop || abs(y - this.y) >= slop) downAt = null
+    }
+
+    fun up(at: Long) {
+        downAt?.takeIf { at - it <= longPressMs }?.let { last = it }
+        downAt = null
+    }
+
+    /** A second finger came down, or the touch was taken away. */
+    fun lost() {
+        downAt = null
+    }
+}
+
 /** A shorter drag is an unsteady tap, and turns nothing. */
 private const val SWIPE_LEAST_DP = 32
 
@@ -59,6 +92,8 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val least = SWIPE_LEAST_DP * context.resources.displayMetrics.density
     private val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
+    /** The taps on the page, seen even where the chapter's own view keeps a touch to itself. */
+    val taps = PageTaps(slop.toFloat(), longPressMs)
     private var downX = 0f
     private var downY = 0f
     private var downAt = 0L
@@ -92,6 +127,16 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     }
 
     private var spent = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> taps.down(ev.x, ev.y, ev.eventTime)
+            MotionEvent.ACTION_MOVE -> taps.moved(ev.x, ev.y)
+            MotionEvent.ACTION_UP -> taps.up(ev.eventTime)
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> taps.lost()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
