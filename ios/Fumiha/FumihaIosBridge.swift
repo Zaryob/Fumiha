@@ -3165,6 +3165,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             refreshReadingStats()
             return true
 
+        case "pdfTextOffer":
+            // Answered either way: the book is not asked again. The shared rule takes the card away.
+            if let book = bookById[activeBookUiId] { defaults.set(true, forKey: PdfSmallType.askedKey(book.id)) }
+            return false
+
         case "go", "back", "tabclose", "lib", "libDirect", "exitDocumentConfirm":
             // Whatever leads elsewhere gives up the book that is still being opened.
             dropOpening()
@@ -3460,6 +3465,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.flow": activeFlow?.flow ?? "auto",
             "r.flowChoice": activeFlow?.offersFlow ?? false,
             "r.bookScrapQuotes": [Any](),
+            "r.pdf.textOffer": false,
             "r.pos": positions.map { [
                 "starts": $0.starts.map { Int32($0) }, "total": Int32($0.total), "at": Int32(opening.shownNumber),
                 "here": bookmarksOnScreen(opening, of: book), "far": bookmarksOnScreen(opening, of: book, secondHalf: true),
@@ -3495,6 +3501,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let openedBook = book
         Task { await migrateSplitPad(book: openedBook) }
         publishWatchRemoteState()
+        considerSmallType()
+    }
+
+    /// On an iPhone a PDF whose type stays small offers to cut the page's margins, over the foot of
+    /// the page. The offer is made until it is answered, and never again in that book after.
+    private func considerSmallType() {
+        guard UIDevice.current.userInterfaceIdiom == .phone, besideOf == nil, activePdfDocument != nil,
+              let book = bookById[activeBookUiId],
+              !PdfSmallType.offered.contains(book.id), !defaults.bool(forKey: PdfSmallType.askedKey(book.id)) else { return }
+        let state = controller.currentState()
+        guard state.s(path: "screen", default: "") == "reader", state.i(path: "r.book", default: 0) == activeBookUiId,
+              !state.b(path: "r.pdf.textOffer", default: false), state.s(path: "r.pdf.layout", default: "page") == "page",
+              let layout = currentPdfTextLayoutOnMain(bookId: activeBookUiId, page: state.i(path: "r.page", default: 1)),
+              let screen = (activeHostView?.window ?? topViewController()?.view.window)?.bounds.size,
+              PdfSmallType.isSmall(layout, in: screen) else { return }
+        PdfSmallType.offered.insert(book.id)
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.pdf.textOffer": true]))
     }
 
     /// Puts away what is being written over the page, as its own save does, before the page goes.
@@ -6039,6 +6062,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         bookById[uiId] = book
         visitedPagesByBook[book.id, default: []].insert(page)
         if uiId == activeBookUiId, activeOpenedDocument?.isFixedLayout == true { showCoverage(page - 1) }
+        // Once the page that was turned to stands in the state.
+        if kept.page != page, uiId == activeBookUiId, activePdfDocument != nil {
+            Task { @MainActor [weak self] in self?.considerSmallType() }
+        }
         try? store.save(book, before: kept)
         scheduleWidgetSnapshotSync(immediate: false)
     }

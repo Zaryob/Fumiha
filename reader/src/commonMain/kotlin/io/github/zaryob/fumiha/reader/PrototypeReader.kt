@@ -1116,7 +1116,9 @@ private fun ReadingScreen(
                 }
                 // A PDF whose type is small on a phone offers to be read as text, over the foot of its page.
                 if (live && state.b("r.pdf.textOffer") && phoneReader() && !pen && !tts && !toolOpen && !state.liveNoteOpen() &&
-                    selection.isEmpty() && !state.b("r.goto") && state.i("r.pdf.grid") <= 1) {
+                    selection.isEmpty() && !state.b("r.goto") && state.i("r.pdf.grid") <= 1 &&
+                    // Where a page cannot be read as text the one way on is to cut its margins, while it still has them.
+                    (pdfReflows || state.s("r.pdf.layout") == "page")) {
                     PdfTextOffer(Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + quickFoot), cropToo = state.s("r.pdf.layout") == "page")
                 }
                 val penAllowed = penSupported || (!live && pen)

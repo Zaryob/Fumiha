@@ -59,6 +59,7 @@
 		B9F269000000000000000001 /* PageStanding.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F269000000000000000002 /* PageStanding.swift */; };
 		B9F29E000000000000000001 /* PageColourCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F29E000000000000000002 /* PageColourCover.swift */; };
 		B9F339000000000000000001 /* PagePull.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F339000000000000000002 /* PagePull.swift */; };
+		B9F482000000000000000001 /* PdfSmallType.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F482000000000000000002 /* PdfSmallType.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */; };
 		615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD1C1CF3287966919AE215B /* FumihaApp.swift */; };
 		7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5CAD617420567A52568D6E63 /* Assets.xcassets */; };
@@ -162,6 +163,7 @@
 		B9F269000000000000000002 /* PageStanding.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PageStanding.swift; sourceTree = "<group>"; };
 		B9F29E000000000000000002 /* PageColourCover.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PageColourCover.swift; sourceTree = "<group>"; };
 		B9F339000000000000000002 /* PagePull.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PagePull.swift; sourceTree = "<group>"; };
+		B9F482000000000000000002 /* PdfSmallType.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PdfSmallType.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CatalogDatabase.swift; sourceTree = "<group>"; };
 		D4C14198C271D63EB70AEBAC /* Fumiha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fumiha.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -284,6 +286,7 @@
 				B9F269000000000000000002 /* PageStanding.swift */,
 				B9F29E000000000000000002 /* PageColourCover.swift */,
 				B9F339000000000000000002 /* PagePull.swift */,
+				B9F482000000000000000002 /* PdfSmallType.swift */,
 				B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */,
 				F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */,
 				B9F297000000000000000011 /* NotebookWindow.swift */,
@@ -663,6 +666,7 @@
 				B9F269000000000000000001 /* PageStanding.swift in Sources */,
 				B9F29E000000000000000001 /* PageColourCover.swift in Sources */,
 				B9F339000000000000000001 /* PagePull.swift in Sources */,
+				B9F482000000000000000001 /* PdfSmallType.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */,
 				007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */,
 				B9F297000000000000000010 /* NotebookWindow.swift in Sources */,

@@ -782,6 +782,19 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: received.file), body)
     }
 
+    func testSmallPdfTypeIsToldByThePageFittedToTheScreen() {
+        func page(lineHeight: Float) -> IosPdfTextLayoutSnapshot {
+            IosPdfTextLayoutSnapshot(pageWidth: 600, pageHeight: 800, lines: (0..<12).map { row in
+                let top = Float(40 + row * 40)
+                return IosPdfTextLineSnapshot(bounds: IosPdfTextBox(left: 60, top: top, right: 540, bottom: top + lineHeight), words: [], text: "")
+            })
+        }
+        let phone = CGSize(width: 390, height: 844)
+        XCTAssertTrue(PdfSmallType.isSmall(page(lineHeight: 12), in: phone))
+        XCTAssertFalse(PdfSmallType.isSmall(page(lineHeight: 30), in: phone))
+        XCTAssertFalse(PdfSmallType.isSmall(page(lineHeight: 12), in: .zero))
+    }
+
     func testMalformedBackupJsonThrowsWithoutCrashing() {
         XCTAssertThrowsError(try store.restoreBackupJSON("{"))
         XCTAssertThrowsError(try store.restoreBackupJSON("{\"version\":99,\"shelves\":[],\"books\":[]}"))

@@ -367,7 +367,7 @@ internal fun PdfTextOffer(modifier: Modifier = Modifier, cropToo: Boolean = fals
             if (cropToo) way(stringResource(Res.string.reader_pdf_crop_edges), "pdf-text-offer-crop") {
                 dispatch("set:r.pdf.layout:crop"); dispatch("pdfTextOffer:close")
             }
-            way(stringResource(Res.string.reader_pdf_read_as_text), "pdf-text-offer-read") { dispatch("pdfTextOffer:read") }
+            if (pdfReflows) way(stringResource(Res.string.reader_pdf_read_as_text), "pdf-text-offer-read") { dispatch("pdfTextOffer:read") }
         }
     }
 }
