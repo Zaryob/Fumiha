@@ -343,7 +343,7 @@ private fun PhoneTypedBox(book: ScrapbookController, item: ScrapItem, modifier: 
             .padding(horizontal = 14.dp, vertical = 10.dp).focusRequester(focus).testTag("scrapbook-text-field").onFocusChanged {
                 if (it.isFocused) focused = true else if (focused && book.editing == item.id) book.finishEditing()
             },
-        textStyle = TextStyle(color = Ink, fontSize = 19.sp, lineHeight = 27.sp, fontFamily = UiFont),
+        textStyle = TextStyle(color = Ink, fontSize = 19.sp * item.textScale, lineHeight = 27.sp * item.textScale, fontFamily = UiFont),
         cursorBrush = SolidColor(Ink),
     )
 }

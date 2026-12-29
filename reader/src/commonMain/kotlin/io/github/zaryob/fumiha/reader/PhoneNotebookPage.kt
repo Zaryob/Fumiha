@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.DisabledInk
 import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -62,6 +63,7 @@ import io.github.zaryob.fumiha.core.ui.rememberFootPanel
 import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.stripTextSize
+import io.github.zaryob.fumiha.notebook.nextTextScale
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.StudyNotebookView
 import io.github.zaryob.fumiha.state.UiState
@@ -369,7 +371,7 @@ private fun ColumnScope.RailCell(label: String, tag: String, said: String = labe
         textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
 }
 
-/** What stands on the keyboard while a box is typed in: the box taken away, or the typing done. */
+/** What stands on the keyboard while a box is typed in: its letters smaller or larger, the box taken away, or the typing done. */
 @Composable
 private fun PhoneTypingBar(book: ScrapbookController) {
     // Over the keyboard the bar keeps no room for the screen's round corners.
@@ -378,6 +380,9 @@ private fun PhoneTypingBar(book: ScrapbookController) {
         Modifier.imePadding().fillMaxWidth().risenEdge().background(Paper).consumeBackgroundTaps().padding(bottom = corner).height(56.dp).testTag("notebook-typing"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val scale = book.editing?.let { id -> book.page.items.firstOrNull { it.id == id } }?.textScale ?: 1f
+        TypingSize("A−", 17, stringResource(Res.string.scrap_text_smaller), "notebook-typing-smaller", nextTextScale(scale, false) != scale) { book.resizeTyping(false) }
+        TypingSize("A+", 20, stringResource(Res.string.scrap_text_larger), "notebook-typing-larger", nextTextScale(scale, true) != scale) { book.resizeTyping(true) }
         val delete = stringResource(Res.string.scrap_delete_box)
         Box(Modifier.width(56.dp).fillMaxHeight().testTag("notebook-typing-delete").semantics { contentDescription = delete }.phoneTap {
             val id = book.editing ?: return@phoneTap
@@ -392,6 +397,13 @@ private fun PhoneTypingBar(book: ScrapbookController) {
             Text(stringResource(Res.string.scrap_done), color = Paper, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 1)
         }
     }
+}
+
+@Composable
+private fun TypingSize(sign: String, size: Int, said: String, tag: String, enabled: Boolean, onClick: () -> Unit) = Box(
+    Modifier.width(60.dp).fillMaxHeight().testTag(tag).semantics { contentDescription = said }.phoneTap(enabled, onClick = onClick), contentAlignment = Alignment.Center,
+) {
+    Text(sign, color = if (enabled) Ink else DisabledInk, fontSize = size.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, maxLines = 1, softWrap = false)
 }
 
 /** A quote waits for its place: where it goes is asked at the foot, and nothing else is done until it has one. */

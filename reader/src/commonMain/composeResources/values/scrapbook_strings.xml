@@ -176,6 +176,8 @@
     <string name="scrap_back_to_notebooks">Back to notebooks</string>
     <string name="scrap_choose_from">%1$s, choose a notebook</string>
     <string name="scrap_pages_at">Pages, %1$d of %2$d</string>
+    <string name="scrap_text_smaller">Smaller letters</string>
+    <string name="scrap_text_larger">Larger letters</string>
     <string name="scrap_delete_box">Delete the box</string>
     <string name="scrap_notebook_menu">Notebook menu</string>
 </resources>

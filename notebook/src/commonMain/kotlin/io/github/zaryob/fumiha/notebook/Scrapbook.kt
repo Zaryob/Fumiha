@@ -123,11 +123,20 @@ data class ScrapItem(
     val page: Int = 0,
     val location: String = "",
     val pageLabel: String = "",
+    /** How large typed text is, against the size every box had before it could be chosen. */
+    val textScale: Float = 1f,
 ) {
     val isQuote get() = kind == "quote"
     val bottom get() = y + max(h, 40f)
     fun contains(px: Float, py: Float) = px in x..(x + w) && py in y..bottom
 }
+
+/** The sizes typed text goes through with A− and A+, each against the size a new box has. */
+val scrapTextScales = listOf(0.75f, 1f, 1.25f, 1.5f, 2f, 2.5f)
+
+/** The size next to [scale] among [scrapTextScales], larger or smaller; [scale] itself where there is none. */
+fun nextTextScale(scale: Float, larger: Boolean): Float =
+    (if (larger) scrapTextScales.firstOrNull { it > scale + 0.01f } else scrapTextScales.lastOrNull { it < scale - 0.01f }) ?: scale
 
 /** How the pen was held at one point of a stroke. */
 data class PenFeel(
@@ -503,6 +512,8 @@ fun ScrapPage.encode(): String = buildString {
                 w.field("page", item.page.toLong())
                 w.field("location", item.location)
                 w.field("pageLabel", item.pageLabel)
+                // Only where one was chosen: every other box is written as it always was.
+                if (item.textScale != 1f) w.field("textScale", item.textScale.toDouble())
             }
         }
         w.fieldArray("strokes", strokes) { stroke ->
@@ -540,6 +551,8 @@ fun decodeScrapPage(raw: String): ScrapPage = runCatching {
                 page = (item["page"] as? Number)?.toInt() ?: 0,
                 location = (item["location"] as? String).orEmpty(),
                 pageLabel = (item["pageLabel"] as? String).orEmpty(),
+                textScale = (item["textScale"] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f }
+                    ?.coerceIn(scrapTextScales.first(), scrapTextScales.last()) ?: 1f,
             )
         },
         strokes = strokes.map { elem ->
@@ -1327,6 +1340,14 @@ class ScrapbookController(
         edit { it.placed(ScrapItem(id, "text", 0f, 0f, max(200f, width), ""), x, y) }
         editing = id
         return id
+    }
+
+    /** Sets the box being typed in one size larger or smaller; like the typing, it is one step with the rest of it. */
+    fun resizeTyping(larger: Boolean) {
+        val id = editing ?: return
+        edit(remember = false) { page ->
+            page.copy(items = page.items.map { if (it.id == id && !it.isQuote) it.copy(textScale = nextTextScale(it.textScale, larger)) else it })
+        }
     }
 
     /** Ends typing in a box; a box left empty is taken off the page again. */

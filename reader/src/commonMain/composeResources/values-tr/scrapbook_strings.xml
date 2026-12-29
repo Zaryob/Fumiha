@@ -176,6 +176,8 @@
     <string name="scrap_back_to_notebooks">Defterlere dön</string>
     <string name="scrap_choose_from">%1$s, defter seç</string>
     <string name="scrap_pages_at">Sayfalar, %1$d / %2$d</string>
+    <string name="scrap_text_smaller">Yazıyı küçült</string>
+    <string name="scrap_text_larger">Yazıyı büyüt</string>
     <string name="scrap_delete_box">Kutuyu sil</string>
     <string name="scrap_notebook_menu">Defter menüsü</string>
 </resources>

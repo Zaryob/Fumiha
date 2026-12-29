@@ -132,7 +132,8 @@ private fun DrawScope.measured(
 
 private fun DrawScope.drawTextBox(item: ScrapItem, scale: Float, printer: NotebookPagePrinter) {
     fun unit(value: Float) = (value * scale).roundToInt()
-    val style = TextStyle(color = lightLook.ink, fontSize = (ScrapMeasures.TEXT * scale).toSp(), lineHeight = (ScrapMeasures.TEXT_LINE * scale).toSp())
+    val style = TextStyle(color = lightLook.ink, fontSize = (ScrapMeasures.TEXT * item.textScale * scale).toSp(),
+        lineHeight = (ScrapMeasures.TEXT_LINE * item.textScale * scale).toSp())
     val padding = unit(ScrapMeasures.BOX_PADDING)
     val text = measured(printer, item.text, style, unit(item.w) - 2 * padding)
     printer.drawText(this, text, Offset((unit(item.x) + padding).toFloat(), (unit(item.y) + padding).toFloat()))

@@ -1569,7 +1569,8 @@ internal fun TextBox(
     phone: Boolean = false,
 ) {
     val editing = book.editing == item.id
-    val style = TextStyle(color = if (editing && tabletLayout()) Ink else look.ink, fontSize = font(ScrapMeasures.TEXT), lineHeight = font(ScrapMeasures.TEXT_LINE))
+    val style = TextStyle(color = if (editing && tabletLayout()) Ink else look.ink, fontSize = font(ScrapMeasures.TEXT * item.textScale),
+        lineHeight = font(ScrapMeasures.TEXT_LINE * item.textScale))
     val frame = when {
         phone -> if (selected && !editing) Modifier.background(look.paper).border(2.5.dp, Accent) else Modifier
         editing -> if (tabletLayout()) Modifier.raisedBox(shape = ControlShape) else Modifier.border(1.5.dp, look.ink, ControlShape)

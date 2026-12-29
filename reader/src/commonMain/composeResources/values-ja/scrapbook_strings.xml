@@ -172,6 +172,8 @@
     <string name="scrap_back_to_notebooks">ノート一覧に戻る</string>
     <string name="scrap_choose_from">%1$s、ノートを選ぶ</string>
     <string name="scrap_pages_at">ページ %1$d / %2$d</string>
+    <string name="scrap_text_smaller">文字を小さく</string>
+    <string name="scrap_text_larger">文字を大きく</string>
     <string name="scrap_delete_box">ボックスを削除</string>
     <string name="scrap_notebook_menu">ノートのメニュー</string>
 </resources>
