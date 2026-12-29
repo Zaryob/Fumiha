@@ -341,6 +341,10 @@
     <string name="reader_pdf_reset_do">Reset</string>
     <string name="reader_quick_title">Quick toolbar</string>
     <string name="reader_quick_enable">Open the toolbar from the pen button</string>
+    <string name="reader_quick_while_reading">Show while reading</string>
+    <string name="reader_quick_place">Where it stays</string>
+    <string name="reader_quick_place_foot">At the foot</string>
+    <string name="reader_quick_place_side">At the side</string>
     <string name="reader_quick_customize">Buttons on the toolbar</string>
     <string name="reader_quick_reset">Reset</string>
     <string name="reader_quick_remove_hint">Tap to remove · hold and drag to reorder</string>

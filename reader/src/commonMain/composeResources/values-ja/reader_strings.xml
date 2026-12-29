@@ -337,6 +337,10 @@
     <string name="reader_pdf_reset_do">リセット</string>
     <string name="reader_quick_title">クイックツールバー</string>
     <string name="reader_quick_enable">ペンボタンからツールバーを開く</string>
+    <string name="reader_quick_while_reading">読んでいるあいだ表示</string>
+    <string name="reader_quick_place">置く場所</string>
+    <string name="reader_quick_place_foot">下</string>
+    <string name="reader_quick_place_side">横</string>
     <string name="reader_quick_customize">ツールバーのボタン</string>
     <string name="reader_quick_reset">リセット</string>
     <string name="reader_quick_remove_hint">タップで削除 · 長押ししてドラッグで並べ替え</string>

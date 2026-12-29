@@ -694,6 +694,14 @@ private fun ReadingScreen(
             // is in view, and its pen writes on either surface; the book's own pen then keeps out
             // of the way, even if it was already out before the notebook opened.
             val notebookInView = live && notebook != null && !fullNotebook && !notebookTabbed && notebookBesideBook(split, threePanel)
+            // An upright phone's quick bar is on the page while it is read, in a book that takes ink too:
+            // the pen is a word of the foot line or the menu there, so nothing else has the place.
+            val phoneQuick = phoneMenu && !sidePhone && state.b("r.quick") && !pen && !menu && !tts && !toolOpen && !notebookInView && !fullNotebook &&
+                state.i("r.pdf.grid") <= 1 && !state.liveNoteOpen() && selection.isEmpty() && !state.b("r.goto") && tabs?.penAway != true &&
+                !state.b("r.pdf.cropSelect") && !state.b("r.pdf.regionSelect") && !state.b("r.pdf.select") &&
+                state.quickToolsShown(penSupported).isNotEmpty()
+            val quickAtSide = phoneQuickAtSide(state.s("r.qbStyle"))
+            val quickFoot = if (phoneQuick && !quickAtSide) phoneQuickHeight(state.i("r.qbSize", 100)) else 0.dp
             val bookPen = pen && !notebookInView
             val sharedPen = notebookInView && LocalNotebookPen.current?.penPicked == true
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge. A wide,
@@ -1097,7 +1105,7 @@ private fun ReadingScreen(
                 // A PDF whose type is small on a phone offers to be read as text, over the foot of its page.
                 if (live && state.b("r.pdf.textOffer") && phoneReader() && !pen && !tts && !toolOpen && !state.liveNoteOpen() &&
                     selection.isEmpty() && !state.b("r.goto") && state.i("r.pdf.grid") <= 1) {
-                    PdfTextOffer(Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight), cropToo = state.s("r.pdf.layout") == "page")
+                    PdfTextOffer(Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + quickFoot), cropToo = state.s("r.pdf.layout") == "page")
                 }
                 val penAllowed = penSupported || (!live && pen)
                 // The round pen button stands on the page whenever the page can be written on, and one
@@ -1108,7 +1116,8 @@ private fun ReadingScreen(
                 // On a phone on its side the pen is a button of the bar, so no round one lies over the words.
                 val penInBar = sidePhone && (penAllowed || !state.b("r.quick"))
                 val showFloating = !penInBar && tabs?.penAway != true && !toolOpen && !notebookInView && !choosingPage &&
-                    (penAllowed || state.b("r.quick")) &&
+                    // On an upright phone the shortcuts are a bar of their own, and the button is only the pen's.
+                    (penAllowed || (state.b("r.quick") && !(phoneMenu && !sidePhone))) &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
                 // With a notebook on screen the one round button and its bar are the notebook's to
@@ -1170,10 +1179,15 @@ private fun ReadingScreen(
                             viewportHeight = if (splitHorizontal) viewportHeight else viewportHeight * share, motion = penBar)
                     }
                 } else if (showFloating && penPlace == PenButtonPlace.ROUND) {
-                    FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
+                    FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight + quickFoot,
                         viewportWidth = viewportWidth, viewportHeight = viewportHeight, onBar = { penBarBounds = it },
                         menu = menuRise.takeIf { !phoneMenu }, motion = penBar)
                 }
+                if (phoneQuick) PhoneQuickBar(
+                    state, penSupported, quickAtSide, tallest = viewportHeight - footerHeight - 96.dp,
+                    modifier = if (!quickAtSide) Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight)
+                    else Modifier.align(if ((state.fabSide() == "right") != rtl) Alignment.CenterEnd else Alignment.CenterStart).padding(bottom = footerHeight),
+                )
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 val tabletNotices = tabletLayout()
                 // Beside a bar down the side two things keep a line each under their own page, inside this frame.
@@ -1184,7 +1198,7 @@ private fun ReadingScreen(
                 // Only a phone says so; elsewhere the word is taken away, not to come up later on a folded screen.
                 if (live && !phoneNotices && state.s(NOTE_KEPT).isNotEmpty()) LaunchedEffect(Unit) { dispatch("set:$NOTE_KEPT:") }
                 if (phoneNotices && state.s(NOTE_KEPT).isNotEmpty() && !toolOpen && !state.b("r.menu") && toastNoteId.isEmpty() && !fullNotebook) {
-                    PhoneNoteKept(state, Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp))
+                    PhoneNoteKept(state, Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + quickFoot + 8.dp))
                 }
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
                     val toastTitle = state.s("r.scrapToast.noteTitle").ifEmpty { stringResource(Res.string.reader_menu_notebook) }
@@ -1333,7 +1347,7 @@ private fun ReadingScreen(
                 // On a phone what has just happened is said over the foot of the page, as the offers to take it back are.
                 val hint = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select")
                 if (live && phoneReader() && !hint) PhoneNotice(message, (if (menuUp) Modifier.align(Alignment.TopCenter).then(underTopBar).padding(top = 12.dp)
-                    else Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(footerHeight, penFoot) + if (toast) 72.dp else 8.dp)).testTag("reader-message"))
+                    else Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(footerHeight + quickFoot, penFoot) + if (toast) 72.dp else 8.dp)).testTag("reader-message"))
                 else Box(position.padding(horizontal = 16.dp)
                     .widthIn(max = 560.dp)
                     .heightIn(min = 48.dp)

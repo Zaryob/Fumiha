@@ -1267,47 +1267,55 @@ val PenButtonHeight: Dp @Composable get() = if (LocalWindowLayout.current.isNarr
 @Suppress("UNUSED_PARAMETER")
 private fun foldIcon(side: String): String = "collapse"
 
+/** The shortcuts the reader chose that this book and this page have a use for, in their order. */
+internal fun UiState.quickToolsShown(penSupported: Boolean, penSection: Boolean = false): List<Tool> {
+    if (!b("r.quick")) return emptyList()
+    val live = catalog != null
+    val activeBookFixed = books.firstOrNull { it.id == i("r.book") }?.fixed == true
+    return strings("r.qb").filter { key ->
+        when (key) {
+            "pen", "eraser" -> penSupported && !penSection
+            else -> !live || when (key) {
+                "zoomreset" -> activeBookFixed
+                "fminus", "fplus" -> !activeBookFixed
+                "find" -> b("r.searchSupported")
+                "tts" -> b("r.ttsSupported")
+                "prevch", "nextch" -> document.chapters.isNotEmpty()
+                "backpos" -> b("r.canReturn")
+                "refresh", "refreshpanel" -> b("r.epd")
+                else -> true
+            }
+        }
+    }.mapNotNull { id -> quickTools.firstOrNull { it.key == id } }
+}
+
+/** The shortcuts that are on now, and are drawn so. */
+internal fun UiState.quickToolsOn(): Set<String> = setOfNotNull(
+    "pen".takeIf { b("r.pen.on") && s("r.pen.tool") != "eraser" },
+    "eraser".takeIf { b("r.pen.on") && s("r.pen.tool") == "eraser" },
+    "gest".takeIf { b("r.gest") },
+    "touchx".takeIf { !b("r.touch") },
+    "bm".takeIf { bookmarksHere.isNotEmpty() },
+)
+
+/** What a touch on the shortcut [key] does. */
+internal fun UiState.quickToolAction(key: String): String = when {
+    // With the pen in hand the eraser shortcut is the pen bar's eraser: same tool, same options.
+    key == "eraser" && b("r.pen.on") -> "penTool:eraser"
+    catalog != null -> "quick:$key"
+    else -> "zact:$key"
+}
+
 /**
  * The reader's own shortcuts, in the order set on the toolbar settings screen. With the pen in
  * hand its own tools follow on the same bar, so the pen and eraser shortcuts step aside for them.
  */
 @Composable
 internal fun shortcutEntries(state: UiState, penSupported: Boolean, cell: Dp, penSection: Boolean): List<@Composable () -> Unit> {
-    if (!state.b("r.quick")) return emptyList()
-    val live = state.catalog != null
-    val activeBookFixed = state.books.firstOrNull { it.id == state.i("r.book") }?.fixed == true
-    val tools = state.strings("r.qb").filter { key ->
-        when (key) {
-            "pen", "eraser" -> penSupported && !penSection
-            else -> !live || when (key) {
-                "zoomreset" -> activeBookFixed
-                "fminus", "fplus" -> !activeBookFixed
-                "find" -> state.b("r.searchSupported")
-                "tts" -> state.b("r.ttsSupported")
-                "prevch", "nextch" -> state.document.chapters.isNotEmpty()
-                "backpos" -> state.b("r.canReturn")
-                "refresh", "refreshpanel" -> state.b("r.epd")
-                else -> true
-            }
-        }
-    }.mapNotNull { id -> quickTools.firstOrNull { it.key == id } }
-    val selected = setOfNotNull(
-        "pen".takeIf { state.b("r.pen.on") && state.s("r.pen.tool") != "eraser" },
-        "eraser".takeIf { state.b("r.pen.on") && state.s("r.pen.tool") == "eraser" },
-        "gest".takeIf { state.b("r.gest") },
-        "touchx".takeIf { !state.b("r.touch") },
-        "bm".takeIf { state.bookmarksHere.isNotEmpty() },
-    )
-    val penOn = state.b("r.pen.on")
-    return tools.map { t ->
-        // With the pen in hand the eraser shortcut is the pen bar's eraser: same tool, same options.
-        val action = when {
-            t.key == "eraser" && penOn -> "penTool:eraser"
-            live -> "quick:${t.key}"
-            else -> "zact:${t.key}"
-        }
+    val selected = state.quickToolsOn()
+    return state.quickToolsShown(penSupported, penSection).map { t ->
         @Composable {
-            PenBarButton(t.icon, tr(t.label), action, selected = t.key in selected, size = cell)
+            PenBarButton(t.icon, tr(t.label), state.quickToolAction(t.key), selected = t.key in selected, size = cell)
         }
     }
 }

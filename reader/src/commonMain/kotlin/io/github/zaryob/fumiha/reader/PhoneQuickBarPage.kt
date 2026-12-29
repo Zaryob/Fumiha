@@ -96,7 +96,7 @@ internal fun PhoneQuickBarPage(state: UiState, modifier: Modifier) {
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            BarSwitch(stringResource(Res.string.reader_quick_enable), "r.quick", state.b("r.quick"))
+            BarSwitch(stringResource(Res.string.reader_quick_while_reading), "r.quick", state.b("r.quick"))
             Column(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Words(stringResource(Res.string.reader_quick_customize), 14, 18, FontWeight.Bold)
@@ -104,7 +104,7 @@ internal fun PhoneQuickBarPage(state: UiState, modifier: Modifier) {
                 Words(stringResource(Res.string.reader_quick_remove_note), 13, 18, FontWeight.Normal)
             }
             BarChoice(state, tr("Boyut"), "r.qbSize", 214, "80" to "%80", "100" to "%100", "120" to "%120")
-            BarChoice(state, tr("Görünüm stili"), "r.qbStyle", 170, "v" to "Dikey", "h" to "Yatay")
+            BarPlace(phoneQuickAtSide(state.s("r.qbStyle")))
             Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp)) {
                 Words(if (full) stringResource(Res.string.reader_quick_full, QUICK_TOOL_LIMIT) else stringResource(Res.string.reader_quick_add_hint),
                     14, 18, FontWeight.ExtraBold, Accent)
@@ -145,6 +145,21 @@ private fun BarChoice(state: UiState, label: String, path: String, wide: Int, va
     MirroredRow(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.weight(1f)) { Words(label, 16, 18, FontWeight.SemiBold) }
         Segment(options.map { (key, name) -> Choice(name, "set:$path:$key", now == key) }, Modifier.width(wide.dp))
+    }
+}
+
+/** Where the bar is while a book is read: over the foot of the page, or along its side. */
+@Composable
+private fun BarPlace(atSide: Boolean) {
+    MirroredRow(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.weight(1f)) { Words(stringResource(Res.string.reader_quick_place), 16, 18, FontWeight.SemiBold) }
+        Segment(
+            listOf(
+                Choice(stringResource(Res.string.reader_quick_place_foot), "set:r.qbStyle:$PHONE_QUICK_FOOT", !atSide),
+                Choice(stringResource(Res.string.reader_quick_place_side), "set:r.qbStyle:$PHONE_QUICK_SIDE", atSide),
+            ),
+            Modifier.width(150.dp).testTag("reader-quick-place"),
+        )
     }
 }
 

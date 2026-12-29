@@ -340,6 +340,10 @@
     <string name="reader_pdf_reset_do">Sıfırla</string>
     <string name="reader_quick_title">Hızlı çubuk</string>
     <string name="reader_quick_enable">Kalem düğmesi araç çubuğunu açsın</string>
+    <string name="reader_quick_while_reading">Okurken göster</string>
+    <string name="reader_quick_place">Nerede dursun</string>
+    <string name="reader_quick_place_foot">Altta</string>
+    <string name="reader_quick_place_side">Yanda</string>
     <string name="reader_quick_customize">Çubuktaki düğmeler</string>
     <string name="reader_quick_reset">Sıfırla</string>
     <string name="reader_quick_remove_hint">Çıkarmak için dokun · sıralamak için basılı tutup sürükle</string>
