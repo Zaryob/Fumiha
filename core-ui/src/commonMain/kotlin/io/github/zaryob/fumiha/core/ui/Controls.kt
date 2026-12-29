@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.core.ui
 
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -34,13 +35,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -425,8 +430,45 @@ private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: B
     }
 }
 
+/**
+ * What is on or off, as a round switch that fills with the book's colour while it is on: a tablet's
+ * size unless another is given. E-ink has a square one of its own.
+ */
 @Composable
-fun Toggle(path: String, value: Boolean, modifier: Modifier = Modifier) {
+fun RoundSwitch(on: Boolean, width: Dp = 54.dp, height: Dp = 32.dp, knob: Dp = 26.dp, off: Color = switchOffColour()) {
+    if (LocalEInk.current) return EInkSwitch(on)
+    val fill = if (on) Accent else off
+    Canvas(Modifier.size(width = width, height = height)) {
+        drawRoundRect(fill, cornerRadius = CornerRadius(size.height / 2))
+        drawCircle(Color.White, knob.toPx() / 2, Offset(if (on) size.width - size.height / 2 else size.height / 2, size.height / 2))
+    }
+}
+
+/** The grey of a tablet's switch that is off; around a page read at night, the grey that belongs there. */
+private fun switchOffColour(): Color = if (currentLook.dark) InkTertiary else Color(0xFF8C91A0)
+
+/** What a touch on the switch of [path] does while it is [on]. */
+internal fun switchAction(path: String, on: Boolean): String = "set:$path:${!on}"
+
+/**
+ * Turns the setting at [path] on or off: one switch on a tablet, two choices side by side elsewhere.
+ * [label] is the name of the row it stands in, read out with the switch and its state.
+ */
+@Composable
+fun Toggle(path: String, value: Boolean, modifier: Modifier = Modifier, label: String = "") {
+    if (tabletLayout()) {
+        val name = tr(label)
+        Box(
+            modifier.heightIn(min = 48.dp).testTag("switch-$path")
+                .semantics {
+                    toggleableState = ToggleableState(value)
+                    if (name.isNotEmpty()) contentDescription = name
+                }
+                .action(switchAction(path, value), role = Role.Switch),
+            contentAlignment = Alignment.Center,
+        ) { RoundSwitch(value) }
+        return
+    }
     SegmentButtons(
         listOf(
             Choice("Açık", "set:$path:true", selected = value),

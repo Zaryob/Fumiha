@@ -557,7 +557,7 @@ internal fun QuickSettings(state: UiState, modifier: Modifier) {
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Strong("Çubuğu göster", Modifier.width(128.dp))
-                Toggle("r.quick", state.b("r.quick"))
+                Toggle("r.quick", state.b("r.quick"), label = "Çubuğu göster")
                 Spacer(Modifier.weight(1f))
                 T("Varsayılana sıfırla", "qbreset")
             }

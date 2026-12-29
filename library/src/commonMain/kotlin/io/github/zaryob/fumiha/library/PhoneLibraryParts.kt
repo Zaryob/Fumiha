@@ -5,7 +5,6 @@ import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.core.ui.WholeTitle
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +37,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -94,7 +92,7 @@ import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.eInkCell
 import io.github.zaryob.fumiha.core.ui.buttonWeight
 import io.github.zaryob.fumiha.core.ui.buttonGap
-import io.github.zaryob.fumiha.core.ui.EInkSwitch
+import io.github.zaryob.fumiha.core.ui.RoundSwitch
 import io.github.zaryob.fumiha.core.ui.LeadsOn
 import io.github.zaryob.fumiha.core.ui.LocalEInk
 import kotlin.math.ceil
@@ -211,14 +209,7 @@ internal fun PhoneBackHead(title: String, back: String, heavy: Boolean = false, 
 
 /** What is on or off, as a switch that fills with the book's colour while it is on. */
 @Composable
-internal fun PhoneSwitch(on: Boolean) {
-    if (LocalEInk.current) return EInkSwitch(on)
-    val fill = if (on) Accent else InkTertiary
-    Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
-        drawRoundRect(fill, cornerRadius = CornerRadius(size.height / 2))
-        drawCircle(Color.White, 12.dp.toPx(), Offset(if (on) size.width - size.height / 2 else size.height / 2, size.height / 2))
-    }
-}
+internal fun PhoneSwitch(on: Boolean) = RoundSwitch(on, width = 50.dp, height = 30.dp, knob = 24.dp, off = InkTertiary)
 
 /**
  * One row of a phone's list: a picture, its words with a line under them, and at its end what it

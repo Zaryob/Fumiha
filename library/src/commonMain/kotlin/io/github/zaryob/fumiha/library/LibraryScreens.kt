@@ -1015,7 +1015,7 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                 is SettingControl.Buttons -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     control.buttons.forEach { (label, action) -> T(label, action) }
                 }
-                is SettingControl.Switch -> Toggle(control.path, control.on ?: state.b(control.path))
+                is SettingControl.Switch -> Toggle(control.path, control.on ?: state.b(control.path), label = entry.label)
                 is SettingControl.Options -> SettingOptions(
                     control.path,
                     state.s(control.path),
@@ -1037,7 +1037,9 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
     val small = control is SettingControl.Button || control is SettingControl.Switch
     // Many choices in a row need the row's whole width to be read, on a wide screen too.
     val crowded = (control is SettingControl.Options && control.values.size > 4) || control is SettingControl.Choices
-    if (small && LocalDensity.current.fontScale <= 1.3f) MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // A tablet's switch is as wide with large type as with small, and stays beside its name.
+    val switched = control is SettingControl.Switch && tabletLayout()
+    if (switched || small && LocalDensity.current.fontScale <= 1.3f) MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         label(Modifier.weight(1f))
         input(Modifier)
     } else if (stackControls || crowded) Column(row, verticalArrangement = Arrangement.spacedBy(6.dp)) {

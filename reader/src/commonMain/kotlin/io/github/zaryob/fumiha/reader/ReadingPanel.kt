@@ -646,7 +646,7 @@ private fun hasFrontLight(state: UiState) = state.i("r.light.cold.max") > 0 || s
 @Composable
 private fun DisplayPanel(state: UiState) {
     Option(stringResource(Res.string.reader_night_mode), Modifier.fillMaxWidth()) {
-        Toggle("r.night", state.isNightMode())
+        Toggle("r.night", state.isNightMode(), label = stringResource(Res.string.reader_night_mode))
     }
     DisplayControls(state)
 }
@@ -2056,8 +2056,8 @@ private fun LookFlow(state: UiState): Boolean {
                 Option("Hizalama", Modifier.weight(1f)) { StateSegment(state, "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana") }
             }
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Option("Heceleme", Modifier.weight(1f)) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
-                Option("Paragraf girintisi", Modifier.weight(1f)) { Toggle("r.a.indent", state.b("r.a.indent")) }
+                Option("Heceleme", Modifier.weight(1f)) { Toggle("r.a.hyph", state.b("r.a.hyph"), label = "Heceleme") }
+                Option("Paragraf girintisi", Modifier.weight(1f)) { Toggle("r.a.indent", state.b("r.a.indent"), label = "Paragraf girintisi") }
             }
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Option("Sütun", Modifier.weight(1f)) { StateSegment(state, "r.a.cols", "1" to "Tek", "2" to "Çift") }
@@ -2065,7 +2065,7 @@ private fun LookFlow(state: UiState): Boolean {
             }
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Option("Metin yönü", Modifier.weight(1f)) { StateSegment(state, "r.a.dir", "ltr" to "Soldan", "rtl" to "Sağdan") }
-                Option("Yayıncı stilini yok say", Modifier.weight(1f)) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
+                Option("Yayıncı stilini yok say", Modifier.weight(1f)) { Toggle("r.a.nopub", state.b("r.a.nopub"), label = "Yayıncı stilini yok say") }
             }
         }
         ReaderControl(state, "r.a.para", "Paragraf aralığı", 0.0, 24.0, 2.0, "dp")
@@ -2119,11 +2119,11 @@ internal fun LiveTextLayoutControls(state: UiState, weight: Boolean = true) {
     }
     if (state.b("r.flowChoice")) {
         LabeledSegment(state, "Metin yönü", "r.flow", "auto" to "Otomatik", "vertical" to "Dikey", "horizontal" to "Yatay")
-        Option("Furigana'yı gizle", Modifier.fillMaxWidth()) { Toggle("r.a.noruby", state.b("r.a.noruby")) }
+        Option("Furigana'yı gizle", Modifier.fillMaxWidth()) { Toggle("r.a.noruby", state.b("r.a.noruby"), label = "Furigana'yı gizle") }
     }
-    Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
-    Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }
-    Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
+    Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph"), label = "Heceleme") }
+    Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent"), label = "Paragraf girintisi") }
+    Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub"), label = "Yayıncı stilini yok say") }
     // A Japanese text file is read as a book, whose letters were told apart without the reader's help.
     if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT" && !state.b("r.epub")) {
         LabeledSegment(state, "Karakter kodlaması", "r.a.enc",
@@ -2335,7 +2335,7 @@ private fun LookFixed(state: UiState, isPdf: Boolean = true): Boolean {
             ReaderControl(state, "r.f.marginTop", stringResource(Res.string.reader_margin_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
             ReaderControl(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
             LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
-            Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
+            Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph"), label = "Heceleme") }
             FixedPageTone(state)
             MenuListRow(label = stringResource(Res.string.reader_layout_options), action = "panel:layout", lastRow = true)
             return true
@@ -2519,7 +2519,7 @@ private fun MorePanel(state: UiState) {
             if (state.color) {
                 ReaderControl(state, "r.scr.sat", "Doygunluk", 0.0, 100.0, 5.0)
                 ReaderControl(state, "r.scr.bright", "Renk parlaklığı", 0.0, 100.0, 5.0)
-                Option("Resim sadeleştirme", Modifier.fillMaxWidth()) { Toggle("r.scr.simplify", state.b("r.scr.simplify")) }
+                Option("Resim sadeleştirme", Modifier.fillMaxWidth()) { Toggle("r.scr.simplify", state.b("r.scr.simplify"), label = "Resim sadeleştirme") }
             } else {
                 Caption(tr("Doygunluk, renk parlaklığı ve resim sadeleştirme yalnız renkli e-ink ekranda görünür."))
             }

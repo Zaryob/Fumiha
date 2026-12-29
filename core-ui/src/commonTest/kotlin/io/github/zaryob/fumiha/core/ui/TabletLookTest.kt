@@ -42,4 +42,10 @@ class TabletLookTest {
         }
         assertEquals(ink, signColour(ClothSaffron, Color.White, ink, colours = true))
     }
+
+    @Test
+    fun aTouchOnASwitchTurnsItsSettingTheOtherWay() {
+        assertEquals("set:r.a.hyph:false", switchAction("r.a.hyph", on = true))
+        assertEquals("set:r.a.hyph:true", switchAction("r.a.hyph", on = false))
+    }
 }

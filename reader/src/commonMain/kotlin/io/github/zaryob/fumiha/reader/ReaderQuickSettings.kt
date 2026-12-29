@@ -81,7 +81,9 @@ internal fun FloatingToolbarSettings(state: UiState, modifier: Modifier) {
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SettingRow(stringResource(Res.string.reader_quick_enable)) { Toggle("r.quick", state.b("r.quick")) }
+            SettingRow(stringResource(Res.string.reader_quick_enable)) {
+                Toggle("r.quick", state.b("r.quick"), label = stringResource(Res.string.reader_quick_enable))
+            }
             LabeledSegment(state, "Boyut", "r.qbSize", "80" to "%80", "100" to "%100", "120" to "%120")
             LabeledSegment(state, "Görünüm stili", "r.qbStyle", "v" to "Dikey", "h" to "Yatay")
             MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
