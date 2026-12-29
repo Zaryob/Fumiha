@@ -782,6 +782,14 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: received.file), body)
     }
 
+    func testSpokenSentenceIsRuledUnderItsLine() {
+        let rule = ReaderPageHostView.spokenRule(under: CGRect(x: 40, y: 100, width: 200, height: 15))
+        XCTAssertEqual(rule, CGRect(x: 40, y: 115, width: 200, height: 1.5))
+        // Never thicker than two points, never thinner than one.
+        XCTAssertEqual(ReaderPageHostView.spokenRule(under: CGRect(x: 0, y: 0, width: 10, height: 60)).height, 2)
+        XCTAssertEqual(ReaderPageHostView.spokenRule(under: CGRect(x: 0, y: 0, width: 10, height: 6)).height, 1)
+    }
+
     func testSmallPdfTypeIsToldByThePageFittedToTheScreen() {
         func page(lineHeight: Float) -> IosPdfTextLayoutSnapshot {
             IosPdfTextLayoutSnapshot(pageWidth: 600, pageHeight: 800, lines: (0..<12).map { row in

@@ -627,6 +627,8 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     private var speechShown: PDFTextTarget?
     private var speechBefore: PDFTextTarget?
     private var speechFlowed = false
+    /// The words lit are the sentence being read aloud, which is underlined; words a search led to keep their ground.
+    private var speechSpoken = false
     private var speechAt = 1.0
     private var flowing: SweepClock?
     private let touchWatch = PageTouchWatch()
@@ -695,7 +697,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
         selectionLayer.fillColor = UIColor.systemBlue.withAlphaComponent(0.28).cgColor
-        speechLayer.fillColor = UIColor.systemYellow.withAlphaComponent(0.38).cgColor
+        speechLayer.fillColor = Self.foundGround
         litLayer.fillColor = UIColor.gray.withAlphaComponent(0.5).cgColor
         scrollView.addSubview(imageView)
 
@@ -1067,8 +1069,9 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
 
     /// The line under [speech]. With [flows], as while a book is read aloud, it passes over from the
     /// sentence before; asked for again for the same sentence, it goes on as it is.
-    private func showSpeech(_ speech: PDFTextTarget?, flows: Bool) {
+    private func showSpeech(_ speech: PDFTextTarget?, flows: Bool, spoken: Bool) {
         let same = speech?.page == speechShown?.page && speech?.text == speechShown?.text && speech?.bounds == speechShown?.bounds
+        speechSpoken = spoken
         if !same {
             flowing?.finish()
             let before = speechFlowed ? speechShown : nil
@@ -1094,13 +1097,26 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     }
 
     private func drawSpeech() {
+        // The sentence read aloud is underlined in the page's ink, as in a flowing book; a place found keeps its ground.
+        var white: CGFloat = 1
+        backgroundColor?.getWhite(&white, alpha: nil)
+        speechLayer.fillColor = speechSpoken ? (white < 0.5 ? UIColor.white : UIColor.black).cgColor : Self.foundGround
+        func drawn(_ lines: [CGRect]) -> [CGRect] { speechSpoken ? lines.map(Self.spokenRule) : lines }
         let now = speechShown.map(project) ?? []
-        guard speechAt < 1, !now.isEmpty else { return update(speechLayer, now) }
+        guard speechAt < 1, !now.isEmpty else { return update(speechLayer, drawn(now)) }
         let before = speechBefore.map(project) ?? []
         let shares = FumihaIosRootKt.spokenLineShares(at: speechAt, both: !before.isEmpty, ahead: SweepClock.comesAfter(before, now: now))
             .map(\.doubleValue)
-        update(speechLayer, SweepClock.pieces(of: before, from: shares[0], to: shares[1])
-            + SweepClock.pieces(of: now, from: shares[2], to: shares[3]))
+        update(speechLayer, drawn(SweepClock.pieces(of: before, from: shares[0], to: shares[1])
+            + SweepClock.pieces(of: now, from: shares[2], to: shares[3])))
+    }
+
+    /// The ground under words a search has led to.
+    private static let foundGround = UIColor.systemYellow.withAlphaComponent(0.38).cgColor
+
+    /// The rule under a line of words read aloud: just under the letters' tails, and no thicker than small print can bear.
+    nonisolated static func spokenRule(under line: CGRect) -> CGRect {
+        CGRect(x: line.minX, y: line.maxY, width: line.width, height: min(2, max(1, line.height * 0.1)))
     }
 
     /// The page the system's PDF view shows, drawn anew where it lies in [area] of this view.
@@ -1125,14 +1141,14 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         }.cgImage
     }
 
-    func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?, flows: Bool = false) {
+    func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?, flows: Bool = false, spoken: Bool = false) {
         let custom = !scrollView.isHidden
         let surface = highlightSurface
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let rects = selection.map(project) ?? []
         update(selectionLayer, custom || pdfView.currentSelection == nil ? rects : [])
-        showSpeech(speech, flows: flows)
+        showSpeech(speech, flows: flows, spoken: spoken)
         if let first = rects.first, let last = rects.last {
             onSelectionEdges?(surface.convert(first, to: self), surface.convert(last, to: self))
         } else {

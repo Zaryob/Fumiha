@@ -624,7 +624,7 @@ struct FlowTypographyStyle: Equatable {
         ::highlight(fumiha-strike) { text-decoration: line-through; }
         ::highlight(fumiha-wavy) { text-decoration: underline wavy; }
         ::highlight(fumiha-focus) { text-decoration: underline 2px; text-underline-offset: 0.2em; }
-        ::highlight(fumiha-speech) { background-color: #FFD60A66; }
+        ::highlight(fumiha-speech) { text-decoration: underline 3px; text-underline-offset: 0.22em; }
         """
     }
 }
