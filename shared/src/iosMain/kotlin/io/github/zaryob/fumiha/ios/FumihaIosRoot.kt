@@ -1466,7 +1466,11 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         val reach = READER_INK_WIDTH * (1f - left / width)
         val held = left > 0f && state.ink().any { stroke -> parseStrokePoints(stroke.pts).any { (x, _) -> x > reach } }
         val paper = InkProjection(left, 0f, width, height).takeIf { left > 0f && !held }
-        if (state.value("r.inkProjection") != paper) state = state.update("r.inkProjection" to paper)
+        // A page moved so is one page to the bookmark's ribbon, which hangs at the screen's corner.
+        val lone = paper != null
+        if (state.value("r.inkProjection") != paper || state.b("r.pos.lone") != lone) {
+            state = state.update("r.inkProjection" to paper, "r.pos.lone" to lone)
+        }
         return !held
     }
 
@@ -2492,7 +2496,7 @@ fun openBookInState(
             "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
             "r.ink" to null, "r.inkJoined" to null, IosEpubInk.ELSEWHERE to null, CARRIED_INK_PATH to null, CARRIED_INK_SHEET_SHOWN to null, "r.splitInk" to null, "r.inkHistory" to null,
             "r.undoInk" to null, "r.redoInk" to null, "r.undoSplitInk" to null, "r.redoSplitInk" to null,
-            "r.split" to null, "r.pen.on" to false, "r.inkPage" to 0, "r.inkSheet" to 0, "r.inkProjection" to null,
+            "r.split" to null, "r.pen.on" to false, "r.inkPage" to 0, "r.inkSheet" to 0, "r.inkProjection" to null, "r.pos.lone" to false,
             "r.loading" to false,
             "r.err" to false,
             "r.menu" to false,
