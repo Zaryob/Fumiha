@@ -56,7 +56,9 @@ import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.UiState
-import io.github.zaryob.fumiha.state.boundingBoxOfPoints
+import io.github.zaryob.fumiha.state.LASSO_PATH
+import io.github.zaryob.fumiha.state.lassoAction
+import io.github.zaryob.fumiha.state.lassoLoop
 import io.github.zaryob.fumiha.state.buildShapeStrokePoints
 import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
 import io.github.zaryob.fumiha.state.carriedInk
@@ -152,6 +154,12 @@ internal actual fun InkLayer(
         saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
     }
     val density = LocalDensity.current
+    val phone = phoneReader()
+    // The loop drawn with the lasso stays in view while the pen bar asks what to do with it. On a
+    // turned page, or with another tool in hand, it is over.
+    val lasso = remember(state.value(LASSO_PATH), page, tool, book, state.b("r.pen.on")) { state.lassoLoop() }
+    val lassoOver = bookPen && state.value(LASSO_PATH) != null && lasso.isEmpty()
+    LaunchedEffect(lassoOver) { if (lassoOver) dispatch("lassoDrop") }
     val textMeasurer = rememberTextMeasurer()
     val gesture = remember(book, page, enabled, tool, state.penShape(), projection) { IosPenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -353,13 +361,8 @@ internal actual fun InkLayer(
                         val editIdx = findTextBoxIndexAt(own, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
                     } else if (gesture.lasso && gesture.points.distinct().size > 3) {
-                        val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })
-                        if (box != null) {
-                            dispatch("lassoRect:${box[0].roundToInt()}:${box[1].roundToInt()}:${box[2].roundToInt()}:${box[3].roundToInt()}")
-                        } else {
-                            dispatch("lassoNote")
-                        }
-                    } else if (gesture.points.isNotEmpty()) {
+                        dispatch(state.lassoAction(gesture.points.map { it.x to it.y }, phone) ?: "lassoNote")
+                    } else if (gesture.points.isNotEmpty() && !gesture.lasso) {
                         val segments = if ((tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
                         } else {
@@ -404,7 +407,9 @@ internal actual fun InkLayer(
         if (entry.points.isEmpty()) return
         val rawColor = strokeInkShown(entry.kind, entry.color, colorScreen, nightMode, highlightsInGrey)
         val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
-        val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
+        // On a phone the lasso's line has the colour of ink, which is light on a night page.
+        val lassoInk = if (phone) strokeInkShown("pen", "#1E1D1B", colorScreen, nightMode, highlightsInGrey) else InkSecondary
+        val color = if (isLassoPreview) lassoInk else rawColor.copy(alpha = baseOpacity)
         val multiplyStroke = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color) && inkMultipliesOntoPage(entry.kind)
         val multiplyOnPage = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color)
         val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
@@ -499,18 +504,26 @@ internal actual fun InkLayer(
                 shown.forEach { drawEntry(it, isLassoPreview = false) }
                 if (gesture.points.isNotEmpty() && !gesture.erasing) {
                     val previewStroke = StrokeData(
-                        width = gesture.activeWidth,
+                        width = if (gesture.lasso && phone) PHONE_LASSO_WIDTH else gesture.activeWidth,
                         color = gesture.activeColor,
                         points = gesture.points + gesture.predicted,
                         kind = tool,
                         dash = if (tool == "shapes") state.penDash() else "",
                     )
                     drawEntry(previewStroke, isLassoPreview = gesture.lasso)
+                } else if (lasso.isNotEmpty()) {
+                    val loop = (lasso + lasso.first()).map { (x, y) -> InkSample(x, y) }
+                    drawEntry(StrokeData(PHONE_LASSO_WIDTH, "", loop, "lasso"), isLassoPreview = true)
                 }
             }
         }
     }
 }
+
+/** The width of the dashed line a phone draws round what the lasso holds, in points. */
+private const val PHONE_LASSO_WIDTH = 2f
+
+internal actual val pageTextHangs: Boolean = true
 
 @Composable
 internal actual fun LiveNoteInkSurface(

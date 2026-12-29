@@ -45,15 +45,15 @@ internal fun UiState.lassoPage(): String = inkPath(i("r.book"), inkSheet())
 fun UiState.lassoNoteAction(): String =
     boundingBoxOfPoints(lassoLoop())?.let { box -> "lassoRect:${box.joinToString(":") { it.roundToInt().toString() }}" } ?: "lassoNote"
 
-/** The strokes the kept loop holds, named as the eraser names them. */
-fun UiState.lassoCaught(): ErasedInk {
+/** The strokes the kept loop holds, named as the eraser names them; [textHangs] as in [inkStrokesInLoop]. */
+fun UiState.lassoCaught(textHangs: Boolean = false): ErasedInk {
     val loop = lassoLoop()
     val own = list(inkPath(i("r.book"), inkSheet()))
     val carried = if (carriedInk().isEmpty()) emptyList() else list(CARRIED_INK_PATH)
     if (loop.isEmpty()) return ErasedInk(emptyList(), emptyList())
     // Kept one for one with the lists, so a place here is a place there.
     val strokes = (carried + own).map { (it as? Map<*, *>)?.let(::parseDemoStroke) ?: DemoStroke(0f, "", "") }
-    return erasedInk(inkStrokesInLoop(strokes, loop).sorted(), carried, own, own)
+    return erasedInk(inkStrokesInLoop(strokes, loop, textHangs).sorted(), carried, own, own)
 }
 
 /** What takes the strokes of [caught] off the page: what the eraser itself sends, so its undo brings them back. */

@@ -155,6 +155,9 @@ internal expect fun InkLayer(
     bookPen: Boolean = state.b("r.pen.on"),
 )
 
+/** Whether text typed on a book's page is drawn below the point it was put at, and not standing on it. */
+internal expect val pageTextHangs: Boolean
+
 @Composable
 internal expect fun LiveNoteInkSurface(
     tool: String,

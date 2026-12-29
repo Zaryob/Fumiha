@@ -1341,6 +1341,92 @@ final class FumihaTests: XCTestCase {
         XCTAssertTrue(try store.database().readerAttachments(bookId: book.id, kind: "ink").isEmpty)
     }
 
+    /// The page of an open PDF with a stroke inside the loop of [keepLasso] and one outside it.
+    @MainActor
+    private func openPageToLasso(named name: String) async throws -> (FumihaIosBridge, Int32, () throws -> [String]) {
+        let book = try await store.importPDF(from: makeSamplePDF(named: name, pageCount: 2, title: nil, author: nil))
+        let bridge = FumihaIosBridge(store: store)
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        controller.dispatch(action: "open:\(id)")
+        controller.dispatch(action: "penTool:pen")
+        controller.dispatch(action: "ink:3:#1E1D1B:120,150 280,150:pen:4.0:")
+        controller.dispatch(action: "ink:3:#1E1D1B:120,600 280,600:pen:4.0:")
+        controller.dispatch(action: "penTool:lasso")
+        let store = self.store!
+        return (bridge, id, {
+            // What the store holds, not what the page shows.
+            let kept = try store.database().readerAttachments(bookId: book.id, kind: "ink")
+            return kept.values.flatMap { $0.components(separatedBy: "\"pts\"").dropFirst() }.map { String($0.prefix(24)) }
+        })
+    }
+
+    @MainActor
+    private func keepLasso(_ controller: FumihaIosController) {
+        controller.dispatch(action: "lassoKeep:100,100 300,100 300,200 100,200")
+    }
+
+    @MainActor
+    func testACopyOfWhatALassoHoldsIsSavedOnce() async throws {
+        let (bridge, id, saved) = try await openPageToLasso(named: "kopya.pdf")
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        keepLasso(controller)
+        XCTAssertEqual(controller.currentState().lassoLoop().count, 4)
+        let copy = try XCTUnwrap(InkLassoKt.lassoCopyAction(caught: controller.currentState().lassoCaught(textHangs: true)))
+        controller.dispatch(action: copy)
+        controller.dispatch(action: "lassoDrop")
+        XCTAssertNil(controller.currentState().value(path: "r.lasso"))
+        XCTAssertEqual(controller.currentState().ink(split: false).count, 3)
+        XCTAssertEqual(try saved().count, 3, "the two strokes and one copy are in the store")
+
+        // The page is turned and the book opened again: neither writes it once more.
+        controller.dispatch(action: "turn:1")
+        controller.dispatch(action: "turn:-1")
+        controller.dispatch(action: "open:\(id)")
+        XCTAssertEqual(controller.currentState().ink(split: false).map(\.pts).prefix(2), ["120,150 280,150", "120,600 280,600"])
+        XCTAssertEqual(controller.currentState().ink(split: false).count, 3)
+        XCTAssertEqual(try saved().count, 3)
+    }
+
+    @MainActor
+    func testADeleteOfWhatALassoHoldsIsUndoneWithEveryStroke() async throws {
+        let (bridge, _, saved) = try await openPageToLasso(named: "geri.pdf")
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        let before = controller.currentState().ink(split: false).map(\.pts)
+        keepLasso(controller)
+        for action in InkLassoKt.lassoEraseActions(caught: controller.currentState().lassoCaught(textHangs: true)) {
+            controller.dispatch(action: action)
+        }
+        controller.dispatch(action: "lassoDrop")
+        XCTAssertEqual(controller.currentState().ink(split: false).map(\.pts), ["120,600 280,600"])
+        XCTAssertEqual(try saved().count, 1)
+        controller.dispatch(action: "undo:page")
+        XCTAssertEqual(Set(controller.currentState().ink(split: false).map(\.pts)), Set(before))
+        XCTAssertEqual(controller.currentState().ink(split: false).count, 2)
+        XCTAssertEqual(try saved().count, 2)
+    }
+
+    @MainActor
+    func testALassoLetGoTouchesNoStroke() async throws {
+        let (bridge, _, saved) = try await openPageToLasso(named: "birak.pdf")
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        let before = controller.currentState().ink(split: false).map(\.pts)
+        for leave in [["lassoCancel"], ["turn:1", "turn:-1"], ["lassoNote", "liveClose"], ["lassoRect:100:100:300:200", "liveClose"]] {
+            controller.dispatch(action: "penTool:lasso")
+            keepLasso(controller)
+            leave.forEach { controller.dispatch(action: $0) }
+            if leave.count == 1 || leave[0].hasPrefix("lasso") {
+                XCTAssertNil(controller.currentState().value(path: "r.lasso"), "\(leave)")
+            }
+            XCTAssertEqual(controller.currentState().ink(split: false).map(\.pts), before, "\(leave)")
+            XCTAssertEqual(try saved().count, 2, "\(leave)")
+        }
+    }
+
     @MainActor
     func testSharedReaderProjectsInkOnTheDisplayedPage() async throws {
         let url = try makeSamplePDF(named: "layout.pdf", pageCount: 2, title: "Fumiha", author: nil)

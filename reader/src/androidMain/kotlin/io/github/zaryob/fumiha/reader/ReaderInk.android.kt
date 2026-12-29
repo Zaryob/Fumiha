@@ -809,6 +809,8 @@ fun DrawScope.drawNotebookInk(
         isPreview = false, isLassoPreview = false, nightMode = dark, mono = mono)
 }
 
+internal actual val pageTextHangs: Boolean = false
+
 @Composable
 internal actual fun LiveNoteInkSurface(
     tool: String,

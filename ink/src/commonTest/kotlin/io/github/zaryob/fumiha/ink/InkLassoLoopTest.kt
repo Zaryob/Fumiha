@@ -31,6 +31,14 @@ class InkLassoLoopTest {
     }
 
     @Test
+    fun textThatHangsBelowItsPointIsToldThere() {
+        // On the loop's upper edge it hangs into the loop, and on its lower edge out of it.
+        val strokes = listOf(line("120,98", "textbox", "Mara"), line("120,199", "textbox", "Mara"))
+        assertEquals(setOf(0), inkStrokesInLoop(strokes, loop, textHangs = true))
+        assertEquals(setOf(1), inkStrokesInLoop(strokes, loop))
+    }
+
+    @Test
     fun noLoopHoldsNothing() {
         assertEquals(emptySet(), inkStrokesInLoop(listOf(line("120,150 280,150")), emptyList()))
     }

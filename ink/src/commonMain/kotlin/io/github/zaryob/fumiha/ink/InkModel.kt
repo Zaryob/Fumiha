@@ -504,9 +504,10 @@ fun pointInLoop(x: Float, y: Float, loop: List<Pair<Float, Float>>): Boolean {
 
 /**
  * The places in [strokes] of those a drawn [loop] holds: a stroke is in it when at least half of its
- * line is, so one the loop only cuts across stays out. Typed text is told by the middle of its line.
+ * line is, so one the loop only cuts across stays out. Typed text is told by the middle of its line:
+ * it stands on its point, or hangs below it where the page is drawn so ([textHangs]).
  */
-fun inkStrokesInLoop(strokes: List<DemoStroke>, loop: List<Pair<Float, Float>>): Set<Int> {
+fun inkStrokesInLoop(strokes: List<DemoStroke>, loop: List<Pair<Float, Float>>, textHangs: Boolean = false): Set<Int> {
     val box = boundingBoxOfPoints(loop)?.takeIf { loop.size > 2 } ?: return emptySet()
     fun held(x: Float, y: Float) = x in box[0]..box[2] && y in box[1]..box[3] && insideEraserLoop(x, y, loop)
     return strokes.indices.filterTo(mutableSetOf()) { index ->
@@ -515,9 +516,10 @@ fun inkStrokesInLoop(strokes: List<DemoStroke>, loop: List<Pair<Float, Float>>):
         val first = points.firstOrNull() ?: return@filterTo false
         if (stroke.kind == "textbox") {
             val lines = stroke.text.lines()
-            // The text stands on its point, its letters about half as wide as they are high.
+            // Its letters are about half as wide as they are high.
             val size = stroke.w * 1.9f
-            return@filterTo held(first.first + lines.maxOf { it.length } * size * 0.25f, first.second + size * ((lines.size - 1) * 0.64f - 0.35f))
+            val middle = if (textHangs) lines.size * 0.6f else (lines.size - 1) * 0.64f - 0.35f
+            return@filterTo held(first.first + lines.maxOf { it.length } * size * 0.25f, first.second + size * middle)
         }
         if (points.size == 1) return@filterTo held(first.first, first.second)
         val bounds = boundingBoxOfPoints(points) ?: return@filterTo false

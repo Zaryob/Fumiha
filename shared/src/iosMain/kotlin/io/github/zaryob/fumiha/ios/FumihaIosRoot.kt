@@ -2384,10 +2384,10 @@ private suspend fun sampleBookPath(language: String): String? = withContext(Disp
 }
 
 /** What the pen does to a page: after one of these, undoing belongs to the page it was done on. */
-private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "eraseInkCarried", "clearink")
+private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "eraseInkCarried", "inkCopy", "clearink")
 
 /** What puts new strokes on a page. */
-private val INK_WRITTEN = setOf("ink", "inkFill", "inkTextCommit")
+private val INK_WRITTEN = setOf("ink", "inkFill", "inkTextCommit", "inkCopy")
 
 internal data class PdfHandles(val start: Offset, val firstHeight: Float, val end: Offset, val lastHeight: Float)
 

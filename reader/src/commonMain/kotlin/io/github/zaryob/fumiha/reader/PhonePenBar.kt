@@ -298,7 +298,7 @@ private fun PhoneLassoRow(state: UiState, modifier: Modifier) {
     val drawn = state.lassoLoop().isNotEmpty()
     // The strokes are looked up again when touched: the page may have been written on or erased since.
     val holdsInk = remember(state.value(LASSO_PATH), state.list(inkPath(state.i("r.book"), state.inkSheet())), state.list(CARRIED_INK_PATH)) {
-        lassoCopyAction(state.lassoCaught()) != null
+        lassoCopyAction(state.lassoCaught(pageTextHangs)) != null
     }
     Row(modifier) {
         val cell = Modifier.weight(1f)
@@ -307,12 +307,12 @@ private fun PhoneLassoRow(state: UiState, modifier: Modifier) {
             PhoneToolCell("notes", stringResource(Res.string.reader_sel_to_notebook), cell.testTag("phone-lasso-note"), action = state.lassoNoteAction())
             PhoneToolCell("copy", stringResource(Res.string.tools_copy_selection), cell.testTag("phone-lasso-copy"), enabled = holdsInk) {
                 penLink?.wrote(PEN_ON_BOOK)
-                lassoCopyAction(state.lassoCaught())?.let(dispatch)
+                lassoCopyAction(state.lassoCaught(pageTextHangs))?.let(dispatch)
                 dispatch("lassoDrop")
             }
             PhoneToolCell("trash", stringResource(Res.string.scrap_delete), cell.testTag("phone-lasso-delete"), enabled = holdsInk) {
                 penLink?.wrote(PEN_ON_BOOK)
-                lassoEraseActions(state.lassoCaught()).forEach(dispatch)
+                lassoEraseActions(state.lassoCaught(pageTextHangs)).forEach(dispatch)
                 dispatch("lassoDrop")
             }
         }

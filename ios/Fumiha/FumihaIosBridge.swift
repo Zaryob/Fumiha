@@ -2801,7 +2801,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
-             "eraseInkBatch", "eraseInkCarried", "eraseInkAt", "undo", "redo", "clearink":
+             "eraseInkBatch", "eraseInkCarried", "eraseInkAt", "inkCopy", "undo", "redo", "clearink":
             if let book = bookById[activeBookUiId] {
                 // A screen that shows two sheets together saves each one that the action changed.
                 for slot in controller.editInk(action: action) {
@@ -7868,7 +7868,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
-    private func handleLassoAndLiveAction(command: String, payload: String, state: UiState) -> Bool {
+    private func handleLassoAndLiveAction(command: String, payload: String, state current: UiState) -> Bool {
+        var state = current
+        if command != "liveOpen" {
+            // The loop has been told what it is for; the note takes it from here.
+            state = FumihaIosRootKt.updateFieldsInState(state: state, updates: [InkLassoKt.LASSO_PATH: NSNull()])
+            controller.replaceState(next: state)
+        }
         let page = max(1, Int(state.i(path: "r.page", default: 1)))
         if command == "lassoRect" {
             let coords = payload.split(separator: ":").compactMap { Double($0) }
