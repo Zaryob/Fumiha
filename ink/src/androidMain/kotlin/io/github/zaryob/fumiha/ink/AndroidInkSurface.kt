@@ -50,6 +50,8 @@ fun AndroidInkSurface(
     fingerOnly: Boolean = false,
     /** Only a stylus writes, and a finger's touch goes to whatever lies under this surface. */
     passFingers: Boolean = false,
+    /** The paper is dark, and the line the eraser leaves while it moves is a light one. */
+    dark: Boolean = false,
     onFingerTap: ((Offset) -> Unit)? = null,
     onStart: () -> Unit = {},
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
@@ -60,11 +62,11 @@ fun AndroidInkSurface(
     val tap by rememberUpdatedState(onFingerTap)
     val repaint = LocalInkPreviewFrame.current
     val engine = LocalNativeStrokeRenderer.current
-    key(tool, color, widthPx, projection, penOnly, repaint) {
+    key(tool, color, widthPx, projection, penOnly, dark, repaint) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
-                InkView(context, tool, color.toArgb(), widthPx, projection, penOnly, repaint,
+                InkView(context, tool, color.toArgb(), widthPx, projection, penOnly, dark, repaint,
                     onStart = { start() }, onStroke = { samples, erasing -> commit(samples, erasing) })
             },
             update = {
@@ -86,6 +88,7 @@ private class InkView(
     private val widthPx: Float,
     private val projection: InkProjection?,
     private val penOnly: Boolean,
+    dark: Boolean,
     private val repaint: InkPreviewFrame?,
     private val onStart: () -> Unit,
     private val onStroke: (List<InkSample>, Boolean) -> Unit,
@@ -103,7 +106,7 @@ private class InkView(
         if (pressurePen) StockBrushes.pressurePen() else StockBrushes.marker(), color, widthPx, 0.1f,
     )
     private val eraser = Brush.createWithColorIntArgb(
-        StockBrushes.marker(), 0x801E1D1B.toInt(), 2f * resources.displayMetrics.density, 0.1f,
+        StockBrushes.marker(), (if (dark) 0x80F2EFE9 else 0x801E1D1B).toInt(), 2f * resources.displayMetrics.density, 0.1f,
     )
     private val renderer = CanvasStrokeRenderer.create()
     private val identity = Matrix()

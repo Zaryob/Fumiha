@@ -510,7 +510,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                 }
             }
             if (active && livePad?.nativePen != true) androidx.compose.runtime.key(prefix) {
-                LiveNoteInkSurface(penTool, notebookLiveInk(penTool, penInkHex, state.color, dark, highlightsInGrey), penWidth) { samples, erasing ->
+                LiveNoteInkSurface(penTool, notebookLiveInk(penTool, penInkHex, state.color, dark, highlightsInGrey), penWidth, dark) { samples, erasing ->
                     val pts = encodeInkSamples(samples)
                     if (erasing) {
                         val mode = state.eraseModeFor(penTool)

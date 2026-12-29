@@ -1416,7 +1416,7 @@ internal fun ScrapSheet(
                             book.penTouches++
                         },
                     ) else NotebookInkSurface(
-                        tool, notebookLiveInk(tool, color, state.color, look.dark, highlightsInGrey), width,
+                        tool, notebookLiveInk(tool, color, state.color, look.dark, highlightsInGrey), width, look.dark,
                         fingerOnly = book.nativePen,
                         passFingers = !fingerWrites && !book.penBarOpen,
                         onStart = {

@@ -517,9 +517,10 @@ internal actual fun LiveNoteInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    dark: Boolean,
     onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
-    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, passFingers = false, onStart = {}, onCommit = onCommit)
+    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, dark = dark, passFingers = false, onStart = {}, onCommit = onCommit)
 }
 
 @Composable
@@ -527,12 +528,13 @@ internal actual fun NotebookInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    dark: Boolean,
     fingerOnly: Boolean,
     passFingers: Boolean,
     onStart: () -> Unit,
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
-    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, passFingers = passFingers, onStart = onStart, onCommit = onStroke)
+    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, dark = dark, passFingers = passFingers, onStart = onStart, onCommit = onStroke)
 }
 
 /**
@@ -576,6 +578,7 @@ private fun IosSimpleInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    dark: Boolean,
     passFingers: Boolean,
     onStart: () -> Unit,
     onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
@@ -694,7 +697,7 @@ private fun IosSimpleInkSurface(
                 }
                 drawPath(
                     path,
-                    Color(0x801E1D1B),
+                    if (dark) Color(0x80F2EFE9) else Color(0x801E1D1B),
                     style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }

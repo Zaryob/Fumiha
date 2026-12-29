@@ -814,9 +814,10 @@ internal actual fun LiveNoteInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    dark: Boolean,
     onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
-    AndroidInkSurface(tool = tool, color = color, widthDp = widthDp, onStroke = onCommit)
+    AndroidInkSurface(tool = tool, color = color, widthDp = widthDp, dark = dark, onStroke = onCommit)
 }
 
 @Composable
@@ -824,12 +825,13 @@ internal actual fun NotebookInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    dark: Boolean,
     fingerOnly: Boolean,
     passFingers: Boolean,
     onStart: () -> Unit,
     onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 ) {
-    AndroidInkSurface(tool = tool, color = color, widthDp = widthDp,
+    AndroidInkSurface(tool = tool, color = color, widthDp = widthDp, dark = dark,
         penOnly = LocalPenOnlyDrawing.current && !LocalFingerBesidePen.current, fingerOnly = fingerOnly, passFingers = passFingers,
         onStart = onStart, onStroke = onStroke)
 }

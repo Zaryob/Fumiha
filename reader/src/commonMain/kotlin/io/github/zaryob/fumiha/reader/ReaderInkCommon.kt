@@ -160,6 +160,8 @@ internal expect fun LiveNoteInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    /** The pad is dark, and the line the eraser leaves while it moves is a light one. */
+    dark: Boolean,
     onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
 )
 
@@ -168,6 +170,8 @@ internal expect fun NotebookInkSurface(
     tool: String,
     color: Color,
     widthDp: Float,
+    /** The sheet is dark, and the line the eraser leaves while it moves is a light one. */
+    dark: Boolean,
     /** The device's own pen engine takes the stylus here, and this surface only the finger. */
     fingerOnly: Boolean,
     /** The pen bar is folded: the stylus writes on, and a finger is the page's under this surface. */

@@ -397,7 +397,7 @@ private fun PhoneRestingPage(
             val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
             val color = state.s("r.pen.color", "#1E1D1B")
             NotebookInkSurface(
-                tool, notebookLiveInk(tool, color, state.color, look.dark, highlightsInGrey), width, fingerOnly = book.nativePen,
+                tool, notebookLiveInk(tool, color, state.color, look.dark, highlightsInGrey), width, look.dark, fingerOnly = book.nativePen,
                 passFingers = !fingerWrites && !book.penBarOpen,
                 onStart = {
                     link?.wrote(PEN_ON_NOTEBOOK)
