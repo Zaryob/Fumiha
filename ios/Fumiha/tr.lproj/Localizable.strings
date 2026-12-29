@@ -126,3 +126,4 @@
 "Frame" = "Çerçeve";
 "Highlight" = "Vurgu";
 "%@ cannot be translated on this device." = "%@ bu cihazda çevrilemiyor.";
+"%lld books added" = "%lld kitap eklendi";

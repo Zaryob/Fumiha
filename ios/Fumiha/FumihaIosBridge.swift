@@ -6603,6 +6603,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
                 if imported == 0 { showMessage(BookError.unreadable.localizedDescription) }
                 refreshCatalog()
+                // Several files chosen at once are counted in one message; none of them is opened.
+                if case .importPDF = mode, urls.count > 1, imported > 0 {
+                    showMessage(String(localized: "\(imported) books added"))
+                }
             }
 
         case .importDictionary:

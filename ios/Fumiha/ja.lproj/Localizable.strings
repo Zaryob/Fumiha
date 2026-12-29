@@ -126,3 +126,4 @@
 "Frame" = "枠囲み";
 "Highlight" = "ハイライト";
 "%@ cannot be translated on this device." = "%@はこの端末では翻訳できません。";
+"%lld books added" = "%lld冊の本を追加しました";
