@@ -58,6 +58,8 @@ internal val iconPaths = mapOf(
     "speak" to "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11",
     "touch" to "M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18",
     "status" to "M3 5h18v14H3zM3 15h18",
+    // Another device close by, for what is sent to it.
+    "device" to "M3 5h18v14H3zM3 15h18",
     "quick" to "M15 3h6v18h-6zM3 3h8v18H3z",
     "open" to "M5 4h14v16H5zM9 4v16",
     "share" to "M12 15V3M8 7l4-4 4 4M5 11v9h14v-9",
