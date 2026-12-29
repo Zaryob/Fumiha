@@ -182,6 +182,23 @@ internal val EPUB_PAGE_SCRIPT = EPUB_SWEEP_JS + """
 })();
 """.trimIndent()
 
+/** Answers how many milliseconds ago the page's selection last changed, or -1, and whether any words are picked now. */
+internal const val EPUB_SELECTION_CHANGING_SCRIPT = "(function(){var w=window,s=w.getSelection();" +
+    "if(!w.__fumihaPicked){w.__fumihaPicked=1;document.addEventListener('selectionchange',function(){w.__fumihaPicked=Date.now();});}" +
+    "return [w.__fumihaPicked>1?Date.now()-w.__fumihaPicked:-1,!!(s&&s.rangeCount&&!s.isCollapsed)];})()"
+
+/** A selection that has not changed for this many milliseconds is held still. */
+private const val EPUB_DRAG_STILL_MS = 300L
+
+/**
+ * Whether the [answer] of [EPUB_SELECTION_CHANGING_SCRIPT] says that an end of the picked words is being
+ * dragged. A tap on the page changes the selection too, by letting the words go: that is no drag.
+ */
+internal fun epubSelectionDragged(answer: String?): Boolean {
+    val (since, picked) = answer?.trim('[', ']')?.split(',')?.takeIf { it.size == 2 } ?: return false
+    return picked.trim() == "true" && (since.trim().toLongOrNull() ?: return false) in 0 until EPUB_DRAG_STILL_MS
+}
+
 /**
  * Answers the letters the reader picked and the ones that follow them in the same block, both without
  * furigana. Japanese is written without spaces, so a word's ending often lies just past the pick.

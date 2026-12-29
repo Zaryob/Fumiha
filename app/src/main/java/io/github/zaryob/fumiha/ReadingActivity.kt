@@ -3185,7 +3185,7 @@ class ReadingActivity : FragmentActivity() {
             var since = 0L
             while (epubPageSelection) {
                 delay(EPUB_DRAG_CHECK_MS)
-                val changing = navigator?.evaluateJavascript(EPUB_SELECTION_CHANGING_SCRIPT) == "true"
+                val changing = epubSelectionDragged(navigator?.evaluateJavascript(EPUB_SELECTION_CHANGING_SCRIPT))
                 val now = android.os.SystemClock.uptimeMillis()
                 if (changing) {
                     since = now
@@ -3364,7 +3364,3 @@ private const val LIT_WAIT_MS = 5_000L
 /** How often a page is asked whether its selection is changing, and how long a handle held still is waited for. */
 private const val EPUB_DRAG_CHECK_MS = 150L
 private const val EPUB_DRAG_MOST_MS = 8_000L
-
-private const val EPUB_SELECTION_CHANGING_SCRIPT = "(function(){var w=window;" +
-    "if(!w.__fumihaPicked){w.__fumihaPicked=1;document.addEventListener('selectionchange',function(){w.__fumihaPicked=Date.now();});}" +
-    "return w.__fumihaPicked>1&&Date.now()-w.__fumihaPicked<300;})()"
