@@ -163,7 +163,7 @@ internal actual val flowAutoSetsTwoColumns: Boolean = false
 
 internal actual val pdfReflows: Boolean = false
 
-internal actual val sharesBookFile: Boolean = false
+internal actual val sharesBookFile: Boolean = true
 
 @Composable
 internal actual fun windowHeightPx(): Int = LocalWindowInfo.current.containerSize.height
