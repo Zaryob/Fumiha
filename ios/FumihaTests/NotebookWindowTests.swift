@@ -205,6 +205,46 @@ final class NotebookWindowTests: XCTestCase {
         XCTAssertTrue(page.items.contains { $0.kind == "quote" && $0.text == "Penceredeki deftere giden cümle" })
     }
 
+    /// In a tablet's window the notebook gives the quote its place without being asked, once, and keeps it.
+    func testAQuoteSentToANotebookOnATabletTakesItsPlaceOnceAndIsSaved() async throws {
+        let pdfURL = try makeSamplePDF(named: "kendi.pdf", pageCount: 2, title: "Kendi Kitabı", author: nil)
+        let book = try await store.importBook(from: pdfURL)
+        main.refreshCatalog()
+        await waitForCatalog()
+        let uiBook = try XCTUnwrap(main.controller.currentState().books.first)
+        let id = try makeNotebook("Ekrandaki Defter", bookId: book.id)
+        let window = await makeWindow(id)
+        await waitLoaded(window.controller)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let screen = UIWindow(windowScene: scene)
+        screen.rootViewController = window.makeViewController()
+        // The size of a tablet, whatever the tests run on: a phone still asks where the quote goes.
+        screen.frame = CGRect(x: 0, y: 0, width: 1024, height: 1366)
+        screen.windowLevel = .normal + 1
+        screen.isHidden = false
+        defer { screen.isHidden = true; screen.rootViewController = nil }
+        try await Task.sleep(for: .milliseconds(500))
+
+        main.controller.dispatch(action: "open:\(uiBook.id)")
+        main.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: main.controller.currentState(),
+            updates: ["r.tool.mode": "selection", "r.tool.text": "Kendi yerini bulan cümle"]
+        ))
+        main.controller.dispatch(action: "scrapAdd:full")
+        for _ in 0..<200 where window.controller.notebookWindowHasPendingQuote() || window.controller.scrapbookCurrentItemCount() == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertFalse(window.controller.notebookWindowHasPendingQuote(), "no touch is waited for")
+        XCTAssertFalse(window.controller.scrapbookPlaceAuto(), "there is nothing left to place")
+
+        // Saved by the notebook itself: nothing here asks for it.
+        for _ in 0..<200 where try storedPage(id).items.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        let rows = try store.database().studyPages(notebookId: id)
+        let kept = rows.flatMap { NotebookCompatKt.decodeScrapPage(raw: $0.payload).items }.filter { $0.text == "Kendi yerini bulan cümle" }
+        XCTAssertEqual(kept.count, 1)
+        XCTAssertEqual(kept.first?.kind, "quote")
+    }
+
     // MARK: - Two notebooks side by side in one window
 
     private func stroke(_ controller: FumihaIosController, _ points: [KotlinFloat]) {
