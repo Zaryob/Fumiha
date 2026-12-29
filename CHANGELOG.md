@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.3 — 2026-12-29
+
+Tablets
+- The tap zones page shows the four layouts as large cards under the map, with a line saying what to do until a zone is chosen.
+- The sync settings open with their explanation set across the row.
+- A search of the settings that finds nothing says so with a picture and what to try.
+- The profile colour is chosen from five swatches with their names, and the colours are deeper.
+- Statistics with nothing read yet show a picture, a heading and a line instead of an empty chart.
+
 ## v1.4.2 — 2026-12-29
 
 Tablets
