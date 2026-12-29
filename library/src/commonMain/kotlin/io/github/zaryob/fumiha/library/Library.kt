@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1202,6 +1203,8 @@ private fun BookGridCell(book: DemoBook, isSelected: Boolean, selecting: Boolean
     val dispatch = LocalDispatch.current
     val images = LocalCatalogCovers.current
     val cover = coverSize(dimensions.coverHeight * 0.72f, dimensions.coverHeight)
+    val tablet = tabletLayout()
+    val chosen = Accent
     Column(
         modifier.combinedClickable(
             interactionSource = null,
@@ -1219,7 +1222,8 @@ private fun BookGridCell(book: DemoBook, isSelected: Boolean, selecting: Boolean
             BookCover(
                 book, color,
                 with(BookOpening) {
-                    Modifier.size(cover).selectionOutline(isSelected).coverPlace(book.id).fadedIf(book.elsewhere)
+                    Modifier.size(cover).then(if (tablet) Modifier.chosenFrame(isSelected, chosen) else Modifier.selectionOutline(isSelected))
+                        .coverPlace(book.id).fadedIf(book.elsewhere)
                 },
                 padding = cover.height * 0.052f,
             )
@@ -1227,7 +1231,9 @@ private fun BookGridCell(book: DemoBook, isSelected: Boolean, selecting: Boolean
                 // On another device's book it stands low: the cover drawn for it has its title at the top.
                 ReadingStateTag(book, Modifier.size(cover))
             }
-            if (selecting) {
+            // A tablet's mark hangs over the cover's lower corner, where it hides nothing of the cover's name.
+            if (selecting && tablet) SelectionMark(isSelected, Modifier.offset(cover.width - 20.dp, cover.height - 13.dp))
+            else if (selecting) {
                 Box(
                     Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
                         .plane(if (isSelected) 2.dp else 1.dp).eInkFrame(1.dp),

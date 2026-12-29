@@ -29,6 +29,13 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.eInkFrame
 import io.github.zaryob.fumiha.core.ui.tr
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Path
+import io.github.zaryob.fumiha.core.ui.InkTertiary
+import io.github.zaryob.fumiha.core.ui.drawsColour
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -215,6 +222,43 @@ private fun NewTile(name: String, action: String, modifier: Modifier) {
     ) {
         Icon("plus", Modifier.size(26.dp), Ink)
         LibraryText(name, size = 16, bold = true, maxLines = 1)
+    }
+}
+
+/** The frame of a chosen cover on a tablet: a line of [cloth] round it, a little off its edge, over its shadow. */
+internal fun Modifier.chosenFrame(chosen: Boolean, cloth: Color): Modifier = if (!chosen) this else drawWithContent {
+    drawContent()
+    val thick = 3.dp.toPx()
+    val off = 2.1.dp.toPx() + thick / 2
+    drawRect(cloth, Offset(-off, -off), Size(size.width + 2 * off, size.height + 2 * off), style = Stroke(thick))
+}
+
+/**
+ * The mark of a cover while books are being chosen on a tablet: round, empty until its book is
+ * [chosen] and then filled with the cloth, a tick in it. E-ink frames it in black either way.
+ */
+@Composable
+internal fun SelectionMark(chosen: Boolean, modifier: Modifier = Modifier) {
+    val fill = if (chosen) Accent else Paper
+    val frame = if (!castsShadow) Ink else if (chosen) Color.White else InkTertiary
+    val tick = if (drawsColour) Color.White else Paper
+    Canvas(modifier.size(32.dp).then(if (castsShadow) Modifier.shadow(3.dp, CircleShape) else Modifier)) {
+        val line = 2.5.dp.toPx()
+        drawCircle(fill)
+        drawCircle(frame, size.minDimension / 2 - line / 2, style = Stroke(line))
+        if (!chosen) return@Canvas
+        // The tick as it is drawn in a square of 18, which stands in the middle of the mark.
+        val step = 1.dp.toPx()
+        val from = (size.minDimension - 18 * step) / 2
+        fun at(x: Float, y: Float) = Offset(from + x * step, from + y * step)
+        drawPath(
+            Path().apply {
+                at(3f, 9.5f).let { moveTo(it.x, it.y) }
+                at(7.2f, 13.5f).let { lineTo(it.x, it.y) }
+                at(15f, 4.8f).let { lineTo(it.x, it.y) }
+            },
+            tick, style = Stroke(3 * step),
+        )
     }
 }
 
