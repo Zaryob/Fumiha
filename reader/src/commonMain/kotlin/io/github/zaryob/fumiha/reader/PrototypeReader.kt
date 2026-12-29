@@ -702,6 +702,10 @@ private fun ReadingScreen(
                 state.quickToolsShown(penSupported).isNotEmpty()
             val quickAtSide = phoneQuickAtSide(state.s("r.qbStyle"))
             val quickFoot = if (phoneQuick && !quickAtSide) phoneQuickHeight(state.i("r.qbSize", 100)) else 0.dp
+            // Flowing words end above the bar. The room stays while the menu, the pen or a selection has the
+            // bar's place, so the page is not laid out again each time one of them comes and goes.
+            val quickRoom = if (phoneMenu && !sidePhone && !book.fixed && !quickAtSide && state.b("r.quick") && state.quickToolsShown(penSupported).isNotEmpty())
+                phoneQuickHeight(state.i("r.qbSize", 100)) else 0.dp
             val bookPen = pen && !notebookInView
             val sharedPen = notebookInView && LocalNotebookPen.current?.penPicked == true
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge. A wide,
@@ -969,7 +973,7 @@ private fun ReadingScreen(
                     middle = if (phoneNotebook) stringResource(Res.string.reader_split_book_and_notebook) else null, penButton = footPen)
             } else {
                 // A page of a fixed book goes down to the edge: a strip under it would show in another colour.
-                renderPage(Modifier.fillMaxSize().then(underTopBar), if (sidePhone && status && !book.fixed) PhoneSideFoot else footerHeight)
+                renderPage(Modifier.fillMaxSize().then(underTopBar), if (sidePhone && status && !book.fixed) PhoneSideFoot else footerHeight + quickRoom)
                 if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penButton = footPen)
             }
             if (sidePhone && status && !sideHalves && !tts && !fullNotebook && !phoneNotebook) PhoneSideProgress(state, Modifier.align(Alignment.BottomStart))

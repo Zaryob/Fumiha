@@ -291,7 +291,8 @@ internal fun PhoneLookFixed(state: UiState, isPdf: Boolean): Boolean {
         }
         "pdfCrop" -> {
             PhonePageHead(stringResource(Res.string.reader_pdf_look_crop), up, "")
-            PhoneCropRows(state, mode)
+            // The rows part themselves with their rules, so the page's own gap does not come between them.
+            Column(Modifier.fillMaxWidth()) { PhoneCropRows(state, mode) }
             return false
         }
         "pdfTurn" -> {
