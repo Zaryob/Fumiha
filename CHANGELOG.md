@@ -4,6 +4,13 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.1 — 2026-12-29
+
+Tablets
+- A book and a notebook have the same pen bar, in the same order; only Select, Text and Shape change places in a notebook. Lying down, its buttons are 48 dp high.
+- The pen's panels are raised over the page by a shadow, and what is chosen in them stands on the book's pale colour.
+- The band between a book and the notebook beside it carries the pattern of the notebook's cover.
+
 ## v1.4.0 — 2026-12-29
 
 Tablets
