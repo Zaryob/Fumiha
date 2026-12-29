@@ -73,6 +73,7 @@
     <string name="reader_pen_calligraphy_left">Left-hand calligraphy</string>
     <string name="reader_pen_nib">Nib</string>
     <string name="reader_pen_marks">Pen marks</string>
+    <string name="reader_pen_marks_yours">Marks you drew with the pen</string>
     <string name="reader_warm_light_down">Reduce warm light</string>
     <string name="reader_warm_light_up">Increase warm light</string>
     <string name="reader_import_font_faces">Load font files…</string>

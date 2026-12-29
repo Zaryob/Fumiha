@@ -73,6 +73,7 @@
     <string name="reader_pen_calligraphy_left">Sol el kaligrafi</string>
     <string name="reader_pen_nib">Uç biçimi</string>
     <string name="reader_pen_marks">Kalem işaretleri</string>
+    <string name="reader_pen_marks_yours">Kalemle çizdiğin işaretler</string>
     <string name="reader_warm_light_down">Sıcak ışığı azalt</string>
     <string name="reader_warm_light_up">Sıcak ışığı artır</string>
     <string name="reader_import_font_faces">Yazı tipi dosyalarını yükle…</string>

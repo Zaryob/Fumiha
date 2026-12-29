@@ -347,8 +347,6 @@ private fun ColumnScope.ReadingSettings(state: UiState, book: DemoBook) {
             Modifier.fillMaxWidth().testTag("reader-screen-minutes"),
         )
     }
-    if (book.fixed && state.b("r.searchSupported")) PhoneSheetRow(stringResource(Res.string.tools_select_text), "pdfSelect")
-    if (book.fixed) PhoneSheetRow(stringResource(Res.string.reader_pen_marks), "inkMarks")
     PhoneSheetRow(tr("Dokunma bölgeleri"), "go:zones")
     PhoneSheetRow(stringResource(Res.string.reader_quick_title), "go:qbset", value = tr(if (state.b("r.quick")) "Açık" else "Kapalı"))
     PhoneSheetRow(stringResource(Res.string.reader_settings_all), "go:settings", lastRow = true)

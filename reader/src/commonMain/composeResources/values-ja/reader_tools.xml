@@ -73,6 +73,7 @@
     <string name="reader_pen_calligraphy_left">筆（左利き用）</string>
     <string name="reader_pen_nib">ペン先</string>
     <string name="reader_pen_marks">ペンの書き込み</string>
+    <string name="reader_pen_marks_yours">ペンで書いた印</string>
     <string name="reader_warm_light_down">暖色ライトを弱く</string>
     <string name="reader_warm_light_up">暖色ライトを強く</string>
     <string name="reader_import_font_faces">フォントファイルを読み込む…</string>

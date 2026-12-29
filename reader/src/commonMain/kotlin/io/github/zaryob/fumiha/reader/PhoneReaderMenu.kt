@@ -771,10 +771,15 @@ internal fun PhoneMoreList(state: UiState, book: DemoBook, penShown: Boolean) {
             },
         )
     }
+    // What is done with the page of a book of fixed pages itself: its words chosen, read as text or looked for, and what the pen left on it.
+    if (book.fixed && state.b("r.searchSupported")) PhoneMenuRow(label = stringResource(Res.string.tools_select_text), action = "pdfSelect", icon = "select",
+        leadsOn = false, modifier = Modifier.testTag("reader-menu-select-text"))
     if (book.f == "PDF") {
         PhoneMenuRow(label = stringResource(Res.string.tools_pdf_text_view), action = "pdfText", icon = "reflow")
         PhoneMenuRow(label = stringResource(Res.string.reader_scan_title), action = "pdfOcr", icon = "search")
     }
+    if (book.fixed) PhoneMenuRow(label = stringResource(Res.string.reader_pen_marks_yours), action = "inkMarks", icon = "edit",
+        modifier = Modifier.testTag("reader-menu-pen-marks"))
     PhoneMenuRow(label = stringResource(Res.string.reader_more_settings), action = "set:r.more:settings", icon = "settings")
     PhoneMenuRow(label = stringResource(Res.string.reader_frame_close_book), action = "tabclose:${book.id}", leadsOn = false, icon = "close")
 }
