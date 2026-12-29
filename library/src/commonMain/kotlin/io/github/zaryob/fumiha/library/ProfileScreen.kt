@@ -21,7 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,15 +72,14 @@ import io.github.zaryob.fumiha.state.profileAccent
 import io.github.zaryob.fumiha.state.profileAccents
 import io.github.zaryob.fumiha.state.profileInitials
 import io.github.zaryob.fumiha.core.ui.drawsColour
+import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.softRaise
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.Chip
 import io.github.zaryob.fumiha.core.ui.Choice
-import io.github.zaryob.fumiha.core.ui.HighlightAmber
-import io.github.zaryob.fumiha.core.ui.HighlightRose
-import io.github.zaryob.fumiha.core.ui.HighlightSage
-import io.github.zaryob.fumiha.core.ui.HighlightSlate
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
@@ -166,8 +174,11 @@ internal fun ProfileAvatarButton(state: UiState, modifier: Modifier = Modifier) 
 private fun ProfileBand(name: String, bio: String, accent: String, photo: String, photoRevision: Int) {
     // On a tablet the band is a field of its colour without a frame, and the picture stands off it.
     val tablet = tabletLayout()
+    val ground = accentColor(accent)
+    // A tablet's colours run from light to deep, and the words on them turn with the ground.
+    val words = if (tablet) wordsOnProfileColour(ground, Ink) else Ink
     Column(
-        Modifier.fillMaxWidth().background(accentColor(accent)).then(if (tablet) Modifier else Modifier.border(1.5.dp, Ink)).padding(18.dp),
+        Modifier.fillMaxWidth().background(ground).then(if (tablet) Modifier else Modifier.border(1.5.dp, Ink)).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -175,9 +186,12 @@ private fun ProfileBand(name: String, bio: String, accent: String, photo: String
             name, accent, 76.dp, fill = PaperLift, photo = photo, photoRevision = photoRevision,
             modifier = if (tablet) Modifier.softRaise(CircleShape) else Modifier,
         )
-        LibraryText(name, size = 24, bold = true, serif = true, align = TextAlign.Center, maxLines = 2)
+        LibraryText(name, size = 24, bold = true, serif = true, align = TextAlign.Center, maxLines = 2, color = words)
         if (bio.isNotBlank()) {
-            LibraryText(bio, size = 15, align = TextAlign.Center, color = InkSecondary, maxLines = 4)
+            LibraryText(
+                bio, size = 15, align = TextAlign.Center, maxLines = 4,
+                color = if (!tablet) InkSecondary else if (words == Color.White) words.copy(alpha = 0.86f) else InkSecondary,
+            )
         }
     }
 }
@@ -201,20 +215,23 @@ internal fun ProfileAvatar(
         // Called even when there is no photo, so removing one also clears the loader's one image.
         value = loader?.load(photo, photoRevision)
     }
+    val ground = fill ?: accentColor(accent)
+    val words = if (tabletLayout()) wordsOnProfileColour(ground, Ink) else Ink
     Box(
-        modifier.size(size).clip(CircleShape).background(fill ?: accentColor(accent)).then(if (ring) Modifier.border(1.5.dp, Ink, CircleShape) else Modifier),
+        modifier.size(size).clip(CircleShape).background(ground).then(if (ring) Modifier.border(1.5.dp, Ink, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         val shown = image
         when {
             shown != null -> Image(shown, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            initials.isEmpty() -> Icon("profile")
+            initials.isEmpty() -> Icon("profile", color = words)
             else -> LibraryText(
                 initials,
                 size = (size.value * 0.36f).toInt().coerceAtLeast(11),
                 bold = true,
                 serif = true,
                 maxLines = 1,
+                color = words,
             )
         }
     }
@@ -264,7 +281,9 @@ private fun ProfileDetails(state: UiState) {
 
 @Composable
 private fun ProfileTag(text: String) {
-    Box(Modifier.wordTag().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    // A tablet's tag is a little closer about its word.
+    val tablet = tabletLayout()
+    Box(Modifier.wordTag().padding(horizontal = if (tablet) 11.5.dp else 12.dp, vertical = if (tablet) 6.5.dp else 8.dp)) {
         LibraryText(text, bold = true, maxLines = 1)
     }
 }
@@ -334,12 +353,23 @@ private fun EditProfile(state: UiState) {
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             UpperLabel(stringResource(Res.string.lib_profile_accent))
-            Segment(
-                profileAccents.map { key ->
-                    Choice(accentLabel(key), "set:profile.draft.accent:$key", key == profileAccent(state.s("profile.draft.accent")))
-                },
-                Modifier.fillMaxWidth(),
-            )
+            val chosen = profileAccent(state.s("profile.draft.accent"))
+            if (tabletLayout()) {
+                // The colours themselves, each over its name; they go on to a second row where five do not fit.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    profileAccents.forEach { key -> ProfileSwatch(key, key == chosen) }
+                }
+            } else {
+                Segment(
+                    profileAccents.map { key ->
+                        Choice(accentLabel(key), "set:profile.draft.accent:$key", key == chosen)
+                    },
+                    Modifier.fillMaxWidth(),
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             UpperLabel(stringResource(Res.string.lib_profile_photo))
@@ -354,6 +384,55 @@ private fun EditProfile(state: UiState) {
                 }
             }
         }
+    }
+}
+
+/**
+ * One of the profile's colours on a tablet: a field of the colour over its name. The [chosen] one
+ * stands in a frame a little off it, and its name is heavier. Where colours are greys or the
+ * screen is e-ink each field has a line of ink around it, so the paper one is seen too.
+ */
+@Composable
+private fun ProfileSwatch(key: String, chosen: Boolean) {
+    val label = accentLabel(key)
+    val colour = accentColor(key)
+    val frame = Accent
+    val lined = LocalEInk.current || !drawsColour
+    Column(
+        Modifier.width(91.8.dp).heightIn(min = 70.dp)
+            .semantics(mergeDescendants = true) { selected = chosen }
+            .action("set:profile.draft.accent:$key", role = Role.RadioButton),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(44.dp)
+                .drawBehind {
+                    if (chosen) {
+                        // A band as wide as the gap, the gap's width away from the colour.
+                        val band = 2.6.dp.toPx()
+                        drawRect(
+                            frame,
+                            topLeft = Offset(-band * 1.5f, -band * 1.5f),
+                            size = Size(size.width + band * 3f, size.height + band * 3f),
+                            style = Stroke(band),
+                        )
+                    }
+                }
+                .background(colour)
+                .then(if (lined) Modifier.border(1.dp, Ink) else Modifier),
+        )
+        Spacer(Modifier.height(6.dp))
+        BasicText(
+            label,
+            style = TextStyle(
+                color = Ink,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (chosen) FontWeight.ExtraBold else FontWeight.Medium,
+                fontFamily = UiFont,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -408,7 +487,8 @@ private fun ProfileTextField(
         singleLine = minLines == 1,
         minLines = minLines,
         maxLines = if (minLines == 1) 1 else minLines + 2,
-        textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
+        // What is written is lighter on a tablet, where the hint beside it is the bold one.
+        textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = if (tabletLayout()) FontWeight.Medium else FontWeight.SemiBold, textAlign = TextAlign.Start),
         cursorBrush = SolidColor(cursorColour()),
         decorationBox = { inner ->
             Box(
@@ -441,8 +521,9 @@ private fun ReadingSummary(state: UiState, stats: CatalogReadingStats?) {
                 Modifier.weight(1f),
             )
         }
+        // A tablet's day with nothing read yet lies on a grey plane; once read in, it is a card like the figures above it.
         Column(
-            Modifier.fillMaxWidth().figureCard().padding(16.dp),
+            Modifier.fillMaxWidth().then(if (tabletLayout() && todayMinutes == 0) Modifier.background(PaperTint) else Modifier.figureCard()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -474,17 +555,10 @@ private fun ProfileStat(label: String, value: String, modifier: Modifier = Modif
     }
 }
 
-/** The accent colours are the design system's highlight tones; on black-and-white e-ink, where those are one grey, five greys apart. */
-internal fun accentColor(key: String): Color {
-    val greys = !drawsColour
-    return when (profileAccent(key)) {
-        "sage" -> if (greys) Color(0xFFBBBBBB) else HighlightSage
-        "slate" -> if (greys) Color(0xFF999999) else HighlightSlate
-        "rose" -> if (greys) Color(0xFF777777) else HighlightRose
-        "paper" -> if (greys) PaperLift else PaperTint
-        else -> if (greys) Color(0xFFDDDDDD) else HighlightAmber
-    }
-}
+/** The colour of a profile choice as this screen shows it: a tablet's own tones, a phone's pale ones, greys where no colour is drawn. */
+@Composable
+internal fun accentColor(key: String): Color =
+    profileColour(key, tablet = tabletLayout(), greys = !drawsColour, tint = PaperTint, lift = PaperLift)
 
 @Composable
 internal fun accentLabel(key: String): String = stringResource(
