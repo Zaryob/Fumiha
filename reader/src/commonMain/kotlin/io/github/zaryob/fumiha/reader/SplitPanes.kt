@@ -39,10 +39,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Accent
+import io.github.zaryob.fumiha.core.ui.ClothStrip
+import io.github.zaryob.fumiha.core.ui.ClothStripWidth
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.picture
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_split_closes
@@ -81,7 +84,9 @@ fun splitDragCloses(bookShare: Float): SplitPage? = when {
  * has to stay clear of the hinge. [sideBinds] says the page beside the book is bound in a cloth of
  * its own down the edge it shares with the book, so no band is laid there. On a tablet the
  * divider is a band of [cloth]; without one it stays a thin line, grey there and [lineColor] elsewhere.
- * [ring] is the colour round the handle of an upright one. With an [arrival] the page beside the
+ * A [strip] stands for that band where it shows a cover's print: it is wider, by as much over either
+ * page's edge, and like the plain one it takes no room, so the pages are as large as without it. A
+ * window with a fold keeps the plain band. [ring] is the colour round the handle of an upright one. With an [arrival] the page beside the
  * book comes and goes with the divider; at rest it lies as it does without one.
  */
 @Composable
@@ -97,6 +102,7 @@ internal fun SplitPanes(
     lineColor: androidx.compose.ui.graphics.Color = Ink,
     sideBinds: Boolean = false,
     cloth: androidx.compose.ui.graphics.Color? = null,
+    strip: ClothStrip? = null,
     ring: androidx.compose.ui.graphics.Color = Accent,
     arrival: NotebookArrival? = null,
     content: @Composable BoxScope.(geometry: SplitGeometry, book: Modifier, notebook: Modifier) -> Unit,
@@ -118,6 +124,7 @@ internal fun SplitPanes(
         val ownBand = sideBinds && bound && !stacked && bookFirst
         val bandRoom = if (bound && !stacked && !ownBand) Modifier.padding(start = PhoneBindingUpright) else Modifier
         val tablet = tabletLayout() && !bound
+        val print = strip?.takeIf { tablet && geometry.hinge <= 0.dp && window.fold == null && window.folds.isEmpty() }
         val line = if (tablet) Hairline else lineColor
         fun Modifier.comes() = arrival?.side(this) ?: this
         if (arrival != null) with(LocalDensity.current) {
@@ -126,6 +133,7 @@ internal fun SplitPanes(
                 geometry.hinge > 0.dp || ownBand -> 0.dp
                 bound && stacked -> PhoneBindingStacked / 2
                 bound -> 0.dp
+                print != null -> ClothStripWidth / 2
                 tablet && cloth != null -> TabletBinding / 2
                 else -> DividerLine / 2
             }
@@ -135,7 +143,7 @@ internal fun SplitPanes(
                 geometry.pinned || (bound && !stacked) -> null
                 bound -> Size(60.dp.toPx(), 28.dp.toPx())
                 stacked -> Size(DividerHandleLength.toPx(), DividerHandleWidth.toPx())
-                else -> Size(DividerHandleWidth.toPx(), DividerHandleLength.toPx())
+                else -> Size((if (print != null) StripHandleWidth else DividerHandleWidth).toPx(), DividerHandleLength.toPx())
             }
             arrival.area = arrivalArea(Size(maxWidth.toPx(), maxHeight.toPx()), stacked, bookFirst, edge.toPx(), geometry.divider.toPx(), grip)
         }
@@ -161,11 +169,16 @@ internal fun SplitPanes(
             val linePx = with(LocalDensity.current) { DividerLine.toPx() }
             val rests = with(LocalDensity.current) { geometry.divider.toPx() }
             val moves = with(LocalDensity.current) { live.divider.toPx() }
+            // Painted once and then only moved: neither a drag nor the notebook's coming paints it again.
+            val density = LocalDensity.current
+            val along = with(density) { (if (stacked) maxWidth else maxHeight).roundToPx() }
+            val printed = remember(print, along, stacked, density) { print?.let { lazy(LazyThreadSafetyMode.NONE) { it.picture(along, stacked, density) } } }
             Box(Modifier.fillMaxSize().comes().drawBehind {
                 // While it is dragged the line goes with the finger, and the pages' own edge stays in view.
                 for (at in setOf(rests, moves)) {
                     if (ownBand && at == rests) continue
                     if (bound) { if (stacked) stackedBinding(at) else uprightBinding(at) }
+                    else if (printed != null) tabletStrip(at, stacked, printed.value)
                     else if (tablet && cloth != null) tabletBinding(at, stacked, cloth)
                     else if (stacked) drawLine(line, Offset(0f, at), Offset(size.width, at), linePx)
                     else drawLine(line, Offset(at, 0f), Offset(at, size.height), linePx)
@@ -182,6 +195,7 @@ internal fun SplitPanes(
                 lineColor = lineColor,
                 bound = bound,
                 tablet = tablet,
+                handleWidth = if (print != null && !stacked) StripHandleWidth else DividerHandleWidth,
                 ring = ring,
                 comes = { it.comes() },
                 onDragShare = onDragShare,
@@ -252,6 +266,8 @@ private fun BoxScope.SplitDivider(
     bound: Boolean,
     /** The divider is a tablet's: its handle is painted in cloth. */
     tablet: Boolean,
+    /** How far the handle reaches across the divider. */
+    handleWidth: Dp,
     ring: androidx.compose.ui.graphics.Color,
     comes: (Modifier) -> Modifier,
     onDragShare: (Float?) -> Unit,
@@ -315,8 +331,8 @@ private fun BoxScope.SplitDivider(
                 .align(Alignment.Center)
                 .offset { if (stacked) IntOffset(0, shift) else IntOffset(shift, 0) }
                 .then(
-                    if (stacked) Modifier.width(DividerHandleLength).height(DividerHandleWidth)
-                    else Modifier.width(DividerHandleWidth).height(DividerHandleLength),
+                    if (stacked) Modifier.width(DividerHandleLength).height(handleWidth)
+                    else Modifier.width(handleWidth).height(DividerHandleLength),
                 )
                 .then(
                     if (tablet) Modifier.tabletHandle(stacked, ring)

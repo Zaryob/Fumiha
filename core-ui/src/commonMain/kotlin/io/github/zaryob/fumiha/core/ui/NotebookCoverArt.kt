@@ -163,7 +163,7 @@ internal fun DrawScope.coverPattern(pattern: String, cloth: Color, thread: Color
     }
 }
 
-private fun DrawScope.leafTriangle(a: Offset, b: Offset, c: Offset, color: Color, line: Float) {
+internal fun DrawScope.leafTriangle(a: Offset, b: Offset, c: Offset, color: Color, line: Float) {
     val middle = Offset((a.x + b.x + c.x) / 3f, (a.y + b.y + c.y) / 3f)
     drawLine(color, a, b, line)
     drawLine(color, b, c, line)

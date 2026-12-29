@@ -914,6 +914,11 @@ private fun ReadingScreen(
                     // On an opened phone the notebook's pages come with their own binding.
                     sideBinds = notebookSplit && phoneOpened(),
                     cloth = splitCloth(state, notebookSplit),
+                    strip = splitStrip(state, notebookSplit, sideFirst = splitSwap && inBookPlace != null).takeIf {
+                        // Each of two books has margins of its own; the page beside a book is not laid out by them.
+                        if (inBookPlace != null && inSidePlace != null) listOf(inBookPlace, inSidePlace).all { it.state.marginHoldsStrip(it.state.i("r.book")) }
+                        else state.marginHoldsStrip(state.i("r.book"))
+                    },
                     ring = splitCloth(state, besideNotebook = false),
                     arrival = arrival.takeIf { notebookSplit },
                 ) { _, bookPane, sidePane ->
