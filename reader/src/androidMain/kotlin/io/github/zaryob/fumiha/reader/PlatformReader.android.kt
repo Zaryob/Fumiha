@@ -48,6 +48,8 @@ import java.util.Locale
 
 internal actual val readerSleepTimer: Boolean = true
 
+internal actual val holdsFlowingScreen: Boolean = true
+
 @Composable
 internal actual fun deviceStatusText(): String {
     val context = LocalContext.current

@@ -546,8 +546,12 @@ class ReadingActivity : FragmentActivity() {
             }
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             LaunchedEffect(landscape) { primary.setLandscape(landscape) }
-            val direction = state.s("r.pdf.direction").takeIf {
-                model.document is FixedPageDocument && state.s("screen") in listOf("reader", "zones", "qbset")
+            // A book of fixed pages is held its own way; flowing books share theirs.
+            val direction = when {
+                state.s("screen") !in listOf("reader", "zones", "qbset") -> null
+                model.document is FixedPageDocument -> state.s("r.pdf.direction")
+                model.document != null -> state.s(io.github.zaryob.fumiha.reader.FLOW_SCREEN_DIRECTION).ifEmpty { "system" }
+                else -> null
             }
             LaunchedEffect(direction) {
                 val orientation = when (direction) {
@@ -1584,8 +1588,12 @@ class ReadingActivity : FragmentActivity() {
                 // A PDF has its own direction setting, which is what turns the screen; turning it
                 // behind that setting's back left the panel showing a direction the screen was not in.
                 // On a notebook's own screen the book left open behind it has no say.
+                val flowHeld = model.state.s(io.github.zaryob.fumiha.reader.FLOW_SCREEN_DIRECTION) in listOf("portrait", "landscape")
                 if (model.document is FixedPageDocument && model.state.s("screen") == "reader") {
                     model.dispatch("set:r.pdf.direction:${if (landscapeNow) "portrait" else "landscape"}")
+                } else if (model.document != null && flowHeld && model.state.s("screen") == "reader") {
+                    // A flowing book that is held one way is turned by its setting too.
+                    model.dispatch("set:${io.github.zaryob.fumiha.reader.FLOW_SCREEN_DIRECTION}:${if (landscapeNow) "portrait" else "landscape"}")
                 } else {
                     requestedOrientation = if (landscapeNow) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                     else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE

@@ -316,13 +316,14 @@ private fun RowMark() = LeadsOn { Text("›", color = Ink, fontSize = 18.sp, lin
 /** How the book is read, without what it looks like: how the screen is held, the line at the foot, when the screen goes dark, and the touches. */
 @Composable
 private fun ColumnScope.ReadingSettings(state: UiState, book: DemoBook) {
-    // A book of fixed pages keeps the way it is held; a flowing one turns the screen for now.
-    if (book.fixed) PhoneSheetPart(stringResource(Res.string.reader_settings_turn)) {
-        val held = state.s("r.pdf.direction", "system")
+    // A book of fixed pages keeps the way it is held for itself; flowing books share one way of being held.
+    if (book.fixed || holdsFlowingScreen) PhoneSheetPart(stringResource(Res.string.reader_settings_turn)) {
+        val path = if (book.fixed) "r.pdf.direction" else FLOW_SCREEN_DIRECTION
+        val held = state.s(path).takeIf { it == "portrait" || it == "landscape" } ?: "system"
         Segment(
             listOf("system" to Res.string.tools_device_default, "portrait" to Res.string.tools_pdf_portrait, "landscape" to Res.string.tools_pdf_landscape)
-                .map { (key, name) -> Choice(stringResource(name), "set:r.pdf.direction:$key", held == key) },
-            Modifier.fillMaxWidth(),
+                .map { (key, name) -> Choice(stringResource(name), "set:$path:$key", held == key) },
+            Modifier.fillMaxWidth().testTag("reader-screen-direction"),
         )
     } else PhoneSheetRow(tr("Döndür"), "rotateScreen")
     PhoneSheetSwitch(stringResource(Res.string.reader_settings_foot), stringResource(Res.string.reader_settings_foot_note), state.b("r.status"), "tog:r.status")

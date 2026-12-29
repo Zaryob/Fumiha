@@ -12,6 +12,12 @@ import io.github.zaryob.fumiha.engine.CalendarDate
 @Composable
 internal expect fun deviceStatusText(): String
 
+/** Where the way the screen is held for a flowing book is kept: "portrait", "landscape", or as the device turns. */
+const val FLOW_SCREEN_DIRECTION = "r.direction"
+
+/** Whether the screen can be held one way for a flowing book, as it is for a book of fixed pages. */
+internal expect val holdsFlowingScreen: Boolean
+
 /** Whether the reader can put the screen to sleep on a timer of its own; a phone or tablet that sleeps by its own settings cannot. */
 internal expect val readerSleepTimer: Boolean
 

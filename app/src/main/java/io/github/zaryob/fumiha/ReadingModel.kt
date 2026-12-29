@@ -7632,7 +7632,7 @@ internal class ReadingModel(
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
         val stored = listOf("hand", "zp", "zones", "ownZones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
             "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "notes.opened", "notes.day", "opt.dayHighlight", "r.a.enc", "r.hlc",
-            "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
+            "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y", io.github.zaryob.fumiha.reader.FLOW_SCREEN_DIRECTION,
             "r.splitRatio", "r.splitSwap", "r.splitStyle", io.github.zaryob.fumiha.state.SPLIT_FORM, "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) && (it != "notes.opened" || leader == null) }
         if (changed.isNotEmpty()) preferences.edit().apply {
@@ -8125,6 +8125,7 @@ internal class ReadingModel(
             "r.fab.y" to preferences.getFloat("r.fab.y", Float.NaN).takeIf { it.isFinite() }?.toDouble(),
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
+            io.github.zaryob.fumiha.reader.FLOW_SCREEN_DIRECTION to (preferences.getString(io.github.zaryob.fumiha.reader.FLOW_SCREEN_DIRECTION, null) ?: "system"),
             "r.pen.dock" to preferences.getString("r.pen.dock", null),
             // Older builds saved an Int here; `all` reads either type back as the stop's text.
             "r.splitRatio" to (preferences.all["r.splitRatio"]?.toString() ?: "50"),
