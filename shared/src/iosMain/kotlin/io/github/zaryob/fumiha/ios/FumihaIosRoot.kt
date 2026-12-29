@@ -2281,13 +2281,15 @@ private fun FumihaIosAppRoot(
                             )
                         } else null
                     }
+                    // The page tells where its words lie in points; the screen is laid out in pixels.
+                    val perPoint = androidx.compose.ui.platform.LocalDensity.current.density
                     if (!front.selectionDragging || state.s("r.tool.mode") !in listOf("selection", "annotation")) SharedReaderToolDialog(
                         state = state,
                         dispatch = front::dispatch,
                         selectionTopPx = handles?.let { origin.y + it.start.y - it.firstHeight }
-                            ?: front.flowSelectionTop?.let { origin.y + it },
+                            ?: front.flowSelectionTop?.let { origin.y + it * perPoint },
                         selectionBottomPx = handles?.let { origin.y + it.end.y }
-                            ?: front.flowSelectionBottom?.let { origin.y + it },
+                            ?: front.flowSelectionBottom?.let { origin.y + it * perPoint },
                         // A flowing page keeps the page's own selection handles under the tools, so
                         // the screen must not swallow the touches that drag them.
                         dismissOnBackgroundTap = !state.b("r.epub"),

@@ -1725,6 +1725,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 self.controller.dispatch(action: "zone:\(zone)")
                 return
             }
+            // Where the mark lies, so its tools open on the side of it that has room and not over it.
+            if tap.bottom >= 0 {
+                self.controller.flowSelectionTop = KotlinFloat(value: Float(tap.top))
+                self.controller.flowSelectionBottom = KotlinFloat(value: Float(tap.bottom))
+            }
             _ = self.handleAnnotationAction(
                 command: "annotationInspect", payload: tap.id, state: self.controller.currentState()
             )
@@ -4590,6 +4595,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             // A tap on a mark opens it, as on a flowing page; anywhere else it is the zone's.
             let coords = arg.split(separator: ":").dropLast().compactMap { Double($0) }
             if coords.count == 2, coords.allSatisfy(\.isFinite), let id = pdfMark(atViewPoint: coords) {
+                // The mark is under the finger: its tools open clear of the line that was touched.
+                let down = coords[1] / max(Double(activeHostView?.traitCollection.displayScale ?? 1), 1)
+                controller.flowSelectionTop = KotlinFloat(value: Float(max(0, down - 16)))
+                controller.flowSelectionBottom = KotlinFloat(value: Float(down + 16))
                 _ = handleAnnotationAction(command: "annotationInspect", payload: id, state: state)
                 return true
             }
