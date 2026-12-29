@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -1690,7 +1692,7 @@ private fun PenTips(tool: String) {
         tips.chunked(perRow).forEach { rowTips ->
             // An e-ink tablet parts the tips of a row with lines, the row framed square in ink.
             Row(
-                Modifier.fillMaxWidth().then(if (cells) Modifier.eInkCells() else Modifier),
+                Modifier.fillMaxWidth().then(if (cells) Modifier.height(IntrinsicSize.Min).eInkCells() else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 6.dp),
             ) {
                 rowTips.forEach { tip ->
@@ -1701,6 +1703,8 @@ private fun PenTips(tool: String) {
                         Modifier
                             .weight(1f)
                             .heightIn(min = 56.dp)
+                            // A name on two lines makes its row taller, and the line under the chosen tip goes down with it.
+                            .then(if (cells) Modifier.fillMaxHeight() else Modifier)
                             .penSelection(active)
                             .semantics {
                                 contentDescription = label
