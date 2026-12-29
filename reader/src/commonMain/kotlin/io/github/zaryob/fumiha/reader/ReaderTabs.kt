@@ -53,6 +53,7 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tr
@@ -87,7 +88,7 @@ internal fun ReaderTabs(open: List<DemoBook>, reading: Int, detail: String, modi
     // Between two arrows on a phone three letters of the book before took their room from this one.
     fun peek(room: Int): Float = if (room < narrow) 0f else room * PEEK
     // On a phone the row is narrower than a long title: the title gives way, never the cross after it.
-    val titleRoom = with(LocalDensity.current) { (room - peek(room)).toDp() - (if (eInk) 62.dp else 54.dp) }.coerceIn(72.dp, 200.dp)
+    val titleRoom = with(LocalDensity.current) { (room - peek(room)).toDp() - (if (eInk) 62.dp else if (cloth != null) 68.dp else 54.dp) }.coerceIn(72.dp, 200.dp)
     val readingPlace = places[reading]
     // The book being read is whole in sight, with the edge of the one before it.
     // The row cannot be scrolled until its whole length is known: asked before that it stayed at its
@@ -151,7 +152,6 @@ private fun TabsArrow(count: Int, before: Boolean, onMove: () -> Unit) {
 
 @Composable
 private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRoom: Dp, first: Boolean, modifier: Modifier) {
-    val width = if (selected) titleRoom else 132.dp
     val dispatch = LocalDispatch.current
     val close = "${tr("Kapat")}: ${book.t}"
     // A title cut short is shown whole while the tab is held.
@@ -160,7 +160,12 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
     val lineColor = io.github.zaryob.fumiha.core.ui.Accent
     // On a tablet the open book's tab lies on its cloth, and thin lines of the cloth part the others.
     val cloth = openTabCloth()
+    // There a closed book is told by a stripe in its own colour, with its name in smaller type beside it.
+    val stripe = if (cloth != null && !selected) bookCloth(book.id).color else null
+    val width = if (selected) titleRoom else if (stripe != null) StripedTitle else 132.dp
     val ink = if (selected && cloth != null) cloth.words else Ink
+    // On e-ink the open tab is a cell like the others, and keeps a cell's own edges.
+    val onCloth = selected && cloth != null && !LocalEInk.current
     val parting = if (cloth != null) lineColor else Ink
     val eInk = LocalEInk.current
     MirroredRow(
@@ -181,7 +186,11 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
                     interactionSource = null, indication = eInkPress(), role = Role.Tab,
                     onLongClick = { whole = true },
                 ) { if (!selected) dispatch("open:${book.id}") }
-                .padding(start = 10.dp, end = if (selected) 2.dp else 10.dp),
+                .then(if (stripe != null) Modifier.tabStripe(stripe) else Modifier)
+                .padding(
+                    start = if (stripe != null || onCloth) TabTitleEdge else 10.dp,
+                    end = if (selected) 2.dp else if (stripe != null) 8.dp else 10.dp,
+                ),
             verticalArrangement = Arrangement.Center,
         ) {
             if (whole) Popup(onDismissRequest = { whole = false }) {
@@ -196,9 +205,9 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
                 Modifier.widthIn(max = width).then(if (selected) (if (cloth != null) Modifier else Modifier.bottomRule(line, lineColor)).padding(bottom = line) else Modifier),
                 color = ink,
                 fontFamily = TitleFont,
-                fontWeight = if (selected) FontWeight.Bold else buttonWeight(FontWeight.Normal),
-                fontSize = if (selected) 16.sp else 14.sp,
-                lineHeight = if (selected) 20.sp else 17.sp,
+                fontWeight = if (selected) FontWeight.Bold else buttonWeight(if (stripe != null) FontWeight.SemiBold else FontWeight.Normal),
+                fontSize = if (selected) 16.sp else if (stripe != null) 13.sp else 14.sp,
+                lineHeight = if (selected) 20.sp else if (stripe != null) 16.sp else 17.sp,
                 maxLines = if (selected) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -208,7 +217,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
             )
         }
         if (selected) Box(
-            (if (eInk) Modifier.width(EInkTouch).fillMaxHeight().eInkCell(ink = ink, paper = null) else Modifier.size(40.dp, 48.dp))
+            (if (eInk) Modifier.width(EInkTouch).fillMaxHeight().eInkCell(ink = ink, paper = null) else Modifier.padding(end = if (onCloth) 3.dp else 0.dp).size(40.dp, 48.dp))
                 .semantics { contentDescription = close }
                 .action("tabclose:${book.id}", role = Role.Button),
             contentAlignment = Alignment.Center,

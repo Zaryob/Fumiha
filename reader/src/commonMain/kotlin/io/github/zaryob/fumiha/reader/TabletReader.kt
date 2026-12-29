@@ -44,6 +44,16 @@ internal fun Modifier.clothTab(cloth: Cloth): Modifier = drawBehind {
     drawRect(cloth.color, Offset(0f, -over), Size(size.width, size.height + over))
 }
 
+/** Where a book's name begins in its tab on a tablet, past the stripe of a closed one, and how wide a closed one's may be before it goes on to a second line. */
+internal val TabTitleEdge = 21.dp
+internal val StripedTitle = 113.dp
+
+/** The stripe before a closed book's name in its tab, in that book's [colour]. It takes no room. */
+internal fun Modifier.tabStripe(colour: Color): Modifier = drawBehind {
+    val high = 28.dp.toPx()
+    drawRect(colour, Offset(8.dp.toPx(), (size.height - high) / 2f), Size(6.dp.toPx(), high))
+}
+
 /** Cuts a scrolled row off at its two ends and not over it, so the open tab reaches the head of the bar. */
 internal fun Modifier.clipToSides(): Modifier = drawWithContent {
     clipRect(top = -TopBarPadding.toPx(), bottom = size.height) { this@drawWithContent.drawContent() }
