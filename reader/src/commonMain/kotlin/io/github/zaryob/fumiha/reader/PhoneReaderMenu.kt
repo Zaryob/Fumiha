@@ -401,8 +401,9 @@ private fun PhoneMenuPlace(
                 lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+    // The time and the battery are always on the menu; the setting is only for the line under the page.
     val clock: @Composable () -> Unit = {
-        if (state.b("r.statusClock")) Text(deviceStatusText(), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
+        Text(deviceStatusText(), color = ink, fontSize = 13.sp, lineHeight = 18.sp,
             fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
     if (thin) PhoneMenuWays(state, book, ink)
@@ -476,7 +477,7 @@ private fun PhoneMenuPlace(
         }
     } }
     if (thin) return Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (typing) 0.dp else (-12).dp)) {
-        PhoneMenuName(book.t, chapterText, moving = preview != null, clock = if (state.b("r.statusClock")) deviceStatusText() else "", ink)
+        PhoneMenuName(book.t, chapterText, moving = preview != null, clock = deviceStatusText(), ink)
         placeRow()
     }
     if (!opened) return placeRow()
