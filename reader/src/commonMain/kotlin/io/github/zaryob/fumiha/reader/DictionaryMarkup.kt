@@ -139,3 +139,24 @@ internal fun dictionaryMarkup(source: String, onWord: ((String) -> Unit)? = null
         while (open.isNotEmpty()) close(open.last().first)
     }
 }
+
+private val SENSE = Regex("""^(?:[1-9][0-9]?[.)]|•)\s*""")
+private val SECOND_SENSE = Regex("""\s2[.)]\s""")
+private val SOUND = Regex("""^[/\[].*[/\]]$""")
+private const val FIRST_MEANING_LENGTH = 240
+
+/** The one word [text] is, without the marks that stand against it, or nothing when it is more than one. */
+fun singleWord(text: String): String? = text.replace("\u00ad", "").trim().takeIf { it.none(Char::isWhitespace) }
+    ?.trim { !it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() && it.length <= 40 }
+
+/**
+ * The first of the meanings an entry for [word] gives, in one line: the first numbered one where they
+ * are numbered, otherwise the first line that is neither the word again nor how it is said.
+ */
+fun firstMeaning(word: String, definition: String): String {
+    val lines = dictionaryMarkup(definition).text.lines().map(String::trim).filter(String::isNotEmpty)
+    val line = lines.firstOrNull { SENSE.containsMatchIn(it) && SENSE.replace(it, "").isNotBlank() }
+        ?: lines.firstOrNull { !it.equals(word, ignoreCase = true) && !SOUND.matches(it) } ?: return ""
+    val sense = SENSE.replace(line, "")
+    return (if (sense != line) sense.split(SECOND_SENSE, limit = 2).first() else sense).trim().take(FIRST_MEANING_LENGTH)
+}

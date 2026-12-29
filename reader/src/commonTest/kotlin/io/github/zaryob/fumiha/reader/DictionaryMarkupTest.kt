@@ -43,4 +43,19 @@ class DictionaryMarkupTest {
         assertTrue(dictionaryMarkup("<p></p><ul></ul>").text.isEmpty())
         assertEquals("ü 😀 &unknown;", dictionaryMarkup("<span>&#252; &#x1F600; &unknown;</span>").text)
     }
+
+    @Test
+    fun theFirstMeaningIsOneLine() {
+        assertEquals("The state of being ill.", firstMeaning("illness", "<p><b>Illness</b> <i>n.</i></p><ol><li>The state of being ill.</li><li>A disease.</li></ol>"))
+        assertEquals("Güneşin doğduğu yönde; doğu tarafında.", firstMeaning("doğuda", "Doğuda\n[do:uda]\nGüneşin doğduğu yönde; doğu tarafında.\nbaşka"))
+        assertEquals("ilk", firstMeaning("söz", "1. ilk 2. ikinci"))
+        assertEquals("", firstMeaning("söz", "söz\n/søz/"))
+    }
+
+    @Test
+    fun onlyOneWordIsAWord() {
+        assertEquals("Doğuda", singleWord(" “Doğu\u00adda,” "))
+        assertEquals(null, singleWord("Doğuda tuzlalar"))
+        assertEquals(null, singleWord("…"))
+    }
 }

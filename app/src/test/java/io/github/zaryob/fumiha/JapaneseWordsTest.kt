@@ -60,4 +60,11 @@ class JapaneseWordsTest {
         assertEquals(emptyList<String>(), japaneseTerms("kitap okudum"))
         assertEquals(emptyList<String>(), japaneseTerms("  "))
     }
+
+    @Test
+    fun aWholePickIsNotReadAsTheShorterWordItStartsWith() {
+        assertBefore(japaneseTerms("食べ", "ました。", whole = true), "食べる", "食べ")
+        assertEquals(false, "今日" in japaneseTerms("今日は晴れ", whole = true))
+        assertEquals(emptyList<String>(), japaneseTerms("今日abc", whole = true))
+    }
 }

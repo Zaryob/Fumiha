@@ -1267,17 +1267,28 @@ private fun PhoneSelectionSheet(
     ) {
         val lying = phoneOnSide()
         val opened = phoneOpened()
+        // What a dictionary on the device says of a single chosen word stands under the word itself.
+        val meaning = if (existing || lying) "" else state.s("r.tool.meaning.text")
+        val headed = if (meaning.isEmpty()) Modifier.bottomRule(1.dp, rule) else Modifier
         // A name whose reading aloud can be mended heads the sheet, with the way to do it beside it.
-        if (spokenNameLabel != null && !lying) Row(
-            Modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, rule).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        if ((spokenNameLabel != null || meaning.isNotEmpty()) && !lying) Row(
+            Modifier.fillMaxWidth().height(52.dp).then(headed).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(state.s("r.tool.text").replace(Regex("\\s+"), " ").trim(), Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp,
                 fontWeight = FontWeight.ExtraBold, fontFamily = face, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.height(48.dp).testTag("selection-action-ttsName").semantics { contentDescription = spokenNameLabel }
+            if (spokenNameLabel != null) Box(Modifier.height(48.dp).testTag("selection-action-ttsName").semantics { contentDescription = spokenNameLabel }
                 .clickable(role = Role.Button) { dispatch("ttsName") }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(Res.string.reader_word_fix_reading), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
                     fontFamily = face, maxLines = 1)
             }
+        }
+        if (meaning.isNotEmpty()) Column(
+            Modifier.fillMaxWidth().bottomRule(1.dp, rule).padding(start = 20.dp, end = 20.dp, bottom = 14.dp).testTag("selection-meaning"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(meaning, color = Ink, fontSize = 16.sp, lineHeight = 23.sp, fontFamily = face, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            val source = state.s("r.tool.meaning.source")
+            if (source.isNotEmpty()) Text(source, color = InkSecondary, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = face, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val marks = @Composable { place: Modifier -> Row(place, verticalAlignment = Alignment.CenterVertically) {
             listOf(

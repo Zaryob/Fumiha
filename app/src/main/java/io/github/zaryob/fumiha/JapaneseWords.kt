@@ -9,9 +9,11 @@ package io.github.zaryob.fumiha
  * [after] are read too, since an ending is seldom picked along with its word; the next word, which
  * starts in kanji or katakana, is not reached for.
  *
+ * With [whole] only the runs that hold all of [picked] are named, not the shorter words it starts with.
+ *
  * Empty when [picked] does not start in Japanese or Chinese writing.
  */
-internal fun japaneseTerms(picked: String, after: String = ""): List<String> {
+internal fun japaneseTerms(picked: String, after: String = "", whole: Boolean = false): List<String> {
     val word = picked.filterNot(Char::isWhitespace)
     val own = word.takeWhile(::isJapaneseLetter)
     if (own.isEmpty()) return emptyList()
@@ -19,7 +21,8 @@ internal fun japaneseTerms(picked: String, after: String = ""): List<String> {
         .takeWhile(::isHiragana).take(MAX_ENDING)
     val run = (own + ending).take(MAX_RUN)
     val terms = LinkedHashSet<String>()
-    for (length in run.length downTo 1) {
+    if (whole && own.length < word.length) return emptyList()
+    for (length in run.length downTo if (whole) own.length else 1) {
         if (Character.isHighSurrogate(run[length - 1])) continue
         val printed = run.substring(0, length)
         terms += printed

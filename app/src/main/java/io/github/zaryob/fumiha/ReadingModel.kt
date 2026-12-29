@@ -237,6 +237,8 @@ import io.github.zaryob.fumiha.state.isEpubInkWaitingSheet
 import io.github.zaryob.fumiha.state.inkJoinedSheet
 import io.github.zaryob.fumiha.state.sameInk
 import io.github.zaryob.fumiha.state.AnchoredInk
+import io.github.zaryob.fumiha.reader.firstMeaning
+import io.github.zaryob.fumiha.reader.singleWord
 import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
 import io.github.zaryob.fumiha.state.LASSO_PATH
 import io.github.zaryob.fumiha.state.EPUB_INK_LAYOUT_STRIDE
@@ -5000,13 +5002,50 @@ internal class ReadingModel(
         draftSelection = target
         textFocus = target
         state = state.update("r.tool.mode" to "selection", "r.tool.text" to target.text.take(2_000), "r.pdf.select" to false,
-            "r.tool.ink" to null, "msg" to "")
+            "r.tool.ink" to null, "r.tool.meaning" to null, "msg" to "")
+        lookUpFirstMeaning(target)
+    }
+
+    private var meaningLookup: Job? = null
+
+    /**
+     * What a dictionary on the device says first about the one word chosen, for the head of the menu
+     * over it. More words, no dictionary and a word it does not have leave the menu as it is.
+     */
+    private fun lookUpFirstMeaning(selection: TextTarget) {
+        meaningLookup?.cancel()
+        val word = singleWord(selection.text) ?: return
+        meaningLookup = viewModelScope.launch {
+            // While the handles are dragged the choice changes with every letter: it is asked about once it rests.
+            delay(MEANING_REST_MS)
+            val run = pickedRun?.takeIf { it.first === selection }?.second
+            val terms = (listOf(word) + japaneseTerms(run?.first ?: word, run?.second.orEmpty(), whole = true)).distinct()
+            val preferred = preferences.getLong("dictionary.source", -1)
+            val found = try {
+                withContext(Dispatchers.IO) {
+                    val sources = dictionary.sources().sortedByDescending { it.id == preferred }
+                    terms.firstNotNullOfOrNull { term ->
+                        sources.firstNotNullOfOrNull { source ->
+                            dictionary.definition(term, source.id)?.let { firstMeaning(term, it) }?.takeIf(String::isNotEmpty)?.let { it to source.name }
+                        }
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Dictionary lookup failed", error)
+                null
+            }
+            if (found == null || draftSelection !== selection || state.s("r.tool.mode") != "selection") return@launch
+            state = state.update("r.tool.meaning" to mapOf("text" to found.first, "source" to found.second))
+        }
     }
 
     private fun dismissTool() {
         if (state.s("r.tool.mode") == "inkMark") pdfSelectionJob?.cancel()
         if (state.s("r.tool.mode") in listOf("voices", "name")) stopSampling()
         dictionaryLookup?.cancel()
+        meaningLookup?.cancel()
         voiceLookup?.cancel()
         if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "translate", "elsewhere", "name", "annotation", "annotationNote", "inkMark")) textFocus = null
         draftSelection = null
@@ -9790,6 +9829,9 @@ private const val INK_PLACES_ASKS = 60
 /** How far the shape of the page's view may be from the shape of the ink's and still be the same view. */
 private const val INK_VIEW_SHAPE_SLACK = 0.02f
 private const val INK_ID_COUNTS = 36 * 36
+
+/** How long a chosen word stays as it is before its meaning is looked for. */
+private const val MEANING_REST_MS = 150L
 
 private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "eraseInkCarried", "inkCopy", "clearink")
 
