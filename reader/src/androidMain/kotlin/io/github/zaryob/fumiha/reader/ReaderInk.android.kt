@@ -496,8 +496,9 @@ internal actual fun InkLayer(
                         val tap = paperPoint(event.x, event.y)
                         val editIdx = findTextBoxIndexAt(own, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
-                    } else if (gesture.lasso && gesture.points.distinct().size > 3) {
-                        dispatch(state.lassoAction(gesture.points.map { it.x to it.y }, phone) ?: "lassoNote")
+                    } else if (gesture.lasso) {
+                        // Too short a movement holds nothing, and a lasso never writes on the page.
+                        if (gesture.points.distinct().size > 3) dispatch(state.lassoAction(gesture.points.map { it.x to it.y }, phone) ?: "lassoNote")
                     } else if (gesture.points.distinct().size > 1) {
                         val segments = if ((tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
