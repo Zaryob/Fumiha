@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -72,6 +73,8 @@ import io.github.zaryob.fumiha.state.CatalogNoteResult
 import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.core.ui.EmptyState
+import io.github.zaryob.fumiha.core.ui.EmptyStateWidth
 import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
@@ -970,7 +973,16 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        if (matches.isEmpty()) LibraryEmpty("Eşleşen ayar yok.")
+                        if (matches.isEmpty()) {
+                            // A tablet says what to do next under a picture of the search.
+                            if (tabletLayout()) EmptyState(
+                                stringResource(Res.string.lib_settings_none), Modifier.fillMaxSize(),
+                                line = stringResource(Res.string.lib_settings_none_line), headingWidth = EmptyStateWidth,
+                                // The larger room under the words lifts them above the middle.
+                                room = PaddingValues(start = 80.dp, top = 60.dp, end = 80.dp, bottom = 190.dp),
+                                picture = { NothingFoundPicture() },
+                            ) else LibraryEmpty("Eşleşen ayar yok.")
+                        }
                         else if (live) {
                             LazyColumn(Modifier.fillMaxSize()) {
                                 items(matches) { (category, entry) ->

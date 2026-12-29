@@ -147,6 +147,8 @@
     <string name="lib_profile_title">Profil</string>
     <string name="lib_profile_open">Profili aç</string>
     <string name="lib_profile_settings_help">Adın, okuma özetin ve sevdiğin türler</string>
+    <string name="lib_settings_none">Böyle bir ayar yok</string>
+    <string name="lib_settings_none_line">Başka bir sözle ara, ya da kutuyu boşaltıp bölümlere bak.</string>
     <string name="lib_profile_name">Ad</string>
     <string name="lib_profile_name_hint">Adın</string>
     <string name="lib_profile_bio">Hakkında</string>

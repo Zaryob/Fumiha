@@ -138,6 +138,8 @@
     <string name="lib_profile_title">プロフィール</string>
     <string name="lib_profile_open">プロフィールを開く</string>
     <string name="lib_profile_settings_help">名前、読書のまとめ、好きなジャンル</string>
+    <string name="lib_settings_none">その設定はありません</string>
+    <string name="lib_settings_none_line">別の言葉で検索するか、ボックスを空にしてグループを見てください。</string>
     <string name="lib_profile_name">名前</string>
     <string name="lib_profile_name_hint">お名前</string>
     <string name="lib_profile_bio">自己紹介</string>

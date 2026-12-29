@@ -147,6 +147,8 @@
     <string name="lib_profile_title">Profile</string>
     <string name="lib_profile_open">Open profile</string>
     <string name="lib_profile_settings_help">Your name, reading summary and favorite genres</string>
+    <string name="lib_settings_none">No such setting</string>
+    <string name="lib_settings_none_line">Search with another word, or empty the box and look through the groups.</string>
     <string name="lib_profile_name">Name</string>
     <string name="lib_profile_name_hint">Your name</string>
     <string name="lib_profile_bio">About you</string>
