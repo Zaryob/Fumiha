@@ -804,6 +804,15 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(ReaderPageHostView.spokenRule(under: CGRect(x: 0, y: 0, width: 10, height: 6)).height, 1)
     }
 
+    func testNotebookLeavesTheBinAfterItsDays() {
+        let day: Int64 = 86_400_000
+        let now: Int64 = 1_800_000_000_000
+        let days = Int64(LibraryModelsKt.NOTEBOOK_BIN_DAYS)
+        XCTAssertFalse(NotebookBin.isOver(deletedAt: 0, now: now))
+        XCTAssertFalse(NotebookBin.isOver(deletedAt: now - (days - 1) * day, now: now))
+        XCTAssertTrue(NotebookBin.isOver(deletedAt: now - (days + 1) * day, now: now))
+    }
+
     func testSmallPdfTypeIsToldByThePageFittedToTheScreen() {
         func page(lineHeight: Float) -> IosPdfTextLayoutSnapshot {
             IosPdfTextLayoutSnapshot(pageWidth: 600, pageHeight: 800, lines: (0..<12).map { row in

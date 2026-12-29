@@ -788,7 +788,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         ))
     }
 
+    /// Notebooks that have been in the bin their full time leave for good, with their pages.
+    private func emptyNotebookBin(in db: CatalogDatabase) {
+        let now = Int64((Date().timeIntervalSince1970 * 1000).rounded())
+        for old in ((try? db.studyNotebooks(binned: true)) ?? []) where NotebookBin.isOver(deletedAt: old.deletedAt, now: now) {
+            NotebookWindowCoordinator.shared.notebookDeleted(old.id)
+            controller.forgetScrapbook(notebookId: old.id)
+            try? db.permanentlyDeleteStudyNotebook(id: old.id)
+        }
+    }
+
     func refreshStudyNotebooks(preferredActiveId: String? = nil) {
+        if let db = try? store.database() { emptyNotebookBin(in: db) }
         guard let db = try? store.database(),
               let activeRows = try? db.studyNotebooks(binned: false),
               let binnedRows = try? db.studyNotebooks(binned: true),
