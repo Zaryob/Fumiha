@@ -530,6 +530,8 @@ private data class SettingEntry(
     val scoped: Boolean = false,
     /** Words that open a group and name no setting. */
     val intro: Boolean = false,
+    /** The row a tablet puts the news of what it started under. */
+    val news: Boolean = false,
 )
 
 private sealed interface SettingControl {
@@ -704,7 +706,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
     )),
     SettingsCategory("Sözlük ve notlar", buildList {
         add(SettingEntry(stringResource(Res.string.catalog_dictionary), stringResource(Res.string.catalog_dictionary_help),
-            button(stringResource(Res.string.catalog_add_dictionary), "importDictionary")))
+            button(stringResource(Res.string.catalog_add_dictionary), "importDictionary"), news = true))
         val sources = state.list("dictionarySources").filterIsInstance<DictionarySource>()
         when {
             state.b("dictionarySourcesError") -> add(SettingEntry(stringResource(Res.string.catalog_dictionary_list_error)))
@@ -867,12 +869,15 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
         ?.let { stringResource(Res.string.catalog_sync_drive_last, it) } ?: never
     return listOf(SettingsCategory(stringResource(Res.string.catalog_sync_category), buildList {
         add(SettingEntry(stringResource(syncIntro(drive, icloud)), intro = true))
+        // One sync tells of every copy at once, so its news stands under the first that is on.
+        val newsAtDrive = drive && (state.b("sync.connected") || !icloud || !state.b("sync.icloud.on"))
         if (drive) {
             val on = state.b("sync.connected")
             add(SettingEntry(
                 stringResource(Res.string.catalog_sync_drive),
                 "${if (on) connected else disconnected} · $driveLast",
                 button(stringResource(if (on) Res.string.catalog_sync_now else Res.string.catalog_sync_connect), "sync:drive"),
+                news = newsAtDrive,
             ))
             if (on) add(SettingEntry(
                 stringResource(Res.string.catalog_sync_forget), stringResource(Res.string.catalog_sync_forget_help),
@@ -885,6 +890,7 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
                 stringResource(Res.string.catalog_sync_icloud),
                 "${if (on) connected else disconnected} · $icloudLast",
                 button(stringResource(if (on) Res.string.catalog_sync_now else Res.string.catalog_sync_turn_on), "sync:icloud"),
+                news = !newsAtDrive,
             ))
             if (on) add(SettingEntry(
                 stringResource(Res.string.catalog_sync_icloud_off), stringResource(Res.string.catalog_sync_icloud_off_help),
@@ -905,9 +911,15 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
     val categories = settingsCategories(state)
     val index = state.i("set.cat").coerceIn(categories.indices)
     val live = state.catalog != null
+    // What became of a dictionary is said over the dictionaries' own settings only.
+    val dictionaryNews = state.s("dictionaryImportStatus").takeIf { categories[index].label == "Sözlük ve notlar" }.orEmpty()
+    // A tablet says it, and what became of a sync, under the row that started it instead of in the heading.
+    val news = if (tabletLayout() && text.isEmpty() && categories[index].entries.any { it.news }) settingsNews(
+        status = dictionaryNews, message = tr(state.s("msg")), failed = state.s("msgError"),
+        importing = state.b("r.tool.importing"), percent = state.i("dictionaryImportPercent"),
+    ) else null
     Column(modifier.fillMaxSize().imePadding()) {
-        // What became of a dictionary is said over the dictionaries' own settings only.
-        LibraryHeader("Ayarlar", meta = state.s("dictionaryImportStatus").takeIf { categories[index].label == "Sözlük ve notlar" }.orEmpty().ifEmpty { tr(state.s("msg")) })
+        LibraryHeader("Ayarlar", meta = if (news != null) "" else dictionaryNews.ifEmpty { tr(state.s("msg")) })
         Column(
             Modifier.fillMaxWidth().bottomRule(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -935,7 +947,10 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                     }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(ruleColour()))
                     LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
+                        items(matches) { (category, entry) ->
+                            SettingRow(state, entry, category, stackControls)
+                            if (news != null && entry.news) SettingsNewsBand(news)
+                        }
                     }
                 }
             } else {
@@ -958,7 +973,10 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                         if (matches.isEmpty()) LibraryEmpty("Eşleşen ayar yok.")
                         else if (live) {
                             LazyColumn(Modifier.fillMaxSize()) {
-                                items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
+                                items(matches) { (category, entry) ->
+                            SettingRow(state, entry, category, stackControls)
+                            if (news != null && entry.news) SettingsNewsBand(news)
+                        }
                             }
                         } else Column { matches.forEach { (category, entry) -> SettingRow(state, entry, category) } }
                     }

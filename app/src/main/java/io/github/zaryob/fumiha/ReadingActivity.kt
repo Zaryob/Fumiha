@@ -1485,7 +1485,7 @@ class ReadingActivity : FragmentActivity() {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, primary.driveSignInUri()))
                 } catch (_: ActivityNotFoundException) {
-                    model.report(getString(R.string.sync_drive_failed))
+                    model.report(getString(R.string.sync_drive_failed), failed = true)
                 }
             }
             // The copy on Drive cannot be brought back, so one tap is not enough to delete it.

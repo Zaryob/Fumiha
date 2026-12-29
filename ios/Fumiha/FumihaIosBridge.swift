@@ -1421,7 +1421,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
             }
             if !failed.isEmpty {
-                showMessage(failed.joined(separator: "\n"))
+                showFailure(failed.joined(separator: "\n"))
             } else if !quiet {
                 showMessage(places.count > 1 ? String(localized: "Synced with iCloud and Google Drive")
                     : first == .icloud ? String(localized: "Synced with iCloud") : String(localized: "Synced with Google Drive"))
@@ -1525,6 +1525,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     func showMessage(_ text: String) {
         let next = FumihaIosRootKt.setMessageInState(state: controller.currentState(), message: text)
         controller.replaceState(next: next)
+    }
+
+    /// Says that something did not work; an iPad's settings show such news in red.
+    func showFailure(_ text: String) {
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["msg": text, "msgError": text]
+        ))
     }
 
     // MARK: - FumihaIosPlatform
@@ -6547,7 +6554,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 } catch {
                     controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
                         state: controller.currentState(),
-                        updates: ["dictionaryImportStatus": error.localizedDescription]
+                        updates: ["dictionaryImportStatus": error.localizedDescription, "msgError": error.localizedDescription]
                     ))
                 }
             }

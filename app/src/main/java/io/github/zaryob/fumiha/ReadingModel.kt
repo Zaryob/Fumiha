@@ -1190,8 +1190,9 @@ internal class ReadingModel(
 
     fun openedExternally(book: Book) = write { repository.markOpened(book.id) }
 
-    fun report(message: String?) {
-        state = state.update("msg" to message)
+    /** Says [message]; [failed] marks it as news of something that did not work, which a tablet's settings show in red. */
+    fun report(message: String?, failed: Boolean = false) {
+        state = state.update("msg" to message, "msgError" to message.takeIf { failed })
     }
 
     fun lastFolderUri(): Uri? = preferences.getString("lastFolderUri", null)?.toUri()
@@ -3159,6 +3160,7 @@ internal class ReadingModel(
                 progress.collect { percent ->
                     if (percent > 0) state = state.update(
                         "dictionaryImportStatus" to app.getString(R.string.tools_dictionary_import_progress, percent),
+                        "dictionaryImportPercent" to percent,
                     )
                 }
             }
@@ -3179,11 +3181,11 @@ internal class ReadingModel(
                 if (state.s("r.tool.mode") == "dictionary") {
                     state = state.update("r.tool.definition" to message)
                 } else {
-                    report(message)
+                    report(message, failed = true)
                 }
             } finally {
                 feedback.cancel()
-                state = state.update("r.tool.importing" to false, "dictionaryImportStatus" to null)
+                state = state.update("r.tool.importing" to false, "dictionaryImportStatus" to null, "dictionaryImportPercent" to null)
             }
         }
     }
@@ -7807,7 +7809,7 @@ internal class ReadingModel(
         val app = getApplication<Application>()
         viewModelScope.launch {
             val signedIn = withContext(Dispatchers.IO) { runCatching { drive.finishSignIn(uri) }.getOrDefault(false) }
-            if (!signedIn) report(app.getString(R.string.sync_drive_failed))
+            if (!signedIn) report(app.getString(R.string.sync_drive_failed), failed = true)
             showDriveState()
             if (signedIn) syncDrive(quiet = false)
         }
@@ -7855,9 +7857,9 @@ internal class ReadingModel(
                 throw error
             } catch (_: SyncUnreadableException) {
                 // Said even on the quiet syncs: this one cannot sync until it is updated.
-                report(app.getString(R.string.sync_drive_unreadable))
+                report(app.getString(R.string.sync_drive_unreadable), failed = true)
             } catch (_: Exception) {
-                if (!quiet) report(app.getString(R.string.sync_drive_failed))
+                if (!quiet) report(app.getString(R.string.sync_drive_failed), failed = true)
             }
             showDriveState()
         }
