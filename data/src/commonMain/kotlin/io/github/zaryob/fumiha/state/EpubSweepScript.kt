@@ -113,6 +113,14 @@ const val EPUB_SWEEP_JS = """
     });
   }
   var LINE='fumiha-speech',spoken=null,passing=null;
+  // Safari's engine leaves a bit of the line under the last letter when it goes: an outline nobody
+  // sees, a pixel wider each other time, has the whole page painted again. Nothing is laid out anew.
+  var leavesBits=/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Android/.test(navigator.userAgent),wide=false;
+  function wipe(){
+    if(!leavesBits||!document.body)return;
+    wide=!wide;
+    document.body.style.outline=(wide?2:1)+'px solid transparent';
+  }
   // Which parts of the line under the sentence before and of the one under this sentence are there.
   S.flow=function(at,both,ahead){
     var gone=both?eased(at/.7):1,come=both?eased((at-.3)/.7):eased(at);
@@ -130,10 +138,10 @@ const val EPUB_SWEEP_JS = """
     if(same&&passing)return;
     if(passing)passing();
     spoken=range;
-    if(!flows||same){shown(LINE,[range]);return;}
+    if(!flows||same){shown(LINE,[range]);wipe();return;}
     var old=before&&inView(before)?letters(before):null,now=letters(range),ended=false;
     var end=run($LINE_FLOW_MS,function(at){
-      if(at>=1){ended=true;passing=null;if(spoken===range)shown(LINE,[range]);return;}
+      if(at>=1){ended=true;passing=null;if(spoken===range)shown(LINE,[range]);wipe();return;}
       var parts=S.flow(at,!!old,ahead);
       shown(LINE,[old&&piece(old,parts.old[0],parts.old[1]),piece(now,parts.now[0],parts.now[1])].filter(Boolean));
     });
@@ -144,6 +152,7 @@ const val EPUB_SWEEP_JS = """
     spoken=null;
     if(passing)passing();
     shown(LINE,[]);
+    wipe();
   };
 
   // How far each box is covered with the first share of them all drawn, in the order they are read.
