@@ -4,6 +4,17 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.2 — 2026-12-29
+
+Tablets
+- The band at the top of the library shows the other open books as small covers beside the book being read; a touch opens one.
+- A folder and a shelf are shown by the covers of the first books in them.
+- In "Select" each cover has a round mark at its lower corner, filled once the book is chosen.
+- An empty shelf list, empty favourites and a filter that leaves nothing say so with a picture, a heading and a line, and a button where there is something to do.
+- A search that finds nothing says which words it looked for and where else to look.
+- "All authors" lists the authors as rows.
+- Each action on a book's card has its own icon.
+
 ## v1.4.1 — 2026-12-29
 
 Tablets
