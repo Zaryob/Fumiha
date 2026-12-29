@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +27,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,9 +58,14 @@ import io.github.zaryob.fumiha.library.resources.calibre_title
 import io.github.zaryob.fumiha.library.resources.calibre_username
 import io.github.zaryob.fumiha.library.resources.calibre_working
 import io.github.zaryob.fumiha.core.ui.CardShape
+import io.github.zaryob.fumiha.core.ui.DisabledInk
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.eInkListRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.UndimmedOnEInk
@@ -193,16 +201,19 @@ fun SharedCalibreCatalogDialog(
                         }
                     }
                     if (feed.entries.isEmpty()) Text(stringResource(Res.string.calibre_empty), color = InkSecondary)
-                    LazyColumn(
-                        Modifier.weight(1f, fill = false).heightIn(max = 540.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(feed.entries) { entry ->
+                    LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 540.dp)) {
+                        itemsIndexed(feed.entries) { index, entry ->
+                            val catalogUrl = entry.catalogUrl
+                            // A section of the catalogue is a row that leads on; a book is a card with its ways to take it.
+                            if (catalogUrl != null && entry.downloads.isEmpty()) {
+                                CalibreSectionRow(entry, disabled = state.busy, onClick = { onLoad(catalogUrl) })
+                                return@itemsIndexed
+                            }
                             Column(
-                                Modifier.fillMaxWidth().clip(CardShape).background(Paper).padding(12.dp),
+                                Modifier.padding(bottom = if (index == feed.entries.lastIndex) 0.dp else 8.dp)
+                                    .fillMaxWidth().clip(CardShape).background(Paper).padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                val catalogUrl = entry.catalogUrl
                                 if (catalogUrl != null) {
                                     CalibreButton(
                                         entry.title,
@@ -265,5 +276,33 @@ private fun CalibreButton(
 ) {
     CompositionLocalProvider(LocalDispatch provides { onClick() }) {
         T(label, action = "calibre", modifier = modifier, primary = primary, disabled = disabled)
+    }
+}
+
+/**
+ * A section of the catalogue: its name read from the left, a thin rule under it and the way on at
+ * its end. Its height is in the measure of the window it stands in, as the buttons round it are.
+ */
+@Composable
+private fun CalibreSectionRow(entry: CalibreUiEntry, disabled: Boolean, onClick: () -> Unit) {
+    val ink = if (disabled) DisabledInk else Ink
+    CompositionLocalProvider(LocalDispatch provides { onClick() }) {
+        MirroredRow(
+            Modifier
+                .fillMaxWidth()
+                .action("calibre", enabled = !disabled, role = Role.Button)
+                .padding(horizontal = 12.dp)
+                .height(52.dp)
+                .then(if (LocalEInk.current) Modifier.eInkListRow(chosen = false, last = false) else Modifier.bottomLine(1.dp)),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(entry.title, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (entry.author.isNotBlank()) {
+                    Text(entry.author, color = if (disabled) DisabledInk else InkSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text("›", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
