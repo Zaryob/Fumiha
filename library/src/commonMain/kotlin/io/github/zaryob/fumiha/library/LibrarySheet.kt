@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +46,8 @@ import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.Choice
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.eInkListRow
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Segment
@@ -421,9 +423,39 @@ private fun AuthorsSheet(state: UiState, modifier: Modifier) {
             decorationBox = { field -> Box { if (query.isEmpty()) LibraryText(label); field() } },
         )
         if (matches.isEmpty()) LibraryText(stringResource(Res.string.lib_no_matching_authors))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(matches, key = { it }) { author -> T(author, "filt:author:$author", Modifier.fillMaxWidth(), selected = author in active) }
+        // Six rows stand in sight; the rest scroll under them.
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = AuthorRowPitch * 6), verticalArrangement = Arrangement.spacedBy(AuthorRowPitch - AuthorRowHeight)) {
+            itemsIndexed(matches, key = { _, author -> author }) { index, author ->
+                AuthorRow(author, chosen = author in active, last = index == matches.lastIndex)
+            }
         }
+    }
+}
+
+/** How tall an author's row is, and how far one row's upper edge is from the next one's. */
+private val AuthorRowHeight = 49.dp
+private val AuthorRowPitch = 53.dp
+
+/** One author in the list of all of them: read from the left, a thin rule under it, and at its end the way on or the mark of a chosen one. */
+@Composable
+private fun AuthorRow(author: String, chosen: Boolean, last: Boolean) {
+    val eInk = LocalEInk.current
+    MirroredRow(
+        Modifier
+            .fillMaxWidth()
+            .height(AuthorRowHeight)
+            .then(if (eInk) Modifier.eInkListRow(chosen, last) else Modifier.bottomLine(1.dp))
+            .semantics {
+                contentDescription = author
+                if (chosen) selected = true
+            }
+            .action("filt:author:$author", role = Role.Button)
+            // On e-ink a chosen row has a line down its near edge, and its name stands clear of it.
+            .padding(start = if (eInk && chosen) 12.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LibraryText(author, Modifier.weight(1f), size = 15, bold = chosen, maxLines = 1)
+        LibraryText(if (chosen) "✓" else "›", size = 14, bold = chosen, color = if (chosen) Ink else InkSecondary)
     }
 }
 
