@@ -121,6 +121,12 @@
     <string name="lib_shelves_empty">Henüz raf yok. Belgeleri gruplamak için yeni bir raf oluştur.</string>
     <string name="lib_search_notebooks">Defterler (başlık, alıntı ve notlar)</string>
     <string name="lib_search_empty_notebooks">Eşleşen defter veya alıntı yok.</string>
+    <string name="lib_search_none_books">“%1$s” hiçbir kitapta geçmiyor</string>
+    <string name="lib_search_none_books_line">Kitap adı, yazar ve dosya adında arandı. İşaretler ve Defterler sekmelerine de bakabilirsin.</string>
+    <string name="lib_search_none_marks">“%1$s” hiçbir işarette geçmiyor</string>
+    <string name="lib_search_none_marks_line">Vurgularda ve notlarda arandı. Belgeler ve Defterler sekmelerine de bakabilirsin.</string>
+    <string name="lib_search_none_notebooks">“%1$s” hiçbir defterde geçmiyor</string>
+    <string name="lib_search_none_notebooks_line">Defter adlarında ve defterlere yazılanlarda arandı. Belgeler ve İşaretler sekmelerine de bakabilirsin.</string>
     <string name="lib_stats_empty">Okudukça burada görünecek.</string>
     <string name="lib_stats_today">Bugün</string>
     <string name="lib_stats_week">Bu hafta</string>

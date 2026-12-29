@@ -112,6 +112,12 @@
     <string name="lib_shelves_empty">本棚はまだありません。本棚を作って本をまとめましょう。</string>
     <string name="lib_search_notebooks">ノート（タイトル、引用、メモ）</string>
     <string name="lib_search_empty_notebooks">一致するノートや引用はありません。</string>
+    <string name="lib_search_none_books">「%1$s」はどの本にもありません</string>
+    <string name="lib_search_none_books_line">書名、著者、ファイル名を検索しました。「マーク」と「ノート」のタブも見てみてください。</string>
+    <string name="lib_search_none_marks">「%1$s」はどのマークにもありません</string>
+    <string name="lib_search_none_marks_line">ハイライトとメモを検索しました。「資料」と「ノート」のタブも見てみてください。</string>
+    <string name="lib_search_none_notebooks">「%1$s」はどのノートにもありません</string>
+    <string name="lib_search_none_notebooks_line">ノートの名前と書かれた内容を検索しました。「資料」と「マーク」のタブも見てみてください。</string>
     <string name="lib_stats_empty">読書を始めると、ここに読書統計が表示されます。</string>
     <string name="lib_stats_today">今日</string>
     <string name="lib_stats_week">今週</string>

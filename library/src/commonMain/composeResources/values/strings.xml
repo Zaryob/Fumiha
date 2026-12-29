@@ -121,6 +121,12 @@
     <string name="lib_shelves_empty">No shelves yet. Create one to group your books.</string>
     <string name="lib_search_notebooks">Notebooks (titles, quotes and notes)</string>
     <string name="lib_search_empty_notebooks">No matching notebooks or quotes.</string>
+    <string name="lib_search_none_books">“%1$s” is in none of your books</string>
+    <string name="lib_search_none_books_line">Looked in titles, authors and file names. The Marks and Notebooks tabs are worth a look too.</string>
+    <string name="lib_search_none_marks">“%1$s” is in none of your marks</string>
+    <string name="lib_search_none_marks_line">Looked in highlights and notes. The Documents and Notebooks tabs are worth a look too.</string>
+    <string name="lib_search_none_notebooks">“%1$s” is in none of your notebooks</string>
+    <string name="lib_search_none_notebooks_line">Looked in notebook titles and in what is written in them. The Documents and Marks tabs are worth a look too.</string>
     <string name="lib_stats_empty">Reading statistics will appear here as you read.</string>
     <string name="lib_stats_today">Today</string>
     <string name="lib_stats_week">This week</string>

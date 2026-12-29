@@ -143,7 +143,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                             terms.all { searchable.contains(it, ignoreCase = true) }
                         }
                     }
-                    if (found.isEmpty()) LibraryEmpty("Eşleşen kitap yok.")
+                    if (found.isEmpty()) SearchNothing(query, "books", tr("Eşleşen kitap yok."))
                     if (state.catalog != null) LazyColumn {
                         items(found, key = { it.id }) { BookListRow(it, state.color, search = true) }
                     } else found.take(11).forEach { BookListRow(it, state.color, search = true) }
@@ -157,7 +157,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                                 terms.all { nb.title.contains(it, ignoreCase = true) }
                             }
                         }
-                        if (found.isEmpty()) LibraryEmpty(stringResource(Res.string.lib_search_empty_notebooks))
+                        if (found.isEmpty()) SearchNothing(query, "notebooks", stringResource(Res.string.lib_search_empty_notebooks))
                         found.forEach { nb ->
                             Column(
                                 Modifier.fillMaxWidth().heightIn(min = 72.dp).bottomRule(1.dp)
@@ -174,7 +174,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                     CatalogNoteResults(state)
                 } else {
                     val found = notes.filter { note -> terms.all { "${note.quote} ${note.note}".contains(it, ignoreCase = true) } }
-                    if (found.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
+                    if (found.isEmpty()) SearchNothing(query, "notes", tr("Eşleşen vurgu veya not yok."))
                     found.forEach { note ->
                         val bookTitle = state.books.firstOrNull { it.id == note.book }?.t.orEmpty()
                         Column(
@@ -197,7 +197,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
 private fun CatalogNotebookResults(state: UiState) {
     val results = state.list("q.notebooks").filterIsInstance<Map<*, *>>()
     if (results.isEmpty()) {
-        LibraryEmpty(stringResource(Res.string.lib_search_empty_notebooks))
+        SearchNothing(state.s("q.text"), "notebooks", stringResource(Res.string.lib_search_empty_notebooks))
         return
     }
     LazyColumn {
@@ -234,7 +234,7 @@ private fun CatalogNoteResults(state: UiState) {
     when (state.s("q.notesStatus")) {
         "busy" -> LibraryEmpty(stringResource(Res.string.lib_note_searching))
         "error" -> LibraryEmpty(stringResource(Res.string.lib_note_search_error))
-        else -> if (results.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
+        else -> if (results.isEmpty()) SearchNothing(state.s("q.text"), "notes", tr("Eşleşen vurgu veya not yok."))
     }
     val books = remember(state.books) { state.books.associateBy { it.id } }
     LazyColumn {

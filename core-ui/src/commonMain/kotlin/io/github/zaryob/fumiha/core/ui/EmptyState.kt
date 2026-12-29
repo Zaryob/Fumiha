@@ -132,21 +132,24 @@ fun BubblesPicture(ink: Color = Ink, paper: Color = Paper) {
     }
 }
 
-/** Three books on a shelf and a lens over them: nothing was found. */
+/**
+ * Three books on a shelf and a lens over them: nothing was found. The [shelf] they stand on and the
+ * [bands] across their spines are given where a page draws them in colours of its own.
+ */
 @Composable
-fun BooksAndLensPicture(ink: Color = Ink, paper: Color = Paper) {
+fun BooksAndLensPicture(ink: Color = Ink, paper: Color = Paper, shelf: Color = lerp(paper, ink, .16f), bands: Color = paper) {
     val cloths = listOf(ClothNight, ClothPine, ClothPlum).map { pictureColour(it.onThisScreen().color, paper) }
     StatePicture(240, 150) {
         val books = listOf(Rect(26f, 45f, 58f, 145f), Rect(62f, 27f, 88f, 145f), Rect(92f, 57f, 126f, 145f))
         books.forEachIndexed { index, book ->
             drawRect(cloths[index], book.topLeft, book.size)
-            drawRect(paper.copy(alpha = .75f), Offset(book.left, book.top + 14f), Size(book.width, 5f))
-            drawRect(paper.copy(alpha = .5f), Offset(book.left, 125f), Size(book.width, 3f))
+            drawRect(bands.copy(alpha = .75f), Offset(book.left, book.top + 14f), Size(book.width, 5f))
+            drawRect(bands.copy(alpha = .5f), Offset(book.left, 125f), Size(book.width, 3f))
         }
         drawCircle(paper, 38f, Offset(164f, 70f))
         drawCircle(ink, 38f, Offset(164f, 70f), style = Stroke(8f))
         drawLine(ink, Offset(192f, 98f), Offset(222f, 130f), 12f, StrokeCap.Round)
-        drawRect(lerp(paper, ink, .16f), Offset(0f, 145f), Size(240f, 5f))
+        drawRect(shelf, Offset(0f, 145f), Size(240f, 5f))
     }
 }
 
