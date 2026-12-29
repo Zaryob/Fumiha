@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import io.github.zaryob.fumiha.state.continueMinutesLeft
+import io.github.zaryob.fumiha.state.openBooks
 import io.github.zaryob.fumiha.state.CatalogFolder
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -621,11 +622,24 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HeroContinueBand(state, current, Modifier.weight(if (lastNotebook == null) 1f else 1.25f),
-                        before = dimensions.pad, after = if (lastNotebook == null) dimensions.pad else 24.dp + clothSeam())
+                    // A tablet has the other open books beside the one being read, where they leave its words their room.
+                    val inner = viewportWidth - dimensions.pad * 2
+                    val open = if (!tabletLayout()) emptyList() else state.openBooks().filter { it.id != current.id }
+                        .let { it.take(openBooksShown(inner, it.size, lastNotebook != null)) }
+                    // With them the two cloths meet nearer the notebook than half way between the cards.
+                    val seam = if (open.isEmpty()) 24.dp else HERO_SEAM_WITH_OPEN
+                    HeroContinueBand(
+                        state, current,
+                        when {
+                            lastNotebook == null -> Modifier.weight(1f)
+                            open.isEmpty() -> Modifier.weight(1.25f)
+                            else -> Modifier.width(heroBookWidth(inner, open.size, notebook = true) + HERO_GAP + openBooksWidth(open.size))
+                        },
+                        before = dimensions.pad, after = if (lastNotebook == null) dimensions.pad else 48.dp - seam + clothSeam(), open = open,
+                    )
                     if (lastNotebook != null) {
                         Spacer(Modifier.width(1.dp).height(HERO_COVER))
-                        HeroNotebookCard(lastNotebook, Modifier.weight(1f), before = 24.dp, after = dimensions.pad)
+                        HeroNotebookCard(lastNotebook, Modifier.weight(1f), before = seam, after = dimensions.pad)
                     }
                 } else Column(Modifier.fillMaxWidth().bottomLine(1.5.dp).padding(horizontal = dimensions.pad)) {
                     HeroContinueBand(state, current, Modifier.fillMaxWidth(), compact = true, before = dimensions.pad, after = dimensions.pad)
@@ -847,20 +861,30 @@ internal fun Modifier.clothField(cloth: Cloth?, before: Dp, after: Dp): Modifier
 
 /** The card of the book being read in its place, where another book's card spreads out over it. */
 @Composable
-private fun HeroContinueBand(state: UiState, now: DemoBook, modifier: Modifier, compact: Boolean = false, before: Dp = 0.dp, after: Dp = 0.dp) =
-    BandSpread(state, listOf(now), modifier, spot = "hero", begin = 60.dp) { held, _, spot ->
-        val book = held.first()
-        HeroContinueCard(book, state.color, state.continueMinutesLeft(book.id), state.b("lib.leftGuess"), Modifier.fillMaxWidth(), compact, before, after, spot)
+private fun HeroContinueBand(
+    state: UiState, now: DemoBook, modifier: Modifier, compact: Boolean = false, before: Dp = 0.dp, after: Dp = 0.dp,
+    /** The other open books, which stand on the same cloth after the book's words. */
+    open: List<DemoBook> = emptyList(),
+) = BandSpread(state, listOf(now) + open, modifier, spot = "hero", begin = 60.dp) { held, _, spot ->
+    val book = held.first()
+    val others = held.drop(1)
+    val cloth = bookCloth(book.id)
+    val ground = Modifier.heroCloth(cloth, "waves", before, after)
+    val minutes = state.continueMinutesLeft(book.id)
+    if (others.isEmpty()) HeroContinueCard(book, state.color, minutes, state.b("lib.leftGuess"), Modifier.fillMaxWidth().then(ground), compact, spot)
+    else MirroredRow(Modifier.fillMaxWidth().then(ground), horizontalArrangement = Arrangement.spacedBy(HERO_GAP)) {
+        HeroContinueCard(book, state.color, minutes, state.b("lib.leftGuess"), Modifier.weight(1f), compact, spot)
+        HeroOpenBooks(others, state.color, spot, cloth)
     }
+}
 
 /**
- * The book being read: its cover, how far it is, and how long the rest takes. On a phone and a
- * tablet it lies on the book's own cloth.
+ * The book being read: its cover, how far it is, and how long the rest takes. It lies on the
+ * book's own cloth, which the [modifier] brings.
  */
 @Composable
 private fun HeroContinueCard(
-    now: DemoBook, color: Boolean, minutesLeft: Int?, guess: Boolean, modifier: Modifier, compact: Boolean = false,
-    before: Dp = 0.dp, after: Dp = 0.dp, spot: String,
+    now: DemoBook, color: Boolean, minutesLeft: Int?, guess: Boolean, modifier: Modifier, compact: Boolean = false, spot: String,
 ) {
     val room = if (compact) HERO_COVER_COMPACT else HERO_COVER
     val cover = if (!compact && tabletLayout()) TABLET_HERO_BOOK else coverSize(room * 0.72f, room)
@@ -869,7 +893,7 @@ private fun HeroContinueCard(
     val cloth = bookCloth(now.id)
     val words = cloth.words
     MirroredRow(
-        modifier.heroCloth(cloth, "waves", before, after).padding(vertical = 14.dp).testTag("home-continue").clickable(
+        modifier.padding(vertical = 14.dp).testTag("home-continue").clickable(
             interactionSource = null, indication = pressTone(), role = Role.Button,
         ) {
             BookOpening.start(now, color, images, spot)

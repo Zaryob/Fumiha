@@ -2,11 +2,23 @@ package io.github.zaryob.fumiha.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -14,6 +26,7 @@ import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Cloth
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
@@ -21,13 +34,81 @@ import io.github.zaryob.fumiha.core.ui.TrackColour
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.printedCloth
+import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.library.resources.*
+import io.github.zaryob.fumiha.state.DemoBook
+import org.jetbrains.compose.resources.stringResource
 
 // What the library looks like on a tablet: the size of its covers, and its colours, or shadow where
 // the screen has one. A part has the same size and place on every tablet, e-ink or not.
 
 /** The book being read, on the band at the top of a tablet's home. */
 internal val TABLET_HERO_BOOK = DpSize(73.dp, 102.5.dp)
+
+/** One of the other open books on that band. */
+internal val TABLET_OPEN_BOOK = DpSize(53.9.dp, 75.6.dp)
+
+/** The room between two of them. */
+private val OPEN_BOOK_GAP = 8.8.dp
+
+/** How many of them the band shows at most. */
+private const val OPEN_BOOKS_MOST = 3
+
+/** The room between the parts of the band: the book's words, the open books, the notebook. */
+internal val HERO_GAP = 24.dp
+
+/** How far before the notebook's card its cloth begins while the open books stand before it. */
+internal val HERO_SEAM_WITH_OPEN = 15.7.dp
+
+/** The least width the words of the book being read keep beside the open books. */
+private val HERO_WORDS_LEAST = 240.dp
+
+/** How wide [count] open books stand side by side. One keeps the room of two, for the words over it. */
+internal fun openBooksWidth(count: Int): Dp = maxOf(count, 2).let { TABLET_OPEN_BOOK.width * it + OPEN_BOOK_GAP * (it - 1) }
+
+/**
+ * How wide the card of the book being read is on a band [inner] wide that has [open] books after
+ * it. What the open books leave is shared with the [notebook]'s card, 1.35 to 1.
+ */
+internal fun heroBookWidth(inner: Dp, open: Int, notebook: Boolean): Dp {
+    val left = inner - openBooksWidth(open) - HERO_GAP
+    return if (notebook) (left - HERO_GAP * 2 - 1.dp) * (1.35f / 2.35f) else left
+}
+
+/** How many of [open] books the band shows: as many as leave the words of the book being read their room, three at most. */
+internal fun openBooksShown(inner: Dp, open: Int, notebook: Boolean): Int =
+    (minOf(open, OPEN_BOOKS_MOST) downTo 1).firstOrNull { heroBookWidth(inner, it, notebook) >= HERO_WORDS_LEAST } ?: 0
+
+/**
+ * The other open [books] on the band of the book being read: their covers side by side under a
+ * word that says what they are. A touch goes to that book, which opens from its cover here, and
+ * lands on it again when it is closed while it still stands here.
+ */
+@Composable
+internal fun HeroOpenBooks(books: List<DemoBook>, color: Boolean, spot: String, cloth: Cloth) {
+    val dispatch = LocalDispatch.current
+    val images = LocalCatalogCovers.current
+    val place = "$spot-open"
+    Column(Modifier.width(openBooksWidth(books.size)).testTag("home-open-books"), verticalArrangement = Arrangement.spacedBy(5.3.dp)) {
+        LibraryText(stringResource(Res.string.phone_lib_open_books), size = 13, color = cloth.words, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(OPEN_BOOK_GAP)) {
+            books.forEach { book ->
+                val said = stringResource(Res.string.lib_open_book_go, book.t)
+                Box(
+                    Modifier.size(TABLET_OPEN_BOOK).semantics { contentDescription = said }.clickable(
+                        interactionSource = null, indication = pressTone(), role = Role.Button,
+                    ) {
+                        BookOpening.start(book, color, images, place)
+                        dispatch("open:${book.id}")
+                    },
+                ) {
+                    BookCover(book, color, with(BookOpening) { Modifier.fillMaxSize().coverPlace(book.id, place, ground = cloth.color) }, tiny = true, padding = 4.dp)
+                }
+            }
+        }
+    }
+}
 
 /**
  * How large a book's cover is drawn where [width] by [height] is kept for it: all of it on a phone,

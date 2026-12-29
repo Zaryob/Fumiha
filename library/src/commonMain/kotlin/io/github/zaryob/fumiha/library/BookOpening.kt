@@ -64,8 +64,8 @@ import kotlinx.coroutines.launch
  * that opens one starts it, and [BookOpeningOverlay], drawn over everything at the app's root, plays it.
  */
 object BookOpening {
-    /** The covers of books in view. The band of the book being read goes before the shelf under it. */
-    internal val places = CoverPlaces<Int>(foremost = setOf("strip", "hero"))
+    /** The covers of books in view. The band of the book being read, with the open books on it, goes before the shelf under it. */
+    internal val places = CoverPlaces<Int>(foremost = setOf("strip", "hero", "hero-open"))
 
     /** The pictures of the covers in view, so the cover that grows has its picture from its first frame. */
     internal val pictures = HashMap<Int, ImageBitmap>()
