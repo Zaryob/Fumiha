@@ -1597,26 +1597,28 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 )
             }
         }
-        Row(
+        val countText = if (notesFiltersActive) {
+            stringResource(Res.string.reader_notes_filtered_count, filteredNoteEntries.size, allNoteEntries.size)
+        } else {
+            stringResource(Res.string.reader_notes_count, allNoteEntries.size)
+        }
+        // On a phone on its side a row of its own for this left the notes none.
+        val exports: @Composable () -> Unit = {
+            T(stringResource(Res.string.tools_notes_export), "exportNotes", horizontalPadding = 8.dp, fontSize = 12)
+            if (book.fixed) T(stringResource(Res.string.reader_pen_marks), "inkMarks", horizontalPadding = 8.dp, fontSize = 12)
+            if (book.fixed && inkEntries > 0) T(stringResource(Res.string.tools_ink_pdf_export), "exportInkPdf", horizontalPadding = 8.dp, fontSize = 12)
+        }
+        if (tabletLayout()) TabletNoteFilters(
+            countText, notesType, notesColor, notesChapter, hasChapters = chapters.isNotEmpty(),
+            hasColours = state.choosesHighlight(), active = notesFiltersActive,
+            extra = exports.takeIf { LocalWindowLayout.current.isShortWindow && !notesSelectMode },
+        ) else Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val countText = if (notesFiltersActive) {
-                stringResource(Res.string.reader_notes_filtered_count, filteredNoteEntries.size, allNoteEntries.size)
-            } else {
-                stringResource(Res.string.reader_notes_count, allNoteEntries.size)
-            }
             Caption(countText)
-            listOf(
-                "all" to Res.string.reader_notes_filter_all,
-                "highlight" to Res.string.reader_notes_filter_highlight,
-                "underline" to Res.string.reader_notes_filter_underline,
-                "strike" to Res.string.reader_notes_filter_strike,
-                "wavy" to Res.string.reader_notes_filter_wavy,
-                "box" to Res.string.reader_notes_filter_box,
-                "ink" to Res.string.reader_notes_filter_ink,
-            ).forEach { (key, res) ->
+            noteKinds.forEach { (key, res) ->
                 T(stringResource(res), "set:r.notes.type:$key", selected = notesType == key, horizontalPadding = 8.dp, fontSize = 12)
             }
             if (chapters.isNotEmpty()) {
@@ -1630,13 +1632,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 )
             }
             if (state.choosesHighlight()) {
-                listOf(
-                    -2 to Res.string.reader_notes_color_all,
-                    0 to Res.string.reader_notes_color_yellow,
-                    1 to Res.string.reader_notes_color_blue,
-                    2 to Res.string.reader_notes_color_green,
-                    3 to Res.string.reader_notes_color_pink,
-                ).forEach { (idx, res) ->
+                noteColours.forEach { (idx, res) ->
                     if (idx >= 0 && highlightsInGrey) {
                         // Without colours the four have no names: each is its own grey, as on the page.
                         val spoken = highlightSpoken(idx, "")
@@ -1651,12 +1647,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             if (notesFiltersActive) {
                 T(stringResource(Res.string.reader_notes_reset_filters), "notesFilterReset", horizontalPadding = 8.dp, fontSize = 12)
             }
-            // On a phone on its side a row of its own for this left the notes none.
-            if (LocalWindowLayout.current.isShortWindow && !notesSelectMode) {
-                T(stringResource(Res.string.tools_notes_export), "exportNotes", horizontalPadding = 8.dp, fontSize = 12)
-                if (book.fixed) T(stringResource(Res.string.reader_pen_marks), "inkMarks", horizontalPadding = 8.dp, fontSize = 12)
-                if (book.fixed && inkEntries > 0) T(stringResource(Res.string.tools_ink_pdf_export), "exportInkPdf", horizontalPadding = 8.dp, fontSize = 12)
-            }
+            if (LocalWindowLayout.current.isShortWindow && !notesSelectMode) exports()
         }
         if (notesSelectMode && state.b("r.notes.confirmDelete") && notesSelectedIds.isNotEmpty()) {
             MirroredRow(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
