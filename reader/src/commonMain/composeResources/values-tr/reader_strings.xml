@@ -4,6 +4,8 @@
     <string name="reader_chapter_number">Bölüm %1$d</string>
     <string name="reader_page_number">Sayfa %1$d</string>
     <string name="reader_page_short">s. %1$d</string>
+    <string name="reader_search_place">Bölüm %1$d · konum %2$d</string>
+    <string name="reader_search_position">konum %1$d</string>
     <string name="reader_figure">Şekil %1$d</string>
     <string name="reader_crop_auto">Otomatik kırpma</string>
     <string name="reader_crop_manual">Elle kırpma</string>

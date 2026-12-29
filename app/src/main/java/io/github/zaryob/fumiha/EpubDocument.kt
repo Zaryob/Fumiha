@@ -217,6 +217,14 @@ internal class EpubDocument private constructor(
     /** Whether any place of this book was kept by a device that cuts it into other files. */
     val hasForeign: Boolean get() = foreign.isNotEmpty()
 
+    /** The position a place found in the book lies at, by how far into its file it is; null where that is not known. */
+    fun foundPosition(location: String?): Int? {
+        val found = location?.let(::parse) ?: return null
+        val file = resourcePositions[found.href] ?: return found.locations.position
+        val within = found.locations.progression?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: return found.locations.position
+        return positionAt(file, within)
+    }
+
     /** The position a place kept by another device stands at in this book, when its own number says nothing here. */
     fun foreignPosition(location: String?): Int? = location?.let { foreign[it] }?.locations?.position
 
@@ -351,3 +359,9 @@ internal class EpubDocument private constructor(
 
 private fun org.readium.r2.shared.publication.Link.withChildren(): List<org.readium.r2.shared.publication.Link> =
     listOf(this) + children.flatMap { it.withChildren() }
+
+/** The position, from 1, that lies [within] a file's share of the book's positions, which count from 0 in [file]. */
+internal fun positionAt(file: IntRange, within: Double): Int {
+    val count = file.last - file.first + 1
+    return file.first + (within * count).toInt().coerceIn(0, count - 1) + 1
+}

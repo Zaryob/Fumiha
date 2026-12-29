@@ -4530,11 +4530,17 @@ internal class ReadingModel(
                         else -> emptyList()
                     }
                 }
+                val places = (book as? EpubDocument)?.let { epub ->
+                    withContext(Dispatchers.Default) {
+                        result.mapIndexedNotNull { index, hit -> epub.foundPosition(hit.locator)?.let { index.toString() to it } }.toMap()
+                    }
+                }.orEmpty()
                 if (document !== book) return@launch
                 searchHits = result
                 state = state.update(
                     "r.search.status" to if (result.isEmpty()) "empty" else "ready",
                     "r.search.results" to result.mapIndexed { index, hit -> ReaderResult(index.toString(), hit.text, hit.page) },
+                    "r.search.places" to places,
                 )
             } catch (error: CancellationException) {
                 throw error

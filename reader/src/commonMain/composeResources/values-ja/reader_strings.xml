@@ -4,6 +4,8 @@
     <string name="reader_chapter_number">第%1$d章</string>
     <string name="reader_page_number">%1$dページ</string>
     <string name="reader_page_short">p. %1$d</string>
+    <string name="reader_search_place">第%1$d章 · 位置 %2$d</string>
+    <string name="reader_search_position">位置 %1$d</string>
     <string name="reader_figure">図%1$d</string>
     <string name="reader_crop_auto">自動トリミング</string>
     <string name="reader_crop_manual">手動トリミング</string>

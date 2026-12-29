@@ -4,6 +4,8 @@
     <string name="reader_chapter_number">Chapter %1$d</string>
     <string name="reader_page_number">Page %1$d</string>
     <string name="reader_page_short">p. %1$d</string>
+    <string name="reader_search_place">Chapter %1$d · position %2$d</string>
+    <string name="reader_search_position">position %1$d</string>
     <string name="reader_figure">Figure %1$d</string>
     <string name="reader_crop_auto">Auto crop</string>
     <string name="reader_crop_manual">Manual crop</string>

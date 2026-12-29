@@ -1771,7 +1771,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
                     "empty" -> Caption(stringResource(Res.string.tools_no_results))
                     "error" -> Caption(stringResource(Res.string.tools_search_error))
                     else -> items.drop(current * perPage).take(perPage).forEach { result ->
-                        EntryRow(result.text, if (result.page > 0) stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(result, "hits"))) else "EPUB",
+                        EntryRow(result.text, if (tabletLayout()) searchPlaceLabel(state, result, marks) else if (result.page > 0) stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(result, "hits"))) else "EPUB",
                             "searchHit:${result.id}", match = state.s("r.search.query"))
                     }
                 }
