@@ -399,13 +399,18 @@ internal fun UiState.filteredBooks(): List<DemoBook> {
 
 private fun DemoBook.seriesKey(): String = series.ifEmpty { "\uFFFF" } + sn.toString().padStart(3, '0')
 
-private data class LibraryTile(
+internal data class LibraryTile(
     val title: String,
     val count: Int?,
     val icon: String,
     val action: String,
     val translate: Boolean = false,
+    /** The first books it holds, whose covers a tablet shows on it. */
+    val covers: List<DemoBook> = emptyList(),
 )
+
+/** How many covers a folder's or a shelf's tile shows. */
+private const val TILE_COVERS = 3
 
 private fun folderSubtreeIds(folders: List<CatalogFolder>, root: String): Set<String> {
     val result = linkedSetOf(root)
@@ -460,12 +465,15 @@ private fun UiState.libraryTiles(addFolderLabel: String): List<LibraryTile>? {
     return when {
         s("lib.source") == "folders" && live != null && s("lib.dir").isEmpty() ->
             live.folders.filter { it.parent == null }.map {
-                LibraryTile(it.name, it.bookCount, "folder", "dir:${it.id}")
+                val within = folderSubtreeIds(live.folders, it.id)
+                LibraryTile(it.name, it.bookCount, "folder", "dir:${it.id}", covers = books.filter { book -> book.folderIds.any(within::contains) }.take(TILE_COVERS))
             } + LibraryTile(addFolderLabel, null, "plus", "catalog:import")
         s("lib.source") == "folders" && live == null && s("lib.dir").isEmpty() ->
-            books.groupBy { it.dir }.map { (dir, books) -> LibraryTile(dir, books.size, "folder", "dir:$dir") }
+            books.groupBy { it.dir }.map { (dir, books) -> LibraryTile(dir, books.size, "folder", "dir:$dir", covers = books.take(TILE_COVERS)) }
         s("lib.source") == "shelves" && i("lib.shelf", -1) < 0 ->
-            shelves.mapIndexed { index, shelf -> LibraryTile(shelf.n, shelf.ids.size, "shelf", "shelf:$index") } +
+            shelves.mapIndexed { index, shelf ->
+                LibraryTile(shelf.n, shelf.ids.size, "shelf", "shelf:$index", covers = shelf.ids.asSequence().mapNotNull { id -> books.firstOrNull { it.id == id } }.take(TILE_COVERS).toList())
+            } +
                 LibraryTile("Yeni raf", null, "plus", if (catalog == null) "stub:Yeni raf: ad girişi alt kartta açılır" else "sheet:newShelf", translate = true)
         else -> null
     }
@@ -757,7 +765,9 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                         LibraryText(stringResource(Res.string.lib_shelves_empty), size = 16, bold = true, align = TextAlign.Center)
                         T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", primary = true, inkOnTablet = true)
                     }
-                    tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
+                    tiles != null -> tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize).let {
+                        if (tabletLayout()) TabletTileGrid(it, dimensions.columns, dimensions.pad, dimensions.gap, state.color) else TileGrid(it, dimensions)
+                    }
                     folderSubfolders.isNotEmpty() || items.isNotEmpty() -> Column(Modifier.fillMaxSize()) {
                         if (folderSubfolders.isNotEmpty()) {
                             FlowRow(

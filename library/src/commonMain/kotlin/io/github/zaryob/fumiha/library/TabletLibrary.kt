@@ -12,6 +12,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.eInkFrame
+import io.github.zaryob.fumiha.core.ui.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -136,6 +153,70 @@ internal fun clothSeam(): Dp = if (tabletLayout()) 1.dp else 0.dp
 /** The frame of a folder's or a shelf's tile, a grey a little stronger than a rule's on a tablet. */
 @Composable
 internal fun tileFrame(): Color = if (tabletLayout()) HairlineStrong.copy(alpha = 0.65f) else Ink
+
+/** How high the tile of a folder or a shelf is, without the name under it. */
+private val TILE_HEIGHT = 149.8.dp
+
+/** A cover on such a tile, and how far the next one stands after it: each lies over a part of the one before. */
+private val TILE_COVER = DpSize(66.1.dp, 92.3.dp)
+private val TILE_COVER_STEP = 46.1.dp
+
+/**
+ * The folders or the shelves of a tablet's library, [columns] to a row: each a grey tile with the
+ * covers of its first books and a band of cloth at its foot, and its name and count under the tile.
+ * The last of [tiles] makes a new one, and stands in a dashed frame.
+ */
+@Composable
+internal fun TabletTileGrid(tiles: List<LibraryTile>, columns: Int, pad: Dp, gap: Dp, color: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(start = pad, end = pad, top = 12.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+        tiles.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
+                row.forEach { tile ->
+                    val name = if (tile.translate) tr(tile.title) else tile.title
+                    if (tile.count == null) NewTile(name, tile.action, Modifier.weight(1f))
+                    else HeldTile(name, tile.count, tile.covers, tile.action, color, Modifier.weight(1f))
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** The tile of a folder or a shelf that is there. */
+@Composable
+private fun HeldTile(name: String, count: Int, covers: List<DemoBook>, action: String, color: Boolean, modifier: Modifier) {
+    Column(modifier.action(action)) {
+        Box(Modifier.fillMaxWidth().height(TILE_HEIGHT).background(PaperTint).eInkFrame(1.dp).clipToBounds()) {
+            covers.forEachIndexed { index, book ->
+                BookCover(book, color, Modifier.offset(16.dp + TILE_COVER_STEP * index, 18.dp).size(TILE_COVER), tiny = true, padding = 5.dp)
+            }
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(13.9.dp).background(Accent))
+        }
+        Spacer(Modifier.height(9.dp))
+        LibraryText(name, size = 16, bold = true, maxLines = 1)
+        LibraryText(bookCount(count), size = 14, color = InkSecondary, maxLines = 1)
+    }
+}
+
+/** The tile that makes a new folder or shelf: a plus and the word, in a dashed frame as high as the other tiles. */
+@Composable
+private fun NewTile(name: String, action: String, modifier: Modifier) {
+    val line = if (castsShadow) HairlineStrong else Ink
+    Column(
+        modifier.height(TILE_HEIGHT).drawBehind {
+            val thick = 1.74.dp.toPx()
+            drawRect(
+                line, Offset(thick / 2, thick / 2), Size(size.width - thick, size.height - thick),
+                style = Stroke(thick, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
+            )
+        }.action(action).padding(horizontal = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.9.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon("plus", Modifier.size(26.dp), Ink)
+        LibraryText(name, size = 16, bold = true, maxLines = 1)
+    }
+}
 
 /** The box of an empty library: raised where it offers a way in, and only framed while books are [loading]. */
 @Composable
