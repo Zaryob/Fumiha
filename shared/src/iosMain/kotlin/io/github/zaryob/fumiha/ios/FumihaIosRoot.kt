@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -161,6 +162,8 @@ import io.github.zaryob.fumiha.reader.LocalMarkSnapper
 import io.github.zaryob.fumiha.reader.NotebookHost
 import io.github.zaryob.fumiha.reader.NotebookPreview
 import io.github.zaryob.fumiha.reader.PDF_NOTEBOOK_MAX_PAGES
+import io.github.zaryob.fumiha.reader.PageBrowserHead
+import io.github.zaryob.fumiha.reader.pageBrowserPageName
 import io.github.zaryob.fumiha.reader.PdfFigureBox
 import io.github.zaryob.fumiha.reader.PdfOcrRun
 import io.github.zaryob.fumiha.reader.putPenAway
@@ -201,6 +204,9 @@ import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateImageBitmap
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
+import io.github.zaryob.fumiha.core.ui.Hairline
+import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import androidx.compose.foundation.layout.imePadding
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import io.github.zaryob.fumiha.reader.DemoTourScreen
@@ -2682,7 +2688,21 @@ private fun PdfThumbnailGrid(
         }
     }
 
-    Column(modifier.fillMaxSize().background(PaperTint)) {
+    // A tablet's pages stand under a heading with the column buttons and a page number to go to; a phone keeps the one way back.
+    val tablet = io.github.zaryob.fumiha.core.ui.tabletLayout()
+    val focus = state.i("r.pdf.previewFocus")
+    val inView by remember(gridState) {
+        derivedStateOf { gridState.layoutInfo.visibleItemsInfo.map { it.index + 1 } }
+    }
+    Column(
+        modifier.fillMaxSize().background(if (tablet) Paper else PaperTint)
+            .then(if (tablet) Modifier.imePadding().padding(start = 12.dp, top = 12.dp, end = 12.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(if (tablet) 8.dp else 0.dp),
+    ) {
+    if (tablet) {
+        PageBrowserHead(columns, inView.minOrNull() ?: currentPage, inView.maxOrNull() ?: currentPage, totalPages,
+            close = "previewJump:$currentPage", dispatch = dispatch)
+    } else {
     // The way back to the page the grid was opened from; choosing a page was the only way out of it.
     androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Paper).bottomRule(1.dp)
@@ -2694,17 +2714,20 @@ private fun PdfThumbnailGrid(
         Text("‹", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
         Text(tr("Geri"), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = if (tablet) PaddingValues(bottom = 12.dp) else PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (tablet) 8.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (tablet) 8.dp else 12.dp),
     ) {
         items(totalPages, key = { it + 1 }) { index ->
             val pageNumber = index + 1
             val isCurrent = pageNumber == currentPage
+            // The page a number was typed for stands in a heavy black frame until one is chosen.
+            val sought = tablet && pageNumber == focus
             val bitmap by produceState<ImageBitmap?>(initialValue = null, bookId, pageNumber) {
                 value = withContext(Dispatchers.Default) {
                     platform.loadPageThumbnailBytes(bookId, pageNumber)?.let(::decodeCoverBitmap)
@@ -2714,14 +2737,22 @@ private fun PdfThumbnailGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(PaperLift)
-                    .border(if (isCurrent) 2.dp else 1.dp, if (isCurrent) Ink else InkSecondary.copy(alpha = 0.25f))
+                    .border(
+                        if (sought) 4.dp else if (isCurrent) 2.dp else 1.dp,
+                        when {
+                            sought -> Ink
+                            tablet -> if (isCurrent) HairlineStrong else Hairline
+                            isCurrent -> Ink
+                            else -> InkSecondary.copy(alpha = 0.25f)
+                        },
+                    )
                     .clickable { dispatch("previewJump:$pageNumber") }
-                    .padding(6.dp),
+                    .padding(if (tablet) 4.dp else 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).background(Paper),
+                    modifier = Modifier.fillMaxWidth().aspectRatio(if (tablet) 0.75f else 0.72f).background(Paper),
                     contentAlignment = Alignment.Center,
                 ) {
                     val img = bitmap
@@ -2731,12 +2762,21 @@ private fun PdfThumbnailGrid(
                         Text("$pageNumber", color = InkSecondary, fontSize = 13.sp)
                     }
                 }
-                Text(
-                    "$pageNumber",
-                    color = if (isCurrent) Ink else InkSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                )
+                if (tablet) {
+                    Text(
+                        pageBrowserPageName(pageNumber),
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+                        color = Ink, fontSize = 14.sp,
+                        fontWeight = if (sought || isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    )
+                } else {
+                    Text(
+                        "$pageNumber",
+                        color = if (isCurrent) Ink else InkSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                    )
+                }
             }
         }
     }

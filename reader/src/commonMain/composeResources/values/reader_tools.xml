@@ -177,6 +177,10 @@
     <string name="tools_license_title">License</string>
     <string name="tools_license_third_party">The libraries Fumiha bundles, each with the licence it is used under, followed by their notices and licence texts.</string>
     <string name="tools_pdf_browser">All pages</string>
+    <string name="tools_pdf_browser_columns">%1$d columns</string>
+    <string name="tools_pdf_browser_jump">Go to preview</string>
+    <string name="tools_pdf_browser_page_number">Page no.</string>
+    <string name="tools_preview_range">Preview %1$d–%2$d of %3$d</string>
     <string name="tools_book_map_title">Chapters and notes</string>
     <string name="tools_map_percent">%1$d%</string>
     <string name="tools_map_go_back">Return to position</string>

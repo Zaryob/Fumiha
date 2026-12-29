@@ -177,6 +177,10 @@
     <string name="tools_license_title">ライセンス</string>
     <string name="tools_license_third_party">Fumiha に含まれるライブラリと、それぞれに適用されるライセンスです。続いて各ライブラリの通知とライセンス本文を示します。</string>
     <string name="tools_pdf_browser">すべてのページ</string>
+    <string name="tools_pdf_browser_columns">%1$d列</string>
+    <string name="tools_pdf_browser_jump">プレビューへ移動</string>
+    <string name="tools_pdf_browser_page_number">ページ番号</string>
+    <string name="tools_preview_range">プレビュー %1$d–%2$d / %3$d</string>
     <string name="tools_book_map_title">章とメモ</string>
     <string name="tools_map_percent">%1$d%</string>
     <string name="tools_map_go_back">元の位置に戻る</string>
