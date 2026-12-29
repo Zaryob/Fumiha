@@ -1378,6 +1378,46 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testAComicSaysWhenItsFirstPageIsThereAndIsGoneOnWithFromItsFirstPage() async throws {
+        let png = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 60)).image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 60))
+        }.pngData())
+        let url = tempRoot.appending(path: "waits.cbz")
+        try ZipArchive.createStoredArchive(entries: (1...300).map { (String(format: "%03d.png", $0), png) }).write(to: url)
+        _ = try await store.importBook(from: url)
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = bridge.makeViewController()
+        window.windowLevel = .normal + 1
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        XCTAssertTrue(controller.currentState().recent.isEmpty, "a book never opened is not being read")
+        XCTAssertEqual(controller.drawnBook, 0)
+        controller.dispatch(action: "open:\(id)")
+        for _ in 0..<100 where controller.drawnBook != id { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(controller.drawnBook, id)
+
+        // Opened and left on its first page, at no percent yet, it is the book to go on with.
+        bridge.refreshCatalog()
+        for _ in 0..<100 where controller.currentState().recent.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
+        XCTAssertEqual(controller.currentState().recent.map(\.id), [id])
+        XCTAssertEqual(controller.currentState().recent.first?.p, 0)
+
+        // Finished, there is nothing left of it to go on with.
+        controller.dispatch(action: "finish:\(id)")
+        for _ in 0..<100 where !controller.currentState().recent.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
+        XCTAssertTrue(controller.currentState().recent.isEmpty)
+    }
+
+    @MainActor
     func testLandscapePDFTurnsSpreadsAndDisablesThemForInkAndSelection() async throws {
         let url = try makeSamplePDF(named: "spread.pdf", pageCount: 5, title: nil, author: nil)
         _ = try await store.importPDF(from: url)

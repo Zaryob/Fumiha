@@ -614,10 +614,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let finishedElsewhere = Set(away.filter { $0.progress?.intValue == 100 }.map(\.key.file)).subtracting(hereFiles).count
 
         let demoBooks = books.map(toDemoBook)
-        let demoRecent = openedOrder.filter {
-            let pct = $0.progress ?? 0
-            return (1...99).contains(pct)
-        }.prefix(12).map(toDemoBook)
+        // A book has a progress once it was opened, however little of it was read.
+        let reading = openedOrder.filter { book in book.progress.map { $0 < Int(BookFinishKt.BOOK_FINISHED) } ?? false }
+        let demoRecent = reading.prefix(12).map(toDemoBook)
 
         let demoShelves = shelves.map { shelf -> DemoShelf in
             let ids = books.filter { $0.shelfId == shelf.id }.compactMap { book -> KotlinInt? in
@@ -646,7 +645,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             next = applyStats(stats, to: next)
         }
         // How long the book on the continue-reading row still takes.
-        let left = openedOrder.first { (1...99).contains($0.progress ?? 0) }.flatMap { book in pace(of: book).map { (book, $0) } }
+        let left = reading.first.flatMap { book in pace(of: book).map { (book, $0) } }
         next = FumihaIosRootKt.updateFieldsInState(state: next, updates: [
             "lib.leftBook": left.flatMap { uiIdForBookId[$0.0.id] }.map { $0 as Any } ?? NSNull(),
             "lib.leftMin": left.map { ReadingPaceKt.minutesLeftAt(wholeMillis: $0.1.millis, progress: Int32($0.0.progress ?? 0)) as Any } ?? NSNull(),
