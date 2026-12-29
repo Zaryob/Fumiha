@@ -2530,6 +2530,30 @@ fun pageTurnOf(state: UiState, action: String): Int =
         .reduce(action)
         .i("r.page") - 2
 
+/**
+ * The reader with the page of a book that would not open: which file it was and the ways on. The
+ * book is no tab and nothing of it is kept; back leads to where it was opened from.
+ */
+fun openFailedInState(state: UiState, bookId: Int, filename: String): UiState {
+    val from = state.s("screen")
+    val stack = (state.value("stack") as? List<*>).orEmpty()
+    return state.update(
+        "screen" to "reader",
+        "stack" to if (from == "reader" || from.isEmpty()) stack else stack + from,
+        "sheet" to null,
+        "r.book" to bookId,
+        "r.filename" to filename,
+        "r.loading" to false,
+        "r.err" to true,
+        // Why it would not open is known only in words no reader chose; the page says what may be tried.
+        "r.errPlain" to true,
+        "r.menu" to false,
+        "r.panel" to null,
+        "r.exitConfirm" to false,
+        "msg" to "",
+    )
+}
+
 fun applyReadingStats(
     state: UiState,
     todayMillis: Long,

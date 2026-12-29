@@ -3180,8 +3180,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 ]))
                 return true
             }
-            rememberPageRegions()
-            persistCurrentBookPosition(from: state)
+            // The page of a book that would not open has no place to keep.
+            if !state.b(path: "r.err", default: false) {
+                rememberPageRegions()
+                persistCurrentBookPosition(from: state)
+            }
             // A book finished by leaving it closes first, and is left from there.
             if finishBook(state.moveOf(action: action, next: state.reduce(action: action)), by: action) { return true }
             controller.reduceAction(action: action)
@@ -3343,7 +3346,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             self.sayOpening(0)
             switch outcome {
             case let .success(opened): self.showOpened(opened, uiId: uiId, fileURL: fileURL, initialPage: initialPage, location: location)
-            case let .failure(error): self.showMessage(error.localizedDescription)
+            case let .failure(error):
+                // A book that would not open has a page of its own in the reader; beside another book its half only says so.
+                if self.besideOf == nil, let book = self.bookById[uiId] {
+                    self.controller.replaceState(next: FumihaIosRootKt.openFailedInState(
+                        state: self.controller.currentState(), bookId: uiId, filename: book.filename))
+                } else {
+                    self.showMessage(error.localizedDescription)
+                }
             }
             then()
         })
