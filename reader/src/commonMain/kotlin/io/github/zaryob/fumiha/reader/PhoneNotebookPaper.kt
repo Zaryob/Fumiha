@@ -33,7 +33,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +61,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.zaryob.fumiha.core.ui.FootSheet
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.BuiltInPaperTemplateCatalog
 import io.github.zaryob.fumiha.core.ui.Hairline
@@ -231,7 +232,17 @@ private fun PhonePaperPage(
     PlatformBackHandler(showsBeneath = true, onBack = close)
     var tapped by rememberSaveable { mutableStateOf<PaperTemplateCategory?>(PaperTemplateCategory.GENERAL) }
     var alone by rememberSaveable { mutableStateOf<PaperTemplateCategory?>(null) }
-    var deleting by remember { mutableStateOf<String?>(null) }
+    // A paper of one's own goes off the list at once and for good only when the notice of it has gone, or the page has.
+    val deleted by rememberUpdatedState(onDeleted)
+    val removal = remember(host) { PaperRemoval { id -> host.deleteCustomTemplate(id); deleted(id) } }
+    val gone = removal.pending
+    LaunchedEffect(gone) {
+        if (gone != null) {
+            delay(PAPER_REMOVAL_MS)
+            removal.settle()
+        }
+    }
+    DisposableEffect(removal) { onDispose { removal.settle() } }
     val shelves = remember(showCovers) {
         BuiltInPaperTemplateCatalog.filter { it.id != COVER_NONE_ID && (showCovers || it.category != PaperTemplateCategory.COVER) }
             .groupBy { it.category }.toList().sortedBy { it.first.ordinal }.map { (kind, papers) -> PaperShelf(kind, papers.map { it.id }) }
@@ -272,9 +283,10 @@ private fun PhonePaperPage(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (alone != null) {
-                        val ids = if (alone == PaperTemplateCategory.CUSTOM) host.customTemplates.map { it.id }
+                        val ids = (if (alone == PaperTemplateCategory.CUSTOM) host.customTemplates.map { it.id }
                         // Covers are not paper, so they never show up among the recently used ones.
-                        else host.recentTemplates.filter { id -> !isCoverTemplateId(id) && (!isCustomTemplateId(id) || host.customTemplates.any { it.id == id }) }
+                        else host.recentTemplates.filter { id -> !isCoverTemplateId(id) && (!isCustomTemplateId(id) || host.customTemplates.any { it.id == id }) })
+                            .filter(removal::shows)
                         if (ids.isEmpty()) Text(
                             stringResource(if (alone == PaperTemplateCategory.CUSTOM) Res.string.scrap_custom_hint else Res.string.scrap_no_recent_templates),
                             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), color = Ink, fontSize = 15.sp, lineHeight = 22.sp,
@@ -282,7 +294,7 @@ private fun PhonePaperPage(
                         ) else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(ids.chunked(columns)) { row ->
-                                PhonePaperRow(host, row, columns, selected, landscape, onPick, onDelete = if (alone == PaperTemplateCategory.CUSTOM) ({ deleting = it }) else null)
+                                PhonePaperRow(host, row, columns, selected, landscape, onPick, onDelete = if (alone == PaperTemplateCategory.CUSTOM) ({ removal.remove(it) }) else null)
                             }
                         }
                     } else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 14.dp),
@@ -295,6 +307,10 @@ private fun PhonePaperPage(
                             items(shelf.ids.chunked(columns)) { row -> PhonePaperRow(host, row, columns, selected, landscape, onPick, onDelete = null) }
                         }
                     }
+                    // Until it is deleted the paper still has its name.
+                    if (gone != null) PhoneNotice(stringResource(Res.string.scrap_custom_deleted, templateName(host, gone)),
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).testTag("template-custom-deleted"),
+                        stringResource(Res.string.scrap_undo) to { removal.putBack() })
                 }
                 if (alone == PaperTemplateCategory.CUSTOM) PhoneNotebookFoot {
                     PhoneButtonRow {
@@ -304,15 +320,35 @@ private fun PhonePaperPage(
                 } else if (foot != null) PhoneNotebookFoot(foot)
             }
         }
-        FootSheet(deleting) { id ->
-            PhoneNotebookQuestion(stringResource(Res.string.scrap_custom_delete_confirm, templateName(host, id)), "", stringResource(Res.string.scrap_delete),
-                "template-custom-delete", { deleting = null }) {
-                host.deleteCustomTemplate(id)
-                onDeleted(id)
-                deleting = null
-            }
-        }
     }
+}
+
+/** How long a deleted paper can still be put back. */
+private const val PAPER_REMOVAL_MS = 10_000L
+
+/**
+ * A paper of one's own on its way out. It is off the list at once and deleted only when [settle] is
+ * called; [putBack] before that leaves it as it was. A second paper removed settles the first.
+ */
+internal class PaperRemoval(private val delete: (String) -> Unit) {
+    /** The paper that is waiting to be deleted, or null. */
+    var pending by mutableStateOf<String?>(null)
+        private set
+
+    fun remove(id: String) {
+        settle()
+        pending = id
+    }
+
+    fun putBack() { pending = null }
+
+    fun settle() {
+        val id = pending ?: return
+        pending = null
+        delete(id)
+    }
+
+    fun shows(id: String): Boolean = id != pending
 }
 
 @Composable
