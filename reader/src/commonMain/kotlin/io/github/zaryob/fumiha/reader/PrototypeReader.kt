@@ -184,6 +184,8 @@ import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.eInkCells
+import io.github.zaryob.fumiha.core.ui.eInkTouchSize
 import io.github.zaryob.fumiha.core.ui.buttonWeight
 import io.github.zaryob.fumiha.core.ui.disabledAlpha
 import io.github.zaryob.fumiha.core.ui.LocalEInk
@@ -1499,8 +1501,10 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
     val draftText = state.s("r.pen.textDraft.text")
     val draftSize = state.i("r.pen.textDraft.size", 16)
     // On a colour tablet the window is raised by a shadow, its field is white in a thin grey frame,
-    // and the chosen size lies on pale cloth over a line.
+    // and the chosen size lies on pale cloth over a line. An e-ink tablet frames it square in ink as
+    // the app draws a button that stands alone, and parts the sizes as cells.
     val raised = penPanelsRaised()
+    val cells = penPanelsCells()
     Box(
         modifier
             .fillMaxSize()
@@ -1514,7 +1518,13 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
             Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth(0.88f)
-                .then(if (raised) Modifier.raisedBox(1.5.dp, CardShape) else Modifier.background(Paper, CardShape).border(1.5.dp, Ink, CardShape))
+                .then(
+                    when {
+                        raised -> Modifier.raisedBox(1.5.dp, CardShape)
+                        cells -> Modifier.eInkAlone()
+                        else -> Modifier.background(Paper, CardShape).border(1.5.dp, Ink, CardShape)
+                    }
+                )
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1534,21 +1544,29 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
             )
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(Res.string.reader_pen_textbox_size), color = InkSecondary, fontSize = 13.sp)
-                listOf(12, 16, 22, 28).forEach { sz ->
-                    Box(
-                        Modifier
-                            .then(
-                                if (raised && draftSize == sz) Modifier.clip(ControlShape).chosenCloth(Accent)
-                                else Modifier
-                                    .border(if (draftSize == sz) 1.5.dp else 1.dp, if (draftSize == sz) Ink else HairlineStrong, ControlShape)
-                                    .background(if (draftSize == sz) PaperTint else Paper, ControlShape)
-                            )
-                            .clickable(role = Role.Button) { dispatch("inkTextSize:$sz") }
-                            .heightIn(min = touchSize(0.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("${sz}pt", color = Ink, fontSize = 13.sp, fontWeight = if (draftSize == sz) FontWeight.Bold else FontWeight.Medium)
+                MirroredRow(
+                    Modifier.then(if (cells) Modifier.eInkCells() else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 6.dp),
+                ) {
+                    listOf(12, 16, 22, 28).forEach { sz ->
+                        Box(
+                            Modifier
+                                .then(
+                                    when {
+                                        cells -> Modifier.eInkCell(chosen = draftSize == sz)
+                                        raised && draftSize == sz -> Modifier.clip(ControlShape).chosenCloth(Accent)
+                                        else -> Modifier
+                                            .border(if (draftSize == sz) 1.5.dp else 1.dp, if (draftSize == sz) Ink else HairlineStrong, ControlShape)
+                                            .background(if (draftSize == sz) PaperTint else Paper, ControlShape)
+                                    }
+                                )
+                                .clickable(role = Role.Button) { dispatch("inkTextSize:$sz") }
+                                .heightIn(min = if (cells) eInkTouchSize(0.dp) else touchSize(0.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("${sz}pt", color = Ink, fontSize = 13.sp, fontWeight = if (draftSize == sz) FontWeight.Bold else FontWeight.Medium)
+                        }
                     }
                 }
             }

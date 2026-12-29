@@ -147,6 +147,10 @@ import io.github.zaryob.fumiha.core.ui.tr
 import androidx.compose.ui.geometry.CornerRadius
 import io.github.zaryob.fumiha.core.ui.PaperDeep
 import io.github.zaryob.fumiha.core.ui.eInkAlone
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.eInkCells
+import io.github.zaryob.fumiha.core.ui.eInkListRow
+import io.github.zaryob.fumiha.core.ui.EInkSwitch
 import io.github.zaryob.fumiha.core.ui.buttonWeight
 import io.github.zaryob.fumiha.core.ui.eInkPress
 import io.github.zaryob.fumiha.core.ui.LocalEInk
@@ -1411,12 +1415,15 @@ private fun barEnd(state: UiState, vertical: Boolean, bottom: Boolean): PenBarSi
 
 /**
  * In a settings panel a choice keeps its own colours, so it is framed heavily instead. On a colour
- * tablet it lies on pale cloth over a line, as what is chosen does there.
+ * tablet it lies on pale cloth over a line, as what is chosen does there; an e-ink tablet gives it
+ * the app's e-ink cell, with the line under its foot.
  */
 @Composable
-private fun Modifier.penSelection(selected: Boolean, shape: RoundedCornerShape = ControlShape): Modifier =
-    if (penPanelsRaised()) clip(shape).then(if (selected) Modifier.chosenCloth(Accent) else Modifier)
-    else clip(shape).border(if (selected) 2.5.dp else 0.dp, if (selected) Ink else Color.Transparent, shape)
+private fun Modifier.penSelection(selected: Boolean, shape: RoundedCornerShape = ControlShape): Modifier = when {
+    penPanelsCells() -> eInkCell(chosen = selected)
+    penPanelsRaised() -> clip(shape).then(if (selected) Modifier.chosenCloth(Accent) else Modifier)
+    else -> clip(shape).border(if (selected) 2.5.dp else 0.dp, if (selected) Ink else Color.Transparent, shape)
+}
 
 @Composable
 private fun PenBarButton(
@@ -1563,9 +1570,13 @@ private fun PenPanel(
 ) {
     // Only split into two side-by-side columns when horizontal space actually accommodates them.
     val twoColumns = (kind == "style" || kind == "shapes") && maxHeight < PEN_STYLE_HEIGHT && maxWidth >= 420.dp
-    // A colour tablet raises the panel over the page by a shadow; everything else frames it in ink.
-    val ground = if (penPanelsRaised()) Modifier.softRaise(PanelShape).clip(PanelShape).background(Paper)
-    else Modifier.clip(PanelShape).background(Paper).border(1.5.dp, Ink, PanelShape)
+    // A colour tablet raises the panel over the page by a shadow, an e-ink tablet frames it square in
+    // ink as the app draws a button that stands alone, and everything else frames it in ink as it was.
+    val ground = when {
+        penPanelsCells() -> Modifier.eInkAlone()
+        penPanelsRaised() -> Modifier.softRaise(PanelShape).clip(PanelShape).background(Paper)
+        else -> Modifier.clip(PanelShape).background(Paper).border(1.5.dp, Ink, PanelShape)
+    }
     Column(
         Modifier
             .registerOverlayBounds("penPanel")
@@ -1659,6 +1670,7 @@ private fun PenTips(tool: String) {
     // the longest word, as on a phone, the tips stand two to a row; their names are written a
     // little smaller, down to nine points, only as far as that still needs.
     val tips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal")
+    val cells = penPanelsCells()
     val words = (tips + fountainPenNibs).flatMap { penTipLabel(it).split(' ') }
     var room by remember { mutableIntStateOf(0) }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -1676,7 +1688,11 @@ private fun PenTips(tool: String) {
     }
     Column(Modifier.fillMaxWidth().onSizeChanged { room = it.width }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tips.chunked(perRow).forEach { rowTips ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // An e-ink tablet parts the tips of a row with lines, the row framed square in ink.
+            Row(
+                Modifier.fillMaxWidth().then(if (cells) Modifier.eInkCells() else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 6.dp),
+            ) {
                 rowTips.forEach { tip ->
                     val label = penTipLabel(tip)
                     // The calligraphy nibs are the fountain pen's, picked below it.
@@ -1709,7 +1725,10 @@ private fun PenTips(tool: String) {
         // The fountain pen's nibs, as on the device's own pen bar: round, or square for calligraphy.
         PanelLabel(stringResource(Res.string.reader_pen_nib))
         fountainPenNibs.chunked(perRow).forEach { rowNibs ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().then(if (cells) Modifier.eInkCells() else Modifier),
+            horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 6.dp),
+        ) {
             rowNibs.forEach { nib ->
                 val label = penTipLabel(nib)
                 val active = tool == nib
@@ -1862,9 +1881,13 @@ private fun PenColorRow(state: UiState) {
     val colors = penColours(state)
     val active = state.s("r.pen.color", "#1E1D1B")
     val raised = penPanelsRaised()
+    val cells = penPanelsCells()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         colors.chunked(4).forEach { rowColors ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                Modifier.fillMaxWidth().then(if (cells) Modifier.eInkCells() else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 2.dp),
+            ) {
                 rowColors.forEach { (hex, name) ->
                     val selected = active.equals(hex, ignoreCase = true) ||
                         (hex == "#1E1D1B" && active == "#000") || (hex == "#8C867C" && active == "#777")
@@ -1874,8 +1897,16 @@ private fun PenColorRow(state: UiState) {
                         Modifier
                             .weight(1f)
                             .height(48.dp)
-                            // On a colour tablet the chosen colour lies on the cloth, which goes to the cell's corners.
-                            .then(if (!raised) Modifier.clip(ControlShape) else if (selected) Modifier.chosenCloth(Accent) else Modifier)
+                            // On a colour tablet the chosen colour lies on the cloth, which goes to the
+                            // cell's corners; on an e-ink tablet the cell says it with the line at its foot.
+                            .then(
+                                when {
+                                    cells -> Modifier.eInkCell(chosen = selected)
+                                    !raised -> Modifier.clip(ControlShape)
+                                    selected -> Modifier.chosenCloth(Accent)
+                                    else -> Modifier
+                                }
+                            )
                             .semantics {
                                 contentDescription = label
                                 if (selected) this.selected = true
@@ -1884,7 +1915,7 @@ private fun PenColorRow(state: UiState) {
                         contentAlignment = Alignment.Center,
                     ) {
                         // The ring and check mark the choice without relying on hue.
-                        if (selected && !raised) Box(Modifier.size(42.dp).border(2.5.dp, Ink, CircleShape))
+                        if (selected && !raised && !cells) Box(Modifier.size(42.dp).border(2.5.dp, Ink, CircleShape))
                         Box(Modifier.size(32.dp).clip(CircleShape).background(fill).then(if (raised) Modifier else Modifier.border(1.dp, Ink, CircleShape)))
                         if (selected) Icon("done", Modifier.size(16.dp), if (fill.luminance() > 0.45f) Ink else Paper)
                     }
@@ -1959,32 +1990,44 @@ private fun PenRow(
     state: String? = null,
     trailing: String? = null,
     switch: Boolean = false,
+    /** Whether no row of its kind follows; the line under the last one would only double the rule after it. */
+    last: Boolean = true,
 ) {
     val fg = if (disabled) DisabledInk else Ink
     val chosen = selected && !switch
-    // On a colour tablet the chosen row lies on the cloth and has no frame; the others keep their thin one.
-    val ground = if (penPanelsRaised()) {
-        if (chosen) Modifier.chosenCloth(Accent)
-        else Modifier.border(if (framed) 0.75.dp else 0.dp, if (framed) InkTertiary else Color.Transparent, ControlShape)
-    } else Modifier
-        .background(if (chosen) PaperDeep else Color.Transparent)
-        .border(
-            if (framed && selected) 2.5.dp else if (framed) 0.75.dp else 0.dp,
-            if (framed && selected) Ink else if (framed) InkTertiary else Color.Transparent,
-            ControlShape,
-        )
+    val cells = penPanelsCells()
+    // On a colour tablet the chosen row lies on the cloth and has no frame; the others keep their
+    // thin one. An e-ink tablet draws it as a row of the app's list, a line under each.
+    val ground = when {
+        cells -> Modifier.eInkListRow(chosen, last)
+        penPanelsRaised() -> if (chosen) {
+            Modifier.chosenCloth(Accent)
+        } else {
+            Modifier.border(if (framed) 0.75.dp else 0.dp, if (framed) InkTertiary else Color.Transparent, ControlShape)
+        }
+        else -> Modifier
+            .background(if (chosen) PaperDeep else Color.Transparent)
+            .border(
+                if (framed && selected) 2.5.dp else if (framed) 0.75.dp else 0.dp,
+                if (framed && selected) Ink else if (framed) InkTertiary else Color.Transparent,
+                ControlShape,
+            )
+    }
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clip(ControlShape)
+            .then(if (cells) Modifier else Modifier.clip(ControlShape))
             .then(ground)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, Modifier.size(24.dp), fg)
-        io.github.zaryob.fumiha.core.ui.WholeWords(label, Modifier.weight(1f), fontSize = 16, color = fg)
+        io.github.zaryob.fumiha.core.ui.WholeWords(
+            label, Modifier.weight(1f), fontSize = 16, color = fg,
+            fontWeight = if (cells && chosen) FontWeight.Bold else FontWeight.Medium,
+        )
         if (state != null) Text(state, color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         if (switch) SwitchMark(selected)
         if (trailing != null) Icon(trailing, Modifier.size(20.dp), fg)
@@ -1994,6 +2037,8 @@ private fun PenRow(
 /** On is a black track with its knob at the end; off is an empty track with the knob at the start. */
 @Composable
 private fun SwitchMark(on: Boolean) {
+    // An e-ink tablet takes the app's square switch.
+    if (penPanelsCells()) return EInkSwitch(on)
     if (penPanelsRaised()) {
         // On a colour tablet: the book's colour when on, and off a white track raised a little with the knob in that colour.
         val accent = Accent
@@ -2023,9 +2068,9 @@ private fun PenEraserPanel(state: UiState, hasInk: Boolean, clearAction: String)
     var confirming by remember { mutableStateOf(false) }
     PanelTitle(tr("Silgi"))
     PenRow("eraser", tr("Çizgiyi sil"), Modifier.choice(mode == "stroke").action("set:r.pen.erase:stroke"),
-        framed = true, selected = mode == "stroke", trailing = "done".takeIf { mode == "stroke" })
+        framed = true, selected = mode == "stroke", trailing = "done".takeIf { mode == "stroke" }, last = false)
     PenRow("eraser", tr("Değdiği yeri sil"), Modifier.choice(mode == "partial").action("set:r.pen.erase:partial"),
-        framed = true, selected = mode == "partial", trailing = "done".takeIf { mode == "partial" })
+        framed = true, selected = mode == "partial", trailing = "done".takeIf { mode == "partial" }, last = false)
     PenRow("lasso", tr("Alanı sil"), Modifier.choice(mode == "area").action("set:r.pen.erase:area"),
         framed = true, selected = mode == "area", trailing = "done".takeIf { mode == "area" })
     PanelRule()
@@ -2133,9 +2178,13 @@ private fun PenShapesPanel(state: UiState, twoColumns: Boolean) {
     val shown = draft ?: committed
     PanelTitle(stringResource(Res.string.reader_pen_shapes))
     val shapes: @Composable () -> Unit = {
+        val cells = penPanelsCells()
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             penShapes.chunked(5).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().then(if (cells) Modifier.eInkCells() else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 6.dp),
+                ) {
                     row.forEach { key ->
                         val active = activeShape == key
                         val label = penShapeLabel(key)
@@ -2164,10 +2213,14 @@ private fun PenShapesPanel(state: UiState, twoColumns: Boolean) {
         )
     }
     val line: @Composable () -> Unit = {
+        val cells = penPanelsCells()
         PanelLabel(stringResource(Res.string.reader_pen_line_style))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             shapeLineStyles.chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().then(if (cells) Modifier.eInkCells() else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 6.dp),
+                ) {
                     row.forEach { style ->
                         val active = activeDash == style
                         val label = lineStyleLabel(style)
@@ -2248,7 +2301,7 @@ private fun PenMorePanel(state: UiState) {
     val scribbleState = stringResource(if (scribbleErase) Res.string.reader_pen_on else Res.string.reader_pen_off)
     PenRow("eraser", stringResource(Res.string.reader_pen_scribble_erase),
         Modifier.semantics { stateDescription = scribbleState; if (scribbleErase) selected = true }.action("penScribbleErase"),
-        selected = scribbleErase, state = scribbleState, switch = true)
+        selected = scribbleErase, state = scribbleState, switch = true, last = false)
     val circleState = stringResource(if (circleHighlight) Res.string.reader_pen_on else Res.string.reader_pen_off)
     PenRow("highlighter", stringResource(Res.string.reader_pen_circle_highlight),
         Modifier.semantics { stateDescription = circleState; if (circleHighlight) selected = true }.action("penCircleHighlight"),
@@ -2270,8 +2323,12 @@ private fun PenMorePanel(state: UiState) {
 private fun PenDockPanel(effectiveDock: String) {
     val dock = if (effectiveDock == "left" || effectiveDock == "right") "side" else effectiveDock
     val raised = penPanelsRaised()
+    val cells = penPanelsCells()
     PanelTitle(stringResource(Res.string.reader_pen_dock))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        Modifier.fillMaxWidth().then(if (cells) Modifier.eInkCells() else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(if (cells) 0.dp else 6.dp),
+    ) {
         listOf(
             "side" to stringResource(Res.string.reader_pen_dock_side_short),
             "top" to stringResource(Res.string.reader_pen_dock_top_short),
@@ -2282,10 +2339,14 @@ private fun PenDockPanel(effectiveDock: String) {
                 Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(ControlShape)
-                    .background(if (active) PaperTint else Color.Transparent)
-                    // On a colour tablet the grey plane alone says which one it is.
-                    .border(if (active && raised) 0.dp else if (active) 1.5.dp else 0.75.dp, if (active && raised) Color.Transparent else if (active) Ink else InkTertiary, ControlShape)
+                    .then(
+                        if (cells) Modifier.eInkCell(chosen = active)
+                        else Modifier
+                            .clip(ControlShape)
+                            .background(if (active) PaperTint else Color.Transparent)
+                            // On a colour tablet the grey plane alone says which one it is.
+                            .border(if (active && raised) 0.dp else if (active) 1.5.dp else 0.75.dp, if (active && raised) Color.Transparent else if (active) Ink else InkTertiary, ControlShape)
+                    )
                     .semantics {
                         contentDescription = label
                         if (active) selected = true

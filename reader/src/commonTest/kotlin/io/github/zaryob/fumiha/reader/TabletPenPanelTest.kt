@@ -17,9 +17,17 @@ class TabletPenPanelTest {
     @Test
     fun onlyAColourTabletRaisesThePanels() {
         assertEquals(PenPanelLook.Raised, penPanelLook(tablet = true, eInk = false))
-        assertEquals(PenPanelLook.Framed, penPanelLook(tablet = true, eInk = true))
         assertEquals(PenPanelLook.Framed, penPanelLook(tablet = false, eInk = false))
         assertEquals(PenPanelLook.Framed, penPanelLook(tablet = false, eInk = true))
+    }
+
+    @Test
+    fun onlyAnEInkTabletTakesTheCells() {
+        assertEquals(PenPanelLook.Cells, penPanelLook(tablet = true, eInk = true))
+        assertEquals(
+            listOf(PenPanelLook.Framed, PenPanelLook.Raised, PenPanelLook.Cells),
+            PenPanelLook.values().toList(),
+        )
     }
 
     @Test
