@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -140,7 +139,6 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.core.ui.PaperTint
-import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.LocalEInk
@@ -356,6 +354,11 @@ private fun NotebookPane(
             modifier.registerOverlayBounds("splitPane").onGloballyPositioned { penLink?.besidePane = it.boundsInRoot() },
             dispatch, canOpenWindow, spine = afterBook || stacked)
     }
+    // A quote sent here takes the first free place by itself as soon as the notebook is read, on a
+    // new page where this one is full, and lies picked there to be moved.
+    LaunchedEffect(book.pending, book.loaded) {
+        if (book.pending != null && book.loaded) book.placeAuto()
+    }
     var topBarHeight by remember { mutableStateOf(0) }
     var menuHeight by remember(frame.menu) { mutableStateOf(0) }
     val band = sheetBand(
@@ -401,35 +404,6 @@ private fun NotebookPane(
                 val step = if (narrow) Modifier.width(36.dp) else Modifier
                 val above = with(LocalDensity.current) { NotebookStatusHeight.roundToPx() }
                 Column(Modifier.fillMaxSize().keptAsSheet().onSizeChanged { paneWidth = it.width }) {
-                    val pending = book.pending
-                    // A quote waiting to be placed says so over the sheet's head: nothing else is done until it has a place.
-                    if (pending != null) {
-                        // Where the sheet leaves ground above itself the line stands on that ground.
-                        val answers: @Composable () -> Unit = {
-                            // The quote stays waiting while another notebook is chosen; it goes where it is placed.
-                            if (notebooks.size > 1 && !besideBook && placement != "window") {
-                                BarButton(null, stringResource(Res.string.scrap_other_notebook), text = true,
-                                    modifier = Modifier.testTag("scrapbook-placing-switch")) { choosing = true }
-                            }
-                            BarButton(null, stringResource(Res.string.scrap_place_here), text = true, emphasized = true, enabled = book.loaded,
-                                modifier = Modifier.testTag("scrapbook-place-here")) { book.placeAuto() }
-                            BarButton(null, stringResource(Res.string.scrap_cancel), text = true) { book.pending = null }
-                        }
-                        val strip = Modifier.fillMaxWidth().heightIn(min = MenuTopBarHeight).bottomRule(1.dp, ruleColour())
-                            .padding(horizontal = 14.dp).testTag("scrapbook-placing")
-                        // Beside its buttons a phone left the line a few letters' width, and it ran down half the page.
-                        if (with(LocalDensity.current) { paneWidth.toDp() } < 560.dp) {
-                            Column(strip) {
-                                Text(stringResource(Res.string.scrap_place_hint), Modifier.padding(top = 10.dp), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
-                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) { answers() }
-                            }
-                        } else {
-                            Row(strip, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(stringResource(Res.string.scrap_place_hint), Modifier.weight(1f).padding(vertical = 6.dp), color = Ink, fontSize = 14.sp, lineHeight = 18.sp)
-                                answers()
-                            }
-                        }
-                    }
                     // A pen bar lying along the foot of this page stands on ground the sheet leaves free
                     // for it: the sheet is drawn above the bar, whole, so the pen reaches all of it.
                     var sheetPlace by remember { mutableStateOf<Rect?>(null) }
@@ -450,7 +424,7 @@ private fun NotebookPane(
                                 val down = awaitFirstDown(requireUnconsumed = true)
                                 if (waitForLift(down.id) != null) touchPage()
                             }
-                        }.padding(top = if (pending == null) band else 0.dp, bottom = maxOf(footRoom, band)),
+                        }.padding(top = band, bottom = maxOf(footRoom, band)),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         if (book.loaded) {
