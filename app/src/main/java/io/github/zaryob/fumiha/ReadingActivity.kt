@@ -874,10 +874,13 @@ class ReadingActivity : FragmentActivity() {
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                         io.github.zaryob.fumiha.library.SyncOfferDialog(state, primary.syncOfferGate)
                         val dragQuote = primary.activeScrapDragQuote()
-                        if (!model.selectionDragging || state.s("r.tool.mode") != "selection") ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
-                            { ScrapbookDragHandle(notebookReader.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
-                                onDrop = { dispatch("dismissTool") }) }
-                        }, dispatch = ::dispatch)
+                        val gripHeld = model.selectionDragging && state.s("r.tool.mode") == "selection"
+                        io.github.zaryob.fumiha.reader.ToolSheets(state, held = gripHeld) {
+                            if (!gripHeld) ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
+                                { ScrapbookDragHandle(notebookReader.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
+                                    onDrop = { dispatch("dismissTool") }) }
+                            }, dispatch = ::dispatch)
+                        }
                         val exportedUri = state.s("exportedFileUri")
                         if (exportedUri.isNotEmpty()) {
                             LaunchedEffect(exportedUri) {

@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -38,6 +40,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** What stands at the foot of a screen. What is higher comes up over what is lower. */
 object FootLevel {
@@ -53,6 +58,13 @@ data class FootMove(val comes: Boolean, val goes: Boolean)
 
 /** A higher level rises over the one before it, which goes away under it; a lower one is found standing as the higher goes down. */
 fun footMove(from: Int, to: Int): FootMove = FootMove(comes = to > from, goes = from > FootLevel.NONE && to != from)
+
+/**
+ * What of a panel that is to stand at [open] is seen while something else may have it [covered]: one
+ * that [stood] before waits under the cover as it was, one that opened under it comes up once it is
+ * uncovered, and one that closes under it is gone.
+ */
+fun footSeen(open: Int, stood: Int, covered: Boolean): Int = if (covered) minOf(open, stood) else open
 
 /** The timing of a panel at the foot, in milliseconds from the touch that called it or sent it away. */
 object FootMotion {
@@ -83,9 +95,12 @@ object FootMotion {
  * the panel as it was last drawn, so nothing waits for it and every touch goes to what is under it.
  */
 @Stable
-class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer, private var level: Int) {
-    /** A panel on its way out: its picture, where it stood, how far down it already was, and the veil it had. */
-    internal class Gone(val layer: GraphicsLayer, val at: Offset, val from: Float, val veil: Color?, val under: Boolean)
+class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer, level: Int) {
+    /** A panel on its way out: its picture, where it stood, how far down it already was, the veil it had, and whether it leaves to the [head]. */
+    internal class Gone(val layer: GraphicsLayer, val at: Offset, val from: Float, val veil: Color?, val under: Boolean, val head: Boolean)
+
+    internal var level = level
+        private set
 
     /** The picture that the panel in view is drawn through, and the one kept for what leaves. */
     internal var front by mutableStateOf(first)
@@ -101,9 +116,10 @@ class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer
     internal var gone by mutableStateOf<Gone?>(null)
         private set
 
-    // Of the panel in view: whether its picture is there, where it stands, and the veil behind it.
+    // Of the panel in view: whether its picture is there, where it stands, whether that is the head of the screen, and the veil behind it.
     internal var drawn = false
     internal var at = Offset.Zero
+    internal var head = false
     internal var veil: Color? = null
 
     /** The Back gesture that draws the panel down, and how much of its way is left while the panel comes back up from there. */
@@ -122,6 +138,12 @@ class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer
 
     internal fun goTo(next: Int, moving: Boolean) {
         if (!moving) {
+            // A picture nobody will see again is let go of in [play].
+            val closed = drawn && next == FootLevel.NONE
+            if (gone != null || closed) {
+                if (gone == null) front = back.also { back = front }
+                moves++
+            }
             level = next
             drawn = false
             veil = null
@@ -132,12 +154,13 @@ class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer
         if (next == level) return
         val move = footMove(level, next)
         level = next
-        val turnsBack = gone?.takeIf { move.comes && !move.goes && !it.under }?.let(::goneDown)
+        val turnsBack = gone?.takeIf { move.comes && !move.goes && !it.under && !it.head }?.let(::goneDown)
         val downAlready = comingDown
         if (move.goes) {
-            gone = if (drawn) Gone(front, at, downAlready, veil, under = move.comes) else null
+            gone = if (drawn) Gone(front, at, downAlready, veil, under = move.comes, head = head) else null
             front = back.also { back = front }
             drawn = false
+            head = false
             veil = null
         } else gone = null
         kept = 0f
@@ -147,8 +170,17 @@ class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer
         moves++
     }
 
-    internal suspend fun play() {
+    /** Plays what [goTo] began. With [yields] a touch on the screen ends what leaves at once; what comes goes on. */
+    internal suspend fun play(yields: Boolean = false) = coroutineScope {
         val comes = riseMs < FootMotion.END
+        if (gone == null) {
+            forget()
+            if (!comes) return@coroutineScope
+        }
+        val watch = if (!yields || gone == null) null else launch {
+            PlayingEffects.orTouch { awaitCancellation() }
+            forget()
+        }
         val end = if (comes) FootMotion.END else FootMotion.LEAVE
         animate(0f, end.toFloat(), animationSpec = tween(end, easing = LinearEasing)) { ms, _ ->
             if (comes) riseMs = ms
@@ -157,6 +189,7 @@ class FootPanel internal constructor(first: GraphicsLayer, second: GraphicsLayer
                 if (ms >= FootMotion.LEAVE) forget()
             }
         }
+        watch?.cancel()
     }
 
     /** Lets go of the picture of what has left, and of all that was drawn in it. */
@@ -188,14 +221,16 @@ private val PastFoot = 80.dp
  * where the screen is, not where the panel is, so that it can still draw a panel that is gone:
  * [Leaving] stands once before the panel and once after everything the panel lies over. With
  * [moves] false, for something that opens elsewhere than at the foot, all of it is at once in place.
+ * While something else has it [covered] nothing of it moves; see [footSeen]. With [yields] a touch
+ * ends what leaves.
  */
 @Composable
-fun rememberFootPanel(level: Int, moves: Boolean = true): FootPanel {
+fun rememberFootPanel(level: Int, moves: Boolean = true, covered: Boolean = false, yields: Boolean = false): FootPanel {
     val first = rememberGraphicsLayer()
     val second = rememberGraphicsLayer()
-    val panel = remember(first, second) { FootPanel(first, second, level) }
-    panel.goTo(level, moves && LocalMotion.current)
-    LaunchedEffect(panel, panel.moves) { if (panel.moves > 0) panel.play() }
+    val panel = remember(first, second) { FootPanel(first, second, footSeen(level, FootLevel.NONE, covered)) }
+    panel.goTo(footSeen(level, panel.level, covered), moves && !covered && LocalMotion.current)
+    LaunchedEffect(panel, panel.moves) { if (panel.moves > 0) panel.play(yields) }
     return panel
 }
 
@@ -223,9 +258,19 @@ fun FootPanel.Leaving(under: Boolean) {
             val down = goneDown(panel)
             panel.veil?.let { drawRect(it, alpha = 1f - down) }
             val from = panel.at - here[0]
-            translate(from.x, from.y + down * (panel.layer.size.height + PastFoot.toPx())) { drawLayer(panel.layer) }
+            val way = down * (panel.layer.size.height + PastFoot.toPx())
+            translate(from.x, from.y + if (panel.head) -way else way) { drawLayer(panel.layer) }
         },
     )
+}
+
+/**
+ * Sees the touches that end what leaves, for a panel that yields to them where nothing else tells of
+ * the touches (see [PlayingEffects]). It stands over everything and takes none of them.
+ */
+@Composable
+fun FootPanel.EndsAtTouch() {
+    if (gone != null) Spacer(Modifier.fillMaxSize().seesPress(PlayingEffects::touched))
 }
 
 /**
@@ -264,32 +309,57 @@ fun Modifier.risesFromFoot(panel: FootPanel? = LocalFootPanel.current): Modifier
         }
 }
 
-/** Whether something that comes up from the foot once has done so; see [comesUpFromFoot]. */
-@Stable
-class RisenOnce {
-    var up by mutableStateOf(false)
+/**
+ * Draws this as the [panel], for a card or a bar over the page: at the foot, or at the head with
+ * [fromHead], which it then comes from and leaves to. Unlike with [risesFromFoot] it goes straight to
+ * the screen, and the picture for its leaving is taken beside that. One that is [written] on has no
+ * picture taken while a finger or the pen is down on it, so that nothing comes between the pen and its line.
+ */
+@Composable
+fun Modifier.standsAtFoot(panel: FootPanel, written: Boolean = false, fromHead: () -> Boolean = { false }): Modifier {
+    if (!LocalMotion.current) return this
+    val touch = remember(panel) { PageTouch() }
+    val seen = if (!written) this else pointerInput(touch) {
+        awaitPointerEventScope {
+            while (true) touch.touched(down = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
+        }
+    }
+    return seen.onGloballyPositioned { panel.at = it.positionInRoot() }
+        .drawWithContent {
+            val away = panel.comingDown * (size.height + PastFoot.toPx())
+            panel.head = fromHead()
+            if (away == 0f) drawContent() else translate(top = if (panel.head) -away else away) { this@drawWithContent.drawContent() }
+        }
+        .graphicsLayer { }
+        .drawWithContent {
+            if (!touch.writing()) {
+                panel.front.record { this@drawWithContent.drawContent() }
+                panel.drawn = true
+            }
+            drawContent()
+        }
 }
 
 /**
- * For something at the foot, or at the head with [fromHead], that no [FootSheet] keeps: it comes in
- * once over its own height as it first appears. Only its drawing moves, so it is laid out and
- * touched in its place from the first frame, and once it is there nothing of this is left on it.
- * [once] is kept by whoever takes it off the screen for a while and puts it back as it was.
+ * For something at the foot that goes away without leaving from there: it comes in once over its own
+ * height as it first appears. Only its drawing moves, so it is laid out and touched in its place from
+ * the first frame, and once it is there nothing of this is left on it.
  */
 @Composable
-fun Modifier.comesUpFromFoot(once: RisenOnce = remember { RisenOnce() }, fromHead: () -> Boolean = { false }): Modifier {
-    if (!LocalMotion.current || once.up) return this
-    val ms = remember(once) { Animatable(0f) }
-    LaunchedEffect(once) {
+fun Modifier.comesUpFromFoot(): Modifier {
+    var up by remember { mutableStateOf(false) }
+    if (!LocalMotion.current || up) return this
+    val ms = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
         try {
             ms.animateTo(FootMotion.RISE.toFloat(), tween(FootMotion.RISE, easing = LinearEasing))
         } finally {
-            once.up = true
+            up = true
         }
     }
     return drawWithContent {
         val away = (1f - FootMotion.risen(ms.value)) * (size.height + PastFoot.toPx())
-        translate(top = if (fromHead()) -away else away) { this@drawWithContent.drawContent() }
+        translate(top = away) { this@drawWithContent.drawContent() }
     }
 }
 

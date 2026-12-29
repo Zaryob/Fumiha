@@ -2249,68 +2249,71 @@ private fun FumihaIosAppRoot(
                         },
                     )
                 }
-                if (state.s("r.tool.mode").isNotEmpty()) {
-                    val handles = front.handles?.takeIf { state.s("r.tool.mode") == "selection" }
-                    val origin = front.pageOrigin - rootOrigin
-                    val dragQuote = remember(
-                        state.s("r.tool.mode"),
-                        state.s("r.tool.text"),
-                        state.s("r.tool.id"),
-                        state.s("r.split"),
-                        state.b("r.scrap.full"),
-                        state.i("r.book"),
-                        state.i("r.page", 1),
-                    ) {
-                        val toolMode = state.s("r.tool.mode")
-                        val rawText = state.s("r.tool.text").trim().take(1_200)
-                        if (toolMode in listOf("selection", "annotation") &&
-                            state.s("r.split") == "text" &&
-                            !state.b("r.scrap.full") &&
-                            rawText.isNotEmpty()
+                val endHeld = front.selectionDragging && state.s("r.tool.mode") in listOf("selection", "annotation")
+                io.github.zaryob.fumiha.reader.ToolSheets(state, held = endHeld) {
+                    if (state.s("r.tool.mode").isNotEmpty()) {
+                        val handles = front.handles?.takeIf { state.s("r.tool.mode") == "selection" }
+                        val origin = front.pageOrigin - rootOrigin
+                        val dragQuote = remember(
+                            state.s("r.tool.mode"),
+                            state.s("r.tool.text"),
+                            state.s("r.tool.id"),
+                            state.s("r.split"),
+                            state.b("r.scrap.full"),
+                            state.i("r.book"),
+                            state.i("r.page", 1),
                         ) {
-                            val activeUiBook = state.i("r.book")
-                            val book = state.books.firstOrNull { it.id == activeUiBook }
-                            val pg = state.i("r.page", 1).coerceAtLeast(1)
-                            ScrapItem(
-                                id = state.s("r.tool.id").ifEmpty { "selection" },
-                                kind = "quote",
-                                x = 0f,
-                                y = 0f,
-                                w = if (rawText.length > 330) 880f else 460f,
-                                text = rawText,
-                                bookKey = front.activeBookKey,
-                                bookTitle = book?.t ?: state.s("r.title"),
-                                page = pg,
-                                pageLabel = if (state.b("r.epub")) "${state.shownPage}" else "s. $pg",
-                            )
-                        } else null
-                    }
-                    // The page tells where its words lie in points; the screen is laid out in pixels.
-                    val perPoint = androidx.compose.ui.platform.LocalDensity.current.density
-                    if (!front.selectionDragging || state.s("r.tool.mode") !in listOf("selection", "annotation")) SharedReaderToolDialog(
-                        state = state,
-                        dispatch = front::dispatch,
-                        selectionTopPx = handles?.let { origin.y + it.start.y - it.firstHeight }
-                            ?: front.flowSelectionTop?.let { origin.y + it * perPoint },
-                        selectionBottomPx = handles?.let { origin.y + it.end.y }
-                            ?: front.flowSelectionBottom?.let { origin.y + it * perPoint },
-                        // A flowing page keeps the page's own selection handles under the tools, so
-                        // the screen must not swallow the touches that drag them.
-                        dismissOnBackgroundTap = !state.b("r.epub"),
-                        dragHandle = dragQuote?.let { quote ->
-                            {
-                                ScrapbookDragHandle(
-                                    notebookReader.notebookHost.scrapbook,
-                                    quote,
-                                    onClick = { front.dispatch("scrapAdd:split") },
-                                    onDrop = { front.dispatch("dismissTool") },
+                            val toolMode = state.s("r.tool.mode")
+                            val rawText = state.s("r.tool.text").trim().take(1_200)
+                            if (toolMode in listOf("selection", "annotation") &&
+                                state.s("r.split") == "text" &&
+                                !state.b("r.scrap.full") &&
+                                rawText.isNotEmpty()
+                            ) {
+                                val activeUiBook = state.i("r.book")
+                                val book = state.books.firstOrNull { it.id == activeUiBook }
+                                val pg = state.i("r.page", 1).coerceAtLeast(1)
+                                ScrapItem(
+                                    id = state.s("r.tool.id").ifEmpty { "selection" },
+                                    kind = "quote",
+                                    x = 0f,
+                                    y = 0f,
+                                    w = if (rawText.length > 330) 880f else 460f,
+                                    text = rawText,
+                                    bookKey = front.activeBookKey,
+                                    bookTitle = book?.t ?: state.s("r.title"),
+                                    page = pg,
+                                    pageLabel = if (state.b("r.epub")) "${state.shownPage}" else "s. $pg",
                                 )
-                            }
-                        },
-                    )
-                    if (handles != null) {
-                        PdfHandle(front, origin, handles.start, handles.firstHeight, start = true)
-                        PdfHandle(front, origin, handles.end, handles.lastHeight, start = false)
+                            } else null
+                        }
+                        // The page tells where its words lie in points; the screen is laid out in pixels.
+                        val perPoint = androidx.compose.ui.platform.LocalDensity.current.density
+                        if (!endHeld) SharedReaderToolDialog(
+                            state = state,
+                            dispatch = front::dispatch,
+                            selectionTopPx = handles?.let { origin.y + it.start.y - it.firstHeight }
+                                ?: front.flowSelectionTop?.let { origin.y + it * perPoint },
+                            selectionBottomPx = handles?.let { origin.y + it.end.y }
+                                ?: front.flowSelectionBottom?.let { origin.y + it * perPoint },
+                            // A flowing page keeps the page's own selection handles under the tools, so
+                            // the screen must not swallow the touches that drag them.
+                            dismissOnBackgroundTap = !state.b("r.epub"),
+                            dragHandle = dragQuote?.let { quote ->
+                                {
+                                    ScrapbookDragHandle(
+                                        notebookReader.notebookHost.scrapbook,
+                                        quote,
+                                        onClick = { front.dispatch("scrapAdd:split") },
+                                        onDrop = { front.dispatch("dismissTool") },
+                                    )
+                                }
+                            },
+                        )
+                        if (handles != null) {
+                            PdfHandle(front, origin, handles.start, handles.firstHeight, start = true)
+                            PdfHandle(front, origin, handles.end, handles.lastHeight, start = false)
+                        }
                     }
                 }
                 if (controller.calibreState.visible) {

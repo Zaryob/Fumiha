@@ -3,7 +3,7 @@ import io.github.zaryob.fumiha.engine.SpokenNames
 
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.appearSoftly
-import io.github.zaryob.fumiha.core.ui.comesUpFromFoot
+import io.github.zaryob.fumiha.reader.toolSheet
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -119,7 +119,7 @@ internal fun SelectionLayer(
                     io.github.zaryob.fumiha.reader.quoteLeavesWith(action, geometry?.bounds)
                     dispatch(action)
                 },
-                modifier = if (sheet) Modifier.fillMaxWidth().comesUpFromFoot(fromHead = { atHead }) else Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
+                modifier = if (sheet) Modifier.fillMaxWidth().toolSheet(fromHead = { atHead }) else Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
                 dragHandle = dragHandle,
                 spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(state.s("r.tool.text")).isNotEmpty()) {
                     stringResource(ReaderR.string.tools_name_fix)

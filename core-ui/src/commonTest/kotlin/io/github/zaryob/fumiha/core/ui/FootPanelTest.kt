@@ -24,6 +24,17 @@ class FootPanelTest {
     }
 
     @Test
+    fun aCoveredPanelWaitsAsItWasAndComesUpOnlyWhereItIsSeen() {
+        // It stood before the menu came over it.
+        assertEquals(FootLevel.SHEET, footSeen(FootLevel.SHEET, stood = FootLevel.SHEET, covered = true))
+        // It opened under the menu, and comes up when that is gone.
+        assertEquals(FootLevel.NONE, footSeen(FootLevel.SHEET, stood = FootLevel.NONE, covered = true))
+        assertEquals(FootLevel.SHEET, footSeen(FootLevel.SHEET, stood = FootLevel.NONE, covered = false))
+        // It closed under the menu.
+        assertEquals(FootLevel.NONE, footSeen(FootLevel.NONE, stood = FootLevel.SHEET, covered = true))
+    }
+
+    @Test
     fun aPanelIsUpAfter200AndGoneAfter120Milliseconds() {
         assertEquals(0f, FootMotion.risen(0f))
         assertTrue(FootMotion.risen(199f) < 1f)
