@@ -120,7 +120,8 @@ internal fun BandSpread(
             withTimeoutOrNull(COVER_WAIT_MS) { covers?.load(now) }
             repeat(2) { withFrameNanos { } }
             part.snapTo(0f)
-            part.animateTo(1f, tween(Motion.LONG, easing = Motion.Standard))
+            // A touch lays the new band out whole.
+            if (LibraryEffects.orTouch { part.animateTo(1f, tween(Motion.LONG, easing = Motion.Standard)) }) part.snapTo(1f)
         } finally {
             BandMemory.playing = false
             // Left half way, the new book has been seen all the same.

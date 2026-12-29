@@ -144,8 +144,9 @@ internal fun BookClosingOverlay(state: UiState) {
     val gone = remember(flight) { Animatable(0f) }
     DisposableEffect(flight) { onDispose { if (BookClosing.flight === flight) BookClosing.end() } }
     LaunchedEffect(flight) {
-        gone.animateTo(1f, tween(BOOK_CLOSING_MS, easing = LinearEasing))
-        if (flight.landing(1f) != null) {
+        // A touch puts the book back in its place at once.
+        val touched = LibraryEffects.orTouch { gone.animateTo(1f, tween(BOOK_CLOSING_MS, easing = LinearEasing)) }
+        if (!touched && flight.landing(1f) != null) {
             flight.landed = true
             while (bandChanges()) withFrameNanos { }
         }

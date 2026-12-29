@@ -75,7 +75,8 @@ internal fun birdsArrival(): () -> Float {
     val spec = motionSpec<Float>(BIRDS_ARRIVE_MS, LinearEasing)
     LaunchedEffect(moves) {
         BirdsMemory.came = true
-        if (way.value < 1f) way.animateTo(1f, spec)
+        // A touch has the birds in their places and the sun up at once.
+        if (way.value < 1f && LibraryEffects.orTouch { way.animateTo(1f, spec) }) way.snapTo(1f)
     }
     return { if (moves) way.value else 1f }
 }

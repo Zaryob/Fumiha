@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.toSize
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.Motion
+import io.github.zaryob.fumiha.core.ui.PlayingEffects
 import io.github.zaryob.fumiha.core.ui.PageSweeps
 import io.github.zaryob.fumiha.state.UiState
 import kotlinx.coroutines.CancellationException
@@ -184,6 +185,10 @@ internal class PageColourSpread(
     private fun touchedLately() = touched?.let { it.elapsedNow() < TOUCH_LIFE_MS.milliseconds } == true
 
     private fun pressed(at: Offset) {
+        // Whatever plays by itself on the reader ends at a touch: a ribbon, a quote on its way, and the colour that still spreads.
+        PlayingEffects.touched()
+        // The system's own pages spread their colour themselves and are not cut short from here.
+        if (!systemPages) covers.clear()
         touch = at
         touched = TimeSource.Monotonic.markNow()
         // A colour still waiting for its picture was chosen by the touch before this one.

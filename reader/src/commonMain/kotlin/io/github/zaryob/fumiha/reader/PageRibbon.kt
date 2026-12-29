@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Motion
+import io.github.zaryob.fumiha.core.ui.PlayingEffects
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.drawsColour
@@ -175,8 +176,9 @@ private class RibbonDrop(marked: Boolean) {
             at.value == target -> at.snapTo(target)
             since.elapsedNow() < RibbonRest -> at.snapTo(target)
             // Put back on while it was still leaving, it comes down from where it had got to.
-            marked && at.value > RIBBON_AWAY -> at.animateTo(target, tween(RIBBON_DOWN_MS, easing = Motion.Enter))
-            else -> at.animateTo(target, ribbonWay(marked))
+            // A touch hangs it in its place, or has it gone, at once.
+            marked && at.value > RIBBON_AWAY -> if (PlayingEffects.orTouch { at.animateTo(target, tween(RIBBON_DOWN_MS, easing = Motion.Enter)) }) at.snapTo(target)
+            else -> if (PlayingEffects.orTouch { at.animateTo(target, ribbonWay(marked)) }) at.snapTo(target)
         }
     }
 

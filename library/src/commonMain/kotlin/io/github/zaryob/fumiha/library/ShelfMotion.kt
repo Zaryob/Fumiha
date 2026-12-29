@@ -392,7 +392,8 @@ internal fun Shelf(state: UiState, books: List<DemoBook>, across: Int, cover: @C
     val flight = memory.flight
     LaunchedEffect(flight) {
         if (flight == null) return@LaunchedEffect
-        flight.progress.animateTo(1f, tween(flight.change.length, easing = LinearEasing))
+        // A touch stands every cover in its place at once.
+        LibraryEffects.orTouch { flight.progress.animateTo(1f, tween(flight.change.length, easing = LinearEasing)) }
         memory.landed(flight)
     }
     Box(Modifier.fillMaxSize().onPlaced(memory::rootPlaced).onGloballyPositioned(memory::rootPlaced)) {

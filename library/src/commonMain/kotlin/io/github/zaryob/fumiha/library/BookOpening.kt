@@ -265,6 +265,7 @@ fun BookOpeningOverlay(state: UiState) {
     BookClosingOverlay(state)
     BookFinishingOverlay(state)
     BookSwipeOverlay(state)
+    LibraryEffectTouch()
     val opening = BookOpening.opening ?: return
     if (!LocalMotion.current) {
         BookOpening.end()
@@ -289,16 +290,20 @@ fun BookOpeningOverlay(state: UiState) {
         launch { grown.animateTo(1f, tween(GROW_MS, easing = Motion.Standard)) }
         fun inReader() = now.s("screen") == "reader"
         fun pageReady() = inReader() && (now.b("r.err") || !opening.waitsForPage || BookOpening.firstPageShown(opening))
-        while (!coverMayTurn(left.elapsedNow().inWholeMilliseconds, opening.began.elapsedNow().inWholeMilliseconds, pageReady())) {
+        val touched = LibraryEffects.orTouch {
+            while (!coverMayTurn(left.elapsedNow().inWholeMilliseconds, opening.began.elapsedNow().inWholeMilliseconds, pageReady())) {
+                withFrameNanos { }
+            }
+            // The book never came up: there is nothing to open the cover onto.
+            if (!inReader()) return@orTouch
+            // A page reported just now is drawn in the next frame.
             withFrameNanos { }
+            boundRight = now.rightToLeft
+            if (boundRight && window.width > window.height) leftHalf.animateTo(1f, tween(Motion.SHORT, easing = Motion.Standard))
+            turning.animateTo(1f, tween(TURN_MS, easing = LinearEasing))
         }
-        // The book never came up: there is nothing to open the cover onto.
-        if (!inReader()) return@LaunchedEffect BookOpening.end()
-        // A page reported just now is drawn in the next frame.
-        withFrameNanos { }
-        boundRight = now.rightToLeft
-        if (boundRight && window.width > window.height) leftHalf.animateTo(1f, tween(Motion.SHORT, easing = Motion.Standard))
-        turning.animateTo(1f, tween(TURN_MS, easing = LinearEasing))
+        // A touch takes the cover away at once, but not off a library the book has not come up over yet.
+        if (touched) while (!inReader() && opening.began.elapsedNow().inWholeMilliseconds < PAGE_WAIT_MS) withFrameNanos { }
         BookOpening.end()
     }
     if (window.width <= 0 || window.height <= 0) return
