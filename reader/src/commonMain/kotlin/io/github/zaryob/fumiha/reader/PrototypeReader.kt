@@ -543,7 +543,7 @@ private fun ReadingScreen(
     // Two pages of one book lying across are always side by side, as a spread is.
     val splitHorizontal = (state.s("r.splitStyle") == "h" || (state.sideAcross() && state.b("r.landscape")) || phoneOnSide()) && !pagesStackOnly()
     // Two pages of one book that turn together stand in the order they are read in.
-    val splitSwap = if (state.sideAcross()) state.rightToLeft else state.b("r.splitSwap")
+    val splitSwap = if (state.sideAcross()) state.rightToLeft else sidesSwapped(phoneLayout(), state.b("r.splitSwap"))
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
     val noteImeVisible = split == "text" && WindowInsets.ime.getBottom(density) > 0
@@ -2253,7 +2253,7 @@ internal fun PhoneSpeechOptions(state: UiState) {
             }
         }
         MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.dp, rule), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(Res.string.tools_speech_speed), Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = face)
+            Text(tr("Okuma hızı"), Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = face)
             val slower = stringResource(Res.string.tools_speech_slower)
             val faster = stringResource(Res.string.tools_speech_faster)
             Box(Modifier.size(48.dp).alpha(if (speed <= .5) disabledAlpha(.35f) else 1f).semantics { contentDescription = slower }

@@ -400,7 +400,7 @@ internal fun MenuPageHalves(
     if (stacked) {
         // One above the other, the upper page keeps its own half in sight; only the lower page's,
         // which the menu covers, is said again here.
-        val sideIsLower = !state.b("r.splitSwap")
+        val sideIsLower = !sidesSwapped(phoneLayout(), state.b("r.splitSwap"))
         if (here) {
             if (sideIsLower) half(book.t, bookPlace, true, Modifier)
         } else if (onSide && sideIsLower) half(sideName, sidePlace, true, Modifier)
@@ -412,7 +412,7 @@ internal fun MenuPageHalves(
         // The share is the first page's; this state's book stands in the other place when it reads beside.
         val bookHalf: @Composable () -> Unit = { half(book.t, bookPlace, !onSide, Modifier.weight(if (here) 1f - share else share)) }
         val sideHalf: @Composable () -> Unit = { half(sideName, sidePlace, onSide, Modifier.weight(if (here) share else 1f - share)) }
-        if (state.b("r.splitSwap") != here) { sideHalf(); bookHalf() } else { bookHalf(); sideHalf() }
+        if (sidesSwapped(phoneLayout(), state.b("r.splitSwap")) != here) { sideHalf(); bookHalf() } else { bookHalf(); sideHalf() }
     }
 }
 

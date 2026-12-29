@@ -351,7 +351,7 @@ private fun NotebookPane(
     // Beside a book on a phone that is opened out each half has the room of a phone, and the notebook its own page there.
     if (besideBook && phoneOpened()) {
         DisposableEffect(penLink) { onDispose { penLink?.besidePane = null } }
-        val afterBook = LocalWindowLayout.current.threePanels || !state.b("r.splitSwap")
+        val afterBook = LocalWindowLayout.current.threePanels || !sidesSwapped(phoneReader(), state.b("r.splitSwap"))
         val stacked = state.s("r.splitStyle") != "h" || pagesStackOnly()
         return PhoneNotebookPage(host, state, placement, frame, active, notebookTemplate, fingerWrites, choosing, { choosing = it }, openMenu,
             modifier.registerOverlayBounds("splitPane").onGloballyPositioned { penLink?.besidePane = it.boundsInRoot() },
@@ -378,7 +378,7 @@ private fun NotebookPane(
             paired -> pairOnTop
             besideBook -> LocalWindowLayout.current.threePanels || paneReachesTop(
                 stacked = state.s("r.splitStyle") != "h" || pagesStackOnly(),
-                bookFirst = !state.b("r.splitSwap"), inBookPlace = false,
+                bookFirst = !sidesSwapped(phoneReader(), state.b("r.splitSwap")), inBookPlace = false,
             )
             else -> true
         },
@@ -653,7 +653,7 @@ fun NotebookPair(
     CompositionLocalProvider(LocalCloth provides notebookPageCloth(frontSide.host, frontSide.state, own = true)) {
     Box(modifier.background(Paper).clipToBounds().testTag("notebook-pair")) {
         SplitPanes(
-            bookFirst = !state.b("r.splitSwap"),
+            bookFirst = !sidesSwapped(phoneReader(), state.b("r.splitSwap")),
             bookShare = stop.bookShare,
             draggedShare = dragShare,
             onDragShare = { dragShare = it },
@@ -685,7 +685,7 @@ fun NotebookPair(
                             }
                             .testTag(if (index == 0) "notebook-pair-first" else "notebook-pair-second"),
                         side.dispatch, pairFrame = frames[index], pairMenu = menuUp,
-                        pairOnTop = paneReachesTop(!sideBySide, bookFirst = !state.b("r.splitSwap"), inBookPlace = index == 0),
+                        pairOnTop = paneReachesTop(!sideBySide, bookFirst = !sidesSwapped(phoneReader(), state.b("r.splitSwap")), inBookPlace = index == 0),
                     )
                 }
             }

@@ -369,7 +369,7 @@ private fun PhoneChapterRow(
 /** A bookmark: the chapter it stands in, its page, and the bin that takes it away without asking. */
 @Composable
 private fun PhoneBookmarkRow(entry: Entry) {
-    val remove = stringResource(Res.string.reader_bookmark_remove)
+    val remove = tr("Yer imini sil")
     MirroredRow(Modifier.fillMaxWidth().heightIn(min = 58.dp).bottomRule(1.dp, Hairline).padding(end = 8.dp)) {
         MirroredRow(
             Modifier.weight(1f).heightIn(min = 58.dp).action(entry.action ?: "bookmarkGo:${entry.page}").padding(start = 20.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
@@ -586,7 +586,7 @@ private fun PhoneIndexFoot(state: UiState, book: DemoBook, toc: String, lists: I
         toc == "bm" -> {
             val marked = state.bookmarksHere.isNotEmpty()
             PhoneFootRow {
-                PhoneFootButton(stringResource(if (marked) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_put), "bm",
+                PhoneFootButton(if (marked) tr("Yer imini sil") else stringResource(Res.string.reader_bookmark_put), "bm",
                     Modifier.weight(1f).testTag("index-bookmark"), icon = "bookmark", filled = lists.bookmarks.isEmpty())
             }
         }

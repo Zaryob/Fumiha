@@ -328,7 +328,7 @@ internal fun PhoneLookFixed(state: UiState, isPdf: Boolean): Boolean {
         MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")
         MenuListRow(stringResource(Res.string.reader_look_spacing), "set:r.more:spacing")
     } else {
-        StateSegment(state, "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle",
+        StateSegment(state, "r.pdf.zoom", "fit" to "Ekrana sığsın", "width" to "Eni sığsın", "manual" to "Elle",
             modifier = Modifier.fillMaxWidth())
         if (state.s("r.pdf.zoom") == "manual") PhoneStepRow(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, lastRow = true)
         PhoneGroundTiles(state)

@@ -142,6 +142,7 @@
     <string name="p_hizli_cubuk_dugmeleri">クイックツールバーのボタン</string>
     <string name="p_sesli_okuma">読み上げ</string>
     <string name="p_hiz">速度</string>
+    <string name="p_okuma_hizi">読み上げ速度</string>
     <string name="p_okunan_cumleyi_isaretle">読み上げ中の文を強調</string>
     <string name="p_ses">音声</string>
     <string name="p_turkce">トルコ語</string>
@@ -284,6 +285,8 @@
     <string name="p_yakinlastirma">ズーム</string>
     <string name="p_ekrana_sigdir">画面に合わせる</string>
     <string name="p_genislige_sigdir">幅に合わせる</string>
+    <string name="p_ekrana_sigsin">画面に合わせる</string>
+    <string name="p_eni_sigsin">幅に合わせる</string>
     <string name="p_elle">手動</string>
     <string name="p_elle_2">手動（%）</string>
     <string name="p_guclendirme">画質補正</string>
@@ -447,6 +450,7 @@
     <string name="p_yer_imleri">しおり</string>
     <string name="p_bu_sayfaya_yer_imi_ekle">このページにしおりを追加</string>
     <string name="p_yer_imini_kaldir">しおりを削除</string>
+    <string name="p_yer_imini_sil">しおりを外す</string>
     <string name="p_notlar_ve_vurgular">メモとハイライト</string>
     <string name="p_kitap_haritasi">ブックマップ</string>
     <string name="p_karsilastir">比較</string>

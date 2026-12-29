@@ -142,6 +142,7 @@
     <string name="p_hizli_cubuk_dugmeleri">Hızlı çubuk düğmeleri</string>
     <string name="p_sesli_okuma">Sesli okuma</string>
     <string name="p_hiz">Hız</string>
+    <string name="p_okuma_hizi">Okuma hızı</string>
     <string name="p_okunan_cumleyi_isaretle">Okunan cümleyi işaretle</string>
     <string name="p_ses">Ses</string>
     <string name="p_turkce">Türkçe</string>
@@ -284,6 +285,8 @@
     <string name="p_yakinlastirma">Yakınlaştırma</string>
     <string name="p_ekrana_sigdir">Ekrana sığdır</string>
     <string name="p_genislige_sigdir">Genişliğe sığdır</string>
+    <string name="p_ekrana_sigsin">Ekrana sığsın</string>
+    <string name="p_eni_sigsin">Eni sığsın</string>
     <string name="p_elle">Elle</string>
     <string name="p_elle_2">Elle (%)</string>
     <string name="p_guclendirme">Güçlendirme</string>
@@ -447,6 +450,7 @@
     <string name="p_yer_imleri">Yer imleri</string>
     <string name="p_bu_sayfaya_yer_imi_ekle">Bu sayfaya yer imi ekle</string>
     <string name="p_yer_imini_kaldir">Yer imini kaldır</string>
+    <string name="p_yer_imini_sil">Yer imini sil</string>
     <string name="p_notlar_ve_vurgular">Notlar ve vurgular</string>
     <string name="p_kitap_haritasi">Kitap haritası</string>
     <string name="p_karsilastir">Karşılaştır</string>

@@ -364,7 +364,7 @@ private fun phoneSettingsPages(state: UiState): List<PhoneSettingsPage> = listOf
         phoneScreenSettings(state),
     ),
     PhoneSettingsPage("speech", tr("Sesli okuma"), stringResource(Res.string.phone_home_speech), listOf(
-        state.steps(tr("Hız"), "r.speed", 0.5, 3.0, 0.1, "×"),
+        state.steps(tr("Okuma hızı"), "r.speed", 0.5, 3.0, 0.1, "×"),
         row(tr("Ses"), action = "ttsVoices", value = voiceLabel(state)),
         row(stringResource(Res.string.phone_names), action = "set:set.page:speech/names", value = spokenNames(state).size.takeIf { it > 0 }?.toString().orEmpty()),
     )),
