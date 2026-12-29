@@ -83,7 +83,7 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /** How large one language's pack is, as near as the translator says. */
-private const val PACK_MEGABYTES = 30
+internal const val PACK_MEGABYTES = 30
 
 /** After this long a download is said to be slow, and the reader is asked whether to go on waiting. */
 private const val PACK_SLOW_MS = 60_000L
@@ -359,7 +359,7 @@ internal fun packsHere(codes: List<String>): String = when (codes.size) {
 
 /** "Translate into" the language with [code]; whole for each, as its ending changes with the name. */
 @Composable
-private fun translateInto(code: String): String = stringResource(when (code) {
+internal fun translateInto(code: String): String = stringResource(when (code) {
     "tr" -> Res.string.reader_pack_into_tr
     "de" -> Res.string.reader_pack_into_de
     "fr" -> Res.string.reader_pack_into_fr

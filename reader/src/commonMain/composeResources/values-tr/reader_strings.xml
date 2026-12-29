@@ -443,6 +443,14 @@
     <string name="reader_side_pack_mobile">Mobil veriyle indir</string>
     <string name="reader_side_unsupported_title">%1$s çevrilemiyor</string>
     <string name="reader_side_unsupported_body">Bu dil çevrilebilen diller arasında değil. Dili alttaki satırdan seç.</string>
+    <string name="reader_side_same_lang_body">Kitap %1$s, çeviri de %1$s seçili. Çeviri dilini alttan değiştir.</string>
+    <string name="reader_side_choose_target">Çeviri dilini seç</string>
+    <string name="reader_side_choose_language">Dili seç</string>
+    <string name="reader_side_empty_title">Çevrilecek yazı yok</string>
+    <string name="reader_side_empty_body">Bu sayfada yazı bulunamadı. Resim ya da boş sayfa olabilir.</string>
+    <string name="reader_side_failed_title">Çeviri yapılamadı</string>
+    <string name="reader_side_failed_body">İnternete bağlan ya da dil paketini indir, sonra yeniden dene.</string>
+    <string name="reader_pack_offline_other_tablet">Bağlanınca yeniden dene. %1$s paketi tabletinde, onunla şimdi çevirebilirsin.</string>
     <string name="reader_side_same_lang_title">İki dil de %1$s</string>
     <string name="reader_side_language_pair">%1$s → %2$s</string>
     <string name="reader_side_translate_from">Kaynak dil</string>

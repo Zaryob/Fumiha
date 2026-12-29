@@ -440,6 +440,14 @@
     <string name="reader_side_pack_mobile">モバイル通信でダウンロード</string>
     <string name="reader_side_unsupported_title">%1$sは翻訳できません</string>
     <string name="reader_side_unsupported_body">この言語は翻訳に対応していません。下の行から言語を選んでください。</string>
+    <string name="reader_side_same_lang_body">本は%1$s、翻訳先も%1$sになっています。下の行で翻訳先の言語を変更してください。</string>
+    <string name="reader_side_choose_target">翻訳先の言語を選ぶ</string>
+    <string name="reader_side_choose_language">言語を選ぶ</string>
+    <string name="reader_side_empty_title">翻訳する文字がありません</string>
+    <string name="reader_side_empty_body">このページに文字が見つかりませんでした。画像か空白のページかもしれません。</string>
+    <string name="reader_side_failed_title">翻訳できませんでした</string>
+    <string name="reader_side_failed_body">インターネットに接続するか、言語パックをダウンロードしてから、もう一度試してください。</string>
+    <string name="reader_pack_offline_other_tablet">接続してから、もう一度試してください。%1$sのパックはタブレットにあるので、今すぐ翻訳できます。</string>
     <string name="reader_side_same_lang_title">どちらの言語も%1$sです</string>
     <string name="reader_side_language_pair">%1$s → %2$s</string>
     <string name="reader_side_translate_from">翻訳元</string>

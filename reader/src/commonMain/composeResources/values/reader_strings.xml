@@ -444,6 +444,14 @@
     <string name="reader_side_pack_mobile">Download on mobile data</string>
     <string name="reader_side_unsupported_title">%1$s cannot be translated</string>
     <string name="reader_side_unsupported_body">This language is not among those that can be translated. Choose the language from the line below.</string>
+    <string name="reader_side_same_lang_body">The book is in %1$s, and %1$s is chosen for the translation too. Change the translation language below.</string>
+    <string name="reader_side_choose_target">Choose the translation language</string>
+    <string name="reader_side_choose_language">Choose the language</string>
+    <string name="reader_side_empty_title">Nothing to translate</string>
+    <string name="reader_side_empty_body">No text was found on this page. It may be a picture or a blank page.</string>
+    <string name="reader_side_failed_title">Could not translate</string>
+    <string name="reader_side_failed_body">Connect to the internet or download the language pack, then try again.</string>
+    <string name="reader_pack_offline_other_tablet">Try again once you are connected. The %1$s pack is on your tablet, so you can translate with it now.</string>
     <string name="reader_side_same_lang_title">Both languages are %1$s</string>
     <string name="reader_side_language_pair">%1$s → %2$s</string>
     <string name="reader_side_translate_from">From</string>

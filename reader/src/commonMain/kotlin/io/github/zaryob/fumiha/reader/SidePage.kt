@@ -60,6 +60,7 @@ import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
@@ -337,11 +338,13 @@ internal fun SidePage(
     ) {
         val statusRoom = if (ownStatus) PaneStatusHeight + corner else 0.dp
         val page = Modifier.fillMaxSize().padding(top = headRoom, bottom = statusRoom)
+        // Whether the languages of the translation are being chosen: from its status line or from what the page says.
+        var choosing by remember(kind) { mutableStateOf(false) }
         when (kind) {
             "doc" -> SideBookPage(state, page, comparisonContent)
             // On a phone the books are chosen on a page of the whole screen, over the two.
             "other" -> if (selectionMenuIsSheet()) PhoneBesideBooks(state, book) else SideBookChooser(state, book, page)
-            "translate" -> if (selectionMenuIsSheet()) PhoneBesideTranslation(state, page) { SideTranslation(state, it) } else SideTranslation(state, page)
+            "translate" -> if (selectionMenuIsSheet()) PhoneBesideTranslation(state, page) { SideTranslation(state, it) } else SideTranslation(state, page) { choosing = true }
         }
         if (ownStatus && statusShown) {
             val place = Modifier.align(Alignment.BottomCenter)
@@ -356,9 +359,11 @@ internal fun SidePage(
                 "other" -> PaneStatus(state, place, corner = corner, clearOf = clearOf) {
                     PaneStatusText(state, stringResource(Res.string.reader_side_other), fill = true)
                 }
-                "translate" -> TranslationStatus(state, place, corner)
+                "translate" -> TranslationStatus(state, place, corner, choosing) { choosing = it }
             }
         }
+        if (kind == "translate" && choosing && statusShown && !selectionMenuIsSheet()) TranslationLanguages(
+            state, Modifier.align(Alignment.BottomCenter).padding(bottom = if (ownStatus) statusRoom else corner)) { choosing = false }
     }
 }
 
@@ -502,7 +507,7 @@ internal fun languageCodesIn(text: String): List<String> =
  * A touch on it opens the menu for the book.
  */
 @Composable
-private fun SideTranslation(state: UiState, modifier: Modifier) {
+private fun SideTranslation(state: UiState, modifier: Modifier, onChooseLanguage: () -> Unit = {}) {
     val dispatch = sideDispatch()
     val src = state.s("r.translate.src", "en").ifBlank { "en" }
     val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
@@ -525,6 +530,14 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
                 other = other, onOther = { dispatch("translateLang:dst:$other") })
         }
         return
+    }
+    if (tabletLayout()) {
+        val watch = rememberPackWatch(status, state.s("r.translate.missing"), src, dst)
+        val notice = translationNotice(status, unsupported.isNotBlank(), result.isNotBlank(), watch.slow, watch.coming)
+        if (notice != null) {
+            TabletTranslationNotice(state, notice, watch, src, dst, modifier.then(menu), onChooseLanguage)
+            return
+        }
     }
     @Composable fun said(title: String, body: String, buttons: @Composable () -> Unit = {}) {
         Column(
@@ -586,13 +599,15 @@ private fun SideTranslation(state: UiState, modifier: Modifier) {
 }
 
 /** The translation's half of the status line: what it is, and the two languages, which a touch changes. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.TranslationStatus(state: UiState, modifier: Modifier, corner: Dp) {
+private fun TranslationStatus(
+    state: UiState, modifier: Modifier, corner: Dp,
+    /** Whether the languages stand open over the page, and what opens and shuts them. */
+    choosing: Boolean, onChoosing: (Boolean) -> Unit,
+) {
     val dispatch = sideDispatch()
     val src = state.s("r.translate.src", "en").ifBlank { "en" }
     val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
-    var choosing by remember { mutableStateOf(false) }
     // A phone has the languages at the head of the page; here is only the way to translate it anew.
     if (selectionMenuIsSheet()) {
         PaneStatus(state, modifier, corner = corner) {
@@ -607,51 +622,57 @@ private fun androidx.compose.foundation.layout.BoxScope.TranslationStatus(state:
         languageName(state.s("r.translate.unsupportedLang").ifBlank { src }),
         languageName(dst),
     )
-    if (choosing) {
-        // The two languages open over the foot of the page, so the page keeps its size and place.
-        // A language once chosen, the list has done its work and goes.
-        val chosen: (String) -> Unit = { action ->
-            if (action.isNotEmpty()) {
-                dispatch(action)
-                choosing = false
-            }
-        }
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = PaneStatusHeight + corner).fillMaxWidth()
-                .heightIn(max = 560.dp).raisedBox(1.5.dp).consumeBackgroundTaps()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp).testTag("side-translate-languages"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalDispatch provides chosen) {
-                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("⇄", "translateSwap", horizontalPadding = 12.dp)
-                    T(stringResource(Res.string.reader_translate_refresh), "translatePage", Modifier.weight(1f), wrapLabel = true)
-                    T("✕", "", Modifier.clickable(role = Role.Button) { choosing = false }, horizontalPadding = 12.dp)
-                }
-                listOf("src" to stringResource(Res.string.reader_side_translate_from), "dst" to stringResource(Res.string.reader_side_translate_to))
-                    .forEach { (side, label) ->
-                        val active = if (side == "src") src else dst
-                        Text(label, color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            translationLanguages.forEach { code ->
-                                T(languageName(code), if (code == active) "" else "translateLang:$side:$code", selected = code == active,
-                                    horizontalPadding = 10.dp, fontSize = 13)
-                            }
-                        }
-                    }
-            }
-        }
-    }
     PaneStatus(state, modifier, corner = corner) {
         PaneStatusText(state, stringResource(Res.string.reader_side_translation), fill = true)
         Row(
             Modifier.heightIn(min = PaneStatusHeight).testTag("side-translate-pair")
                 .semantics { contentDescription = pair }
-                .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { choosing = !choosing },
+                .clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) { onChoosing(!choosing) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("$pair ${if (choosing) "⌃" else "⌄"}", color = state.pageInkColor(), fontSize = 13.sp, maxLines = 1,
                 softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The two languages of the translation, open over the foot of the page, so that the page keeps its size and place. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TranslationLanguages(state: UiState, modifier: Modifier, onDone: () -> Unit) {
+    val dispatch = sideDispatch()
+    val src = state.s("r.translate.src", "en").ifBlank { "en" }
+    val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
+    // A language once chosen, the list has done its work and goes.
+    val chosen: (String) -> Unit = { action ->
+        if (action.isNotEmpty()) {
+            dispatch(action)
+            onDone()
+        }
+    }
+    Column(
+        modifier.fillMaxWidth()
+            .heightIn(max = 560.dp).raisedBox(1.5.dp).consumeBackgroundTaps()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp).testTag("side-translate-languages"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalDispatch provides chosen) {
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("⇄", "translateSwap", horizontalPadding = 12.dp)
+                T(stringResource(Res.string.reader_translate_refresh), "translatePage", Modifier.weight(1f), wrapLabel = true)
+                T("✕", "", Modifier.clickable(role = Role.Button) { onDone() }, horizontalPadding = 12.dp)
+            }
+            listOf("src" to stringResource(Res.string.reader_side_translate_from), "dst" to stringResource(Res.string.reader_side_translate_to))
+                .forEach { (side, label) ->
+                    val active = if (side == "src") src else dst
+                    Text(label, color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        translationLanguages.forEach { code ->
+                            T(languageName(code), if (code == active) "" else "translateLang:$side:$code", selected = code == active,
+                                horizontalPadding = 10.dp, fontSize = 13)
+                        }
+                    }
+                }
         }
     }
 }
