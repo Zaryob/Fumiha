@@ -156,6 +156,7 @@ import io.github.zaryob.fumiha.ink.pencilToolForAction
 import io.github.zaryob.fumiha.reader.CustomPaperTemplate
 import io.github.zaryob.fumiha.reader.DeviceVoice
 import io.github.zaryob.fumiha.reader.DeviceVoicesPage
+import io.github.zaryob.fumiha.reader.ExportedFileNotice
 import io.github.zaryob.fumiha.reader.LocalMarkSnapper
 import io.github.zaryob.fumiha.reader.NotebookHost
 import io.github.zaryob.fumiha.reader.NotebookPreview
@@ -180,7 +181,6 @@ import io.github.zaryob.fumiha.reader.ScrapbookPane
 import io.github.zaryob.fumiha.reader.SharedBookMap
 import io.github.zaryob.fumiha.reader.SharedBookMapEntry
 import io.github.zaryob.fumiha.reader.SharedBookMapSnapshot
-import io.github.zaryob.fumiha.reader.SharedExportedFileBanner
 import io.github.zaryob.fumiha.reader.SharedOwnNamesSection
 import io.github.zaryob.fumiha.reader.SharedReaderToolDialog
 import io.github.zaryob.fumiha.reader.appendEntryToPages
@@ -2315,11 +2315,11 @@ private fun FumihaIosAppRoot(
                 val exportedUri = state.s("exportedFileUri")
                 if (exportedUri.isNotEmpty()) {
                     val exportedName = state.s("exportedFileName").ifEmpty { exportedUri }
-                    SharedExportedFileBanner(
+                    ExportedFileNotice(
+                        state,
                         fileName = exportedName,
                         onOpen = { front.dispatch("openExportedFile") },
                         onDismiss = { front.dispatch("set:exportedFileUri:") },
-                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }

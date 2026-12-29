@@ -161,6 +161,8 @@ private val barFrame: Dp @Composable get() = if (LocalEInk.current) 2.dp else 1.
 private val PanelShape = RoundedCornerShape(14.dp)
 private val BarThickness = 64.dp
 private val BarEdge = 8.dp
+/** What a pen bar lying along an edge takes of the page, its own margins with it. */
+internal val PenBarRoom = BarThickness + BarEdge * 2
 private val SphereSize = 76.dp
 /** The empty edge of a bar's cell beyond its sign, on each side. */
 private val BarCellMargin = 12.dp

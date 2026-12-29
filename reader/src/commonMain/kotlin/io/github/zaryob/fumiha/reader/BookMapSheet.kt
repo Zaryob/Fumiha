@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -61,7 +62,10 @@ import io.github.zaryob.fumiha.reader.resources.tools_map_single_page
 import io.github.zaryob.fumiha.reader.resources.tools_map_visited
 import io.github.zaryob.fumiha.reader.resources.tools_pdf_browser
 import io.github.zaryob.fumiha.core.ui.BlackSlider
+import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.touchSize
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.SliderMarker
@@ -235,6 +239,8 @@ fun SharedExportedFileBanner(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    /** How high over the window's foot it stands in a tablet's reader; null everywhere else. */
+    tabletFoot: Dp? = null,
 ) {
     if (selectionMenuIsSheet()) {
         // The strip goes away by itself; the file stays where it was saved.
@@ -249,11 +255,16 @@ fun SharedExportedFileBanner(
     Row(
         modifier
             // Above the menu's strip and the pages' status lines, never over their words.
-            .padding(start = 16.dp, end = 16.dp, bottom = 108.dp)
+            .padding(start = 16.dp, end = 16.dp, bottom = tabletFoot ?: 108.dp)
             .widthIn(max = 520.dp)
             .clip(RoundedCornerShape(10.dp))
             .then(if (tabletLayout()) Modifier.background(PaperTint) else Modifier.background(Paper).border(1.5.dp, Ink, RoundedCornerShape(10.dp)))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .then(when {
+                tabletFoot == null -> Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                // On e-ink a frame parts it from the page or the list it lies on.
+                else -> Modifier.registerOverlayBounds("exportedNotice").then(if (castsShadow) Modifier else Modifier.border(1.5.dp, Ink, RoundedCornerShape(10.dp)))
+                    .consumeBackgroundTaps().padding(horizontal = 13.4.dp, vertical = 7.35.dp)
+            }),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -263,7 +274,8 @@ fun SharedExportedFileBanner(
             color = Ink,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            // A long name takes a second line there, or the word that says what happened to the file is cut off.
+            maxLines = if (tabletFoot == null) 1 else 2,
             overflow = TextOverflow.Ellipsis,
         )
         Box(

@@ -34,6 +34,8 @@ import io.github.zaryob.fumiha.pdf.sharpenPdfBitmap
 import io.github.zaryob.fumiha.pdf.R as PdfR
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
+import io.github.zaryob.fumiha.reader.ExportedFileNotice
+import io.github.zaryob.fumiha.reader.exportedNoticeOnTablet
 import io.github.zaryob.fumiha.reader.PdfOcrView
 import io.github.zaryob.fumiha.reader.ReaderSpreadInk
 import android.Manifest
@@ -861,9 +863,8 @@ class ReadingActivity : FragmentActivity() {
                                 dispatch("set:exportedFileUri:")
                             }
                             val exportedName = state.s("exportedFileName").ifEmpty { exportedUri }
-                            if (io.github.zaryob.fumiha.reader.selectionMenuIsSheet()) io.github.zaryob.fumiha.reader.SharedExportedFileBanner(
-                        fileName = exportedName, onOpen = { dispatch("openExportedFile") }, onDismiss = { dispatch("set:exportedFileUri:") },
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                            if (io.github.zaryob.fumiha.reader.selectionMenuIsSheet() || exportedNoticeOnTablet(state)) ExportedFileNotice(
+                        state, fileName = exportedName, onOpen = { dispatch("openExportedFile") }, onDismiss = { dispatch("set:exportedFileUri:") },
                     ) else Row(
                                 Modifier
                                     .align(Alignment.BottomCenter)

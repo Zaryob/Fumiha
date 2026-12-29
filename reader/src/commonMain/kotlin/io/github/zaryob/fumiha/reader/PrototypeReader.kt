@@ -1035,6 +1035,8 @@ private fun ReadingScreen(
                     }
                 }
             } else {
+                // What stands along the page's foot, which a tablet's notices keep above.
+                val footTaken = rememberFootTaken()
                 val returnNoteId = state.s("r.returnNote.noteId")
                 if (returnNoteId.isNotEmpty() && !state.liveNoteOpen()) {
                     val noteTitle = state.s("r.returnNote.noteTitle")
@@ -1054,9 +1056,9 @@ private fun ReadingScreen(
                     )
                 }
                 if (state.liveNoteOpen()) {
-                    LiveNoteCard(state, Modifier.align(Alignment.BottomCenter))
+                    LiveNoteCard(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "note"))
                 } else if (selection in listOf("dict", "note", "foot")) {
-                    SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
+                    SelectionCard(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "card").registerOverlayBounds("selectionCard"))
                 }
                 // As tall as the bar turns out: it is taller where its labels take two lines.
                 var speechBarHeight by remember { mutableStateOf(0) }
@@ -1077,12 +1079,12 @@ private fun ReadingScreen(
                     // In the place of the status row, so it hides no line of the page being read.
                     TtsBar(
                         state,
-                        Modifier.align(Alignment.BottomCenter).then(if (live) Modifier else Modifier.offset(y = -statusHeight))
+                        Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "speech").then(if (live) Modifier else Modifier.offset(y = -statusHeight))
                             .onSizeChanged { speechBarHeight = it.height },
                     )
                 }
                 if (live && state.b("r.goto") && !state.liveNoteOpen()) {
-                    GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
+                    GotoPageBar(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "goto").imePadding())
                 }
                 // A PDF whose type is small on a phone offers to be read as text, over the foot of its page.
                 if (live && state.b("r.pdf.textOffer") && phoneReader() && !pen && !tts && !toolOpen && !state.liveNoteOpen() &&
@@ -1131,7 +1133,8 @@ private fun ReadingScreen(
                         "right" -> Alignment.CenterEnd
                         else -> Alignment.BottomCenter
                     }
-                    val penOffsetMod = Modifier.align(penAlignment).padding(bottom = bottomPad)
+                    val penOffsetMod = Modifier.align(penAlignment)
+                        .then(if (effectivePenDock == "bottom") Modifier.takesFoot(footTaken, "pen") else Modifier).padding(bottom = bottomPad)
                     // A centred side bar keeps clear of the status footer on both ends.
                     val penRoom = if (effectivePenDock != "bottom") footerHeight * 2 else bottomPad
                     CompositionLocalProvider(LocalPenBarMotion provides penBar) {
@@ -1164,6 +1167,11 @@ private fun ReadingScreen(
                         menu = menuRise.takeIf { !phoneMenu }, motion = penBar)
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
+                val tabletNotices = tabletLayout()
+                // Beside a bar down the side two things keep a line each under their own page, inside this frame.
+                val noticeLine = if (sideHalves && status) PaneStatusHeight + roundCornerRoom() else footerHeight
+                val noticeFoot = tabletNoticeFoot(noticeLine, with(LocalDensity.current) { footTaken.tallest.toDp() }, viewportHeight,
+                    saved = state.s("exportedFileUri").isNotEmpty())
                 val phoneNotices = live && phoneReader()
                 // Only a phone says so; elsewhere the word is taken away, not to come up later on a folded screen.
                 if (live && !phoneNotices && state.s(NOTE_KEPT).isNotEmpty()) LaunchedEffect(Unit) { dispatch("set:$NOTE_KEPT:") }
@@ -1173,6 +1181,14 @@ private fun ReadingScreen(
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
                     val toastTitle = state.s("r.scrapToast.noteTitle").ifEmpty { stringResource(Res.string.reader_menu_notebook) }
                     val toastPage = state.i("r.scrapToast.page") + 1
+                    // At the foot of a tablet's page it lies where one writes, so it goes by itself as the others do.
+                    if (tabletNotices) {
+                        val dismiss = LocalDispatch.current
+                        LaunchedEffect(toastNoteId, state.s("r.scrapToast.itemId")) {
+                            kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                            dismiss("scrapToastDismiss")
+                        }
+                    }
                     if (phoneNotices) {
                         val dispatch = LocalDispatch.current
                         val choosing = state.choosesQuoteNotebook()
@@ -1192,7 +1208,8 @@ private fun ReadingScreen(
                             tr("Geri al") to { dispatch("scrapToastUndo") }, tr("Aç") to { dispatch("scrapToastOpen") },
                         )
                     } else MirroredRow(
-                        Modifier.align(Alignment.TopCenter)
+                        if (tabletNotices) Modifier.align(Alignment.BottomCenter).tabletNotice(noticeFoot, "quoteNotice")
+                        else Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
                             .plane(1.5.dp).eInkFrame(1.5.dp)
@@ -1230,7 +1247,8 @@ private fun ReadingScreen(
                         tr("Geri al") to { dismiss("removedRestore") },
                     ) else RemovedRow(
                         removedText,
-                        Modifier.align(Alignment.TopCenter)
+                        if (tabletNotices) Modifier.align(Alignment.BottomCenter).tabletNotice(noticeFoot, "removedNotice")
+                        else Modifier.align(Alignment.TopCenter)
                             .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
                             .plane(1.5.dp).eInkFrame(1.5.dp)
@@ -1293,11 +1311,15 @@ private fun ReadingScreen(
             }
             if (message.isNotEmpty()) {
                 val toast = !menuUp && state.s("r.scrapToast.noteId").isNotEmpty()
-                val atBottom = !menuUp && filling && effectivePenDock == "top" && !toast
+                // A tablet's notices stand at the foot: the message keeps the top, and only under a pen bar there goes lower.
+                val tablet = tabletLayout()
+                val noticed = toast || (tablet && !menuUp && removedSummary(state) != null)
+                val underPenBar = !menuUp && filling && effectivePenDock == "top"
+                val atBottom = underPenBar && !noticed
                 val position = if (atBottom) {
                     Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 12.dp)
                 } else {
-                    Modifier.align(Alignment.TopCenter).then(underTopBar).padding(top = if (toast) 124.dp else 12.dp)
+                    Modifier.align(Alignment.TopCenter).then(underTopBar).padding(top = if (if (tablet) underPenBar else toast) 124.dp else 12.dp)
                 }
                 // On a phone what has just happened is said over the foot of the page, as the offers to take it back are.
                 val hint = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select")
