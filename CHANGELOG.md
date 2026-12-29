@@ -4,6 +4,17 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.0 — 2026-12-29
+
+Tablets
+- The foot line of a book starts with "Menu", which opens the reader's menu; the notebook beside a book has the same line.
+- With a night page the menus, panels and the book map are dark too.
+- Each open book's tab carries a stripe in that book's own colour.
+- A setting that is on or off has one round switch.
+- The notes list shows every filter at once, in two rows: the kinds of mark, then the chapter and the colours with their own squares.
+- A search inside a book says the chapter and the position beside each result.
+- The translation beside a book says what it waits for with a picture, a heading and the buttons that help: choosing another language, downloading the language pack, trying again.
+
 ## v1.3.10 — 2026-12-29
 
 - The tour's sample book stays in the library when the tour is over, in the app's language, with the highlight made in the tour, a note and a quote in the notebook. A phone that has only the sample book shows it with "Open the sample" and the way to add a book of one's own. It can be removed like any book, and only the tour brings it back. It is left out of syncs and backups and does not count in reading time.
