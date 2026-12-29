@@ -158,7 +158,6 @@ private fun BesideNow(state: UiState, book: DemoBook, kind: String, onChange: ()
             Text(tr("Kapat"), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont)
         }
     }
-    val last = kind != "doc" || !state.sideHasPages()
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 58.dp).bottomRule(1.dp, Hairline).testTag("beside-change").clickable(role = Role.Button, onClick = onChange)
             .padding(horizontal = 20.dp),
@@ -168,20 +167,11 @@ private fun BesideNow(state: UiState, book: DemoBook, kind: String, onChange: ()
             fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
         Text("›", color = Ink, fontSize = 18.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont)
     }
-    // Two pages of one book turn as one; turned apart, each keeps its own place.
+    // Two pages of one book turn as one; turned apart, each keeps its own place. They lie one above the
+    // other whichever form is chosen, so this is asked with either. A phone has no bookmark for the
+    // second page and does not change the places of the two.
     if (kind == "doc" && state.sideSameBook() && state.sideHasPages()) PhoneSheetSwitch(stringResource(Res.string.reader_beside_together),
         stringResource(Res.string.reader_beside_together_note), state.b("r.compare.linked"), "compareLink", Modifier.testTag("reader-side-together"))
-    if (!last) PhoneSheetSwitch(stringResource(Res.string.reader_side_bookmark), "", state.i("r.compare.page", 1) in state.ints("r.compare.bookmarks"),
-        "compareBookmark")
-    // Two pages that turn together keep the order they are read in, and two tabs have no upper and lower one.
-    if ((kind == "text" && !notebookTakesTab(state)) || (kind == "doc" && !state.besideReader() && !state.sideAcross())) MirroredRow(
-        Modifier.fillMaxWidth().heightIn(min = 58.dp).testTag("reader-side-swap").action("tog:r.splitSwap", role = Role.Button).padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(stringResource(Res.string.reader_side_swap), Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
-            fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
-        Icon("swap", Modifier.size(20.dp), Ink)
-    }
     // Another page of this same book always lies under the first: the two are read together.
     if (splitFormIsAsked() && !(kind == "doc" && !state.besideReader())) SplitFormChoice(state)
 }
