@@ -54,7 +54,7 @@ import platform.posix.memcpy
 
 internal actual val readerSleepTimer: Boolean = true
 
-internal actual val holdsFlowingScreen: Boolean = false
+internal actual val holdsFlowingScreen: Boolean = true
 
 @Composable
 internal actual fun deviceStatusText(): String {

@@ -2887,9 +2887,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 ?? (UIScreen.main.bounds.width > UIScreen.main.bounds.height)
             // A PDF that holds the screen one way has a setting for it, and turning changes that.
             let held = state.s(path: "r.pdf.direction", default: "system")
-            if state.s(path: "screen", default: "") == "reader", activeOpenedDocument?.isFixedLayout == true,
+            let fixed = activeOpenedDocument?.isFixedLayout == true
+            if state.s(path: "screen", default: "") == "reader", fixed,
                ["portrait", "landscape"].contains(held) {
                 controller.dispatch(action: "set:r.pdf.direction:\(isLandscape ? "portrait" : "landscape")")
+                controller.reduceAction(action: "set:r.menu:false")
+                return true
+            }
+            // A flowing book that is held one way is turned by its setting too, as on Android.
+            let flowHeld = state.s(path: "r.direction", default: "system")
+            if state.s(path: "screen", default: "") == "reader", activeOpenedDocument != nil, !fixed,
+               ["portrait", "landscape"].contains(flowHeld) {
+                controller.dispatch(action: "set:r.direction:\(isLandscape ? "portrait" : "landscape")")
                 controller.reduceAction(action: "set:r.menu:false")
                 return true
             }
@@ -5488,6 +5497,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pdf.manual": Int(state.i(path: "r.pdf.manual", default: 100)),
             "r.pdf.spread": state.b(path: "r.pdf.spread", default: false),
             "r.pdf.direction": state.s(path: "r.pdf.direction", default: "system"),
+            // The way the screen is held for a flowing book; a book of fixed pages keeps its own above.
+            "r.direction": state.s(path: "r.direction", default: "system"),
             "r.pdf.splitRtl": state.b(path: "r.pdf.splitRtl", default: false),
             "r.pdf.crop": state.s(path: "r.pdf.crop", default: "auto"),
             "r.pdf.odd": state.b(path: "r.pdf.odd", default: false),
@@ -5654,8 +5665,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func updateAwakeTimer(inReader: Bool, state: UiState) {
         if besideOf == nil {
-            let fixed = inReader && activeOpenedDocument?.isFixedLayout == true
-            ScreenTurn.hold(fixed ? state.s(path: "r.pdf.direction", default: "system") : "system")
+            // A book of fixed pages is held its own way; flowing books share theirs, as on Android.
+            let screen = state.s(path: "screen", default: "")
+            var held = "system"
+            if ["reader", "zones", "qbset"].contains(screen), let document = activeOpenedDocument {
+                held = document.isFixedLayout ? state.s(path: "r.pdf.direction", default: "system")
+                    : state.s(path: "r.direction", default: "system")
+            }
+            ScreenTurn.hold(held)
         }
         sleepTimer.follow(
             awake: inReader && state.b(path: "opt.awake", default: true),
