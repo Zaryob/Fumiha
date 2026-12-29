@@ -35,6 +35,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,7 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.FootSheet
-import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.drawsColour
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Cloth
@@ -783,29 +784,38 @@ private val birds = listOf(
 
 private val phoneBird = BirdShape(tip = 0.35f, bendAt = 0.35f, bend = 0.55f)
 
-/** Birds flying to a low sun over the sea, on woven cloth. */
+/** Birds flying to a low sun over the sea, on woven cloth; on black-and-white e-ink only black lines on white. */
 @Composable
 internal fun PhoneSunrise(modifier: Modifier) {
     val arrival = birdsArrival()
+    val colours = drawsColour
     // A layer of its own, so that the cloth is not woven anew for every step of the birds.
-    Canvas(modifier.wovenCloth(ClothSea.onThisScreen().color, Color.White).graphicsLayer()) {
+    val ground = if (colours) modifier.wovenCloth(ClothSea.color, Color.White) else modifier.clipToBounds().background(Color.White)
+    Canvas(ground.graphicsLayer()) {
         val at = arrival()
         val unit = size.width / 360f
         // In a place taller than the picture it stands at the foot, with more sky over it.
         val sky = (size.height - 250f * unit).let { if (it > 2f) it else 0f }
         translate(top = sky) { scale(unit, unit, Offset.Zero) {
-            drawCircle(Color(0xFFF4B928).onThisScreen(), 60f, Offset(262f, 155f + 75f * sunBelow(at)))
-            fun wave(left: Float, crest: Float, middle: Float, right: Float, color: Color) = drawPath(Path().apply {
-                moveTo(0f, left)
-                quadraticTo(90f, crest, 180f, middle)
-                quadraticTo(270f, middle * 2 - crest, 360f, right)
-                lineTo(360f, 251f)
-                lineTo(0f, 251f)
-                close()
-            }, color)
-            wave(195f, 170f, 195f, 190f, ClothSea.onThisScreen().deep)
-            wave(225f, 207.5f, 225f, 220f, Color(0xFF063D44).onThisScreen())
-            drawBirds(birds, at, 85f, phoneBird, Color.White) { 2.4f }
+            val outline = Stroke(2f)
+            val sun = Offset(262f, 155f + 75f * sunBelow(at))
+            drawCircle(if (colours) Color(0xFFF4B928) else Color.White, 60f, sun)
+            if (!colours) drawCircle(Color.Black, 60f, sun, style = outline)
+            fun wave(left: Float, crest: Float, middle: Float, right: Float, color: Color) {
+                val water = Path().apply {
+                    moveTo(0f, left)
+                    quadraticTo(90f, crest, 180f, middle)
+                    quadraticTo(270f, middle * 2 - crest, 360f, right)
+                    lineTo(360f, 251f)
+                    lineTo(0f, 251f)
+                    close()
+                }
+                drawPath(water, if (colours) color else Color.White)
+                if (!colours) drawPath(water, Color.Black, style = outline)
+            }
+            wave(195f, 170f, 195f, 190f, ClothSea.deep)
+            wave(225f, 207.5f, 225f, 220f, Color(0xFF063D44))
+            drawBirds(birds, at, 85f, phoneBird, if (colours) Color.White else Color.Black) { 2.4f }
         } }
     }
 }
