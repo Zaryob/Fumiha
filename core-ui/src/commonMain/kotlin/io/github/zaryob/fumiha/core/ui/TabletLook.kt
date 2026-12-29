@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -113,5 +114,22 @@ fun Modifier.printedCloth(cloth: Cloth, pattern: String = "waves", before: Dp = 
         drawRect(cloth.color)
         val across = if (pattern == "waves") 220.dp else 188.dp
         clipRect { coverPattern(pattern, cloth.color, cloth.words.copy(alpha = if (drawsColour) 0.16f else 0.10f), soft = true, across = across.toPx()) }
+    }
+}
+
+/** How much of its cloth's strength a sign keeps on a dark ground, and how bright it is there. */
+private const val DARK_SIGN_SATURATION = 0.455f
+private const val DARK_SIGN_VALUE = 0.847f
+
+/**
+ * What a sign of [cloth] is written in on [ground]: the cloth's dark shade on a light one (see
+ * [wayColour]) and a light shade of the same colour on a dark one. It is [ink] where the screen has
+ * no colours and where there is no cloth.
+ */
+fun signColour(cloth: Cloth?, ground: Color, ink: Color, colours: Boolean = drawsColour): Color = when {
+    cloth == null || !colours -> ink
+    ground.luminance() >= 0.5f -> wayColour(cloth, ground, ink)
+    else -> hsv(cloth.color.rgb()).let { own ->
+        Color.hsv(own?.get(0)?.mod(360f) ?: 0f, (own?.get(1) ?: 0f) * DARK_SIGN_SATURATION, DARK_SIGN_VALUE)
     }
 }

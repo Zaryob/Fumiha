@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.core.ui
 
+import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -23,5 +24,22 @@ class TabletLookTest {
         for (eInk in listOf(false, true)) {
             assertEquals(MainButton.Ink, mainButton(tablet = true, inkOnTablet = true, eInk = eInk))
         }
+    }
+
+    @Test
+    fun aSignIsDarkOnALightPageAndLightOnADarkOne() {
+        val ink = Color.Magenta
+        assertEquals(ClothSea.deep, signColour(ClothSea, Color.White, ink, colours = true))
+        assertEquals(0x7FD0D8, signColour(ClothSea, Color.Black, ink, colours = true).rgb())
+    }
+
+    @Test
+    fun aSignIsInkWithoutColoursWithoutAClothAndWhereItsShadeCouldNotBeRead() {
+        val ink = Color.Magenta
+        for (ground in listOf(Color.White, Color.Black)) {
+            assertEquals(ink, signColour(ClothSea, ground, ink, colours = false))
+            assertEquals(ink, signColour(null, ground, ink, colours = true))
+        }
+        assertEquals(ink, signColour(ClothSaffron, Color.White, ink, colours = true))
     }
 }

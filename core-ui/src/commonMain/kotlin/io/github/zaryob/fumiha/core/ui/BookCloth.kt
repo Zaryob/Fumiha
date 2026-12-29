@@ -49,7 +49,7 @@ val ClothCoal = Cloth(Color(0xFF33363D), Color(0xFF26282D))
 private val colouredCloths = listOf(ClothSea, ClothTile, ClothSaffron, ClothNight, ClothBrick, ClothPine, ClothPlum)
 
 /** Hue in degrees, saturation and value of a colour given as 0xRRGGBB; null where it has no hue. */
-private fun hsv(rgb: Int): FloatArray? {
+internal fun hsv(rgb: Int): FloatArray? {
     val r = (rgb shr 16 and 0xFF) / 255f
     val g = (rgb shr 8 and 0xFF) / 255f
     val b = (rgb and 0xFF) / 255f
@@ -65,7 +65,7 @@ private fun hsv(rgb: Int): FloatArray? {
     return floatArrayOf(hue, spread / max, max)
 }
 
-private fun Color.rgb(): Int = ((red * 255f + 0.5f).toInt() shl 16) or ((green * 255f + 0.5f).toInt() shl 8) or (blue * 255f + 0.5f).toInt()
+internal fun Color.rgb(): Int = ((red * 255f + 0.5f).toInt() shl 16) or ((green * 255f + 0.5f).toInt() shl 8) or (blue * 255f + 0.5f).toInt()
 
 /**
  * The cloth for a cover whose [pixels] are given as ARGB. Pale, dark and grey pixels have no say;

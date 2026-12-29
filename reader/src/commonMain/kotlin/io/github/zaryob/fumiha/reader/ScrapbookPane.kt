@@ -143,6 +143,9 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.eInkCell
+import io.github.zaryob.fumiha.core.ui.signColour
 import io.github.zaryob.fumiha.core.ui.eInkPress
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -471,6 +474,11 @@ private fun NotebookPane(
                         horizontalArrangement = Arrangement.spacedBy(if (narrow) 2.dp else 10.dp),
                     ) {
                         val menuLabel = stringResource(Res.string.scrap_menu)
+                        // On a tablet the line starts with the way out, and the menu's sign follows the name.
+                        val exit = if (tabletLayout()) notebookExit(state, placement) else null
+                        val inWords = exit != null && (paneWidth == 0 || notebookSignsInWords(exit, with(LocalDensity.current) { paneWidth.toDp() }))
+                        val signs = signColour(notebookPageCloth(host, state, own = true), Paper, Ink)
+                        val cells = LocalEInk.current
                         Box(
                             // The line itself is a way into the menu, as a book's is.
                             Modifier.weight(1f).fillMaxHeight().testTag("scrapbook-status-menu")
@@ -481,25 +489,38 @@ private fun NotebookPane(
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             Row(
-                                Modifier.heightIn(min = NotebookStatusHeight).testTag("scrapbook-title")
-                                    .then(
-                                        if (placement == "window") Modifier
-                                        else Modifier.clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) {
-                                            frame.close()
-                                            choosing = !choosing
-                                        },
-                                    )
-                                    .padding(start = 10.dp, end = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (inWords && !cells) 10.dp else 0.dp),
                             ) {
-                                Text(
-                                    active?.title ?: stringResource(Res.string.scrap_notebook),
-                                    Modifier.weight(1f, fill = false),
-                                    color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Normal,
-                                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                                )
-                                if (placement != "window") Text(if (choosing) "⌃" else "⌄", color = Ink, fontSize = 13.sp)
+                                if (exit != null) NotebookExitButton(exit, inWords, signs) {
+                                    book.finishEditing()
+                                    choosing = false
+                                    frame.close()
+                                    dispatch(notebookExitAction(exit, state, placement))
+                                }
+                                Row(
+                                    Modifier.weight(1f, fill = false).heightIn(min = NotebookStatusHeight).testTag("scrapbook-title")
+                                        .then(if (exit != null) Modifier.eInkCell(paper = null) else Modifier)
+                                        .then(
+                                            if (placement == "window") Modifier
+                                            else Modifier.clickable(role = Role.Button, interactionSource = null, indication = eInkPress()) {
+                                                frame.close()
+                                                choosing = !choosing
+                                            },
+                                        )
+                                        .padding(start = if (exit == NotebookExit.Beside && !cells) 6.dp else 10.dp, end = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        active?.title ?: stringResource(Res.string.scrap_notebook),
+                                        Modifier.weight(1f, fill = false),
+                                        color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Normal,
+                                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (placement != "window") Text(if (choosing) "⌃" else "⌄", color = Ink, fontSize = 13.sp)
+                                }
+                                if (exit != null) NotebookMenuButton(inWords, signs) { if (frame.menu) frame.close() else openMenu("") }
                             }
                             // The notebook list opens over the page instead of replacing it, so the page keeps its place.
                             if (choosing && !phone) {

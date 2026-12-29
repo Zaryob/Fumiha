@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.clipToPage
+import io.github.zaryob.fumiha.core.ui.signColour
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.currentDecimalSeparator
 import androidx.compose.ui.draw.alpha
@@ -1710,7 +1711,11 @@ private fun ReadingStatus(
     val displayed = readingPlace(state)
     if (half != null) {
         PaneStatus(state, modifier.action("zact:menu"), marked = marked, corner = corner, clearOf = clearOf) {
-            PaneStatusText(state, half, fill = true)
+            // Beside a notebook the book's half says where its menu is, as the notebook's says its own.
+            if (tabletLayout() && state.s("r.split").let { it == "text" || it == "ink" }) MirroredRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(MenuMarkGap)) {
+                MenuMark(signColour(io.github.zaryob.fumiha.core.ui.LocalCloth.current, state.pagePaper(), state.pageInkColor()), Modifier.testTag("reader-menu-mark"))
+                PaneStatusText(state, half, fill = true)
+            } else PaneStatusText(state, half, fill = true)
             PaneStatusText(state, "$displayed / $total", fill = false, tag = "reader-page-indicator")
         }
         return
@@ -1797,7 +1802,10 @@ private fun ReadingStatus(
         val end = if (phone) Modifier else Modifier.weight(1f)
         // Until the menu has been opened once, the line says where it is, in the place of the chapter.
         val hint = state.b("r.menuHint")
-        if (!phoneLine) Text(deviceStatusText(), end, color = statusInk, fontSize = 13.sp, maxLines = 1,
+        if (tabletLayout()) MirroredRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(MenuMarkGap)) {
+            MenuMark(signColour(io.github.zaryob.fumiha.core.ui.LocalCloth.current, statusBg, statusInk), Modifier.testTag("reader-menu-mark"))
+            Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else if (!phoneLine) Text(deviceStatusText(), end, color = statusInk, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
         else {
             // Once the hint has gone, a small mark stays where the menu opens.
