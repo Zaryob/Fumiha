@@ -1258,8 +1258,8 @@ class ReadingActivity : FragmentActivity() {
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
             // A selection's menu does not hold the page: turning it puts the menu away.
             state.s("r.tool.mode").let { it.isEmpty() || it == "selection" || it == "annotation" } &&
-            // The keys are the text box's while it is typed in.
-            !state.b("r.pen.textDraft.open") &&
+            // The keys are the text box's while it is typed in, and the quick note's while that is open.
+            !state.b("r.pen.textDraft.open") && !state.liveNoteOpen() &&
             !state.b("r.pdf.select") && model.bookMap == null &&
             model.pdfText == null && model.pdfOcr == null &&
             // The notebook's tab is in front: a page turned now would be turned unseen.
@@ -2532,6 +2532,15 @@ class ReadingActivity : FragmentActivity() {
             val bmp = sharpened?.second
             onDispose { if (bmp != null && bmp !== frame.bitmap && !bmp.isRecycled) bmp.recycle() }
         }
+        val paper = io.github.zaryob.fumiha.reader.LocalPagePaper.current.takeIf { !comparison && !spread }
+        if (paper != null) {
+            val sheet = androidx.compose.ui.geometry.Rect(
+                frame.region.left * frame.scale + frame.offsetX, frame.region.top * frame.scale + frame.offsetY,
+                frame.region.right * frame.scale + frame.offsetX, frame.region.bottom * frame.scale + frame.offsetY,
+            )
+            androidx.compose.runtime.SideEffect { if (paper.bounds != sheet) paper.bounds = sheet }
+            DisposableEffect(paper) { onDispose { paper.bounds = null } }
+        }
         Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
             val activeBitmap = sharpened?.takeIf { it.first === frame && !it.second.isRecycled }?.second ?: frame.bitmap
             val bitmap = remember(activeBitmap) { activeBitmap.asImageBitmap() }
@@ -2569,7 +2578,8 @@ class ReadingActivity : FragmentActivity() {
                 // [share] of the mark is drawn, from the start of its first line to the end of its last.
                 fun drawMark(target: TextTarget, style: String, tint: Color, share: ClosedFloatingPointRange<Float> = 0f..1f) {
                     val stroke = 2.dp.toPx()
-                    val pieces = linePieces(target.boxes.map { it.width() * frame.scale }, share.start, share.endInclusive)
+                    val way = sweepWay(target.text, target.boxes.map { it.width() to it.height() })
+                    val pieces = linePieces(target.boxes.map { (if (way == SweepWay.Down) it.height() else it.width()) * frame.scale }, share.start, share.endInclusive)
                     for ((at, box) in target.boxes.withIndex()) {
                         val piece = pieces[at] ?: continue
                         val rect = android.graphics.RectF(box)
@@ -2579,11 +2589,14 @@ class ReadingActivity : FragmentActivity() {
                         val width = rect.width() * frame.scale
                         val height = rect.height() * frame.scale
                         // Of a line still on its way only the part that is there; a whole one is drawn as it is.
-                        val partly = piece.start > 0f || piece.endInclusive < box.width() * frame.scale
+                        val partly = piece.start > 0f || piece.endInclusive < (if (way == SweepWay.Down) box.height() else box.width()) * frame.scale
                         if (partly) {
-                            val start = box.left * frame.scale + frame.offsetX
                             drawContext.canvas.save()
-                            drawContext.canvas.clipRect(start + piece.start, 0f, start + piece.endInclusive, size.height)
+                            when (way) {
+                                SweepWay.Right -> (box.left * frame.scale + frame.offsetX).let { drawContext.canvas.clipRect(it + piece.start, 0f, it + piece.endInclusive, size.height) }
+                                SweepWay.Left -> (box.right * frame.scale + frame.offsetX).let { drawContext.canvas.clipRect(it - piece.endInclusive, 0f, it - piece.start, size.height) }
+                                SweepWay.Down -> (box.top * frame.scale + frame.offsetY).let { drawContext.canvas.clipRect(0f, it + piece.start, size.width, it + piece.endInclusive) }
+                            }
                         }
                         when (style) {
                             // Just under the letters' tails, and no thicker than small print can bear.

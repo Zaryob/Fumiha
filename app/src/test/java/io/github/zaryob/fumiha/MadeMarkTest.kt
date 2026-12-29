@@ -36,4 +36,16 @@ class MadeMarkTest {
     fun `the page is asked for the mark by its name`() {
         assertTrue(epubMarkSweepScript("m-7").endsWith("window.__fumihaSweep.boxes('m-7',450);"))
     }
+
+    @Test fun aMarkIsDrawnTheWayItsWordsAreRead() {
+        val line = listOf(200f to 14f)
+        assertEquals(SweepWay.Right, sweepWay("the long ribbons", line))
+        assertEquals(SweepWay.Left, sweepWay("الطيور عادت", line))
+        assertEquals(SweepWay.Left, sweepWay("“שלום עולם”", line))
+        // Lines that stand upright, with several letters under one another in each.
+        assertEquals(SweepWay.Down, sweepWay("渡り鳥の道を歩く", listOf(14f to 90f, 14f to 40f)))
+        // One narrow letter is higher than it is wide and still read from the left.
+        assertEquals(SweepWay.Right, sweepWay("l", listOf(4f to 14f)))
+        assertEquals(SweepWay.Right, sweepWay("", emptyList()))
+    }
 }

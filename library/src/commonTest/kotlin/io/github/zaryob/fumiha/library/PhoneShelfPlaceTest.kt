@@ -1,7 +1,9 @@
 package io.github.zaryob.fumiha.library
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Where the phone's list of books stands when the library is on the screen again. */
@@ -25,5 +27,15 @@ class PhoneShelfPlaceTest {
     @Test fun withoutABookBeingReadTheListStays() {
         assertFalse(toHead(was = 1, now = null, index = 5, offset = 40))
         assertFalse(toHead(was = null, now = null, index = 0, offset = 0))
+    }
+
+    @Test fun theBandIsTheHeadOfACoverPage() {
+        assertEquals(7, headBook(band = 7, reading = 7, first = 3))
+    }
+
+    @Test fun withoutABandTheBookBeingReadIsTheHeadOnlyAsTheFirstRow() {
+        assertEquals(7, headBook(band = null, reading = 7, first = 7))
+        assertNull(headBook(band = null, reading = 7, first = 3))
+        assertNull(headBook(band = null, reading = null, first = 3))
     }
 }

@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.library
 
+import io.github.zaryob.fumiha.core.ui.drawsColour
+import androidx.compose.ui.draw.clipToBounds
 import io.github.zaryob.fumiha.core.ui.EInkHead
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -133,6 +135,12 @@ private object ShelfPlaces {
 internal fun toHead(was: Int?, now: Int?, index: Int, offset: Int): Boolean =
     now != null && (now != was || index <= 1 && offset == 0)
 
+/**
+ * The book whose place is the head of the list: the one on the [band] over it, or without a band the
+ * one [reading] where it is the [first] row, as it is in a list that begins with the book read last.
+ */
+internal fun headBook(band: Int?, reading: Int?, first: Int?): Int? = band ?: reading?.takeIf { it == first }
+
 private fun LazyListState.toHead(was: Int?, now: Int?) = toHead(was, now, firstVisibleItemIndex, firstVisibleItemScrollOffset)
 
 /** Remembers [now] as the book being read that the library shows, for when it is next on the screen. */
@@ -249,6 +257,9 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     val waysRow = libraryWays(thinWays() || LocalEInk.current, open.size, state.lastNotebook() != null, covers)
     val now = strip.firstOrNull().takeIf { covers && !narrowed }
     val shown = if (now == null) books else books.filter { it.id != now.id }
+    // A list, or what a filter leaves, has no band: there the book being read is a row like the others.
+    val reading = strip.firstOrNull()?.id
+    val head = headBook(now?.id, reading, books.firstOrNull()?.id)
     Column(Modifier.fillMaxSize()) {
         val eInk = LocalEInk.current
         // On e-ink the open books stand in the row under the book being read, so the head is the name and one button.
@@ -276,18 +287,18 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
                 val across = coversAcross(maxWidth.value)
                 val shelfList = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list")
                 // Settled before the list is laid out, so that its first frame is already in its place.
-                val back = now != null && state.s("screen") == "library"
+                val back = head != null && state.s("screen") == "library"
                 remember(back, shelfList) {
-                    if (back && Snapshot.withoutReadObservation { shelfList.toHead(ShelfPlaces.reading, now?.id) }) shelfList.requestScrollToItem(0)
+                    if (back && Snapshot.withoutReadObservation { shelfList.toHead(ShelfPlaces.reading, head) }) shelfList.requestScrollToItem(0)
                 }
-                RememberReading(state, now?.id)
+                RememberReading(state, reading)
                 // The book being read comes in above the row that was first, and a list holds on to the
                 // row it shows: at its head the list goes up to the book, or it would stay out of sight.
-                LaunchedEffect(now?.id) {
-                    if (now == null) return@LaunchedEffect
+                LaunchedEffect(head) {
+                    if (head == null) return@LaunchedEffect
                     withFrameNanos { }
                     // On a page that stays on the screen nobody is moved from the row being looked at.
-                    if (shelfList.toHead(was = now.id, now = now.id)) shelfList.scrollToItem(0)
+                    if (shelfList.toHead(was = head, now = head)) shelfList.scrollToItem(0)
                 }
                 Shelf(state, shown, if (covers) across else 1, { if (covers) PhoneCoverCell(it, state.color, Modifier) else PhoneBookRow(it, state.color) }) {
                     LazyColumn(Modifier.fillMaxSize(), state = shelfList, contentPadding = PaddingValues(bottom = 16.dp)) {

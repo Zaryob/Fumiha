@@ -770,7 +770,7 @@ fun SharedSelectionMenu(
     spokenNameLabel: String? = null,
     showClose: Boolean = false,
 ) {
-    val swatch = if (highlightsInGrey) highlightGrey(state.i("r.hlc")) else if (state.color) {
+    val swatch = if (highlightsInGrey) highlightSwatch(state.i("r.hlc"), Ink) else if (state.color) {
         SHARED_HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(SHARED_HIGHLIGHT_SWATCHES.indices)].copy(alpha = .45f)
     } else Ink.copy(alpha = .18f)
     var more by remember(state.s("r.tool.mode"), state.s("r.tool.id")) { mutableStateOf(false) }

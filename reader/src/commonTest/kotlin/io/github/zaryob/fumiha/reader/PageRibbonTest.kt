@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.graphics.Color
@@ -153,5 +155,13 @@ class PageRibbonTest {
         val fixed = base.withCatalog(listOf(pdf), checkNotNull(base.catalog)).update("r.book" to 2, "r.f.margin" to 24)
         assertEquals(null, fixed.narrowMargins(2, engine = false))
         assertEquals(24f, fixed.update("r.pdf.layout" to "reflow").narrowMargins(2, engine = false)?.side)
+    }
+
+    @Test fun aNarrowPageWearsTheRibbonOnItsOwnCorner() {
+        assertEquals(Offset(360f, 0f), ribbonCorner(360f, null))
+        assertEquals(Offset(300f, 0f), ribbonCorner(360f, Rect(60f, 0f, 300f, 700f)))
+        assertEquals(Offset(360f, 120f), ribbonCorner(360f, Rect(0f, 120f, 360f, 600f)))
+        // Zoomed in, the paper reaches past the view, and the ribbon stays where it can be seen.
+        assertEquals(Offset(360f, 0f), ribbonCorner(360f, Rect(-200f, -300f, 700f, 900f)))
     }
 }

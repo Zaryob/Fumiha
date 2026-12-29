@@ -1,5 +1,10 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.keyframes
@@ -129,6 +134,24 @@ internal fun flowColumnsAcross(
     else -> autoSetsTwo && smallest >= 600 && width > height && width >= 700
 }
 
+/**
+ * Where the paper of a fixed page lies in its view, in pixels, as the platform that draws the page
+ * says it; null where nothing has said so and the page is taken to fill its view.
+ */
+class PagePaper {
+    var bounds: Rect? by mutableStateOf(null)
+}
+
+/** The paper of the page being drawn, for what draws that page to say where it lies. */
+val LocalPagePaper = staticCompositionLocalOf<PagePaper?> { null }
+
+/**
+ * The right and the top edge a ribbon hangs from in a view [width] wide: those of the [paper] where it
+ * is narrower or lower than the view, and the view's own where the paper reaches past them.
+ */
+internal fun ribbonCorner(width: Float, paper: Rect?): Offset =
+    if (paper == null) Offset(width, 0f) else Offset(paper.right.coerceIn(0f, width), paper.top.coerceAtLeast(0f))
+
 /** The left edge of a ribbon [ribbon] wide on a view [width] wide; [second] is the later of two pages [across]. */
 internal fun ribbonLeft(width: Float, ribbon: Float, end: Float, across: Boolean, second: Boolean, rightToLeft: Boolean): Float {
     val onLeftHalf = across && second == rightToLeft
@@ -208,11 +231,11 @@ internal fun UiState.ribbonPlace(): List<Any?> = listOf(
  * and goes with it when the page is turned; it takes no touch and no room.
  */
 @Composable
-internal fun Modifier.pageRibbon(state: UiState): Modifier {
+internal fun Modifier.pageRibbon(state: UiState, paper: PagePaper? = null): Modifier {
     val flow = state.b("r.epub") && state.i("r.pdf.grid") <= 1
     val columns = state.s("r.a.cols", "auto")
     val smallest = LocalWindowLayout.current.smallestWidthDp
-    return ribbons(state, state.i("r.book"), state.ribbonPlace(), state.ribbonPages(flow), engine = state.b("r.epub")) { width, height ->
+    return ribbons(state, state.i("r.book"), state.ribbonPlace(), state.ribbonPages(flow), engine = state.b("r.epub"), paper = paper) { width, height ->
         !flow || flowColumnsAcross(columns, width, height, smallest, flowAutoSetsTwoColumns, flowUprightTwoColumnsMinDp)
     }
 }
@@ -238,6 +261,8 @@ private fun Modifier.ribbons(
     pages: RibbonPages,
     /** The EPUB engine sets the text of [book], see [narrowMargins]. */
     engine: Boolean,
+    /** Where the one page shown lies in the view, where it does not fill it. */
+    paper: PagePaper? = null,
     across: (width: Float, height: Float) -> Boolean,
 ): Modifier {
     val look = if (phoneLayout()) phoneRibbon(state.narrowMargins(book, engine)) else TabletRibbon
@@ -250,10 +275,12 @@ private fun Modifier.ribbons(
     return drawWithContent {
         drawContent()
         val two = pages.across && across(size.width / density, size.height / density)
+        // One page narrower than its view wears the ribbon on its own corner.
+        val corner = ribbonCorner(size.width, paper?.bounds.takeIf { !two })
         fun ribbon(drop: Float, later: Boolean) {
             if (drop <= RIBBON_AWAY) return
-            val left = ribbonLeft(size.width, look.width.toPx(), look.end.toPx(), two, later, rightToLeft)
-            clipRect { drawRibbon(Offset(left, drop.dp.toPx()), look, colour, shadow) }
+            val left = ribbonLeft(corner.x, look.width.toPx(), look.end.toPx(), two, later, rightToLeft)
+            clipRect(top = corner.y) { drawRibbon(Offset(left, corner.y + drop.dp.toPx()), look, colour, shadow) }
         }
         if (two) {
             ribbon(first(), later = false)

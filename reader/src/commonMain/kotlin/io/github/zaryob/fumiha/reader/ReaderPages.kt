@@ -86,8 +86,8 @@ internal val highlightColors = listOf(
 /** Whether there are highlight colours to choose from: colours, or the four greys of black-and-white e-ink. */
 internal fun UiState.choosesHighlight(): Boolean = color || highlightsInGrey
 
-/** Highlight [index] as this screen shows it, its own [colour] or its grey. */
-internal fun highlightSwatch(index: Int, colour: Color): Color = if (highlightsInGrey) highlightGrey(index) else colour
+/** Highlight [index] as this screen shows it, its own [colour] or its grey: the night's grey where the words on it are light. */
+internal fun highlightSwatch(index: Int, colour: Color): Color = if (highlightsInGrey) highlightGrey(index, currentLook.dark) else colour
 
 /** The highlighter colours that are a highlight colour too, each with the number of that highlight. */
 private val highlighterHighlights = mapOf("#D4A017" to 0, "#2E5E8E" to 1, "#3D7051" to 2, "#B44B7D" to 3, "#B5527A" to 3)

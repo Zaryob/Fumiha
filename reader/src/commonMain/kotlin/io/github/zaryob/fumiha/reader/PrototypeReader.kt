@@ -313,12 +313,13 @@ internal fun ReaderBookPane(
         pageSurface.padding(bottom = pageFooter + if (cropping) CROP_SHEET_ROOM else 0.dp)
     } else pageSurface
     val curl = rememberReaderCurl(state, book.fixed, penOut || sharedPenOut)
-    if (pageContent != null) CompositionLocalProvider(LocalPageCurl provides curl) {
+    val paper = remember { PagePaper() }
+    if (pageContent != null) CompositionLocalProvider(LocalPageCurl provides curl, LocalPagePaper provides paper) {
         pageContent(
             documentSurface.registerOverlayBounds(inkBounds)
                 .pageTurn(state.turnKey(), if (LocalPageTurnsItself.current) "none" else state.s("r.turnAnim", "none"), state.b("r.rtl"))
                 // Inside the turn, so that a bookmarked page takes its ribbon with it.
-                .pageRibbon(state)
+                .pageRibbon(state, paper)
                 .curlPart(curl, CurlPart.PAGE),
         )
     }

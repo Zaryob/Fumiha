@@ -47,6 +47,27 @@ internal fun DrawMadeMark(model: ReadingModel) {
     }
 }
 
+/** The way a mark is drawn over a line of a page whose words are known only by their boxes. */
+internal enum class SweepWay { Right, Left, Down }
+
+/**
+ * The way the words [text] are read, whose lines have the given widths and heights in [boxes]: down
+ * where the lines stand upright, each higher than its words would be wide side by side, else from the
+ * right where the first letter that has a direction is one of a right-to-left script, else from the left.
+ */
+internal fun sweepWay(text: String, boxes: List<Pair<Float, Float>>): SweepWay {
+    val letters = text.count { !it.isWhitespace() }
+    val upright = boxes.count { (width, height) -> height > width * 1.5f }
+    if (boxes.isNotEmpty() && letters > boxes.size && upright * 2 > boxes.size) return SweepWay.Down
+    val first = text.firstOrNull {
+        when (Character.getDirectionality(it)) {
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT, Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> true
+            else -> false
+        }
+    } ?: return SweepWay.Right
+    return if (Character.getDirectionality(first) == Character.DIRECTIONALITY_LEFT_TO_RIGHT) SweepWay.Right else SweepWay.Left
+}
+
 /** The part of one line of the text that a mark covers. */
 internal class LineBox(val rect: Rect, val rightToLeft: Boolean)
 
