@@ -94,6 +94,9 @@ import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.erasedInk
+import io.github.zaryob.fumiha.state.LASSO_PATH
+import io.github.zaryob.fumiha.state.lassoAction
+import io.github.zaryob.fumiha.state.lassoLoop
 import io.github.zaryob.fumiha.state.inkPath
 import androidx.compose.ui.graphics.BlendMode
 import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
@@ -113,7 +116,6 @@ import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.UiState
-import io.github.zaryob.fumiha.state.boundingBoxOfPoints
 import io.github.zaryob.fumiha.state.buildShapeStrokePoints
 import io.github.zaryob.fumiha.state.shapeDashIntervals
 import io.github.zaryob.fumiha.state.findEnclosingClosedPolygon
@@ -248,6 +250,12 @@ internal actual fun InkLayer(
     val inked = remember(saved) { saved.filter { it.kind != io.github.zaryob.fumiha.ink.INK_SHEET_BREAK } }
     val inkedStrokes = remember(strokes) { strokes.filter { it.kind != io.github.zaryob.fumiha.ink.INK_SHEET_BREAK } }
     val density = LocalDensity.current
+    val phone = phoneReader()
+    // The loop drawn with the lasso stays in view while the pen bar asks what to do with it. On a
+    // turned page, or with another tool in hand, it is over.
+    val lasso = remember(state.value(LASSO_PATH), page, tool, book, state.b("r.pen.on")) { state.lassoLoop() }
+    val lassoOver = bookPen && state.value(LASSO_PATH) != null && lasso.isEmpty()
+    LaunchedEffect(lassoOver) { if (lassoOver) dispatch("lassoDrop") }
     // The saved ink as one picture, drawn off the main thread and only for strokes it does not hold
     // yet. Redrawing every stroke through the pen engine on each change of the page made pages with
     // much ink slow to open and froze the reader for seconds with charcoal, whose grain the engine
@@ -489,12 +497,7 @@ internal actual fun InkLayer(
                         val editIdx = findTextBoxIndexAt(own, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
                     } else if (gesture.lasso && gesture.points.distinct().size > 3) {
-                        val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })
-                        if (box != null) {
-                            dispatch("lassoRect:${box[0].roundToInt()}:${box[1].roundToInt()}:${box[2].roundToInt()}:${box[3].roundToInt()}")
-                        } else {
-                            dispatch("lassoNote")
-                        }
+                        dispatch(state.lassoAction(gesture.points.map { it.x to it.y }, phone) ?: "lassoNote")
                     } else if (gesture.points.distinct().size > 1) {
                         val segments = if ((tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
@@ -640,8 +643,11 @@ internal actual fun InkLayer(
                 else -> null
             }
             if (previewStroke != null) {
-                val lasso = gesture.lasso || hwPreview?.tool == "lasso"
-                clipToPaper { drawEntry(previewStroke, isPreview = true, isLassoPreview = lasso) }
+                val lassoing = gesture.lasso || hwPreview?.tool == "lasso"
+                clipToPaper { drawEntry(previewStroke, isPreview = true, isLassoPreview = lassoing) }
+            } else if (lasso.isNotEmpty()) {
+                val loop = StrokeData(penToolWidth("lasso", 0f), "", (lasso + lasso.first()).map { (x, y) -> InkSample(x, y) }, "lasso")
+                clipToPaper { drawEntry(loop, isPreview = true, isLassoPreview = true) }
             }
         }
         if (freehand) androidx.compose.runtime.key(book, page) {

@@ -502,6 +502,46 @@ fun pointInLoop(x: Float, y: Float, loop: List<Pair<Float, Float>>): Boolean {
     return inside
 }
 
+/**
+ * The places in [strokes] of those a drawn [loop] holds: a stroke is in it when at least half of its
+ * line is, so one the loop only cuts across stays out. Typed text is told by the middle of its line.
+ */
+fun inkStrokesInLoop(strokes: List<DemoStroke>, loop: List<Pair<Float, Float>>): Set<Int> {
+    val box = boundingBoxOfPoints(loop)?.takeIf { loop.size > 2 } ?: return emptySet()
+    fun held(x: Float, y: Float) = x in box[0]..box[2] && y in box[1]..box[3] && insideEraserLoop(x, y, loop)
+    return strokes.indices.filterTo(mutableSetOf()) { index ->
+        val stroke = strokes[index]
+        val points = parseStrokePoints(stroke.pts)
+        val first = points.firstOrNull() ?: return@filterTo false
+        if (stroke.kind == "textbox") {
+            val lines = stroke.text.lines()
+            // The text stands on its point, its letters about half as wide as they are high.
+            val size = stroke.w * 1.9f
+            return@filterTo held(first.first + lines.maxOf { it.length } * size * 0.25f, first.second + size * ((lines.size - 1) * 0.64f - 0.35f))
+        }
+        if (points.size == 1) return@filterTo held(first.first, first.second)
+        val bounds = boundingBoxOfPoints(points) ?: return@filterTo false
+        if (bounds[0] > box[2] || bounds[2] < box[0] || bounds[1] > box[3] || bounds[3] < box[1]) return@filterTo false
+        var whole = 0.0
+        var inside = 0.0
+        points.zipWithNext { from, to ->
+            val dx = to.first - from.first
+            val dy = to.second - from.second
+            val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble())
+            // A shape's line has only its corners, so a long piece is asked about along its way.
+            val parts = kotlin.math.ceil(length / 8.0).toInt().coerceAtLeast(1)
+            var caught = 0
+            repeat(parts) { part ->
+                val at = (part + 0.5f) / parts
+                if (held(from.first + dx * at, from.second + dy * at)) caught++
+            }
+            whole += length
+            inside += length * caught / parts
+        }
+        if (whole == 0.0) held(first.first, first.second) else inside >= whole / 2
+    }
+}
+
 fun eraseStrokesWithMode(
     strokes: List<DemoStroke>,
     eraserPoints: List<Pair<Float, Float>>,

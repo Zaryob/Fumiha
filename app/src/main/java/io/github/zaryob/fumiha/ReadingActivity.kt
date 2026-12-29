@@ -170,7 +170,8 @@ import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
-import io.github.zaryob.fumiha.state.boundingBoxOfPoints
+import io.github.zaryob.fumiha.state.LASSO_PATH
+import io.github.zaryob.fumiha.state.lassoAction
 import io.github.zaryob.fumiha.state.buildShapeStrokePoints
 import io.github.zaryob.fumiha.state.penEraseMode
 import io.github.zaryob.fumiha.state.penEraserRadius
@@ -2093,6 +2094,8 @@ class ReadingActivity : FragmentActivity() {
         onLivePreview: (NativeInkPreview?) -> Unit,
     ) {
         val kind = state.s("r.pen.tool", "pen")
+        val phone = io.github.zaryob.fumiha.core.ui.phoneLayout()
+        SideEffect { phonePenBar = phone }
         // Two books side by side: the first keeps the book's place on screen, whichever was touched last.
         val second = primary.beside
         val bookState = if (second != null) primary.state else state
@@ -2204,7 +2207,7 @@ class ReadingActivity : FragmentActivity() {
         // Toolbar state and non-pen ink edits repaint app UI; the session pauses raw input for them.
         val uiRevision = listOf(kind, state.i("r.pen.slot"), state.penSub(), state.penPalmLock(),
             state.penScribbleErase(), state.penCircleHighlight(), state.penDock(),
-            state.penExpanded(), state.penShape(), penUiRevision)
+            state.penExpanded(), state.penShape(), state.value(LASSO_PATH) != null, penUiRevision)
         LaunchedEffect(session, targets, overlays, uiRevision) {
             session.configure(targets, overlays, uiRevision, penUiRevision)
         }
@@ -2247,6 +2250,9 @@ class ReadingActivity : FragmentActivity() {
         return commitNativeInkOn(model, target, samples, erasing, quickFlush)
     }
 
+    /** Whether the pen in hand is the phone's, whose bar asks what a drawn lasso is for. */
+    private var phonePenBar = false
+
     /** Writes a stroke of the pen engine on the page [model] shows, or erases there. */
     private fun commitNativeInkOn(
         model: ReadingModel,
@@ -2270,8 +2276,7 @@ class ReadingActivity : FragmentActivity() {
         }
         val endpoints = samples.map { it.x to it.y }
         if (target.tool == "lasso") {
-            val bounds = boundingBoxOfPoints(endpoints) ?: return false
-            dispatchOn(model, "lassoRect:${bounds.joinToString(":") { it.roundToInt().toString() }}")
+            dispatchOn(model, model.state.lassoAction(endpoints, phonePenBar) ?: return false)
             return true
         }
         val points = if (target.tool == "shapes" && endpoints.size >= 2) {

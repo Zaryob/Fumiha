@@ -408,7 +408,12 @@ internal class Reducer(private var state: UiState) {
                 selectPenPreset(int("r.pen.slot"))
                 save("r.pen.on", true)
                 save("r.pen.sub", null)
+                save(LASSO_PATH, null)
             }
+            // A drawn lasso stays on the page until the pen bar is told what to do with it.
+            "lassoKeep" -> save(LASSO_PATH, if (parseStrokePoints(payload).size > 2)
+                mapOf("page" to state.copy(fields = fields).lassoPage(), "pts" to payload) else null)
+            "lassoDrop" -> save(LASSO_PATH, null)
             "penShape" -> {
                 save("r.pen.on", true)
                 save("r.pen.tool", "shapes")
@@ -515,6 +520,12 @@ internal class Reducer(private var state: UiState) {
                 val before = list(strokeKey(splitMode))
                 commitInkEdit(splitMode, before.filterIndexed { index, stroke -> index !in removed && inkId(stroke).let { it == null || it !in names } })
             }
+            // The strokes named as "eraseInkBatch" names them, once more beside themselves.
+            "inkCopy" -> {
+                val before = list(strokeKey(false))
+                val copies = inkCopies(second.split(','), list(CARRIED_INK_PATH), before)
+                if (copies.isNotEmpty()) commitInkEdit(false, before + copies)
+            }
             "eraseInkAt" -> {
                 val splitMode = first == "split"
                 val before = list(strokeKey(splitMode))
@@ -582,8 +593,12 @@ internal class Reducer(private var state: UiState) {
             "liveSave" -> commitLiveNote(openSplitAfter = false)
             "liveToSplit" -> commitLiveNote(openSplitAfter = true)
             "liveClose" -> save("r.live.open", false)
-            "lassoNote" -> openLiveNote(payload.ifBlank { "Kement alıntısı · S. $page" }, "ink")
+            "lassoNote" -> {
+                save(LASSO_PATH, null)
+                openLiveNote(payload.ifBlank { "Kement alıntısı · S. $page" }, "ink")
+            }
             "lassoRect" -> {
+                save(LASSO_PATH, null)
                 val extracted = args.drop(4).joinToString(":").trim()
                 val label = extracted.ifEmpty { "Kement bölgesi · S. $page" }
                 openLiveNote(label, if (extracted.isNotEmpty()) "text" else "ink")

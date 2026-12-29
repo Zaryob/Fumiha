@@ -79,7 +79,15 @@ import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.PEN_SLOT_MAX
+import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
+import io.github.zaryob.fumiha.state.LASSO_PATH
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.inkPath
+import io.github.zaryob.fumiha.state.lassoCaught
+import io.github.zaryob.fumiha.state.lassoCopyAction
+import io.github.zaryob.fumiha.state.lassoEraseActions
+import io.github.zaryob.fumiha.state.lassoLoop
+import io.github.zaryob.fumiha.state.lassoNoteAction
 import io.github.zaryob.fumiha.state.readerPenTips
 import org.jetbrains.compose.resources.stringResource
 
@@ -274,11 +282,41 @@ private fun PhonePenRow(pen: PhonePen) {
             Row(ground.height(PhonePenRowHeight).slidingMarkRow(mark).penBox().padding(start = 8.dp, end = 4.dp)) { SavedPens(pen, mark, upright = false) }
         }
         pen.tool == "fill" || pen.tool == "shapes" -> PhoneToolRow(pen, ground)
-        pen.tool == "lasso" -> Row(ground.height(60.dp)) {
-            PhoneToolCell("notes", stringResource(Res.string.reader_pen_lasso_capture), Modifier.weight(1f), action = "lassoNote")
-            PhoneToolCell("close", stringResource(Res.string.reader_phone_pen_tool_leave_short), Modifier.weight(1f), action = "lassoCancel")
-        }
+        pen.tool == "lasso" -> PhoneLassoRow(pen.state, ground.height(60.dp))
         else -> Unit
+    }
+}
+
+/**
+ * What can be done with a drawn lasso: it goes to the notebook, and the handwriting in it is written
+ * once more or taken away. Until one is drawn there is only the note to begin and the tool to put down.
+ */
+@Composable
+private fun PhoneLassoRow(state: UiState, modifier: Modifier) {
+    val dispatch = LocalDispatch.current
+    val penLink = LocalNotebookPen.current
+    val drawn = state.lassoLoop().isNotEmpty()
+    // The strokes are looked up again when touched: the page may have been written on or erased since.
+    val holdsInk = remember(state.value(LASSO_PATH), state.list(inkPath(state.i("r.book"), state.inkSheet())), state.list(CARRIED_INK_PATH)) {
+        lassoCopyAction(state.lassoCaught()) != null
+    }
+    Row(modifier) {
+        val cell = Modifier.weight(1f)
+        if (!drawn) PhoneToolCell("notes", stringResource(Res.string.reader_pen_lasso_capture), cell, action = "lassoNote")
+        else {
+            PhoneToolCell("notes", stringResource(Res.string.reader_sel_to_notebook), cell.testTag("phone-lasso-note"), action = state.lassoNoteAction())
+            PhoneToolCell("copy", stringResource(Res.string.tools_copy_selection), cell.testTag("phone-lasso-copy"), enabled = holdsInk) {
+                penLink?.wrote(PEN_ON_BOOK)
+                lassoCopyAction(state.lassoCaught())?.let(dispatch)
+                dispatch("lassoDrop")
+            }
+            PhoneToolCell("trash", stringResource(Res.string.scrap_delete), cell.testTag("phone-lasso-delete"), enabled = holdsInk) {
+                penLink?.wrote(PEN_ON_BOOK)
+                lassoEraseActions(state.lassoCaught()).forEach(dispatch)
+                dispatch("lassoDrop")
+            }
+        }
+        PhoneToolCell("close", stringResource(Res.string.reader_phone_pen_tool_leave_short), cell, action = "lassoCancel")
     }
 }
 

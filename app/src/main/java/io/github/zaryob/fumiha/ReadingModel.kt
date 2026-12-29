@@ -238,6 +238,7 @@ import io.github.zaryob.fumiha.state.inkJoinedSheet
 import io.github.zaryob.fumiha.state.sameInk
 import io.github.zaryob.fumiha.state.AnchoredInk
 import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
+import io.github.zaryob.fumiha.state.LASSO_PATH
 import io.github.zaryob.fumiha.state.EPUB_INK_LAYOUT_STRIDE
 import io.github.zaryob.fumiha.state.CarriedInk
 import io.github.zaryob.fumiha.state.EpubAnchorPlace
@@ -2153,7 +2154,7 @@ internal class ReadingModel(
                 if (next == "text") openBookNotebookBeside()
                 if (next == "translate") translateCurrentPage()
             }
-            "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
+            "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "inkCopy", "undo", "redo", "clearink" -> changeInk(command, payload)
             // Strokes the page only carries from another layout, by their names.
             "eraseInkCarried" -> eraseCarried(payload.substringAfter(':').split(',').filter { it.isNotEmpty() }.toSet())
             // The same, on the page that stands beside the book.
@@ -2165,8 +2166,11 @@ internal class ReadingModel(
                 reduce(action)
             }
             "liveOpen" -> openLiveFromSelection("text", payload)
-            "lassoNote" -> openLiveFromSelection("ink", payload)
-            "lassoRect" -> captureLassoRegion(payload)
+            "lassoNote", "lassoRect" -> {
+                // The loop has been told what it is for; the note takes it from here.
+                state = state.update(LASSO_PATH to null)
+                if (command == "lassoNote") openLiveFromSelection("ink", payload) else captureLassoRegion(payload)
+            }
             "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
             "scrapAdd" -> if (action == ADD_QUOTE_HERE) addQuoteHere() else addSelectionToNotebook(payload)
             MOVE_QUOTE -> moveAddedQuote(payload)
@@ -6868,9 +6872,9 @@ internal class ReadingModel(
             }
             else -> {
                 val changed = state.reduce("$command:$payload").list(path)
-                // A filled area and typed text stand by the page's text as a stroke of the pen does.
+                // A filled area, typed text and a copied stroke stand by the page's text as a stroke of the pen does.
                 val named = !split && document is EpubDocument && kotlin.math.abs(page) >= EPUB_INK_LAYOUT_STRIDE &&
-                    (command == "inkFill" || command == "inkTextCommit")
+                    (command == "inkFill" || command == "inkTextCommit" || command == "inkCopy")
                 if (named && changed != before) nameNewInk(before, changed, ::newInkId) else changed
             }
         }
@@ -6888,7 +6892,7 @@ internal class ReadingModel(
         if (command == "inkFill") report(null)
         persistInk(book, slot, next)
         if (!split) lastInkSheet = page
-        if (!split && (command == "inkFill" || command == "inkTextCommit")) {
+        if (!split && (command == "inkFill" || command == "inkTextCommit" || command == "inkCopy")) {
             val known = before.mapNotNull(::inkId).toSet()
             anchorWrittenInk(next.filter { stroke -> inkId(stroke)?.let { it !in known } == true && INK_ANCHOR !in inkAnchorFields(stroke) }, before)
         }
@@ -9787,7 +9791,7 @@ private const val INK_PLACES_ASKS = 60
 private const val INK_VIEW_SHAPE_SLACK = 0.02f
 private const val INK_ID_COUNTS = 36 * 36
 
-private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "eraseInkCarried", "clearink")
+private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "eraseInkCarried", "inkCopy", "clearink")
 
 /** One going to the words at [target]: a new one each time, so the same words light up again. */
 class LitPlace(val target: TextTarget) {
