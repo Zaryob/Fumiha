@@ -782,6 +782,20 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: received.file), body)
     }
 
+    func testNearbyLinkCarriesTheSendersName() throws {
+        let key = SymmetricKey(size: .bits256)
+        let named = NearbyShare.link(host: "192.168.1.20", port: 4100, key: key, service: "Fumiha-0a0b0c", device: "Deniz’in iPhone’u & co=1")
+        let parsed = try XCTUnwrap(NearbyShare.Link(url: try XCTUnwrap(URL(string: named))))
+        XCTAssertEqual(parsed.device, "Deniz’in iPhone’u & co=1")
+        XCTAssertEqual(parsed.host, "192.168.1.20")
+        XCTAssertEqual(parsed.service, "Fumiha-0a0b0c")
+        XCTAssertTrue(parsed.multipeer)
+        // A link from a build that names no device still reads, with no name.
+        let plain = NearbyShare.link(host: "192.168.1.20", port: 4100, key: key, service: "Fumiha-0a0b0c")
+        XCTAssertFalse(plain.contains("&d="))
+        XCTAssertEqual(try XCTUnwrap(NearbyShare.Link(url: try XCTUnwrap(URL(string: plain)))).device, "")
+    }
+
     func testSpokenSentenceIsRuledUnderItsLine() {
         let rule = ReaderPageHostView.spokenRule(under: CGRect(x: 40, y: 100, width: 200, height: 15))
         XCTAssertEqual(rule, CGRect(x: 40, y: 115, width: 200, height: 1.5))

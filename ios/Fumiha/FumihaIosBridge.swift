@@ -483,7 +483,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             nearbyOffer = link
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
-                state: controller.currentState(), updates: ["receive.host": link.host]
+                state: controller.currentState(), updates: ["receive.host": link.host, "receive.device": link.device]
             ))
             return true
 
@@ -1260,7 +1260,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "v": 1, "name": book.filename, "format": book.format, "size": book.size,
             "title": book.title, "author": book.author ?? "",
         ]
-        let sender = NearbyShare.Sender(fileURL: url, header: header) { [weak self] in
+        let sender = NearbyShare.Sender(fileURL: url, header: header, device: UIDevice.current.name) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 let state = self.controller.currentState()
@@ -2241,7 +2241,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 let offer = nearbyOffer
                 nearbyOffer = nil
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
-                    state: controller.currentState(), updates: ["receive.host": ""]
+                    state: controller.currentState(), updates: ["receive.host": "", "receive.device": ""]
                 ))
                 if payload == "take", let offer { receiveNearby(offer) }
             default:

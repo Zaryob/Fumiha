@@ -36,6 +36,8 @@ enum NearbyShare {
         let passphrase: String
         /// Whether the sender also offers the book over Multipeer (an iPhone or iPad).
         let multipeer: Bool
+        /// The sender's own name for itself; empty from a build that was not told it.
+        let device: String
 
         init?(url: URL) {
             guard url.scheme?.lowercased() == "fumiha", url.host?.lowercased() == "receive",
@@ -50,13 +52,22 @@ enum NearbyShare {
             self.wifi = value("w") ?? ""
             self.passphrase = value("x") ?? ""
             self.multipeer = value("m") == "1"
+            // The name is the other side's word: one line of it, and no longer than a name is.
+            self.device = String((value("d") ?? "").split(whereSeparator: \.isNewline).first ?? "")
+                .trimmingCharacters(in: .whitespaces).prefix(40).description
         }
     }
 
-    static func link(host: String, port: UInt16, key: SymmetricKey, service: String) -> String {
+    /// The link a sender shows as a code. [device] is its own name for itself, which the taker is
+    /// shown with the question; a build that does not know the field passes it over.
+    static func link(host: String, port: UInt16, key: SymmetricKey, service: String, device: String = "") -> String {
         let raw = key.withUnsafeBytes { Data($0) }.base64URLEncoded()
         let name = service.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? service
-        return "fumiha://receive?h=\(host)&p=\(port)&k=\(raw)&s=\(name)&m=1"
+        // A name may hold the signs that part a link's fields, so all but letters and digits are written out.
+        var plain = CharacterSet.alphanumerics
+        plain.insert(charactersIn: "-._~")
+        let named = device.trimmingCharacters(in: .whitespacesAndNewlines).addingPercentEncoding(withAllowedCharacters: plain) ?? ""
+        return "fumiha://receive?h=\(host)&p=\(port)&k=\(raw)&s=\(name)" + (named.isEmpty ? "" : "&d=\(named)") + "&m=1"
     }
 
     static let multipeerType = "fumiha-mc"
@@ -187,8 +198,11 @@ enum NearbyShare {
         private let fileURL: URL
         private let header: Data
         private let onSent: @Sendable () -> Void
+        /// This device's name, shown to whoever reads the code.
+        private let device: String
 
-        init(fileURL: URL, header: [String: Any], onSent: @escaping @Sendable () -> Void) {
+        init(fileURL: URL, header: [String: Any], device: String = "", onSent: @escaping @Sendable () -> Void) {
+            self.device = device
             self.fileURL = fileURL
             self.header = (try? JSONSerialization.data(withJSONObject: header)) ?? Data("{}".utf8)
             self.onSent = onSent
@@ -209,11 +223,11 @@ enum NearbyShare {
             self.listener = listener
             listener.service = NWListener.Service(name: service, type: NearbyShare.serviceType)
             let answered = ResumeOnce()
-            listener.stateUpdateHandler = { [service, key] state in
+            listener.stateUpdateHandler = { [service, key, device] state in
                 switch state {
                 case .ready:
                     guard answered.take() else { return }
-                    ready(listener.port.map { NearbyShare.link(host: host, port: $0.rawValue, key: key, service: service) })
+                    ready(listener.port.map { NearbyShare.link(host: host, port: $0.rawValue, key: key, service: service, device: device) })
                 case .failed:
                     guard answered.take() else { return }
                     ready(nil)
