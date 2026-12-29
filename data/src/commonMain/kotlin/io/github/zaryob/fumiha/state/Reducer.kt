@@ -735,6 +735,7 @@ internal class Reducer(private var state: UiState) {
             }
             BackLayer.PageGrid -> save("r.pdf.grid", 1)
             BackLayer.TextDraft -> save("r.pen.textDraft", null)
+            BackLayer.PenPanel -> penFold()
             BackLayer.Pen -> {
                 save("r.pen.on", false)
                 save("r.pen.sub", null)

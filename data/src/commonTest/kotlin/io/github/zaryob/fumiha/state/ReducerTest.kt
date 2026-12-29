@@ -266,6 +266,26 @@ class ReducerTest {
         assertTrue(closed.b("r.pen.on"))
     }
 
+    @Test fun backShutsAnOpenPenPanelBeforeThePenIsPutDown() {
+        for (open in listOf(mapOf("sub" to "style", "tool" to "pen"), mapOf("sub" to "more", "tool" to "pen"), mapOf("tool" to "eraser"))) {
+            val panel = reader(mapOf("pen" to mapOf("on" to true) + open))
+            assertEquals(BackLayer.PenPanel, panel.backLayer(), "$open")
+            val shut = reduce(panel, "back")
+            assertTrue(shut.b("r.pen.on"), "$open")
+            assertNull(shut.penPanel(), "$open")
+            assertEquals(open["tool"], shut.s("r.pen.tool"))
+            assertEquals(BackLayer.Pen, shut.backLayer(), "$open")
+            assertFalse(reduce(shut, "back").b("r.pen.on"), "$open")
+        }
+    }
+
+    @Test fun backPutsThePenDownAtOnceWhereNoPanelShows() {
+        // A bar folded into its button shows no panel, whatever was open when it was folded.
+        val folded = reader(mapOf("pen" to mapOf("on" to true, "sub" to "style", "tool" to "pen", "expanded" to false)))
+        assertEquals(BackLayer.Pen, folded.backLayer())
+        assertFalse(reduce(reader(mapOf("pen" to mapOf("on" to true, "tool" to "pen"))), "back").b("r.pen.on"))
+    }
+
     @Test fun backAsksBeforeLeavingABookOnlyAfterEverythingElseIsShut() {
         val beside = initialCatalogState().update("screen" to "reader", "r.book" to 2, "r.split" to "translate", "opt.exitConfirm" to true)
         val alone = beside.reduce("back")

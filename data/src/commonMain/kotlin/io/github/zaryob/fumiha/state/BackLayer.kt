@@ -18,6 +18,8 @@ enum class BackLayer {
     Selection,
     PageGrid,
     TextDraft,
+    /** A panel open beside the pen's bar: it is shut first, and the pen stays in hand. */
+    PenPanel,
     Pen,
     /** The pen of the notebook beside the book. Its state is the platform's, which also puts it away. */
     NotebookPen,
@@ -72,7 +74,7 @@ private val OVER_INNER_PAGES =
  * over the writing is closed then.
  */
 fun BackLayer.edgeSwipe(innerOver: Boolean?): EdgeSwipe {
-    val pen = this == BackLayer.Pen || this == BackLayer.NotebookPen
+    val pen = this == BackLayer.PenPanel || this == BackLayer.Pen || this == BackLayer.NotebookPen
     return when {
         innerOver != null && this !in OVER_INNER_PAGES && (innerOver || !pen) -> EdgeSwipe.InnerPage
         pen || this == BackLayer.Leave -> EdgeSwipe.Nothing
@@ -121,7 +123,8 @@ fun UiState.backLayer(notebookPen: Boolean = false, syncOffer: Boolean = false):
             i("r.pdf.grid") > 1 -> BackLayer.PageGrid
             // The text box is opened with the pen in hand, so it goes before the pen is put down.
             b("r.pen.textDraft.open") -> BackLayer.TextDraft
-            b("r.pen.on") -> BackLayer.Pen
+            // A bar folded into its button shows no panel, so there is none to shut.
+            b("r.pen.on") -> if (penExpanded() && penPanel() != null) BackLayer.PenPanel else BackLayer.Pen
             notebookPen -> BackLayer.NotebookPen
             notebookTabInFront() -> BackLayer.NotebookTab
             s("r.more").isNotEmpty() -> BackLayer.MenuPage

@@ -21,7 +21,7 @@ class EdgeSwipeTest {
     @Test fun aSwipeDoesNotLeaveTheApp() = assertEquals(EdgeSwipe.Nothing, BackLayer.Leave.edgeSwipe(innerOver = null))
 
     @Test fun aSwipeIsThePensWhileItWrites() {
-        for (pen in listOf(BackLayer.Pen, BackLayer.NotebookPen)) {
+        for (pen in listOf(BackLayer.PenPanel, BackLayer.Pen, BackLayer.NotebookPen)) {
             assertEquals(EdgeSwipe.Nothing, pen.edgeSwipe(innerOver = null))
             assertEquals(EdgeSwipe.Nothing, pen.edgeSwipe(innerOver = false))
             assertEquals(EdgeSwipe.InnerPage, pen.edgeSwipe(innerOver = true))

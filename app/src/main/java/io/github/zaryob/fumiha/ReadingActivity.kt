@@ -1410,7 +1410,7 @@ class ReadingActivity : FragmentActivity() {
     private fun edgeGoesBack(): Boolean {
         val state = model.state
         if (!pageShown(state)) return true
-        if (model.backLayer() in setOf(BackLayer.Pen, BackLayer.NotebookPen, BackLayer.Selection)) return false
+        if (model.backLayer() in setOf(BackLayer.PenPanel, BackLayer.Pen, BackLayer.NotebookPen, BackLayer.Selection)) return false
         if (listOf("r.pdf.cropSelect", "r.pdf.regionSelect", "r.pdf.select").any(state::b)) return false
         if (state.s("screen") != "notes" && !state.b("r.scrap.full") && !state.notebookTabInFront()) return true
         return listOfNotNull(notebookReader, primary.notebookBeside).map { it.scrapbook }
