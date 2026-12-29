@@ -4,6 +4,22 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.4 — 2026-12-29
+
+Phones
+- The pen bar has Redo beside Undo, and the pen in hand stands a little higher among the saved pens.
+- The page's text box opens as a sheet over the keyboard, with the sizes and "Add".
+- A paper of one's own that is deleted can be put back for ten seconds.
+- A picked box or quote on a notebook's page can be copied with "Duplicate".
+- A PDF's contents have a "Pages" tab with the pages as small pictures and a box for a page number.
+- "Select text" and "Marks drawn with the pen" are in the More list of a PDF; "Crop and split" is laid out as rows that say what they do, with one row that clears the crop and the regions.
+- The menu always shows the time and the battery; the switch in the settings is for the foot line only.
+- The quick bar can stay on the page while reading, at the foot or at the side.
+- On an Android phone a flowing book's screen can be held upright or on its side.
+
+Tablets
+- Back shuts an open pen panel first and lays the pen down on the next press.
+
 ## v1.4.3 — 2026-12-29
 
 Tablets
