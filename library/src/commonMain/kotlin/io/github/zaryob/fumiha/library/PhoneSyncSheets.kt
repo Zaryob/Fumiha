@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.zaryob.fumiha.core.ui.FootSheet
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -46,6 +48,21 @@ private fun PhoneAsked(tag: String, away: String, title: String, text: String, a
         PhoneQuestion(title, text, Modifier.risesFromFoot().consumeBackgroundTaps(), answers)
     }
 }
+
+/**
+ * A question at the foot of a phone's screen while it is [open], for a part of the app that has no page
+ * of the library under it. A touch beside it answers [onNo].
+ */
+@Composable
+fun PhoneFootQuestion(open: Boolean, tag: String, title: String, text: String, no: String, yes: String, onNo: () -> Unit, onYes: () -> Unit) =
+    FootSheet(open) {
+        CompositionLocalProvider(LocalDispatch provides { answer -> if (answer == "yes") onYes() else onNo() }) {
+            PhoneAsked(tag, "no", title, text) {
+                PhoneBigButton(no, "no", Modifier.weight(1f), plain = true)
+                PhoneBigButton(yes, "yes", Modifier.weight(1f))
+            }
+        }
+    }
 
 /** Whether the reader's place and notes are to be kept in their own Google Drive or iCloud. */
 @Composable

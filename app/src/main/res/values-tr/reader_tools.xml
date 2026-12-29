@@ -49,6 +49,9 @@
     <string name="tools_voice_upgrade_metered">Bu bağlantı kotalı (mobil veri ya da kotalı olarak işaretlenmiş Wi-Fi). İndirmek %1$d MB kullanır.</string>
     <string name="tools_voice_faster_offer">Doğal ses artık cümle aralarında beklemeden okuyabiliyor: daha hızlı sürümü cihazın bütün çekirdeklerinde çalışıyor. Bağlantın kotalı (mobil veri ya da kotalı olarak işaretlenmiş Wi-Fi), bu yüzden kendiliğinden inmedi. %1$d MB tutuyor.</string>
     <string name="tools_voice_faster_title">Daha hızlı doğal ses</string>
+    <string name="tools_voice_faster_ask">Daha hızlı ses insin mi?</string>
+    <string name="tools_voice_faster_ask_text">Cümleler arasında beklemez. %1$d MB ve bağlantın kotalı görünüyor.</string>
+    <string name="tools_voice_faster_get">İndir</string>
     <string name="tools_voice_faster_later">Sonra</string>
     <string name="tools_voice_faster_ready">Daha hızlı ses hazır.</string>
     <string name="tools_voice_remove_ask">Kaldırılsın mı? Yeniden kullanmak için baştan indirmek gerekir.</string>

@@ -5292,6 +5292,7 @@ internal class ReadingModel(
         SpokenNames.current = SpokenNames(own)
         preferences.edit { putString(SPOKEN_NAMES, JSONObject(own).toString()) }
         dismissTool()
+        state = state.update("r.voice.names" to own.toList())
         if (nameFromVoices) showVoices()
         if (narration?.isActive == true && !speechPaused.value) restartSentence()
     }
@@ -5299,6 +5300,8 @@ internal class ReadingModel(
     private fun loadSpokenNames() {
         val own = runCatching { JSONObject(preferences.getString(SPOKEN_NAMES, null) ?: "{}") }.getOrElse { JSONObject() }
         SpokenNames.current = SpokenNames(own.keys().asSequence().associateWith(own::getString))
+        // The settings say how many there are before the voices' page has been opened.
+        state = state.update("r.voice.names" to SpokenNames.current.own.toList())
     }
 
     private fun sampleVoice(text: String? = null, spokenIn: Locale? = null) {
@@ -8212,6 +8215,12 @@ internal class ReadingModel(
             "restore" -> write { repository.restoreHidden() }
             "hide" -> write { repository.hide(selected); closeSheet() }
             "remove" -> removeBooks(chosen, selected)
+            // Every book of the library, asked for on the settings' page. "quiet" is for a screen that shows no passing offer.
+            "removeAll" -> {
+                val all = state.books.map { it.id }
+                val books = all.mapNotNull(::book).mapTo(mutableSetOf(), Book::id)
+                if (action.endsWith(":quiet")) write { repository.hide(books) } else removeBooks(all, books)
+            }
             "putBack" -> putBooksBack()
             "move" -> write { repository.move(selected, action.substringAfter(':').toLongOrNull()); closeSheet() }
             "newShelf", "newShelfWith" -> {

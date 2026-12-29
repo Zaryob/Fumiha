@@ -50,6 +50,9 @@
     <string name="tools_voice_upgrade_metered">この接続は従量制です（モバイルデータ、または従量制に設定されたWi-Fi）。ダウンロードに%1$d MB使います。</string>
     <string name="tools_voice_faster_offer">自然な声が文の間で待たずに読み上げられるようになりました。より速い版は端末のすべてのコアで動きます。接続が従量制（モバイルデータ、または従量制に設定されたWi-Fi）のため、自動ではダウンロードしていません。%1$d MBです。</string>
     <string name="tools_voice_faster_title">より速い自然な声</string>
+    <string name="tools_voice_faster_ask">より速い声をダウンロードしますか？</string>
+    <string name="tools_voice_faster_ask_text">文の間で待たずに読み上げます。%1$d MBで、接続は従量制のようです。</string>
+    <string name="tools_voice_faster_get">ダウンロード</string>
     <string name="tools_voice_faster_later">後で</string>
     <string name="tools_voice_faster_ready">より速い声の準備ができました。</string>
     <string name="tools_voice_remove_ask">削除しますか？もう一度使うには最初からダウンロードが必要です。</string>

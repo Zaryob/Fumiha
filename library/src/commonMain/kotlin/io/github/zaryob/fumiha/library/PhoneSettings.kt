@@ -42,6 +42,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.zaryob.fumiha.core.ui.FootSheet
+import io.github.zaryob.fumiha.core.ui.clearOfHomeBar
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.outsideTap
+import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -113,6 +120,16 @@ internal fun PhoneSettingsScreen(state: UiState, modifier: Modifier) {
     val pages = phoneSettingsPages(state)
     val message = tr(state.s("msg"))
     val dispatch = LocalDispatch.current
+    // What a row asks before it is done, see [ASK]. Leaving the page takes the question back.
+    var asked by rememberSaveable(open) { mutableStateOf("") }
+    val asking: (String) -> Unit = { action ->
+        if (action.startsWith(ASK)) asked = action.removePrefix(ASK)
+        else {
+            asked = ""
+            dispatch(action)
+        }
+    }
+    CompositionLocalProvider(LocalDispatch provides asking) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper).imePadding()) {
         val page = pages.firstOrNull { it.key == open.substringBefore('/') }
         if (maxWidth >= 600.dp) {
@@ -180,10 +197,43 @@ internal fun PhoneSettingsScreen(state: UiState, modifier: Modifier) {
             PhoneHead(when (open) {
                 "library/folders" -> stringResource(Res.string.phone_folders)
                 "about/sources" -> stringResource(Res.string.phone_open_sources)
+                "reading/fonts" -> tr("Yazı tipi")
+                "speech/names" -> stringResource(Res.string.phone_names)
                 else -> page.title
             })
             if (message.isNotEmpty()) PhoneSettingsMessage(message)
             PhoneSettingsBody(state, page, open)
+        }
+        // Books taken out here can be put back here, as in the library.
+        if (asked.isEmpty()) PhoneRemovedNotice(state, Modifier.align(Alignment.BottomCenter).clearOfHomeBar().padding(bottom = 8.dp))
+        FootSheet(asked.takeIf { it.isNotEmpty() }) { PhoneSettingsQuestion(state, it) }
+    }
+    }
+}
+
+/** Begins an action that is not done at once: the page asks first, at its foot, and what follows names the question. */
+private const val ASK = "ask:"
+
+/**
+ * What the page asks before something that cannot be taken back, or that takes much away, is done.
+ * A touch beside the question answers no.
+ */
+@Composable
+private fun PhoneSettingsQuestion(state: UiState, asked: String) {
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    val count = state.books.size
+    val (title, words) = when (asked) {
+        "removeAll" -> pluralStringResource(Res.plurals.phone_remove_all_ask, count, count) to stringResource(Res.string.phone_remove_all_text)
+        else -> stringResource(Res.string.phone_disconnect_ask) to stringResource(Res.string.phone_disconnect_ask_text)
+    }
+    Box(Modifier.fillMaxSize().outsideTap { dispatch(ASK) }.testTag("settings-question"), contentAlignment = Alignment.BottomCenter) {
+        PhoneQuestion(title, words, Modifier.risesFromFoot().consumeBackgroundTaps()) {
+            PhoneBigButton(tr("Vazgeç"), ASK, Modifier.weight(1f), plain = true)
+            when (asked) {
+                // With a way back for a while where the screen can show one; e-ink brings them back from the row above.
+                "removeAll" -> PhoneBigButton(tr("Kaldır"), if (LocalEInk.current) "catalog:removeAll:quiet" else "catalog:removeAll", Modifier.weight(1f))
+                else -> PhoneBigButton(stringResource(Res.string.phone_disconnect_yes), "sync:driveForgetNow", Modifier.weight(1f))
+            }
         }
     }
 }
@@ -202,6 +252,8 @@ private fun ColumnScope.PhoneSettingsBody(state: UiState, page: PhoneSettingsPag
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("settings-page")) {
             when (open) {
                 "library/folders" -> PhoneFolders(state)
+                "reading/fonts" -> PhoneFonts(state)
+                "speech/names" -> PhoneNames(state)
                 "about/sources" -> {
                     PhoneRow(stringResource(Res.string.phone_licence_texts), action = "showLicenses:thirdParty")
                     usedLibraries.forEach { (name, licence) -> PhoneRow(name, tr(licence)) }
@@ -296,6 +348,7 @@ private fun phoneSettingsPages(state: UiState): List<PhoneSettingsPage> = listOf
     PhoneSettingsPage("reading", tr("Okuma görünümü"), stringResource(Res.string.phone_home_reading), listOf(
         state.steps(tr("Yazı boyutu"), "r.f.size", 12.0, 36.0, 1.0),
         state.steps(tr("Satır aralığı"), "r.f.line", 1.0, 2.2, 0.05),
+        row(tr("Yazı tipi"), action = "set:set.page:reading/fonts", value = phoneFontName(state, state.s("r.f.family"))),
         state.switch(stringResource(Res.string.phone_hyphen), "r.a.hyph"),
         state.switch(stringResource(Res.string.phone_own_style), "r.a.nopub"),
         row(tr("Yazı tipi klasörü"), state.s("r.f.customName").ifEmpty { stringResource(Res.string.phone_font_files) }, "importFont", value = tr("Seç")),
@@ -313,6 +366,7 @@ private fun phoneSettingsPages(state: UiState): List<PhoneSettingsPage> = listOf
     PhoneSettingsPage("speech", tr("Sesli okuma"), stringResource(Res.string.phone_home_speech), listOf(
         state.steps(tr("Hız"), "r.speed", 0.5, 3.0, 0.1, "×"),
         row(tr("Ses"), action = "ttsVoices", value = voiceLabel(state)),
+        row(stringResource(Res.string.phone_names), action = "set:set.page:speech/names", value = spokenNames(state).size.takeIf { it > 0 }?.toString().orEmpty()),
     )),
     PhoneSettingsPage("words", tr("Sözlük ve notlar"), stringResource(Res.string.phone_home_words), phoneWordSettings(state)),
     PhoneSettingsPage("sync", stringResource(Res.string.phone_sync_title), phoneSyncAbout(state), phoneSyncSettings(state)),
@@ -331,7 +385,46 @@ private fun phoneLibrarySettings(state: UiState): List<PhoneSetting> {
         state.switch(tr("Açılışta klasörleri tara"), "opt.autoScan"),
         row(stringResource(Res.string.phone_scan_now), action = "catalog:refresh", icon = "refresh", arrow = false),
         row(stringResource(Res.string.phone_bring_back), action = "catalog:restore").takeIf { showsRemovedBooks(state.catalog) },
+        // Only where removing leaves the files alone and the row above brings the books back.
+        row(stringResource(Res.string.phone_remove_all), pluralStringResource(Res.plurals.phone_remove_all_note, state.books.size, state.books.size),
+            "${ASK}removeAll", high = true).takeIf { showsRemovedBooks(state.catalog) && state.books.isNotEmpty() },
     )
+}
+
+/** The faces a book can be set in, by the names they are kept under. The app brings the last three along on Android only. */
+private fun phoneFonts(state: UiState): List<String> =
+    listOf("serif", "sans", "mono") + (if (libraryOnIos) emptyList() else listOf("accessible_dfa", "ia_duospace", "dyslexic")) +
+        listOfNotNull("custom".takeIf { state.s("r.f.customName").isNotEmpty() })
+
+/** What the face kept as [key] is called. */
+private fun phoneFontName(state: UiState, key: String): String = when (key) {
+    "sans" -> "Sans"
+    "mono" -> "Mono"
+    "accessible_dfa" -> "AccessibleDfA"
+    "ia_duospace" -> "iA Duospace"
+    "dyslexic" -> "OpenDyslexic"
+    "custom" -> state.s("r.f.customName").ifEmpty { "Serif" }
+    else -> "Serif"
+}
+
+/** Every face as a row; the one books are set in is marked. */
+@Composable
+private fun PhoneFonts(state: UiState) {
+    val faces = phoneFonts(state)
+    val active = state.s("r.f.family").takeIf { it in faces } ?: "serif"
+    faces.forEach { key -> PhoneRow(phoneFontName(state, key), action = "set:r.f.family:$key", arrow = false, chosen = key == active) }
+}
+
+/** The names the reader has said how to read aloud, each with its sound. */
+private fun spokenNames(state: UiState): List<Pair<String, String>> =
+    (state.value("r.voice.names") as? List<*>).orEmpty().filterIsInstance<Pair<*, *>>().map { (name, sound) -> name.toString() to sound.toString() }
+
+/** Those names, each leading to the card that changes its sound or gives it back to the voice, under how one is added. */
+@Composable
+private fun PhoneNames(state: UiState) {
+    PhoneText(stringResource(Res.string.phone_names_hint), 15f, 22f,
+        Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 6.dp, bottom = 14.dp))
+    spokenNames(state).forEach { (name, sound) -> PhoneRow(name, sound, "ttsName:$name") }
 }
 
 /** The folders the library is read from, each with the way to let go of it. */
@@ -495,7 +588,8 @@ private fun phoneSyncSettings(state: UiState): List<PhoneSetting> {
     if (icloud) return phoneCloudSettings(state, drive, driveOn, icloudOn)
     return listOfNotNull(
         PhoneSetting { PhoneSyncOn(stringResource(Res.string.phone_connected_drive), state.s("sync.last"), "sync:drive") }.takeIf { driveOn },
-        row(cut, stringResource(Res.string.phone_disconnect_drive_note), "sync:driveForget", high = true).takeIf { driveOn },
+        // The copy cannot be brought back, so it is asked first: on the page here, and by the platform on an iPhone.
+        row(cut, stringResource(Res.string.phone_disconnect_drive_note), if (libraryOnIos) "sync:driveForget" else "${ASK}driveForget", high = true).takeIf { driveOn },
         PhoneSetting { PhoneSyncOff() }.takeIf { drive && !driveOn },
         part(stringResource(Res.string.phone_on_phone)),
         row(stringResource(Res.string.phone_save_file), stringResource(Res.string.catalog_backup_contents), "catalog:exportBackup", icon = "page", high = true),

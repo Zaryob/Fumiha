@@ -107,4 +107,19 @@
         <item quantity="one">book finished</item>
         <item quantity="other">books finished</item>
     </plurals>
+    <string name="phone_names">Names you corrected</string>
+    <string name="phone_names_hint">To correct a name, select it in the book, then touch ··· and “Fix how it is said”.</string>
+    <string name="phone_remove_all">Remove all books</string>
+    <string name="phone_remove_all_text">The files stay on the phone, and so do your notes and the places you stopped at. “Bring back removed books” on this page puts them all back.</string>
+    <string name="phone_disconnect_ask">Delete the copy in Drive?</string>
+    <string name="phone_disconnect_ask_text">This cannot be undone. The books and notes on your phone stay where they are.</string>
+    <string name="phone_disconnect_yes">Delete and disconnect</string>
+    <plurals name="phone_remove_all_ask">
+        <item quantity="one">Remove %1$d book from your library?</item>
+        <item quantity="other">Remove all %1$d books from your library?</item>
+    </plurals>
+    <plurals name="phone_remove_all_note">
+        <item quantity="one">%1$d book. Its file stays on the phone.</item>
+        <item quantity="other">%1$d books. The files stay on the phone.</item>
+    </plurals>
 </resources>

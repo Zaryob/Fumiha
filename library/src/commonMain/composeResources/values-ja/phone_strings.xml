@@ -104,4 +104,17 @@
     <plurals name="phone_books_done_word">
         <item quantity="other">冊読了</item>
     </plurals>
+    <string name="phone_names">直した読み方</string>
+    <string name="phone_names_hint">名前を直すには、本の中で選択し、···から「読み方を直す」に触れてください。</string>
+    <string name="phone_remove_all">すべての本を削除</string>
+    <string name="phone_remove_all_text">ファイルは電話に残り、メモと読みかけの位置もそのままです。このページの「削除した本を戻す」ですべて戻せます。</string>
+    <string name="phone_disconnect_ask">Driveのコピーを削除しますか？</string>
+    <string name="phone_disconnect_ask_text">この操作は取り消せません。電話の本とメモはそのまま残ります。</string>
+    <string name="phone_disconnect_yes">削除して解除</string>
+    <plurals name="phone_remove_all_ask">
+        <item quantity="other">ライブラリの%1$d冊をすべて削除しますか？</item>
+    </plurals>
+    <plurals name="phone_remove_all_note">
+        <item quantity="other">%1$d冊。ファイルは電話に残ります。</item>
+    </plurals>
 </resources>

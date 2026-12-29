@@ -255,6 +255,12 @@ private fun Arrived(arrived: Int, whole: Int) {
 @Composable
 internal fun FasterVoiceDialog(state: UiState, dispatch: (String) -> Unit) {
     val megabytes = state.i("r.voice.offer")
+    // On a phone it is asked at the foot of the page, which stays in sight.
+    if (io.github.zaryob.fumiha.core.ui.phoneLayout()) return io.github.zaryob.fumiha.library.PhoneFootQuestion(
+        megabytes > 0, "faster-voice-offer", stringResource(R.string.tools_voice_faster_ask),
+        stringResource(R.string.tools_voice_faster_ask_text, megabytes), stringResource(R.string.tools_voice_faster_later),
+        stringResource(R.string.tools_voice_faster_get), onNo = { dispatch("ttsUpgradeLater") }, onYes = { dispatch("ttsUpgrade") },
+    )
     if (megabytes <= 0) return
     androidx.compose.ui.window.Dialog(onDismissRequest = { dispatch("ttsUpgradeLater") }) {
         io.github.zaryob.fumiha.core.ui.UndimmedOnEInk()

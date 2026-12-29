@@ -107,4 +107,19 @@
         <item quantity="one">kitap bitti</item>
         <item quantity="other">kitap bitti</item>
     </plurals>
+    <string name="phone_names">Düzelttiğin okunuşlar</string>
+    <string name="phone_names_hint">Bir adı düzeltmek için kitapta seç, ··· menüsünden “Okunuşu düzelt”e dokun.</string>
+    <string name="phone_remove_all">Bütün kitapları kaldır</string>
+    <string name="phone_remove_all_text">Dosyalar telefonda kalır; notların ve kaldığın yerler de durur. Bu sayfadaki “Kaldırılan kitapları geri getir” hepsini geri getirir.</string>
+    <string name="phone_disconnect_ask">Drive’daki kopya silinsin mi?</string>
+    <string name="phone_disconnect_ask_text">Bu geri alınamaz. Telefonundaki kitaplar ve notlar yerinde kalır.</string>
+    <string name="phone_disconnect_yes">Sil ve kes</string>
+    <plurals name="phone_remove_all_ask">
+        <item quantity="one">Kitaplıktaki %1$d kitap kaldırılsın mı?</item>
+        <item quantity="other">Kitaplıktaki %1$d kitabın hepsi kaldırılsın mı?</item>
+    </plurals>
+    <plurals name="phone_remove_all_note">
+        <item quantity="one">%1$d kitap. Dosyası telefonda kalır.</item>
+        <item quantity="other">%1$d kitap. Dosyalar telefonda kalır.</item>
+    </plurals>
 </resources>

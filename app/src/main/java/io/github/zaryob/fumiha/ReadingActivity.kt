@@ -1516,6 +1516,8 @@ class ReadingActivity : FragmentActivity() {
                 .setPositiveButton(R.string.sync_forget_yes) { _, _ -> primary.forgetDrive() }
                 .setNegativeButton(R.string.sync_forget_no, null)
                 .show()
+            // The phone's settings have asked on their own page.
+            action == "sync:driveForgetNow" -> primary.forgetDrive()
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> openDictionaryPicker()
             action.startsWith("textApp:") -> {
