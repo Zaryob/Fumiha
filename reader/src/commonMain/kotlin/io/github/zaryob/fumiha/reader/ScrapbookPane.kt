@@ -142,6 +142,9 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.LocalMotion
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import io.github.zaryob.fumiha.core.ui.eInkCell
 import io.github.zaryob.fumiha.core.ui.signColour
 import io.github.zaryob.fumiha.core.ui.eInkPress
@@ -355,10 +358,18 @@ private fun NotebookPane(
             dispatch, canOpenWindow, spine = afterBook || stacked)
     }
     // A quote sent here takes the first free place by itself as soon as the notebook is read, on a
-    // new page where this one is full, and lies picked there to be moved.
+    // new page where this one is full, and lies picked there to be moved. Where things may move its
+    // card flies over from the words it was made of; a notebook in a window of its own is too far for that.
+    val moves = LocalMotion.current
+    val flights = rememberCoroutineScope()
     LaunchedEffect(book.pending, book.loaded) {
-        if (book.pending != null && book.loaded) book.placeAuto()
+        val quote = book.pending?.takeIf { book.loaded } ?: return@LaunchedEffect
+        val from = QuoteFlight.takeSource()?.takeIf { moves && placement != "window" }
+        val flying = from?.let { QuoteFlight.begin(quote, it) }
+        book.placeAuto()
+        if (flying != null) flights.launch { QuoteFlight.fly(flying) }
     }
+    DisposableEffect(Unit) { onDispose { QuoteFlight.letGo() } }
     var topBarHeight by remember { mutableStateOf(0) }
     var menuHeight by remember(frame.menu) { mutableStateOf(0) }
     val band = sheetBand(
@@ -984,7 +995,11 @@ fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onClick: () 
                     book.previewDrop(quote, position)
                 }
             }
-            .clickable(role = Role.Button) { clicked() },
+            .clickable(role = Role.Button) {
+                // Sent by a touch on the grip, the quote's card rises from the grip.
+                QuoteFlight.rememberSource(coords?.takeIf { it.isAttached }?.boundsInRoot())
+                clicked()
+            },
         contentAlignment = Alignment.Center,
     ) { Icon("drag", Modifier.size(20.dp), Ink) }
 }
@@ -1421,6 +1436,7 @@ internal fun ScrapSheet(
                 page.items.forEach { item ->
                     androidx.compose.runtime.key(item.id) {
                         val selected = item.id in book.selection
+                        if (item.isQuote) DisposableEffect(Unit) { onDispose { QuoteFlight.gone(item.id) } }
                         Box(
                             Modifier
                                 .offset { IntOffset((item.x * scale).roundToInt(), (item.y * scale).roundToInt()) }
@@ -1435,6 +1451,9 @@ internal fun ScrapSheet(
                                         }
                                     }
                                 }
+                                // On its way from the book the card is drawn by the flight; here it keeps its place and its size.
+                                .onGloballyPositioned { if (QuoteFlight.carries(item.id)) QuoteFlight.landsAt(item.id, it.boundsInRoot(), scale) }
+                                .drawWithContent { if (!QuoteFlight.carries(item.id)) drawContent() }
                                 .then(if (item.id == lit?.id) Modifier.drawWithContent {
                                     drawContent()
                                     drawRoundRect(Color.Gray.copy(alpha = .4f * litNow), cornerRadius = CornerRadius(unit(14f).toPx()))
@@ -1504,7 +1523,8 @@ internal fun QuoteCard(
     font: (Float) -> TextUnit,
     /** On a phone what is picked stands in a square frame of the notebook's colour. */
     phone: Boolean = false,
-    openSource: () -> Unit,
+    /** Opens the book at the quote; a card that is only a picture of one has nothing to open. */
+    openSource: (() -> Unit)?,
 ) {
     val shape = if (phone && selected) RectangleShape else RoundedCornerShape(unit(ScrapMeasures.CARD_CORNER))
     val mark = if (phone) Accent else Ink
@@ -1521,7 +1541,7 @@ internal fun QuoteCard(
             Row(
                 Modifier.fillMaxWidth().clip(ControlShape).testTag("scrapbook-source")
                     // Picked on a phone, the whole card is held to be moved; the bar below opens its book.
-                    .then(if (phone && selected) Modifier else Modifier.clickable(role = Role.Button, onClick = openSource)).padding(vertical = unit(ScrapMeasures.SOURCE_PADDING)),
+                    .then(if ((phone && selected) || openSource == null) Modifier else Modifier.clickable(role = Role.Button, onClick = openSource)).padding(vertical = unit(ScrapMeasures.SOURCE_PADDING)),
                 horizontalArrangement = Arrangement.spacedBy(unit(ScrapMeasures.SOURCE_GAP)),
             ) {
                 Text(item.bookTitle.ifBlank { stringResource(Res.string.scrap_source) }, Modifier.weight(1f),

@@ -92,6 +92,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -275,9 +277,11 @@ fun SharedReaderToolDialog(
                 indication = null,
             ) { dispatch("dismissTool") }
         } else Modifier
+        var inRoot by remember { mutableStateOf<Rect?>(null) }
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { inRoot = it.boundsInRoot() }
                 .then(scrim)
                 .padding(bottom = listeningBarRoom(state))
                 // A phone's menu is a sheet that reaches the edges of the screen.
@@ -293,11 +297,19 @@ fun SharedReaderToolDialog(
             val spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(text).isNotEmpty()) {
                 stringResource(Res.string.tools_name_fix)
             } else null
+            // The lines the chosen words are on, across the page: a quote sent to the notebook rises from them.
+            val words = inRoot?.let { box ->
+                if (selectionTopPx == null || selectionBottomPx == null) null
+                else Rect(box.left + inset, box.top + selectionTopPx, box.right - inset, box.top + selectionBottomPx)
+            }
             SharedSelectionMenu(
                 state = state,
                 existing = mode == "annotation",
                 landscape = landscape,
-                dispatch = dispatch,
+                dispatch = { action ->
+                    quoteLeavesWith(action, words)
+                    dispatch(action)
+                },
                 modifier = Modifier.align(if (place.above) Alignment.TopCenter else Alignment.BottomCenter).heightIn(max = tallest)
                     // A phone's sheet comes in from the edge it lies along.
                     .then(if (selectionMenuLies()) Modifier.comesUpFromFoot(fromHead = { place.above }) else Modifier),

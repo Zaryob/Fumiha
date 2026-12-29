@@ -1369,6 +1369,8 @@ private fun ReadingScreen(
                     Text(message, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
             }
+            // A quote on its way to the notebook crosses the book's page and the notebook's alike.
+            QuoteFlightLayer()
         }
     }
     }

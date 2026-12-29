@@ -114,7 +114,11 @@ internal fun SelectionLayer(
                 state = state,
                 existing = existing,
                 landscape = widthDp > heightDp,
-                dispatch = dispatch,
+                dispatch = { action ->
+                    // A quote sent to the notebook rises from the words it is made of.
+                    io.github.zaryob.fumiha.reader.quoteLeavesWith(action, geometry?.bounds)
+                    dispatch(action)
+                },
                 modifier = if (sheet) Modifier.fillMaxWidth().comesUpFromFoot(fromHead = { atHead }) else Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
                 dragHandle = dragHandle,
                 spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(state.s("r.tool.text")).isNotEmpty()) {
