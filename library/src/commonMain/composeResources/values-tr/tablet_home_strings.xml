@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="lib_open_book_go">%1$s kitabına geç</string>
+    <string name="lib_shelves_none">Henüz raf yok</string>
+    <string name="lib_shelves_none_line">Bir raf aç, birbirine yakışan kitapları yan yana topla.</string>
+    <string name="lib_favorites_none">Henüz favori kitabın yok</string>
+    <string name="lib_favorites_none_line">Kitabın kapağına basılı tut, “Favorilere ekle”ye dokun.</string>
+    <string name="lib_filter_none">Bu süzgece uyan kitap yok</string>
+    <string name="lib_filter_none_one">%1$s seçili.</string>
+    <string name="lib_filter_none_many">%1$s birlikte seçili.</string>
+    <string name="lib_filter_quoted">“%1$s”</string>
+    <string name="lib_filter_and">%1$s ve %2$s</string>
+    <string name="lib_filter_comma">%1$s, %2$s</string>
 </resources>

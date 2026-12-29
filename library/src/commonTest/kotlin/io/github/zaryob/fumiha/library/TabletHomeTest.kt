@@ -29,4 +29,21 @@ class TabletHomeTest {
         assertEquals(openBooksWidth(2), openBooksWidth(1))
         assertEquals(1, openBooksShown(814.4.dp, open = 1, notebook = true))
     }
+
+    @Test
+    fun whatWasChosenIsSaidInARow() {
+        val and = "%1\$s ve %2\$s"
+        val comma = "%1\$s, %2\$s"
+        assertEquals("", namedInARow(emptyList(), and, comma))
+        assertEquals("“Bitti”", namedInARow(listOf("“Bitti”"), and, comma))
+        assertEquals("“Bitti” ve “PDF”", namedInARow(listOf("“Bitti”", "“PDF”"), and, comma))
+        assertEquals("“Bitti”, “PDF” ve “Deniz”", namedInARow(listOf("“Bitti”", "“PDF”", "“Deniz”"), and, comma))
+    }
+
+    @Test
+    fun anEmptyLibrarysWordsStandAboveTheMiddle() {
+        assertEquals(336, emptyStateTop(room = 1000, height = 200, lift = 64))
+        // A low room has them at its head, not above it.
+        assertEquals(0, emptyStateTop(room = 300, height = 200, lift = 64))
+    }
 }

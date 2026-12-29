@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -30,18 +31,30 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** The least height that still has room for the picture; lower than this only the words and buttons are shown. */
 private val PictureRoom = 300.dp
 
+/** How wide the words of an empty place run before they go on to a second line. */
+val EmptyStateWidth = 440.dp
+
+/** The room kept free around what a page beside a book says. */
+private val EmptyStateRoom = PaddingValues(start = 26.dp, end = 26.dp, bottom = 10.dp)
+
 /**
- * What a tablet's page says while it has nothing to show, in the middle of the room it is given: a
- * [picture], what is the matter as a [heading], what can be done about it as a [line], and the
- * [buttons] for it side by side. [ink] and [lineColour] are given where the page is not the app's own paper.
+ * What a tablet's page says while it has nothing to show: a [picture], what is the matter as a
+ * [heading], what can be done about it as a [line], and the [buttons] for it side by side. [ink] and
+ * [lineColour] are given where the page is not the app's own paper.
+ *
+ * It stands in the middle of the room its [modifier] gives it, keeping [room] free around itself: a
+ * larger part of it under the words lifts them above the middle. A room too low for the picture
+ * shows the words and buttons alone, and one too low for those scrolls. With no [room] it is only
+ * as large as its parts and no wider than [EmptyStateWidth], and the caller lays it where it belongs.
+ * The heading breaks where it is [headingWidth] wide, and where its room ends.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EmptyState(
     heading: String,
@@ -49,28 +62,48 @@ fun EmptyState(
     line: String = "",
     ink: Color = Ink,
     lineColour: Color = InkSecondary,
+    headingWidth: Dp = Dp.Unspecified,
+    room: PaddingValues? = EmptyStateRoom,
     picture: (@Composable () -> Unit)? = null,
     buttons: (@Composable () -> Unit)? = null,
 ) {
+    if (room == null) {
+        EmptyStateParts(heading, modifier.widthIn(max = EmptyStateWidth), line, ink, lineColour, headingWidth, 0.dp, picture, buttons)
+        return
+    }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val pictured = picture != null && maxHeight >= PictureRoom
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 26.dp, bottom = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (pictured) picture?.invoke()
-            Text(heading, Modifier.padding(top = if (pictured) 32.dp else 10.dp).semantics { heading() }, color = ink, fontSize = 22.sp,
-                lineHeight = 27.8.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, textAlign = TextAlign.Center)
-            if (line.isNotEmpty()) Text(line, Modifier.padding(top = 12.dp).widthIn(max = 440.dp), color = lineColour, fontSize = 16.sp,
-                lineHeight = 23.2.sp, fontFamily = UiFont, textAlign = TextAlign.Center)
-            if (buttons != null) FlowRow(
-                Modifier.padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) { buttons() }
-        }
+        EmptyStateParts(
+            heading, Modifier.verticalScroll(rememberScrollState()).padding(room), line, ink, lineColour, headingWidth, 10.dp,
+            picture.takeIf { maxHeight >= PictureRoom }, buttons,
+        )
     }
 }
+
+/** The parts of an empty place under one another; [bareTop] is the room over the heading where no picture stands above it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EmptyStateParts(
+    heading: String, modifier: Modifier, line: String, ink: Color, lineColour: Color, headingWidth: Dp, bareTop: Dp,
+    picture: (@Composable () -> Unit)?, buttons: (@Composable () -> Unit)?,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        picture?.invoke()
+        Text(heading, Modifier.padding(top = if (picture != null) 32.dp else bareTop).widthIn(max = headingWidth).semantics { heading() },
+            color = ink, fontSize = 22.sp, lineHeight = 27.8.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, textAlign = TextAlign.Center)
+        if (line.isNotEmpty()) Text(line, Modifier.padding(top = 12.dp).widthIn(max = EmptyStateWidth), color = lineColour, fontSize = 16.sp,
+            lineHeight = 23.2.sp, fontFamily = UiFont, textAlign = TextAlign.Center)
+        if (buttons != null) FlowRow(
+            Modifier.padding(top = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) { buttons() }
+    }
+}
+
+/** A button of an empty place. The [main] one, the way on from there, is filled with ink; the others lie on a tablet's grey plane. */
+@Composable
+fun EmptyStateButton(label: String, action: String, main: Boolean = false) =
+    T(label, action, primary = main, inkOnTablet = main, fontSize = 16, horizontalPadding = if (main) 20.dp else 18.dp)
 
 /** How large a picture drawn on a ground of [wide] by [high] units stands on the screen. */
 private const val PICTURE_UNIT = 0.8696f

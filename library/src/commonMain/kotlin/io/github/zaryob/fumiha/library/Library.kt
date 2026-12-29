@@ -726,7 +726,15 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
 
             if (firstRun && catalog?.loading == false) EmptyLibrarySky(this@BoxWithConstraints.maxHeight)
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                val tablet = tabletLayout()
+                // What was chosen to leave only some of the books, as its chips name it.
+                val chosen = filters.map { (group, _, value) -> tr(if (group == "status") statuses.getValue(value) else value) }
                 when {
+                    firstRun && tablet -> TabletFirstRun(
+                        loading = catalog?.loading == true,
+                        underSky = catalog?.loading == false && emptyLibrarySkyHeight(this@BoxWithConstraints.maxHeight) != null,
+                        supportedFormats,
+                    )
                     firstRun -> Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
                         Column(
                             Modifier
@@ -758,6 +766,8 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                             }
                         }
                     }
+                    source == "shelves" && shelf == null && state.shelves.isEmpty() && tablet ->
+                        TabletNoBooks(NoBooks.Shelves, newShelf = if (live) "sheet:newShelf" else "stub:Yeni raf")
                     source == "shelves" && shelf == null && state.shelves.isEmpty() -> Column(
                         Modifier.fillMaxSize().padding(32.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
@@ -792,7 +802,9 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                                 }
                             }
                         }
-                        if (items.isEmpty()) {
+                        if (items.isEmpty() && tablet) {
+                            TabletNoBooks(if (filters.isEmpty()) NoBooks.Folder else NoBooks.Filter, chosen)
+                        } else if (items.isEmpty()) {
                             LibraryEmpty("Bu klasörde gösterilecek dosya yok.", bold = true, clear = filters.isNotEmpty())
                         } else Shelf(state, items, if (covers) dimensions.columns else 1, {
                             if (covers) BookGridCell(it, it.id in selected, selection, state.color, dimensions, Modifier)
@@ -804,6 +816,15 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                             }
                         }
                     }
+                    tablet -> TabletNoBooks(
+                        when {
+                            filters.isNotEmpty() -> NoBooks.Filter
+                            source == "favorites" -> NoBooks.Favourites
+                            shelf != null -> NoBooks.Shelf
+                            else -> NoBooks.Library
+                        },
+                        chosen,
+                    )
                     source == "favorites" && filters.isEmpty() -> LibraryEmpty("Henüz favori kitap yok.", bold = true)
                     shelf != null && filters.isEmpty() -> LibraryEmpty(stringResource(Res.string.lib_shelf_empty), bold = true)
                     // With no filter set nothing was filtered away: there are simply no books here.

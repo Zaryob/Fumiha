@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="lib_open_book_go">Go to %1$s</string>
+    <string name="lib_shelves_none">No shelves yet</string>
+    <string name="lib_shelves_none_line">Make a shelf and keep the books that go together side by side.</string>
+    <string name="lib_favorites_none">No favorite books yet</string>
+    <string name="lib_favorites_none_line">Press and hold a book’s cover, then tap “Add to favorites”.</string>
+    <string name="lib_filter_none">No book fits this filter</string>
+    <string name="lib_filter_none_one">%1$s is chosen.</string>
+    <string name="lib_filter_none_many">%1$s are chosen together.</string>
+    <string name="lib_filter_quoted">“%1$s”</string>
+    <string name="lib_filter_and">%1$s and %2$s</string>
+    <string name="lib_filter_comma">%1$s, %2$s</string>
 </resources>

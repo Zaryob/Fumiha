@@ -131,16 +131,21 @@ private val tabletBird = BirdShape(tip = 0.55f, bendAt = 0.4f, bend = 0.5f)
 /** How much larger a tablet's birds are than those of a phone. */
 private const val TABLET_BIRD = 1.9f
 
-/** The height of the picture over the way in on a tablet whose library has [height], or null where the box of [words] height needs the room. */
+/** The height of the picture over the way in on a tablet whose library has [height], or null where the [words] under it need the room. */
 internal fun tabletSkyHeight(height: Dp, words: Dp): Dp? = ((height + 60.dp) * 0.42f).takeIf { height - it >= words }
 
-/** The picture over the box that says how to begin, on a tablet whose library is [height] high. */
+/** How high that picture is on this screen, whose library is [height] high; null where it is not shown. */
+@Composable
+internal fun emptyLibrarySkyHeight(height: Dp): Dp? {
+    if (!tabletLayout()) return null
+    // The words and the room round them, which grow with the letters.
+    return tabletSkyHeight(height, 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
+}
+
+/** The picture over the words that say how to begin, on a tablet whose library is [height] high. */
 @Composable
 internal fun EmptyLibrarySky(height: Dp) {
-    if (!tabletLayout()) return
-    // The box and the room round it, which grow with the letters.
-    val words = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    tabletSkyHeight(height, words)?.let { TabletSunrise(Modifier.fillMaxWidth().height(it)) }
+    emptyLibrarySkyHeight(height)?.let { TabletSunrise(Modifier.fillMaxWidth().height(it)) }
 }
 
 /** The empty library's picture on a tablet: birds before a sun over the sea, and only black lines on black-and-white e-ink. */

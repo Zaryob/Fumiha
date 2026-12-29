@@ -36,6 +36,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Path
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.drawsColour
+import androidx.compose.ui.layout.Layout
+import io.github.zaryob.fumiha.core.ui.EmptyState
+import io.github.zaryob.fumiha.core.ui.EmptyStateButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -262,7 +265,90 @@ internal fun SelectionMark(chosen: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The box of an empty library: raised where it offers a way in, and only framed while books are [loading]. */
+/** How far above the middle of its room an empty library's words stand. */
+private val EMPTY_LIFT = 64.dp
+
+/** Where what is [height] high begins in a [room], [lift] above the middle and never above the room's head. */
+internal fun emptyStateTop(room: Int, height: Int, lift: Int): Int = ((room - height) / 2 - lift).coerceAtLeast(0)
+
+/** The place of what an empty library says: across the middle, and [lift] above it down the room. */
+@Composable
+internal fun EmptyLibraryPlace(lift: Dp = EMPTY_LIFT, content: @Composable () -> Unit) =
+    Layout(content, Modifier.fillMaxSize().padding(horizontal = 24.dp)) { measurables, constraints ->
+        val said = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            said.place((constraints.maxWidth - said.width) / 2, emptyStateTop(constraints.maxHeight, said.height, lift.roundToPx()))
+        }
+    }
+
+/**
+ * A tablet's library before its first book: while it is [loading] the shelf's picture and a word,
+ * and then how to begin and the ways to, [underSky] where the picture of the birds stands over them.
+ */
+@Composable
+internal fun TabletFirstRun(loading: Boolean, underSky: Boolean, supportedFormats: String) =
+    EmptyLibraryPlace(if (underSky) 0.dp else EMPTY_LIFT) {
+        if (loading) EmptyState(stringResource(Res.string.catalog_loading), picture = { EmptyShelfPicture() }, room = null)
+        else EmptyState(
+            stringResource(Res.string.catalog_empty), line = supportedFormats, room = null,
+            buttons = {
+                EmptyStateButton(stringResource(Res.string.catalog_add_folder), "catalog:import", main = true)
+                EmptyStateButton(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
+                // A quiet way in for a new reader; it starts nothing by itself.
+                EmptyStateButton(stringResource(Res.string.catalog_tour_button), "tour")
+            },
+        )
+    }
+
+/** Why a tablet's library has no books to show. */
+internal enum class NoBooks { Shelves, Favourites, Filter, Shelf, Folder, Library }
+
+/**
+ * [names] as they are said in a row: the last joined to the others by [and], and those among
+ * themselves by [comma]. Both say where the two parts go with %1$s and %2$s.
+ */
+internal fun namedInARow(names: List<String>, and: String, comma: String): String {
+    fun String.with(first: String, second: String) = replace("%1\$s", first).replace("%2\$s", second)
+    if (names.size < 2) return names.firstOrNull().orEmpty()
+    return and.with(names.dropLast(1).reduce { said, name -> comma.with(said, name) }, names.last())
+}
+
+/** A sentence that stands as a heading: without the stop at its end. */
+private fun String.asHeading(): String = trimEnd('.', '。')
+
+/**
+ * What a tablet's library says where it has no books to show, and [why]. Where a choice left none,
+ * it names what was [chosen]; [newShelf] is what makes the first shelf.
+ */
+@Composable
+internal fun TabletNoBooks(why: NoBooks, chosen: List<String> = emptyList(), newShelf: String = "") = EmptyLibraryPlace {
+    when (why) {
+        NoBooks.Shelves -> EmptyState(
+            stringResource(Res.string.lib_shelves_none), line = stringResource(Res.string.lib_shelves_none_line), room = null,
+            picture = { EmptyShelfPicture() },
+            buttons = { EmptyStateButton(tr("Yeni raf"), newShelf, main = true) },
+        )
+        NoBooks.Favourites -> EmptyState(
+            stringResource(Res.string.lib_favorites_none), line = stringResource(Res.string.lib_favorites_none_line), room = null,
+            picture = { EmptyFavouritesPicture() },
+        )
+        NoBooks.Filter -> {
+            val quoted = chosen.map { stringResource(Res.string.lib_filter_quoted, it) }
+            val row = namedInARow(quoted, stringResource(Res.string.lib_filter_and), stringResource(Res.string.lib_filter_comma))
+            EmptyState(
+                stringResource(Res.string.lib_filter_none), room = null,
+                line = if (quoted.isEmpty()) "" else stringResource(if (quoted.size == 1) Res.string.lib_filter_none_one else Res.string.lib_filter_none_many, row),
+                picture = { EmptyFilterPicture() },
+                buttons = { EmptyStateButton(tr("Filtreleri temizle"), "clearf") },
+            )
+        }
+        NoBooks.Shelf -> EmptyState(stringResource(Res.string.lib_shelf_empty).asHeading(), picture = { EmptyShelfPicture() }, room = null)
+        NoBooks.Folder -> EmptyState(tr("Bu klasörde gösterilecek dosya yok.").asHeading(), picture = { EmptyShelfPicture() }, room = null)
+        NoBooks.Library -> EmptyState(stringResource(Res.string.lib_empty).asHeading(), picture = { EmptyShelfPicture() }, room = null)
+    }
+}
+
+/** The box of an empty library where it is not laid out as a tablet's: raised where it offers a way in, and only framed while books are [loading]. */
 @Composable
 internal fun Modifier.firstRunBox(loading: Boolean): Modifier =
     if (loading) background(Paper).border(1.5.dp, tileFrame()) else raisedBox(1.5.dp)
