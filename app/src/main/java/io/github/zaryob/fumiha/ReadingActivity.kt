@@ -648,6 +648,22 @@ class ReadingActivity : FragmentActivity() {
             val readerCovers = remember(coverRevision) {
                 io.github.zaryob.fumiha.reader.ReaderCoverLoader(coverRevision) { id -> model.cover(id)?.asImageBitmap() }
             }
+            // A phone's contents show the pages of a book of fixed pages small.
+            val pagePictures = remember(model) {
+                io.github.zaryob.fumiha.reader.ReaderPagePictures { _, page ->
+                    (model.document as? FixedPageDocument)?.let { pages ->
+                        withContext(PAGE_PICTURES) {
+                            try {
+                                pages.thumbnail(page)?.asImageBitmap()
+                            } catch (stopped: CancellationException) {
+                                throw stopped
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                    }
+                }
+            }
             // The one pen a book and a notebook beside it share; its bar lives in the notebook.
             val notebookPenLink = remember { io.github.zaryob.fumiha.reader.NotebookPenLink() }
             // Its bar is still open after the activity is made again for a turned or resized window.
@@ -670,6 +686,7 @@ class ReadingActivity : FragmentActivity() {
                     androidx.compose.foundation.LocalIndication provides
                         if (eInkScreen) io.github.zaryob.fumiha.core.ui.EInkPressIndication else androidx.compose.foundation.LocalIndication.current,
                     io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
+                    io.github.zaryob.fumiha.reader.LocalReaderPagePictures provides pagePictures,
                     LocalCustomTemplateBitmap provides { id ->
                         primary.templateBitmapRevision
                         primary.customTemplateBitmap(id)
@@ -3264,6 +3281,9 @@ class ReadingActivity : FragmentActivity() {
 private const val TWO_COLUMN_WIDTH = 700
 
 /** How long after a chapter came or was laid out its last screen is looked at, and how long until it is looked at again. */
+/** The pages' small pictures are drawn one at a time, off the screen's own thread. */
+private val PAGE_PICTURES = Dispatchers.IO.limitedParallelism(1)
+
 private val LONE_COLUMN_ASKS_MS = longArrayOf(0L, 300L, 900L)
 private const val LONE_COLUMN_WAIT_MS = 1_500L
 

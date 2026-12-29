@@ -86,6 +86,9 @@
     <string name="reader_crop_frame">切り抜き枠</string>
     <string name="reader_crop_odd_even">奇数と偶数ページを別々に</string>
     <string name="reader_here_now">現在の位置</string>
+    <string name="reader_pages_tab">ページ</string>
+    <string name="reader_pages_here">%1$s · 現在の位置</string>
+    <string name="reader_pages_type">ページ番号を入力</string>
     <string name="reader_you_are_here">現在地 · p. %1$d</string>
     <string name="reader_you_are_here_position">現在地 · ページ %1$d</string>
     <string name="reader_sample_mark">街はいま、長い眠りから覚めようともがく疲れた老人のように…</string>

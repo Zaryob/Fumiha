@@ -2006,6 +2006,12 @@ private fun FumihaIosAppRoot(
         }
     }
     val readerCovers = remember(covers) { io.github.zaryob.fumiha.reader.ReaderCoverLoader(covers.revision, covers.load) }
+    // A phone's contents show the pages of a book of fixed pages small.
+    val pagePictures = remember(platform) {
+        io.github.zaryob.fumiha.reader.ReaderPagePictures { book, page ->
+            withContext(Dispatchers.Default) { platform.loadPageThumbnailBytes(book, page)?.let(::decodeCoverBitmap) }
+        }
+    }
     val profilePhoto = remember(platform) {
         ProfilePhotoLoader { name ->
             withContext(Dispatchers.Default) {
@@ -2050,6 +2056,7 @@ private fun FumihaIosAppRoot(
         CompositionLocalProvider(
             io.github.zaryob.fumiha.core.ui.LocalScreenEdges provides (screen?.edges ?: io.github.zaryob.fumiha.core.ui.ScreenEdges()),
             io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
+            io.github.zaryob.fumiha.reader.LocalReaderPagePictures provides pagePictures,
             LocalPencilHover provides pencilHover,
             io.github.zaryob.fumiha.reader.LocalPageTurnsItself provides true,
             io.github.zaryob.fumiha.reader.LocalPageViews provides pageViews,

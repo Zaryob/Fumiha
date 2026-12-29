@@ -87,6 +87,9 @@
     <string name="reader_crop_frame">Kırpma çerçevesi</string>
     <string name="reader_crop_odd_even">Tek ve çift sayfalar ayrı</string>
     <string name="reader_here_now">Şu an buradasın</string>
+    <string name="reader_pages_tab">Sayfalar</string>
+    <string name="reader_pages_here">%1$s · buradasın</string>
+    <string name="reader_pages_type">Sayfa numarası yaz</string>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
     <string name="reader_you_are_here_position">buradasın · Sayfa %1$d</string>
     <string name="reader_sample_mark">Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan…</string>

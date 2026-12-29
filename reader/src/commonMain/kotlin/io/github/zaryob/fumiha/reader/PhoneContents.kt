@@ -126,8 +126,9 @@ internal fun noteKinds(type: String): List<String> = type.split(',').filter { it
 
 /**
  * A book's contents, bookmarks, notes and search on a phone: a page that takes the whole screen,
- * under its own name and a cross. Three plain tabs choose the list; the search and the notes'
- * filter are pages of their own. Every list is made by the same code as the other forms of the
+ * under its own name and a cross. Plain tabs choose the list, and a book of fixed pages has its
+ * pages as small pictures on the first of them; the search and the notes' filter are pages of
+ * their own. Every list is made by the same code as the other forms of the
  * contents; only the rows are the phone's.
  */
 @Composable
@@ -136,7 +137,7 @@ internal fun ColumnScope.PhoneIndexPage(
     /** The list stands beside the book on a phone that folds in three, and has no cross to shut it. */
     standing: Boolean = false,
 ) {
-    val toc = state.s("r.toc").let { if (it == "ink") "notes" else it }
+    val toc = indexTab(state.s("r.toc"), book.fixed)
     if (toc == "find") {
         PhoneSearch(state, book, close = if (standing) "set:r.toc:toc" else "panel:toc")
         return
@@ -153,19 +154,33 @@ internal fun ColumnScope.PhoneIndexPage(
                 "notesSelectAll:${lists.selectableIds.joinToString(",")}")
         }
     } else {
-        val mark = rememberSlidingMark(if (toc == "bm" || toc == "notes") "index-tab-$toc" else "index-tab-toc")
+        val mark = rememberSlidingMark(if (toc == "bm" || toc == "notes" || toc == PAGES_TAB) "index-tab-$toc" else "index-tab-toc")
         val tabs: @Composable () -> Unit = {
-            PhoneIndexTab(stringResource(Res.string.reader_frame_chapters), "set:r.toc:toc", toc !in listOf("bm", "notes"), "index-tab-toc", mark, lying)
+            if (book.fixed) PhoneIndexTab(stringResource(Res.string.reader_pages_tab), "set:r.toc:$PAGES_TAB", toc == PAGES_TAB, "index-tab-$PAGES_TAB", mark, lying)
+            PhoneIndexTab(stringResource(Res.string.reader_frame_chapters), "set:r.toc:toc", toc !in listOf("bm", "notes", PAGES_TAB), "index-tab-toc", mark, lying)
             PhoneIndexTab(tr("Yer imleri"), "set:r.toc:bm", toc == "bm", "index-tab-bm", mark, lying)
             PhoneIndexTab(stringResource(Res.string.reader_index_notes), "set:r.toc:notes", toc == "notes", "index-tab-notes", mark, lying)
         }
-        if (lying) PhoneSideIndexHead(tr("İçindekiler"), close = "panel:toc", mark, tabs)
+        // The page is named for a book's pages while they are what it shows.
+        val title = if (toc == PAGES_TAB) stringResource(Res.string.reader_pages_tab) else tr("İçindekiler")
+        if (lying) PhoneSideIndexHead(title, close = "panel:toc", mark, tabs)
         else {
-            PhoneIndexHead(tr("İçindekiler"), close = "panel:toc".takeUnless { standing }) {
+            PhoneIndexHead(title, close = "panel:toc".takeUnless { standing }) {
                 if (standing && state.b("r.searchSupported")) PhoneHeadWord(tr("Ara"), "set:r.toc:find", "index-search")
             }
             PhoneIndexTabs(gap = if (standing) 20 else 22, height = if (standing) 46 else 48, mark) { tabs() }
         }
+    }
+    if (toc == PAGES_TAB) {
+        val dispatch = LocalDispatch.current
+        // The page chosen is what one came for: the list gives way to it, unless it stands beside the book.
+        val go: (Int) -> Unit = { page ->
+            dispatch("jump:$page")
+            if (!standing) { dispatch("set:r.menu:false"); dispatch("set:r.panel:null") }
+        }
+        PhonePagesGrid(state, book.id, columns = if (lying) 4 else 2, Modifier.weight(1f).fillMaxWidth(), go)
+        Box(Modifier.fillMaxWidth()) { PhonePagesFoot(state, go) }
+        return
     }
     Column(Modifier.fillMaxWidth()) { if (toc == "notes" && !lists.selectMode) PhoneNotesBar(state, lists) }
     val removed = if (toc == "notes" || toc == "bm") removedSummary(state) else null
@@ -521,7 +536,7 @@ private fun PhoneIndexEmpty(toc: String, book: DemoBook, lists: IndexLists) {
         else -> tr("Henüz kayıt yok.") to ""
     }
     PhoneSaying(title, hint, Modifier.fillMaxWidth().padding(top = if (phoneOnSide()) 28.dp else 96.dp)) {
-        if (toc !in listOf("bm", "notes") && book.fixed) PhoneFootButton(stringResource(Res.string.reader_browse_pages), "pdfPreview:4",
+        if (toc !in listOf("bm", "notes") && book.fixed) PhoneFootButton(stringResource(Res.string.reader_browse_pages), "set:r.toc:$PAGES_TAB",
             Modifier.fillMaxWidth().padding(top = 8.dp), icon = "grid", filled = true)
     }
 }
@@ -589,8 +604,18 @@ private fun PhoneIndexFoot(state: UiState, book: DemoBook, toc: String, lists: I
             PhoneFootButton(stringResource(Res.string.reader_export_short), "exportNotes", Modifier.weight(1f))
             if (book.fixed) PhoneFootButton(stringResource(Res.string.reader_pen_marks), "inkMarks", Modifier.weight(1f))
         }
-        book.fixed && lists.entries.isNotEmpty() && toc !in listOf("bm", "notes") -> PhoneFootRow {
-            PhoneFootButton(stringResource(Res.string.tools_page_browser), "pdfPreview:4", Modifier.weight(1f), icon = "grid")
+    }
+}
+
+/** The foot of a book's pages: a touch turns it into the box a page's number is typed in. */
+@Composable
+private fun PhonePagesFoot(state: UiState, go: (Int) -> Unit) {
+    val count = state.document.pages.coerceAtLeast(1)
+    var typing by remember(state.i("r.book")) { mutableStateOf(false) }
+    PhoneFootRow {
+        if (typing) InlinePageBox(page = state.i("r.page").coerceIn(1, count), maxPage = count, epub = false, label = tr("Sayfa"), go = go, onDone = { typing = false })
+        else CompositionLocalProvider(LocalDispatch provides { typing = true }) {
+            PhoneFootButton(stringResource(Res.string.reader_pages_type), "type", Modifier.weight(1f).testTag("index-page-type"))
         }
     }
 }

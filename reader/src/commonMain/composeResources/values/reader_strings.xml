@@ -87,6 +87,9 @@
     <string name="reader_crop_frame">Crop frame</string>
     <string name="reader_crop_odd_even">Odd and even pages apart</string>
     <string name="reader_here_now">You are here</string>
+    <string name="reader_pages_tab">Pages</string>
+    <string name="reader_pages_here">%1$s · you are here</string>
+    <string name="reader_pages_type">Type a page number</string>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
     <string name="reader_you_are_here_position">you are here · Page %1$d</string>
     <string name="reader_sample_mark">Now the city was silent, like a weary old man…</string>
