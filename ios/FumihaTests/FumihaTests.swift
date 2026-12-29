@@ -1365,6 +1365,7 @@ final class FumihaTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(50))
             }
             XCTAssertEqual(controller.currentState().i(path: "r.inkPage", default: 0), Int32(number))
+            XCTAssertEqual(controller.drawnBook, id, "a cover waiting over the page is told that it is there")
             let box = try XCTUnwrap(controller.currentState().value(path: "r.inkProjection") as? InkProjection)
             XCTAssertGreaterThan(box.width, 0)
             XCTAssertEqual(box.width / box.height, 300.0 / 420, accuracy: 0.01)

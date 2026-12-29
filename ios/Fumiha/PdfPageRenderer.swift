@@ -656,7 +656,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     /// The same page while the shared code gets its own picture up; see `PagePull`.
     var pageCover: UIView?
 
-    private var currentBookId: Int32 = 0
+    private(set) var currentBookId: Int32 = 0
     private var currentPage: Int32 = 1
     private var currentRegion: Int = 0
     private var currentOptions: PdfRenderOptions = .standard

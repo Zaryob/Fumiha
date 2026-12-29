@@ -1447,6 +1447,9 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
 
     fun projectPage(book: Int, page: Int, left: Float, top: Float, width: Float, height: Float) {
         if (book != state.i("r.book") || page != state.i("r.page") || width <= 0f || height <= 0f) return
+        // A page of fixed size stands on the screen: a cover still waiting over it may go.
+        BookOpening.pageShown(book)
+        drawnBook = book
         val projection = InkProjection(left, top, width, height)
         if (state.i("r.inkPage") != page || state.value("r.inkProjection") != projection) {
             state = state.update("r.inkPage" to page, "r.inkProjection" to projection)
@@ -1495,8 +1498,9 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         epubInk.readAgain(slots.mapNotNull { (slot, strokes) -> slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to strokes } }.toMap())
     }
 
-    /** The flowing book whose page has been drawn since the reader opened, or 0. */
-    internal var drawnBook by mutableStateOf(0)
+    /** The book whose page has been drawn since the reader opened, or 0. */
+    var drawnBook by mutableStateOf(0)
+        internal set
 
     /** The book being read from its file, which the screen says until it is there; 0 for none. */
     var openingBook by mutableStateOf(0)

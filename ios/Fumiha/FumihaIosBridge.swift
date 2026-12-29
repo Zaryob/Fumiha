@@ -1669,7 +1669,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
 
         host.onProjectPage = { [weak self, weak host] pageNumber, bounds in
-            guard let self, let host, host === self.activeHostView else { return }
+            // Laid out again before the book just opened has reached it, the view still has the last one's page.
+            guard let self, let host, host === self.activeHostView, host.currentBookId == self.activeBookUiId else { return }
             let scale = host.traitCollection.displayScale
             guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
                   bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
