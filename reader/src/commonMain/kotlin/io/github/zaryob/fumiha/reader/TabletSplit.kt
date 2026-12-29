@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.ChosenClothLine
 import io.github.zaryob.fumiha.core.ui.Hairline
-import io.github.zaryob.fumiha.core.ui.NightLook
+import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.bookCloth
 import io.github.zaryob.fumiha.core.ui.tabletLayout
@@ -47,7 +47,7 @@ internal fun splitCloth(state: UiState, besideNotebook: Boolean): Color {
     }
     return when {
         // A dark cloth would be lost on a dark ground, and a white one on the paper.
-        currentLook === NightLook -> lerp(cloth.color, Color.White, 0.45f)
+        currentLook.dark && castsShadow -> lerp(cloth.color, Color.White, 0.45f)
         cloth.color.luminance() > 0.7f -> cloth.deep
         else -> cloth.color
     }

@@ -6,6 +6,7 @@ import io.github.zaryob.fumiha.pdf.TextTarget
 import io.github.zaryob.fumiha.pdf.R as PdfR
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
+import io.github.zaryob.fumiha.core.ui.sheetInk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,9 +117,9 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.tools_book_map_title), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    Text(stringResource(R.string.tools_book_map_title), color = sheetInk(), fontSize = 22.sp, fontWeight = FontWeight.Bold,
                         fontFamily = io.github.zaryob.fumiha.core.ui.TitleFont)
-                    Text(snapshot.title, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(snapshot.title, color = sheetInk(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 T(stringResource(ReaderR.string.tools_close), "closeBookMap")
             }
@@ -130,7 +130,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                     if (snapshot.epub) stringResource(R.string.tools_map_percent, visibleValue)
                     else stringResource(R.string.tools_map_page, visibleValue, snapshot.pages),
                     Modifier.weight(1f),
-                    color = Color.Black, fontWeight = FontWeight.Bold,
+                    color = sheetInk(), fontWeight = FontWeight.Bold,
                 )
                 if (snapshot.canReturn) T(stringResource(R.string.tools_map_go_back), "bookMapReturn")
                 if (!snapshot.epub) T(stringResource(PdfR.string.tools_pdf_browser), "pdfPreview:4")
@@ -155,7 +155,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                     if (coverage.isNotEmpty()) MapLegend("━", stringResource(R.string.tools_map_visited))
                 }
             }
-            HorizontalDivider(color = if (tabletLayout()) Hairline else Color.Black)
+            HorizontalDivider(color = if (tabletLayout()) Hairline else sheetInk())
             val list = rememberLazyListState(initialFirstVisibleItemIndex = activeIndex)
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
                 itemsIndexed(snapshot.entries) { index, entry ->
@@ -177,12 +177,12 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                         Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { dispatch("bookMapEntry:$index") }
                             .padding(horizontal = 4.dp, vertical = 10.dp),
                     ) {
-                        Text(label, color = Color.Black, maxLines = 3, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text(label, color = sheetInk(), maxLines = 3, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                         if (entry.kind != MapMark.PAGES) {
-                            Text(stringResource(kind) + " · " + location, color = Color.Black, fontSize = 14.sp)
+                            Text(stringResource(kind) + " · " + location, color = sheetInk(), fontSize = 14.sp)
                         }
                     }
-                    HorizontalDivider(color = if (tabletLayout()) Hairline else Color.Black)
+                    HorizontalDivider(color = if (tabletLayout()) Hairline else sheetInk())
                 }
             }
         }
@@ -191,5 +191,5 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
 
 @Composable
 private fun MapLegend(symbol: String, label: String) {
-    Text("$symbol $label", color = Color.Black, fontSize = 14.sp)
+    Text("$symbol $label", color = sheetInk(), fontSize = 14.sp)
 }

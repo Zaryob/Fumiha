@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.sheetInk
+import io.github.zaryob.fumiha.core.ui.sheetPaper
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -95,12 +97,12 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
             return@Dialog
         }
         val focus = LocalFocusManager.current
-        Box(Modifier.fillMaxSize().background(Color.White).imePadding(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().background(sheetPaper()).imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(Res.string.tools_ocr_title), Modifier.weight(1f), color = Color.Black,
+                    Text(stringResource(Res.string.tools_ocr_title), Modifier.weight(1f), color = sheetInk(),
                         fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     T(stringResource(Res.string.tools_ocr_close), "closePdfOcr")
                 }
@@ -117,7 +119,7 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                             disabled = running,
                         )
                     }
-                    Text(stringResource(Res.string.tools_ocr_range_help, snapshot.pageCount), color = Color.Black)
+                    Text(stringResource(Res.string.tools_ocr_range_help, snapshot.pageCount), color = sheetInk())
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OcrPageField(first, { first = it }, stringResource(Res.string.tools_ocr_first), !running, Modifier.weight(1f))
                         OcrPageField(last, { last = it }, stringResource(Res.string.tools_ocr_last), !running, Modifier.weight(1f))
@@ -140,7 +142,7 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                             BoxWithConstraints(Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(page.width.toFloat() / page.height)) {
                                 val left = maxWidth * (division / 100f)
                                 Image(page, contentDescription = null, modifier = Modifier.fillMaxSize())
-                                Box(Modifier.offset(x = left).fillMaxHeight().width(2.dp).background(Color.Black))
+                                Box(Modifier.offset(x = left).fillMaxHeight().width(2.dp).background(sheetInk()))
                             }
                         }
                         // The same slider as everywhere else in the reader; it holds still while reading runs.
@@ -169,14 +171,14 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                             run.completed < run.total -> Res.string.tools_ocr_stopped
                             else -> Res.string.tools_ocr_finished
                         }
-                        Text(stringResource(status, run.completed, run.total), color = Color.Black)
+                        Text(stringResource(status, run.completed, run.total), color = sheetInk())
                         if (run.completed > 0) {
-                            Text(stringResource(Res.string.tools_ocr_counts, run.recognized, run.cached, run.empty), color = Color.Black)
+                            Text(stringResource(Res.string.tools_ocr_counts, run.recognized, run.cached, run.empty), color = sheetInk())
                         }
                         if (!run.running && run.empty > 0 && run.recognized == 0 && run.cached == 0) {
-                            Text(stringResource(Res.string.tools_ocr_empty_page), color = Color.Black, fontWeight = FontWeight.Medium)
+                            Text(stringResource(Res.string.tools_ocr_empty_page), color = sheetInk(), fontWeight = FontWeight.Medium)
                         }
-                        if (run.failures > 0) Text(stringResource(Res.string.tools_ocr_failures, run.failures), color = Color.Black)
+                        if (run.failures > 0) Text(stringResource(Res.string.tools_ocr_failures, run.failures), color = sheetInk())
                         if (!run.running && (run.recognized > 0 || run.cached > 0)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CompositionLocalProvider(LocalDispatch provides { action ->
@@ -190,9 +192,9 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                             }
                         }
                     }
-                    HorizontalDivider(color = Color.Black)
+                    HorizontalDivider(color = sheetInk())
                     Text(stringResource(Res.string.tools_ocr_coverage_native),
-                        color = Color.Black)
+                        color = sheetInk())
                     val coverage = snapshot.searchable
                     Text(when {
                         running || coverage == null && !snapshot.coverageFailed -> stringResource(Res.string.tools_ocr_coverage_loading)
@@ -201,7 +203,7 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                         else -> stringResource(Res.string.tools_ocr_coverage_pages, coverage.joinToString(", ") { range ->
                             if (range.first == range.last) range.first.toString() else "${range.first}–${range.last}"
                         })
-                    }, color = Color.Black)
+                    }, color = sheetInk())
                 }
             }
         }
@@ -212,13 +214,14 @@ fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
 private fun OcrPageField(value: String, change: (String) -> Unit, label: String, enabled: Boolean, modifier: Modifier) {
     // On a tablet the box is a grey plane, and its name at the edge lies on a strip of the page.
     val plane = enabled && tabletLayout()
+    val ground = sheetPaper()
     val touches = remember { MutableInteractionSource() }
     val named = plane && (value.isNotEmpty() || touches.collectIsFocusedAsState().value)
     OutlinedTextField(value, { updated -> if (updated.all(Char::isDigit)) change(updated) }, modifier,
         enabled = enabled, singleLine = true, interactionSource = touches,
         label = { Text(label, if (named) Modifier.drawBehind {
             val room = 4.dp.toPx()
-            drawRect(Color.White, Offset(-room, 0f), Size(size.width + 2 * room, size.height))
+            drawRect(ground, Offset(-room, 0f), Size(size.width + 2 * room, size.height))
         } else Modifier) },
         colors = if (plane) OutlinedTextFieldDefaults.colors(
             focusedContainerColor = PaperTint, unfocusedContainerColor = PaperTint,

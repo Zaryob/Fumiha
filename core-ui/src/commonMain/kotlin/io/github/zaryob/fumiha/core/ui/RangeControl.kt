@@ -288,7 +288,7 @@ fun BlackSlider(
             drawCircle(fillColour, radius - 3.25.dp.toPx(), Offset(centerX, trackY), style = Stroke(width = 6.5.dp.toPx()))
             return@Canvas
         }
-        drawRect(if (tablet) SliderLine else Ink, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
+        drawRect(if (tablet) RangeLine else Ink, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
         for (range in covered) {
             val left = halfThumb + range.start.toFloat() * travel
             val width = ((range.endInclusive - range.start).toFloat() * travel).coerceAtLeast(1.dp.toPx())
@@ -337,7 +337,7 @@ val SliderClothRing = 3.75.dp
  */
 fun DrawScope.drawSliderThumb(center: Offset, radius: Float = SliderThumbRadius.toPx(), ring: Color = Ink, thick: Dp = 2.dp) {
     val middle = if (thick == 2.dp) radius else radius + 1.dp.toPx() - thick.toPx() / 2f
-    drawCircle(color = Paper, radius = middle, center = center)
+    drawCircle(color = if (tabletNight) Color.White else Paper, radius = middle, center = center)
     drawCircle(color = ring, radius = middle, center = center, style = Stroke(width = thick.toPx()))
 }
 

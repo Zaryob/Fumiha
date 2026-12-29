@@ -2035,7 +2035,9 @@ private fun FumihaIosAppRoot(
     val opening = controller.openingBook.takeIf { it != 0 }?.let { state.update("r.book" to it) }
     // On a phone the page's own ground goes on under the clock and behind the home bar.
     val readerShown = phone && state.s("screen") == "reader" && !state.b("r.scrap.full")
-    PhoneStatusText(light = phone && if (opening != null) openingIsDark(opening) else (awaited && openingIsDark(state) || !awaited && readerShown && state.isNightMode()))
+    // On an iPad the strip under the clock is the reader's paper, which is dark under a night page.
+    val darkStrip = !phone && state.s("screen") == "reader" && state.isNightMode()
+    PhoneStatusText(light = darkStrip || phone && if (opening != null) openingIsDark(opening) else (awaited && openingIsDark(state) || !awaited && readerShown && state.isNightMode()))
     val screen = if (phone) phoneScreen() else null
     PrototypeTheme(
         labels = state.b("labels"),

@@ -160,4 +160,28 @@ class ScreenKindTest {
         }
         assertEquals(HighlightGreys[0], highlightGrey(-1))
     }
+
+    @Test
+    fun aTabletHasANightLookOfItsOwnAndOnEInkTheCommonOne() {
+        assertEquals(TabletNightLook, lookFor(ScreenKind.Colour, night = true, tablet = true))
+        assertEquals(ClothLook, lookFor(ScreenKind.Colour, night = false, tablet = true))
+        for (kind in listOf(ScreenKind.ColourEInk, ScreenKind.MonoEInk))
+            assertEquals(lookFor(kind, night = true), lookFor(kind, night = true, tablet = true))
+    }
+
+    @Test
+    fun onATabletsNightPlanesEveryClothIsSeenAndWordsAreReadOnWhatIsChosen() {
+        useLook(eInk = false)
+        useNight(true, tablet = true)
+        fun near(expected: Color, actual: Color) {
+            for ((a, b) in listOf(expected.red to actual.red, expected.green to actual.green, expected.blue to actual.blue)) assertEquals(a, b, 0.02f)
+        }
+        near(Color(0xFF5CC3CD), nightLine(ClothSea.color))
+        near(Color(0xFF14434A), paleCloth(nightLine(ClothSea.color)))
+        for (cloth in cloths) {
+            val line = nightLine(cloth.color)
+            assertTrue(contrast(line, TabletNightLook.paper) >= 3.5f, "$cloth")
+            assertTrue(contrast(paleCloth(line), TabletNightLook.ink) >= 7f, "$cloth")
+        }
+    }
 }

@@ -2,6 +2,8 @@ package io.github.zaryob.fumiha.pdf
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import android.graphics.Bitmap
+import io.github.zaryob.fumiha.core.ui.sheetInk
+import io.github.zaryob.fumiha.core.ui.sheetPaper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,7 +107,7 @@ fun PdfPreview(
 
     Column(modifier.fillMaxSize().imePadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.tools_pdf_browser), Modifier.weight(1f), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.tools_pdf_browser), Modifier.weight(1f), color = sheetInk(), fontSize = 22.sp, fontWeight = FontWeight.Bold)
             T(stringResource(ReaderR.string.tools_close), "back")
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -115,8 +117,8 @@ fun PdfPreview(
         }
         val first = visiblePages.minOrNull() ?: original
         val last = visiblePages.maxOrNull() ?: original
-        Text(stringResource(R.string.tools_preview_range, first, last, pages), color = Color.Black)
-        HorizontalDivider(color = Color.Black)
+        Text(stringResource(R.string.tools_preview_range, first, last, pages), color = sheetInk())
+        HorizontalDivider(color = sheetInk())
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
@@ -152,16 +154,16 @@ private fun PageBrowserSearch(pages: Int, onJump: (Int) -> Unit) {
             value = input,
             onValueChange = { text -> if (text.length <= pages.toString().length && text.all(Char::isDigit)) input = text },
             modifier = Modifier.widthIn(min = 62.dp, max = 85.dp)
-                .then(if (tablet) Modifier.background(PaperTint) else Modifier.border(1.dp, Color.Black)).padding(8.dp)
+                .then(if (tablet) Modifier.background(PaperTint) else Modifier.border(1.dp, sheetInk())).padding(8.dp)
                 .semantics { contentDescription = label },
             singleLine = true,
-            textStyle = TextStyle(color = Color.Black, fontSize = 16.sp),
-            cursorBrush = SolidColor(Color.Black),
+            textStyle = TextStyle(color = sheetInk(), fontSize = 16.sp),
+            cursorBrush = SolidColor(sheetInk()),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { submit() }),
             decorationBox = { inner ->
                 Box(Modifier.fillMaxWidth()) {
-                    if (input.isEmpty()) Text(label, fontSize = 13.sp, color = Color.Black, maxLines = 1)
+                    if (input.isEmpty()) Text(label, fontSize = 13.sp, color = sheetInk(), maxLines = 1)
                     inner()
                 }
             },
@@ -169,11 +171,11 @@ private fun PageBrowserSearch(pages: Int, onJump: (Int) -> Unit) {
         val enabled = input.toIntOrNull() in 1..pages
         Box(
             Modifier.heightIn(min = 48.dp)
-                .then(if (tablet && enabled) Modifier.background(PaperTint) else Modifier.border(1.dp, if (enabled) Color.Black else Color.Gray))
+                .then(if (tablet && enabled) Modifier.background(PaperTint) else Modifier.border(1.dp, if (enabled) sheetInk() else Color.Gray))
                 .clickable(enabled = enabled, role = Role.Button, onClick = ::submit).padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(R.string.tools_pdf_browser_jump), color = if (enabled) Color.Black else Color.Gray)
+            Text(stringResource(R.string.tools_pdf_browser_jump), color = if (enabled) sheetInk() else Color.Gray)
         }
     }
 }
@@ -203,7 +205,7 @@ private fun PdfThumbnail(document: FixedPageDocument, page: Int, visible: Boolea
         else -> 1.dp
     }
     // A page's frame is grey on a tablet, a shade darker round the page being read; the page looked for keeps its black one.
-    val frame = if (target || !tabletLayout()) Color.Black else if (current) HairlineStrong else Hairline
+    val frame = if (target || !tabletLayout()) sheetInk() else if (current) HairlineStrong else Hairline
     Column(
         Modifier.fillMaxWidth().border(border, frame).clickable(role = Role.Button, onClick = onOpen)
             .semantics {
@@ -221,8 +223,8 @@ private fun PdfThumbnail(document: FixedPageDocument, page: Int, visible: Boolea
         }
         Text(
             stringResource(R.string.tools_map_single_page, page),
-            Modifier.fillMaxWidth().background(if (target) Color.Black else Color.White).padding(horizontal = 4.dp, vertical = 3.dp),
-            color = if (target) Color.White else Color.Black,
+            Modifier.fillMaxWidth().background(if (target) sheetInk() else sheetPaper()).padding(horizontal = 4.dp, vertical = 3.dp),
+            color = if (target) sheetPaper() else sheetInk(),
             fontWeight = if (target || current) FontWeight.Bold else FontWeight.Normal,
         )
     }

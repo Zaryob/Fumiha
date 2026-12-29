@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 /*
  * What a tablet draws where a phone has its own page. A place and a size are the same on every
@@ -49,11 +50,52 @@ internal val PressedTone = Color(0x1415171C)
 /** The thin line a slider's ring runs on. */
 val SliderLine: Color get() = if (currentLook.dark || !castsShadow) HairlineStrong else Color(0xFFC9CDD5)
 
+/** Whether a tablet that is not e-ink is in its night look now. */
+val tabletNight: Boolean get() = currentLook == TabletNightLook
+
+/** The line a tablet's slider runs on: under a night page it is as light as by day. */
+internal val RangeLine: Color get() = if (tabletNight) Color(0xFFC9CDD5) else SliderLine
+
+/** The words of a page that has a ground of its own, and that ground: black on white, and the night look's on a tablet under a night page. */
+@Composable
+fun sheetInk(): Color = if (currentLook.dark && tabletLayout()) Ink else Color.Black
+
+@Composable
+fun sheetPaper(): Color = if (currentLook.dark && tabletLayout()) Paper else Color.White
+
+/** The hue of a colour in degrees, its saturation and its lightness from 0 to 1. */
+private fun hueSaturationLightness(colour: Color): Triple<Float, Float, Float> {
+    val (red, green, blue) = listOf(colour.red, colour.green, colour.blue)
+    val high = maxOf(red, green, blue)
+    val low = minOf(red, green, blue)
+    val span = high - low
+    val light = (high + low) / 2f
+    if (span < 0.001f) return Triple(0f, 0f, light)
+    val sixth = when (high) {
+        red -> (green - blue) / span + if (green < blue) 6f else 0f
+        green -> (blue - red) / span + 2f
+        else -> (red - green) / span + 4f
+    }
+    return Triple((sixth * 60f).coerceIn(0f, 360f), (span / (1f - abs(2f * light - 1f))).coerceIn(0f, 1f), light)
+}
+
+/** The line of a [cloth] on a tablet's night planes: the same hue, light enough to be seen there whichever cloth it is. */
+internal fun nightLine(cloth: Color): Color {
+    val (hue, saturation, _) = hueSaturationLightness(cloth)
+    return Color.hsl(hue, saturation * 0.64f, 0.582f)
+}
+
+/** The ground of what is chosen on those planes, for the [line] from [nightLine]: the same hue, dark enough for light words. */
+private fun nightCloth(line: Color): Color {
+    val (hue, saturation, _) = hueSaturationLightness(line)
+    return Color.hsl(hue, (saturation * 1.08f).coerceAtMost(1f), 0.184f)
+}
+
 /** What a line that fills up runs on. On e-ink it is lighter than a rule: an empty one must not look full. */
 val TrackColour: Color get() = if (castsShadow) Hairline else PaperDeep
 
 /** The pale tint of a cloth that what is chosen lies on, for the cloth's own colour [line]. Colour e-ink is pale itself, and has more of it. */
-fun paleCloth(line: Color): Color = line.copy(alpha = if (drawsColour && !castsShadow) 0.28f else 0.15f)
+fun paleCloth(line: Color): Color = if (tabletNight) nightCloth(line) else line.copy(alpha = if (drawsColour && !castsShadow) 0.28f else 0.15f)
 
 /** The side of a chosen thing its cloth line runs along: under a button or a tab, beside a row of a list. */
 enum class ClothEdge { Under, Beside }

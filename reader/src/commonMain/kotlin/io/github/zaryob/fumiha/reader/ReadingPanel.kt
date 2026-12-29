@@ -137,6 +137,7 @@ import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.ClothEdge
 import io.github.zaryob.fumiha.core.ui.ChosenClothLine
 import io.github.zaryob.fumiha.core.ui.SliderLine
+import io.github.zaryob.fumiha.core.ui.tabletNight
 import io.github.zaryob.fumiha.core.ui.chosenCloth
 import io.github.zaryob.fumiha.core.ui.tabletLayout
 import io.github.zaryob.fumiha.core.ui.ruleColour
@@ -1195,7 +1196,7 @@ internal fun ChapterProgressRail(
         val tickHeight = if (tablet) 16.dp.toPx() else 11.dp.toPx()
         fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
         // The plain rail is grey under a white page's menu, and a faint ink under a night page's.
-        drawRect(if (plain) ink.copy(alpha = if (castsShadow) 0.16f else 0.34f) else if (tablet && castsShadow) ink.copy(alpha = 0.16f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
+        drawRect(if (plain) ink.copy(alpha = if (castsShadow) 0.16f else 0.34f) else if (tablet && tabletNight) NightRail else if (tablet && castsShadow) ink.copy(alpha = 0.16f) else if (tablet) SliderLine else ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         if (readColor != null) {
             val thick = if (plain || tablet) 6.dp.toPx() else 4.dp.toPx()
             val read = travel * fraction
@@ -1203,7 +1204,7 @@ internal fun ChapterProgressRail(
         }
         if (!plain) ticks.forEach { tick ->
             val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
-            drawRect(if (tablet) InkSecondary else ink, Offset(x - tickWidth / 2f, y - tickHeight / 2f), Size(tickWidth, tickHeight))
+            drawRect(if (tablet && tabletNight) NightRailTick else if (tablet) InkSecondary else ink, Offset(x - tickWidth / 2f, y - tickHeight / 2f), Size(tickWidth, tickHeight))
         }
         if (marks.isNotEmpty()) {
             // Over the line, clear of the chapters' ticks: a bar for a highlight, a dot for a note, a ribbon for a bookmark.
@@ -1257,6 +1258,10 @@ internal fun ChapterProgressRail(
         else drawSliderThumb(Offset(across(fraction), y), radius)
     }
 }
+
+/** The page rail and the chapters' ticks on it on a tablet under a night page: the rail is light there, and the ticks dark on it. */
+private val NightRail = Color(0xFFDADCE1)
+private val NightRailTick = Color(0xFF575B65)
 
 /** The radius given for the thumb of a tablet's page rail, whose ring reaches one further: 24 across, larger than on the other sliders. */
 private val RailThumbReach = 11.dp

@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.core.ui.sheetInk
+import io.github.zaryob.fumiha.core.ui.sheetPaper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import org.jetbrains.compose.resources.stringResource
@@ -44,7 +45,7 @@ fun PdfTextDialog(
 ) {
     Dialog(onDismissRequest = { dispatch("closePdfText") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         onDisplayed()
-        Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().background(sheetPaper()), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 720.dp).fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -52,8 +53,8 @@ fun PdfTextDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.tools_pdf_text_title), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(stringResource(Res.string.tools_map_page, page, pages), color = Color.Black)
+                        Text(stringResource(Res.string.tools_pdf_text_title), color = sheetInk(), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(Res.string.tools_map_page, page, pages), color = sheetInk())
                     }
                     T(stringResource(Res.string.tools_pdf_original), "closePdfText")
                 }
@@ -67,8 +68,8 @@ fun PdfTextDialog(
                             }
                         }
                         Text(stringResource(if (recognized) Res.string.tools_pdf_text_ocr else Res.string.tools_pdf_text_embedded),
-                            color = Color.Black, fontSize = 14.sp)
-                        HorizontalDivider(color = Color.Black)
+                            color = sheetInk(), fontSize = 14.sp)
+                        HorizontalDivider(color = sheetInk())
                         key(page) {
                             if (figures == null) {
                                 Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -84,11 +85,11 @@ fun PdfTextDialog(
                             text == null -> Res.string.tools_pdf_text_working
                             else -> Res.string.tools_pdf_text_empty
                         }
-                        Text(stringResource(message), color = Color.Black)
+                        Text(stringResource(message), color = sheetInk())
                         if (failed) T(stringResource(Res.string.tools_pdf_text_retry), "pdfText")
                     }
                 }
-                HorizontalDivider(color = Color.Black)
+                HorizontalDivider(color = sheetInk())
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     T(stringResource(Res.string.tools_pdf_text_previous), "pdfTextTurn:-1", Modifier.weight(1f),
                         disabled = page == 1, icon = "left")
@@ -102,7 +103,7 @@ fun PdfTextDialog(
 
 @Composable
 fun ReflowedText(text: String, fontSize: Int) {
-    Text(text, color = Color.Black, fontSize = fontSize.sp, lineHeight = (fontSize * 1.45).sp)
+    Text(text, color = sheetInk(), fontSize = fontSize.sp, lineHeight = (fontSize * 1.45).sp)
 }
 
 @Composable

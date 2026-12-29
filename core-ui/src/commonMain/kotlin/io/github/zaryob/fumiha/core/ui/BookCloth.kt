@@ -175,6 +175,7 @@ val Accent: Color
         if (!drawsColour) return Ink
         val cloth = LocalCloth.current?.color ?: return Ink
         // On the night look a dark cloth would be lost on the dark ground: it is shown lighter there.
+        if (tabletNight) return nightLine(cloth)
         return if (currentLook.dark) androidx.compose.ui.graphics.lerp(cloth, Color.White, 0.45f) else cloth
     }
 

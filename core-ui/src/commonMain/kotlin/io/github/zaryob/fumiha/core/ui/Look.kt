@@ -84,6 +84,21 @@ val NightLook = Look(
     dark = true,
 )
 
+/** The same on a tablet, whose bars, panels and buttons are blue-black planes a shade apart. */
+val TabletNightLook = Look(
+    ink = Color(0xFFECEEF1),
+    paper = Color(0xFF1B1E24),
+    lift = Color(0xFF22262D),
+    tint = Color(0xFF2B3038),
+    deep = Color(0xFF363B45),
+    secondary = Color(0xFFA9AEB8),
+    tertiary = Color(0xFF7F8591),
+    hairline = Color(0xFF363B45),
+    hairlineStrong = Color(0xFF565C68),
+    shadows = true,
+    dark = true,
+)
+
 /** The same on e-ink, where only greys far enough apart are told from each other. */
 val EInkNightLook = NightLook.copy(
     ink = Color(0xFFF6F4EF),
@@ -100,10 +115,11 @@ val EInkNightLook = NightLook.copy(
 var screenKindNow: ScreenKind by mutableStateOf(ScreenKind.MonoEInk)
     private set
 private var nightNow = false
+private var nightOnTablet = false
 
-/** The look for a screen of [kind]. */
-internal fun lookFor(kind: ScreenKind, night: Boolean): Look = when {
-    kind == ScreenKind.Colour -> if (night) NightLook else ClothLook
+/** The look for a screen of [kind]; at [night] a [tablet] that is not e-ink has its own. */
+internal fun lookFor(kind: ScreenKind, night: Boolean, tablet: Boolean = false): Look = when {
+    kind == ScreenKind.Colour -> if (!night) ClothLook else if (tablet) TabletNightLook else NightLook
     night -> EInkNightLook.copy(colours = kind == ScreenKind.ColourEInk)
     kind == ScreenKind.ColourEInk -> EInkClothLook
     else -> EInkMonoLook
@@ -113,7 +129,7 @@ internal fun lookFor(kind: ScreenKind, night: Boolean): Look = when {
 val lightLook: Look get() = lookFor(screenKindNow, night = false)
 
 private fun settle() {
-    val wanted = lookFor(screenKindNow, nightNow)
+    val wanted = lookFor(screenKindNow, nightNow, nightOnTablet)
     if (currentLook != wanted) currentLook = wanted
 }
 
@@ -123,8 +139,9 @@ fun useLook(eInk: Boolean, colour: Boolean = false) {
     settle()
 }
 
-/** Turns the night look on or off. */
-fun useNight(on: Boolean) {
+/** Turns the night look on or off, on a [tablet] the tablet's own. */
+fun useNight(on: Boolean, tablet: Boolean = false) {
     nightNow = on
+    nightOnTablet = tablet
     settle()
 }
