@@ -528,6 +528,8 @@ private data class SettingEntry(
     val help: String = "",
     val control: SettingControl? = null,
     val scoped: Boolean = false,
+    /** Words that open a group and name no setting. */
+    val intro: Boolean = false,
 )
 
 private sealed interface SettingControl {
@@ -864,7 +866,7 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
     val icloudLast = state.s("sync.icloud.last").takeIf { it.isNotEmpty() }
         ?.let { stringResource(Res.string.catalog_sync_drive_last, it) } ?: never
     return listOf(SettingsCategory(stringResource(Res.string.catalog_sync_category), buildList {
-        add(SettingEntry(stringResource(syncIntro(drive, icloud))))
+        add(SettingEntry(stringResource(syncIntro(drive, icloud)), intro = true))
         if (drive) {
             val on = state.b("sync.connected")
             add(SettingEntry(
@@ -988,6 +990,8 @@ private fun SettingsTab(label: String, action: String, selected: Boolean) {
 @Composable
 private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "", stackControls: Boolean = false) {
     val control = entry.control
+    // Among what a search found it is a row like the others, under its group's name.
+    if (entry.intro && category.isEmpty() && tabletLayout()) return SettingsIntro(tr(entry.label))
     val label: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
