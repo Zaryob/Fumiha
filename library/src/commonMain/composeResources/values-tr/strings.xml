@@ -4,6 +4,11 @@
     <string name="lib_no_matching_authors">Eşleşen yazar yok.</string>
     <string name="lib_stats_loading">Okuma istatistikleri yükleniyor…</string>
     <string name="lib_stats_error">Okuma istatistikleri yüklenemedi.</string>
+    <string name="lib_stats_none_title">Henüz okuma yok</string>
+    <string name="lib_stats_none_note">Bir kitap açıp okudukça günler burada dolar.</string>
+    <string name="lib_stats_failed_title">Okuma istatistiği açılamadı</string>
+    <string name="lib_stats_failed_note">Okuduklarının kaydı duruyor. Yeniden dene.</string>
+    <string name="lib_stats_retry">Yeniden dene</string>
     <string name="lib_stats_seconds">%1$d sn</string>
     <plurals name="lib_selected_count">
         <item quantity="one">%1$d seçili</item>

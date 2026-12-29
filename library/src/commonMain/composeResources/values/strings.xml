@@ -4,6 +4,11 @@
     <string name="lib_no_matching_authors">No matching authors.</string>
     <string name="lib_stats_loading">Loading reading statistics…</string>
     <string name="lib_stats_error">Could not load reading statistics.</string>
+    <string name="lib_stats_none_title">No reading yet</string>
+    <string name="lib_stats_none_note">Open a book, and the days fill up here as you read.</string>
+    <string name="lib_stats_failed_title">The reading statistics could not be opened</string>
+    <string name="lib_stats_failed_note">What you have read is still recorded. Try again.</string>
+    <string name="lib_stats_retry">Try again</string>
     <string name="lib_stats_seconds">%1$d sec</string>
     <plurals name="lib_selected_count">
         <item quantity="one">%1$d selected</item>

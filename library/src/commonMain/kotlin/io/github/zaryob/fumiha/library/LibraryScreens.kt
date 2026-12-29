@@ -274,7 +274,8 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     if (live && stats == null) {
         Column(modifier.fillMaxSize()) {
             if (phone) PhoneHead(tr("Okuma istatistiği")) else LibraryHeader("Okuma istatistiği")
-            LibraryEmpty(stringResource(if (state.b("readingStatsError")) Res.string.lib_stats_error else Res.string.lib_stats_loading))
+            if (!phone && tabletLayout() && state.b("readingStatsError")) StatsNotRead()
+            else LibraryEmpty(stringResource(if (state.b("readingStatsError")) Res.string.lib_stats_error else Res.string.lib_stats_loading))
         }
         return
     }
@@ -310,6 +311,14 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     Column(modifier.fillMaxSize()) {
         LibraryHeader("Okuma istatistiği")
         if (live && (stats?.totalMillis ?: 0L) == 0L && perBook.isEmpty()) {
+            if (tabletLayout()) {
+                // The goal can be set before anything is read; the rest of the page says what will come.
+                Box(Modifier.fillMaxWidth().padding(start = 20.dp, top = 20.dp, end = 20.dp)) {
+                    DailyGoalCard(todayMinutes = 0, goalMinutes = goalMinutes)
+                }
+                StatsNothingRead(Modifier.weight(1f))
+                return
+            }
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

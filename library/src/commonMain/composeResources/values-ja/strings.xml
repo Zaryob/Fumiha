@@ -4,6 +4,11 @@
     <string name="lib_no_matching_authors">一致する著者はありません。</string>
     <string name="lib_stats_loading">読書統計を読み込み中…</string>
     <string name="lib_stats_error">読書統計を読み込めませんでした。</string>
+    <string name="lib_stats_none_title">まだ読書の記録がありません</string>
+    <string name="lib_stats_none_note">本を開いて読むと、ここに日々の記録がたまります。</string>
+    <string name="lib_stats_failed_title">読書統計を開けませんでした</string>
+    <string name="lib_stats_failed_note">読んだ記録は残っています。もう一度お試しください。</string>
+    <string name="lib_stats_retry">もう一度試す</string>
     <string name="lib_stats_seconds">%1$d秒</string>
     <plurals name="lib_selected_count">
         <item quantity="other">%1$d件選択中</item>

@@ -7554,6 +7554,8 @@ internal class ReadingModel(
             state = state.update("r.menuHint" to false)
         }
         updatePinnedFilters(before)
+        // "Try again" on a statistics page that could not be read reads it once more.
+        if (action == "statsRetry" && state.s("screen") == "stats") loadReadingStats()
         if (before.s("screen") != state.s("screen")) {
             updateReadingSession()
             if (state.s("screen") == "stats" || state.s("screen") == "profile") loadReadingStats()

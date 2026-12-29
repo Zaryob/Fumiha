@@ -153,9 +153,9 @@ fun BooksAndLensPicture(ink: Color = Ink, paper: Color = Paper, shelf: Color = l
     }
 }
 
-/** A cloud with an exclamation mark: what was asked for did not come. */
+/** A cloud with an exclamation mark: what was asked for did not come. Its [line] is given where a page draws it in a grey of its own. */
 @Composable
-fun CloudPicture(ink: Color = Ink, paper: Color = Paper) {
+fun CloudPicture(ink: Color = Ink, paper: Color = Paper, line: Color = lerp(paper, ink, .37f)) {
     val mark = pictureColour(Accent, paper)
     StatePicture(200, 150) {
         val cloud = Path().apply {
@@ -166,7 +166,7 @@ fun CloudPicture(ink: Color = Ink, paper: Color = Paper) {
             arcBetween(Offset(144f, 62f), Offset(146f, 118f), 29f)
             close()
         }
-        drawPath(cloud, lerp(paper, ink, .37f), style = Stroke(6f))
+        drawPath(cloud, line, style = Stroke(6f))
         drawLine(mark, Offset(100f, 70f), Offset(100f, 94f), 9f, StrokeCap.Round)
         drawCircle(mark, 5.5f, Offset(100f, 109f))
     }
