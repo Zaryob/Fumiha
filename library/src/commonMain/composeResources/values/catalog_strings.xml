@@ -10,6 +10,7 @@
     <string name="catalog_choose_book_file">Choose file</string>
     <string name="catalog_add_folder">Add folder</string>
     <string name="catalog_empty">Add a folder with books or choose a file.</string>
+    <string name="catalog_downloads_note">Android does not let the whole Downloads folder be chosen. For books there, use “Choose file”.</string>
     <string name="lib_switch_to_list">List view</string>
     <string name="lib_switch_to_covers">Cover view</string>
     <string name="catalog_loading">Loading library…</string>

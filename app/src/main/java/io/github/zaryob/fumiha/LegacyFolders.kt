@@ -69,6 +69,17 @@ internal fun legacyDocumentUri(
     return DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE, documentId)
 }
 
+/**
+ * Whether [sourceUri] is the whole Downloads folder of the device's own storage, which Android's file
+ * picker lets nobody choose: its books are chosen one by one.
+ */
+internal fun isDownloadsFolder(sourceUri: String): Boolean = isFolderOfStorage(
+    Uri.parse(sourceUri).path, Environment.getExternalStorageDirectory().absolutePath, Environment.DIRECTORY_DOWNLOADS,
+)
+
+/** Whether [path] is the folder [name] at the head of the storage at [root], and not one inside it. */
+internal fun isFolderOfStorage(path: String?, root: String, name: String): Boolean = path?.trimEnd('/') == "$root/$name"
+
 /** Where the picker opens to choose [sourceUri] again: the same folder, when Android allows it. */
 internal fun legacyFolderPickerStart(sourceUri: String): Uri? = legacyDocumentUri(sourceUri)
 
@@ -81,9 +92,10 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
         // What is chosen is marked in the colour the library behind it has.
         CompositionLocalProvider(LocalCloth provides libraryCloth(state)) {
             PhoneFoldersAgain(
-                folders.map { PhoneFolderAgain(it.uri, it.name) },
+                folders.map { PhoneFolderAgain(it.uri, it.name, blocked = isDownloadsFolder(it.uri)) },
                 onChoose = { dispatch("catalog:relinkFolder:$it") },
                 onClose = { dispatch("set:lib.legacyLater:true") },
+                onPick = { dispatch("catalog:openFile") },
             )
         }
         return
@@ -101,6 +113,7 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
             )
             Text(stringResource(R.string.legacy_folder_body), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
             folders.forEach { folder ->
+                val downloads = isDownloadsFolder(folder.uri)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -108,9 +121,13 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(folder.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(Uri.parse(folder.uri).path.orEmpty(), color = InkSecondary, fontSize = 13.sp)
+                        Text(
+                            if (downloads) stringResource(R.string.legacy_folder_downloads) else Uri.parse(folder.uri).path.orEmpty(),
+                            color = InkSecondary, fontSize = 13.sp, lineHeight = 18.sp,
+                        )
                     }
-                    DialogButton(stringResource(R.string.legacy_folder_choose), strong = true) {
+                    if (downloads) DialogButton(stringResource(R.string.legacy_folder_pick), strong = true) { dispatch("catalog:openFile") }
+                    else DialogButton(stringResource(R.string.legacy_folder_choose), strong = true) {
                         dispatch("catalog:relinkFolder:${folder.uri}")
                     }
                 }

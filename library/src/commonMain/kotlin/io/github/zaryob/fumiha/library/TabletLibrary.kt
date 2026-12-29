@@ -1,5 +1,11 @@
 package io.github.zaryob.fumiha.library
 
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.widthIn
+import io.github.zaryob.fumiha.core.ui.UiFont
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.EmptyStateWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -271,15 +277,28 @@ private val EMPTY_LIFT = 64.dp
 /** Where what is [height] high begins in a [room], [lift] above the middle and never above the room's head. */
 internal fun emptyStateTop(room: Int, height: Int, lift: Int): Int = ((room - height) / 2 - lift).coerceAtLeast(0)
 
-/** The place of what an empty library says: across the middle, and [lift] above it down the room. */
+/**
+ * The place of what an empty library says: across the middle, and [lift] above it down the room.
+ * What is said [under] it hangs below and moves nothing: the rest stands where it stands without it.
+ */
 @Composable
-internal fun EmptyLibraryPlace(lift: Dp = EMPTY_LIFT, content: @Composable () -> Unit) =
-    Layout(content, Modifier.fillMaxSize().padding(horizontal = 24.dp)) { measurables, constraints ->
-        val said = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+internal fun EmptyLibraryPlace(lift: Dp = EMPTY_LIFT, under: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) =
+    Layout({
+        Box { content() }
+        if (under != null) Box { under() }
+    }, Modifier.fillMaxSize().padding(horizontal = 24.dp)) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val said = measurables.first().measure(loose)
+        val below = measurables.getOrNull(1)?.measure(loose)
         layout(constraints.maxWidth, constraints.maxHeight) {
-            said.place((constraints.maxWidth - said.width) / 2, emptyStateTop(constraints.maxHeight, said.height, lift.roundToPx()))
+            val top = emptyStateTop(constraints.maxHeight, said.height, lift.roundToPx())
+            said.place((constraints.maxWidth - said.width) / 2, top)
+            below?.place((constraints.maxWidth - below.width) / 2, top + said.height + UNDER_EMPTY.roundToPx())
         }
     }
+
+/** The room between what an empty library says and a sentence under it. */
+private val UNDER_EMPTY = 18.dp
 
 /**
  * A tablet's library before its first book: while it is [loading] the shelf's picture and a word,
@@ -287,7 +306,14 @@ internal fun EmptyLibraryPlace(lift: Dp = EMPTY_LIFT, content: @Composable () ->
  */
 @Composable
 internal fun TabletFirstRun(loading: Boolean, underSky: Boolean, supportedFormats: String) =
-    EmptyLibraryPlace(if (underSky) 0.dp else EMPTY_LIFT) {
+    EmptyLibraryPlace(
+        if (underSky) 0.dp else EMPTY_LIFT,
+        // Android alone keeps a folder from being chosen, and says so where the folder is asked for.
+        under = if (loading || libraryOnIos) null else ({
+            Text(stringResource(Res.string.catalog_downloads_note), Modifier.widthIn(max = EmptyStateWidth), color = InkSecondary,
+                fontSize = 14.sp, lineHeight = 20.sp, fontFamily = UiFont, textAlign = TextAlign.Center)
+        }),
+    ) {
         if (loading) EmptyState(stringResource(Res.string.catalog_loading), picture = { EmptyShelfPicture() }, room = null)
         else EmptyState(
             stringResource(Res.string.catalog_empty), line = supportedFormats, room = null,

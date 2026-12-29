@@ -272,15 +272,16 @@ private fun PhoneCalibreBook(entry: CalibreUiEntry, busy: Boolean, coming: Boole
     ) { PhoneLibText(word, 15, 18, FontWeight.Bold, color = if (coming || here) InkSecondary else Ink, maxLines = 1) }
 }
 
-/** A book folder that has to be shown to Android once more. */
-data class PhoneFolderAgain(val uri: String, val name: String)
+/** A book folder that has to be shown to Android once more; one Android lets nobody choose is [blocked]. */
+data class PhoneFolderAgain(val uri: String, val name: String, val blocked: Boolean = false)
 
 /**
  * The folders that have to be chosen again, on a phone. Those chosen since the page was opened stay
- * in the list with a tick, so the reader sees how many are left.
+ * in the list with a tick, so the reader sees how many are left. A folder that cannot be chosen
+ * says so, and offers [onPick], which chooses its books one by one.
  */
 @Composable
-fun PhoneFoldersAgain(waiting: List<PhoneFolderAgain>, onChoose: (uri: String) -> Unit, onClose: () -> Unit) {
+fun PhoneFoldersAgain(waiting: List<PhoneFolderAgain>, onChoose: (uri: String) -> Unit, onClose: () -> Unit, onPick: () -> Unit = {}) {
     var seen by remember { mutableStateOf(emptyList<PhoneFolderAgain>()) }
     val all = seen + waiting.filter { it !in seen }
     LaunchedEffect(waiting) { seen = all }
@@ -299,26 +300,35 @@ fun PhoneFoldersAgain(waiting: List<PhoneFolderAgain>, onChoose: (uri: String) -
                     }
                     itemsIndexed(all, key = { _, it -> it.uri }) { _, folder ->
                         if (folder !in waiting) PhoneLibRow(folder.name, "", icon = "folder", note = stringResource(Res.string.phone_calibre_folders_chosen), height = 58.dp, chosen = true, onClick = {})
-                        else PhoneFolderToChoose(folder.name) { onChoose(folder.uri) }
+                        else if (folder.blocked) PhoneFolderToChoose(
+                            folder.name, stringResource(Res.string.phone_lib_first_downloads), stringResource(Res.string.phone_lib_pick_book), onPick,
+                        )
+                        else PhoneFolderToChoose(folder.name, "", stringResource(Res.string.phone_calibre_folders_choose)) { onChoose(folder.uri) }
                     }
                 }
                 PhoneFoot {
                     // Once every folder is chosen there is nothing left to put off.
                     if (waiting.isNotEmpty()) PhoneButton(stringResource(Res.string.phone_calibre_folders_later), CLOSE, Modifier.weight(1f))
-                    PhoneButton(stringResource(Res.string.phone_calibre_folders_done), CLOSE, Modifier.weight(1f), filled = true, disabled = all.size == waiting.size)
+                    // A folder that cannot be chosen is not waited for.
+                    PhoneButton(stringResource(Res.string.phone_calibre_folders_done), CLOSE, Modifier.weight(1f), filled = true,
+                        disabled = all.size == waiting.size && waiting.any { !it.blocked })
                 }
             }
         }
     }
 }
 
+/** A folder still to be seen to: its [name], a [note] where there is something to say of it, and the [word] for what a touch does. */
 @Composable
-private fun PhoneFolderToChoose(name: String, onChoose: () -> Unit) = MirroredRow(
+private fun PhoneFolderToChoose(name: String, note: String, word: String, onChoose: () -> Unit) = MirroredRow(
     Modifier.fillMaxWidth().heightIn(min = 58.dp).bottomRule(1.dp, Hairline)
         .clickable(interactionSource = null, indication = pressTone(), role = Role.Button, onClick = onChoose).padding(start = 20.dp, end = 20.dp),
     horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
     Icon("folder", Modifier.size(23.dp), Ink)
-    PhoneLibText(name, 16, 21, FontWeight.SemiBold, Modifier.weight(1f).padding(vertical = 8.dp), maxLines = 2)
-    PhoneLibText(stringResource(Res.string.phone_calibre_folders_choose), 15, 18, FontWeight.Bold, maxLines = 1)
+    Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        PhoneLibText(name, 16, 21, FontWeight.SemiBold, maxLines = 2)
+        if (note.isNotEmpty()) PhoneLibText(note, 13, 18, FontWeight.Normal)
+    }
+    PhoneLibText(word, 15, 18, FontWeight.Bold, maxLines = 1)
 }

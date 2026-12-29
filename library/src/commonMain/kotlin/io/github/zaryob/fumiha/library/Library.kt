@@ -763,6 +763,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                                     // A quiet way in for a new reader; it starts nothing by itself.
                                     T(stringResource(Res.string.catalog_tour_button), "tour", outlined = false)
                                 }
+                                if (!libraryOnIos) LibraryText(stringResource(Res.string.catalog_downloads_note), size = 13, align = TextAlign.Center)
                             }
                         }
                     }

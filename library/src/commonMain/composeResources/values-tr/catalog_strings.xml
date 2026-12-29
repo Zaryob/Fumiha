@@ -10,6 +10,7 @@
     <string name="catalog_choose_book_file">Dosya seç</string>
     <string name="catalog_add_folder">Klasör ekle</string>
     <string name="catalog_empty">Kitaplarının bulunduğu klasörü ekle veya bir dosya seç.</string>
+    <string name="catalog_downloads_note">Android, İndirilenler klasörünün tamamını seçtirmez. Oradaki kitaplar için “Dosya seç”i kullan.</string>
     <string name="lib_switch_to_list">Liste görünümü</string>
     <string name="lib_switch_to_covers">Kapak görünümü</string>
     <string name="catalog_loading">Kitaplık yükleniyor…</string>

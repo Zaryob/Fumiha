@@ -11,6 +11,7 @@
     <string name="catalog_choose_book_file">ファイルを選択</string>
     <string name="catalog_add_folder">フォルダを追加</string>
     <string name="catalog_empty">本が入ったフォルダを追加するか、ファイルを選択してください。</string>
+    <string name="catalog_downloads_note">Android では「ダウンロード」フォルダ全体は選べません。そこにある本は「ファイルを選択」から追加してください。</string>
     <string name="lib_switch_to_list">リスト表示</string>
     <string name="lib_switch_to_covers">表紙表示</string>
     <string name="catalog_loading">ライブラリを読み込み中…</string>
