@@ -55,10 +55,12 @@ class ShelfMotionTest {
         for (id in 1..4) assertEquals(ShelfPose.Rest, flight.poseOf(id, place(4 - id), size, frame, 1f, 1f).let { it.copy(x = it.x + 0f, y = it.y + 0f) })
     }
 
-    @Test fun aCoverOutOfSightComesInOverItsEdgeAndOneThatLeavesGoesOverIt() {
+    @Test fun aCoverOutOfSightComesToBeSeenInItsPlaceAndOneThatLeavesGoesOverTheEdge() {
         val flight = flight(shown(1, 2, 3, 4, 5, 6, 7, 8, 9), shown(9, 8, 7, 6, 5, 4, 3, 2, 1, asked = "title"))
         val ghosts = flight.ghosts(setOf(9, 8, 7, 6, 5, 4))
-        assertEquals(frame.bottom - place(0).y, flight.poseOf(9, place(0), size, frame, 1f).y)
+        // It had no place on the screen to come from: it does not move, and is not there until the others are on their way.
+        assertEquals(ShelfPose(alpha = 0f), flight.poseOf(9, place(0), size, frame, 1f, 0f))
+        assertEquals(ShelfPose.Rest, flight.poseOf(9, place(0), size, frame, 1f, 1f))
         assertEquals(listOf(1, 2, 3), ghosts.map { it.start.book.id }.sorted())
         ghosts.forEach {
             assertEquals(0f, it.pose(0f, frame, 1f).y)

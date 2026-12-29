@@ -232,8 +232,8 @@ internal class ShelfFlight(
             }
             index == null -> showPose(t)
             !change.straight -> asidePose(t, 0f, lag, dp)
-            // It was out of sight, so it comes in over the edge it was behind.
-            else -> slidePose(t, ShelfPose(y = (if (index < firstOld) frame.top - size.height else frame.bottom) - here.y), lag)
+            // It was out of sight: it had no way to be followed along, and comes to be seen in its place.
+            else -> showPose(t)
         }
     }
 
