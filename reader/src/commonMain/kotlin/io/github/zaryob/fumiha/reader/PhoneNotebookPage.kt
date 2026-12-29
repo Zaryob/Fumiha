@@ -243,6 +243,9 @@ private class PickedDeed(val icon: String, val label: String, val tag: String, v
 private fun pickedDeeds(book: ScrapbookController, dispatch: (String) -> Unit): List<PickedDeed> {
     val one = book.selection.singleOrNull()?.let { id -> book.page.items.firstOrNull { it.id == id } }
     return listOfNotNull(
+        // Ink alone is not copied: only where a box is among what is picked.
+        PickedDeed("copy", stringResource(Res.string.scrap_page_copy), "notebook-picked-copy") { book.duplicateSelection() }
+            .takeIf { book.page.items.any { it.id in book.selection } },
         when {
             one == null -> null
             one.isQuote -> PickedDeed("open", stringResource(Res.string.scrap_open_in_book), "notebook-picked-source") { dispatch("scrapSource:${one.id}") }

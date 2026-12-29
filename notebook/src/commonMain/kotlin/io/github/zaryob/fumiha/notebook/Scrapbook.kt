@@ -47,6 +47,9 @@ const val SCRAP_HEIGHT = 1333f
 internal const val SCRAP_MARGIN = 60f
 internal const val SCRAP_CONTENT = SCRAP_WIDTH - SCRAP_MARGIN * 2f
 internal const val SCRAP_GAP = 28f
+
+/** How far a copy of a box lies from the box it was made from, down and aside. */
+internal const val SCRAP_COPY_STEP = 28f
 private const val SCRAP_UNDO_STEPS = 100
 private const val RESTING_NOTEBOOKS = 8
 /** Saved in place of a page's payload when its number no longer exists; storage then deletes the row. */
@@ -241,6 +244,16 @@ data class ScrapPage(
 
     /** An item dropped at a point, kept inside the sheet. */
     fun placed(item: ScrapItem, x: Float, y: Float): ScrapPage = copy(items = items + item.at(x, y, width, height))
+
+    /**
+     * The page with a copy of each box named in [ids], a step down and aside from the box it was made
+     * from, and the names the copies were given by [newId]. Ink is never copied this way.
+     */
+    fun withCopies(ids: Set<String>, newId: (String) -> String): Pair<ScrapPage, Set<String>> {
+        val copies = items.filter { it.id in ids }.map { it.copy(id = newId(it.id.substringBefore('-').ifEmpty { "t" })) }
+        val page = copies.fold(this) { sheet, copy -> sheet.placed(copy, copy.x + SCRAP_COPY_STEP, copy.y + SCRAP_COPY_STEP) }
+        return page to copies.map { it.id }.toSet()
+    }
 
     /**
      * The first free spot for an item of this size, scanning down the left margin: where
@@ -1329,6 +1342,15 @@ class ScrapbookController(
         if (ids.isEmpty()) return
         edit { it.without(ids) }
         selection = emptySet()
+    }
+
+    /** Lays a copy beside each picked box and picks the copies, so that they can be moved at once. */
+    fun duplicateSelection() {
+        if (!loaded || pageIndex !in pages.indices) return
+        val (copied, ids) = page.withCopies(selection, ::newId)
+        if (ids.isEmpty()) return
+        edit { copied }
+        selection = ids
     }
 
     /** Both pen engines edit the same page and undo history. Returns true for a scribble erase. */
