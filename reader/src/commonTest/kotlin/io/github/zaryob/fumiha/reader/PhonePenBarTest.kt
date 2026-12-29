@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import kotlin.test.Test
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 
 class PhonePenBarTest {
@@ -31,5 +32,14 @@ class PhonePenBarTest {
         assertEquals("bottom", phonePenDock("", "right"))
         assertEquals("top", phonePenDock("top", "right"))
         assertEquals("left", phonePenDock("side", "left"))
+    }
+
+    @Test
+    fun thePenInHandStandsOverTheOthersButNotOnEInk() {
+        assertEquals(4.dp, savedPenRise(chosen = true, upright = false, eInk = false))
+        assertEquals(0.dp, savedPenRise(chosen = false, upright = false, eInk = false))
+        assertEquals(0.dp, savedPenRise(chosen = true, upright = false, eInk = true))
+        // Down the side the pens stand one under the other, and none is moved out of its place.
+        assertEquals(0.dp, savedPenRise(chosen = true, upright = true, eInk = false))
     }
 }

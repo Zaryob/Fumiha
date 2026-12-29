@@ -121,7 +121,6 @@ internal fun ColumnScope.PhoneToolSheet(pen: PhonePen, dock: String?) {
                     dispatch("penFold")
                 }
             }
-            if (pen.redoAction != null) PhoneToolCell("redo", stringResource(Res.string.reader_pen_redo), Modifier, enabled = pen.hasRedo, action = pen.redoAction)
         }
     }
     val dashMark = rememberSlidingMark(state.penDash())

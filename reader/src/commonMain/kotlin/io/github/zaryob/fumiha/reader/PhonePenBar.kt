@@ -33,6 +33,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -156,7 +165,7 @@ private fun DrawScope.chosenLine(line: Color, upright: Boolean, inset: Dp = 0.dp
     else drawRect(line, Offset(inset.toPx(), size.height - thick), Size(size.width - inset.toPx() * 2, thick))
 }
 
-/** The six words of the bar, across the screen or down its edge. */
+/** The words of the bar, across the screen or down its edge: undo and redo stand among them, so neither is looked for in a sheet. */
 @Composable
 internal fun PhonePenStrip(pen: PhonePen, upright: Boolean, modifier: Modifier = Modifier) {
     val state = pen.state
@@ -179,19 +188,29 @@ internal fun PhonePenStrip(pen: PhonePen, upright: Boolean, modifier: Modifier =
         if (upright) drawRect(pale)
         chosenLine(line, upright)
     } }
-    val cells = listOf<@Composable (Modifier) -> Unit>(
+    val cells = listOfNotNull<@Composable (Modifier) -> Unit>(
         { PenStripCell("tipPen", tr("Kalem"), pen.writing, it.then(marked("pen")).testTag("phone-pen-pen")) { pick(false) } },
         { PenStripCell("highlighter", stringResource(Res.string.reader_pen_marker_short), pen.marking, it.then(marked("marker")).testTag("phone-pen-marker")) { pick(true) } },
         { PenStripCell("eraser", tr("Silgi"), pen.erasing, it.then(marked("eraser")).testTag("phone-pen-eraser")) { dispatch("penTool:eraser") } },
         { PenStripCell("undo", tr("Geri al"), false, it.testTag("phone-pen-undo"), enabled = pen.hasUndo) { dispatch(pen.undoAction) } },
+        pen.redoAction?.let { redo -> { PenStripCell("redo", stringResource(Res.string.reader_pen_redo), false, it.testTag("phone-pen-redo"), enabled = pen.hasRedo) { dispatch(redo) } } },
         { PenStripCell("shapes", stringResource(Res.string.reader_phone_pen_tools), pen.toolsOpen || inHand == "tools",
             it.then(marked("tools")).toolsOpenMark(pen.toolsOpen && inHand != "tools", line, pale, upright).testTag("phone-pen-tools")) { dispatch(if (pen.toolsOpen) "penFold" else "penSub:more") } },
         { PenStripCell("done", stringResource(Res.string.reader_pen_done), false, it.testTag("phone-pen-done")) { dispatch("pendone") } },
     )
     val ground = modifier.background(PaperTint).consumeBackgroundTaps().testTag("reader-pen")
-    if (upright) Column(ground.width(PhoneSideBarWidth).slidingMarkRow(mark)) { cells.forEach { it(Modifier.weight(1f).fillMaxWidth()) } }
-    else Row(ground.fillMaxWidth().height(PhonePenStripHeight).slidingMarkRow(mark)) { cells.forEach { it(Modifier.weight(1f).fillMaxHeight()) } }
+    // One size for every word of the strip: where the longest does not fit its cell, all are written smaller.
+    val words = remember(cells.size, upright) { StripWords() }
+    CompositionLocalProvider(LocalStripWords provides words) {
+        if (upright) Column(ground.width(PhoneSideBarWidth).slidingMarkRow(mark)) { cells.forEach { it(Modifier.weight(1f).fillMaxWidth()) } }
+        else Row(ground.fillMaxWidth().height(PhonePenStripHeight).slidingMarkRow(mark)) { cells.forEach { it(Modifier.weight(1f).fillMaxHeight()) } }
+    }
 }
+
+/** How many sizes smaller the words of a strip are written, so that the longest of them fits its cell. */
+private class StripWords { var less by mutableStateOf(0) }
+
+private val LocalStripWords = compositionLocalOf { StripWords() }
 
 private fun Modifier.toolsOpenMark(open: Boolean, line: Color, pale: Color, upright: Boolean): Modifier =
     (if (open && upright) background(pale) else this).chosenLine(open, line, upright)
@@ -200,13 +219,16 @@ private fun Modifier.toolsOpenMark(open: Boolean, line: Color, pale: Color, upri
 private fun PenStripCell(
     icon: String, label: String, chosen: Boolean, modifier: Modifier, enabled: Boolean = true, onTouch: () -> Unit,
 ) {
+    val fit = LocalStripWords.current
     val ink = if (enabled) Ink else DisabledInk
     CellFrame(
         modifier.semantics { selected = chosen; contentDescription = label },
         gap = 4.dp, enabled = enabled, onTouch = onTouch,
     ) {
         Icon(icon, Modifier.size(24.dp), ink)
-        CellWord(label, ink, 12, chosen)
+        val less = fit.less
+        // Several words may be too long at once: together they ask for one size less, not one each.
+        CellWord(label, ink, 12, chosen, less = less, onTight = { if (fit.less == less) fit.less = less + 1 })
     }
 }
 
@@ -300,10 +322,17 @@ internal fun PhoneNotePenBar(pen: PhonePen, told: (String) -> Unit, modifier: Mo
 private fun PhonePen.savedInHand(): Int? =
     state.i("r.pen.slot").takeIf { inHand && it in 0 until state.penSlotCount() && tool == state.penPreset(it).tool }
 
+/** How far the pen in hand stands over the others in their row. */
+private val PenInHandRise = 4.dp
+
+/** How far a saved pen of a row is lifted: the one in hand by [PenInHandRise], and none at all on e-ink or in a column. */
+internal fun savedPenRise(chosen: Boolean, upright: Boolean, eInk: Boolean): Dp = if (chosen && !upright && !eInk) PenInHandRise else 0.dp
+
 /** The saved pens, each by its tip, its width and its colour, and the way to save one more. */
 @Composable
 private fun SavedPens(pen: PhonePen, mark: SlidingMark, upright: Boolean) {
     val state = pen.state
+    val eInk = LocalEInk.current
     val line = Accent
     val pale = paleCloth(line)
     val inHand = pen.savedInHand()
@@ -313,6 +342,7 @@ private fun SavedPens(pen: PhonePen, mark: SlidingMark, upright: Boolean) {
         val chosen = index == inHand
         val label = stringResource(Res.string.reader_pen_preset, index + 1)
         val detail = stringResource(Res.string.reader_pen_slot_state, penTipLabel(preset.tool), preset.width)
+        val rise by animateDpAsState(savedPenRise(chosen, upright, eInk))
         Row(
             (if (upright) Modifier.fillMaxWidth().height(52.dp) else Modifier.width(62.dp).fillMaxHeight())
                 .slidingMark(mark, index, chosen) {
@@ -320,7 +350,7 @@ private fun SavedPens(pen: PhonePen, mark: SlidingMark, upright: Boolean) {
                     chosenLine(line, upright, inset = 6.dp)
                 }
                 .semantics { contentDescription = label; stateDescription = detail; selected = chosen }
-                .action("penPreset:$index", role = Role.Button).penComesOut(index),
+                .action("penPreset:$index", role = Role.Button).penComesOut(index).offset { IntOffset(0, -rise.roundToPx()) },
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(if (preset.tool == MARKER) "highlighter" else penTipIcon(preset.tool), Modifier.size(24.dp), Ink)
@@ -442,8 +472,18 @@ internal fun CellFrame(
 ) { content() }
 
 @Composable
-internal fun CellWord(label: String, ink: Color, size: Int, chosen: Boolean = false, light: Boolean = false) = Text(
-    label, color = ink, fontSize = stripTextSize(size), lineHeight = stripTextSize(size + 3), fontFamily = UiFont,
-    fontWeight = if (chosen) FontWeight.Bold else if (light) FontWeight.Medium else FontWeight.SemiBold,
-    maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-)
+internal fun CellWord(
+    label: String, ink: Color, size: Int, chosen: Boolean = false, light: Boolean = false,
+    /** How many sizes smaller the word is written, and what is told when it still does not fit its cell. */
+    less: Int = 0, onTight: (() -> Unit)? = null,
+) {
+    Text(
+        label, color = ink, fontSize = stripTextSize(size - less), lineHeight = stripTextSize(size + 3), fontFamily = UiFont,
+        fontWeight = if (chosen) FontWeight.Bold else if (light) FontWeight.Medium else FontWeight.SemiBold,
+        maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+        onTextLayout = { if (onTight != null && it.hasVisualOverflow && size - less > SmallestCellWord) onTight() },
+    )
+}
+
+/** The smallest a word of the strip is written. */
+private const val SmallestCellWord = 9
