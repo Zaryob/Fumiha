@@ -51,6 +51,7 @@ internal fun PhoneRemovedNotice(state: UiState, modifier: Modifier = Modifier) {
     // Where removing deletes the app's own copy, it must not say that the file stays.
     val deletes = state.catalog?.removeDeletesBook == true
     val text = when {
+        removed.sample -> stringResource(Res.string.phone_lib_sample_removed)
         deletes && count > 1 -> pluralStringResource(Res.plurals.phone_lib_deleted_books, count, count)
         deletes -> stringResource(Res.string.phone_lib_deleted_one, removed.title)
         count > 1 -> pluralStringResource(Res.plurals.phone_lib_removed_books, count, count)

@@ -65,6 +65,24 @@
     <string name="phone_lib_first_body">Choose a book, or add a whole folder. Fumiha opens %1$s.</string>
     <string name="phone_lib_first_downloads">Android does not let the whole Downloads folder be chosen. For books there, use “Choose a book”.</string>
     <string name="phone_lib_first_tour">Show the short tour</string>
+    <string name="phone_lib_sample">Sample book</string>
+    <string name="phone_lib_sample_marks">%1$s, %2$s</string>
+    <string name="phone_lib_sample_open">Open the sample</string>
+    <string name="phone_lib_sample_title">Now add a book of your own.</string>
+    <string name="phone_lib_sample_body">The sample book is here for you to try things on. Remove it whenever you like.</string>
+    <string name="phone_lib_sample_removed">Sample book removed</string>
+    <plurals name="phone_lib_sample_highlights">
+        <item quantity="one">%1$d highlight</item>
+        <item quantity="other">%1$d highlights</item>
+    </plurals>
+    <plurals name="phone_lib_sample_notes">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
+    <plurals name="phone_lib_sample_quotes">
+        <item quantity="one">%1$d quote</item>
+        <item quantity="other">%1$d quotes</item>
+    </plurals>
     <string name="phone_lib_loading">Loading books…</string>
     <string name="phone_lib_order">Order</string>
     <string name="phone_lib_sort_by">Sort by what?</string>

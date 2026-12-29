@@ -61,6 +61,21 @@
     <string name="phone_lib_first_body">本を1冊選ぶか、フォルダごと追加できます。%1$s を開けます。</string>
     <string name="phone_lib_first_downloads">Android では「ダウンロード」フォルダ全体は選べません。そこにある本は「本を選択」から追加してください。</string>
     <string name="phone_lib_first_tour">短いツアーを見る</string>
+    <string name="phone_lib_sample">サンプルの本</string>
+    <string name="phone_lib_sample_marks">%1$s、%2$s</string>
+    <string name="phone_lib_sample_open">サンプルを開く</string>
+    <string name="phone_lib_sample_title">次は自分の本を追加しましょう。</string>
+    <string name="phone_lib_sample_body">サンプルの本は、いろいろ試すためのものです。いらなければ、いつでも削除できます。</string>
+    <string name="phone_lib_sample_removed">サンプルの本を削除しました</string>
+    <plurals name="phone_lib_sample_highlights">
+        <item quantity="other">ハイライト%1$d件</item>
+    </plurals>
+    <plurals name="phone_lib_sample_notes">
+        <item quantity="other">メモ%1$d件</item>
+    </plurals>
+    <plurals name="phone_lib_sample_quotes">
+        <item quantity="other">引用%1$d件</item>
+    </plurals>
     <string name="phone_lib_loading">本を読み込んでいます…</string>
     <string name="phone_lib_order">並び順</string>
     <string name="phone_lib_sort_by">何で並べ替えますか？</string>

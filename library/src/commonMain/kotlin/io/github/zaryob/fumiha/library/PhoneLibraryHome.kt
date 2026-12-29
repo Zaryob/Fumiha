@@ -241,6 +241,7 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
     // The book being read stands over the covers and is not shown a second time among them.
     // While a filter is set the page is the books it leaves and nothing else, that one among them.
     val narrowed = filtered.isNotEmpty() && !shelf.nothingLeft && !shelf.loading && !shelf.first
+    val sample = state.onlySample().takeIf { !narrowed }
     val open = state.openBooks()
     val strip = state.stripBooks()
     val place = rememberStripPlace(strip)
@@ -269,6 +270,7 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
             shelf.loading -> PhoneLoading()
             shelf.first -> PhoneFirstBook(supportedFormats)
             shelf.nothingLeft -> PhoneNoMatch(filtered, Modifier.fillMaxSize())
+            sample != null -> PhoneSampleShelf(state, sample)
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = coversAcross(maxWidth.value)
                 val shelfList = ShelfPlaces.of(if (narrowed) "only" else if (covers) "all" else "list")

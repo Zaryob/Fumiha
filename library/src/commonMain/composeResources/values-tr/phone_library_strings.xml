@@ -65,6 +65,24 @@
     <string name="phone_lib_first_body">Bir kitap seç, istersen bütün bir klasörü ekle. %1$s açar.</string>
     <string name="phone_lib_first_downloads">Android, İndirilenler klasörünün tamamını seçtirmez. Oradaki kitaplar için “Kitap seç”i kullan.</string>
     <string name="phone_lib_first_tour">Kısa turu göster</string>
+    <string name="phone_lib_sample">Örnek kitap</string>
+    <string name="phone_lib_sample_marks">%1$s, %2$s</string>
+    <string name="phone_lib_sample_open">Örneği aç</string>
+    <string name="phone_lib_sample_title">Şimdi kendi kitabını ekle.</string>
+    <string name="phone_lib_sample_body">Örnek kitap denemen için burada. İstemezsen istediğin gibi kaldır.</string>
+    <string name="phone_lib_sample_removed">Örnek kitap kaldırıldı</string>
+    <plurals name="phone_lib_sample_highlights">
+        <item quantity="one">%1$d vurgu</item>
+        <item quantity="other">%1$d vurgu</item>
+    </plurals>
+    <plurals name="phone_lib_sample_notes">
+        <item quantity="one">%1$d not</item>
+        <item quantity="other">%1$d not</item>
+    </plurals>
+    <plurals name="phone_lib_sample_quotes">
+        <item quantity="one">%1$d alıntı</item>
+        <item quantity="other">%1$d alıntı</item>
+    </plurals>
     <string name="phone_lib_loading">Kitaplar yükleniyor…</string>
     <string name="phone_lib_order">Sıra</string>
     <string name="phone_lib_sort_by">Neye göre sıralansın?</string>
