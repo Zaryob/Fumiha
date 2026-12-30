@@ -498,7 +498,7 @@ internal actual fun InkLayer(
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
                     } else if (gesture.lasso) {
                         // Too short a movement holds nothing, and a lasso never writes on the page.
-                        if (gesture.points.distinct().size > 3) dispatch(state.lassoAction(gesture.points.map { it.x to it.y }, phone) ?: "lassoNote")
+                        if (gesture.points.distinct().size > 3) dispatch(state.lassoAction(gesture.points.map { it.x to it.y }) ?: "lassoNote")
                     } else if (gesture.points.distinct().size > 1) {
                         val segments = if ((tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
@@ -648,7 +648,11 @@ internal actual fun InkLayer(
                 clipToPaper { drawEntry(previewStroke, isPreview = true, isLassoPreview = lassoing) }
             } else if (lasso.isNotEmpty()) {
                 val loop = StrokeData(penToolWidth("lasso", 0f), "", (lasso + lasso.first()).map { (x, y) -> InkSample(x, y) }, "lasso")
-                clipToPaper { drawEntry(loop, isPreview = true, isLassoPreview = true) }
+                // A loop kept on any screen waits to be acted on, so it is drawn plain to see.
+                clipToPaper {
+                    drawStrokeEntry(loop, projection, colorScreen, nativeRenderer, isPreview = true, isLassoPreview = true,
+                        nightMode = nightMode, mono = mono, boldLasso = true)
+                }
             }
         }
         if (freehand) androidx.compose.runtime.key(book, page) {

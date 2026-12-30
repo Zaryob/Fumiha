@@ -361,7 +361,7 @@ internal actual fun InkLayer(
                         val editIdx = findTextBoxIndexAt(own, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
                     } else if (gesture.lasso && gesture.points.distinct().size > 3) {
-                        dispatch(state.lassoAction(gesture.points.map { it.x to it.y }, phone) ?: "lassoNote")
+                        dispatch(state.lassoAction(gesture.points.map { it.x to it.y }) ?: "lassoNote")
                     } else if (gesture.points.isNotEmpty() && !gesture.lasso) {
                         val segments = if ((tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
@@ -403,12 +403,12 @@ internal actual fun InkLayer(
         }
     }
 
-    fun DrawScope.drawEntry(entry: StrokeData, isLassoPreview: Boolean) {
+    fun DrawScope.drawEntry(entry: StrokeData, isLassoPreview: Boolean, boldLasso: Boolean = phone) {
         if (entry.points.isEmpty()) return
         val rawColor = strokeInkShown(entry.kind, entry.color, colorScreen, nightMode, highlightsInGrey)
         val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
-        // On a phone the lasso's line has the colour of ink, which is light on a night page.
-        val lassoInk = if (phone) strokeInkShown("pen", "#1E1D1B", colorScreen, nightMode, highlightsInGrey) else InkSecondary
+        // A loop kept on the page has the colour of ink, which is light on a night page.
+        val lassoInk = if (boldLasso) strokeInkShown("pen", "#1E1D1B", colorScreen, nightMode, highlightsInGrey) else InkSecondary
         val color = if (isLassoPreview) lassoInk else rawColor.copy(alpha = baseOpacity)
         val multiplyStroke = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color) && inkMultipliesOntoPage(entry.kind)
         val multiplyOnPage = !isLassoPreview && !nightMode && !staysWhiteOnLightPaper(entry.kind, entry.color)
@@ -513,7 +513,8 @@ internal actual fun InkLayer(
                     drawEntry(previewStroke, isLassoPreview = gesture.lasso)
                 } else if (lasso.isNotEmpty()) {
                     val loop = (lasso + lasso.first()).map { (x, y) -> InkSample(x, y) }
-                    drawEntry(StrokeData(PHONE_LASSO_WIDTH, "", loop, "lasso"), isLassoPreview = true)
+                    // A loop kept on any screen waits to be acted on, so it is drawn plain to see.
+                    drawEntry(StrokeData(PHONE_LASSO_WIDTH, "", loop, "lasso"), isLassoPreview = true, boldLasso = true)
                 }
             }
         }

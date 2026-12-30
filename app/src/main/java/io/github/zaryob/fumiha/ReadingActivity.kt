@@ -2116,8 +2116,6 @@ class ReadingActivity : FragmentActivity() {
         onLivePreview: (NativeInkPreview?) -> Unit,
     ) {
         val kind = state.s("r.pen.tool", "pen")
-        val phone = io.github.zaryob.fumiha.core.ui.phoneLayout()
-        SideEffect { phonePenBar = phone }
         // Two books side by side: the first keeps the book's place on screen, whichever was touched last.
         val second = primary.beside
         val bookState = if (second != null) primary.state else state
@@ -2263,9 +2261,6 @@ class ReadingActivity : FragmentActivity() {
         return commitNativeInkOn(model, target, samples, erasing, quickFlush)
     }
 
-    /** Whether the pen in hand is the phone's, whose bar asks what a drawn lasso is for. */
-    private var phonePenBar = false
-
     /** Writes a stroke of the pen engine on the page [model] shows, or erases there. */
     private fun commitNativeInkOn(
         model: ReadingModel,
@@ -2289,7 +2284,7 @@ class ReadingActivity : FragmentActivity() {
         }
         val endpoints = samples.map { it.x to it.y }
         if (target.tool == "lasso") {
-            dispatchOn(model, model.state.lassoAction(endpoints, phonePenBar) ?: return false)
+            dispatchOn(model, model.state.lassoAction(endpoints) ?: return false)
             return true
         }
         val points = if (target.tool == "shapes" && endpoints.size >= 2) {

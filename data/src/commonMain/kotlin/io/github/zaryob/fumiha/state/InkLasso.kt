@@ -21,12 +21,13 @@ private const val LASSO_COPY_STEP = 24f
 private const val LASSO_POINT_GAP = 6f
 
 /**
- * What a drawn lasso is sent as. Where a phone's pen bar is out the loop is kept and the bar's row
- * asks what to do with it; everywhere else the note opens with it at once.
+ * What a drawn lasso is sent as. Where the pen's bar is out the loop is kept and the bar asks what
+ * to do with it, with the same choices on a phone and a tablet; with the bar folded, or another
+ * surface standing beside the page, the note opens with it at once.
  */
-fun UiState.lassoAction(points: List<Pair<Float, Float>>, phone: Boolean): String? {
+fun UiState.lassoAction(points: List<Pair<Float, Float>>): String? {
     val box = boundingBoxOfPoints(points)?.map { it.roundToInt() } ?: return null
-    if (!phone || !b("r.pen.on") || !penExpanded() || s("r.split").isNotEmpty()) return "lassoRect:${box.joinToString(":")}"
+    if (!b("r.pen.on") || !penExpanded() || s("r.split").isNotEmpty()) return "lassoRect:${box.joinToString(":")}"
     val loop = mutableListOf<Pair<Float, Float>>()
     for (point in points) {
         val last = loop.lastOrNull()

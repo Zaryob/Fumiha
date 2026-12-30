@@ -27,6 +27,14 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.PathEffect
 import io.github.zaryob.fumiha.state.bookmarksHere
+import io.github.zaryob.fumiha.state.CARRIED_INK_PATH
+import io.github.zaryob.fumiha.state.LASSO_PATH
+import io.github.zaryob.fumiha.state.inkPath
+import io.github.zaryob.fumiha.state.lassoCaught
+import io.github.zaryob.fumiha.state.lassoCopyAction
+import io.github.zaryob.fumiha.state.lassoEraseActions
+import io.github.zaryob.fumiha.state.lassoLoop
+import io.github.zaryob.fumiha.state.lassoNoteAction
 import io.github.zaryob.fumiha.state.buildShapeStrokePoints
 import io.github.zaryob.fumiha.state.shapeDashIntervals
 import io.github.zaryob.fumiha.state.shapeLineStyles
@@ -493,6 +501,13 @@ internal fun PenBar(
     val tool = state.s("r.pen.tool")
     val dock = dockOverride ?: state.penDock()
     val tag = if (tool == "eraser") "reader-eraser" else "reader-pen"
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    // A lasso drawn and kept on the page waits for its answer: its own panel opens to ask, as a
+    // phone's row does. With the panel already open there is nothing to do.
+    val lassoDrawn = state.lassoLoop().isNotEmpty()
+    LaunchedEffect(lassoDrawn) {
+        if (lassoDrawn && state.penSub() == "hide" && state.s("r.pen.tool") == "lasso") dispatch("penTool:lasso")
+    }
 
     val panel = state.penPanel()
     val vertical = dock == "left" || dock == "right"
@@ -1615,17 +1630,48 @@ private fun PenPanel(
             "eraser" -> PenEraserPanel(state, hasInk, clearAction)
             "shapes" -> PenShapesPanel(state, twoColumns)
             "fill" -> PenFillPanel(state)
-            "lasso" -> {
-                PanelTitle(stringResource(Res.string.reader_pen_lasso))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T(stringResource(Res.string.reader_pen_lasso_capture), "lassoNote", primary = true, horizontalPadding = 10.dp, inkOnTablet = true)
-                    T(tr("Vazgeç"), "lassoCancel", horizontalPadding = 10.dp)
-                }
-            }
+            "lasso" -> PenLassoPanel(state)
             "dock" -> PenDockPanel(dock)
             else -> PenMorePanel(state)
         }
     }
+}
+
+/**
+ * What can be done with a lasso drawn on the page: it goes to the notebook, and the handwriting in
+ * it is written once more or taken away. Until one is drawn there is only the note to begin and
+ * the way back; the choices are the phone's row's, in the same words.
+ */
+@Composable
+private fun PenLassoPanel(state: UiState) {
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    PanelTitle(stringResource(Res.string.reader_pen_lasso))
+    if (state.lassoLoop().isEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T(stringResource(Res.string.reader_pen_lasso_capture), "lassoNote", primary = true, horizontalPadding = 10.dp, inkOnTablet = true)
+            T(tr("Vazgeç"), "lassoCancel", horizontalPadding = 10.dp)
+        }
+        return
+    }
+    // The strokes are looked up again when touched: the page may have been written on or erased since.
+    val holdsInk = remember(state.value(LASSO_PATH), state.list(inkPath(state.i("r.book"), state.inkSheet())), state.list(CARRIED_INK_PATH)) {
+        lassoCopyAction(state.lassoCaught(pageTextHangs)) != null
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PanelButton(stringResource(Res.string.reader_sel_to_notebook), filled = true, tag = "reader-lasso-note",
+            modifier = Modifier.weight(1f)) { dispatch(state.lassoNoteAction()) }
+        PanelButton(stringResource(Res.string.tools_copy_selection), filled = false, tag = "reader-lasso-copy",
+            enabled = holdsInk, modifier = Modifier.weight(1f)) {
+            lassoCopyAction(state.lassoCaught(pageTextHangs))?.let(dispatch)
+            dispatch("lassoDrop")
+        }
+        PanelButton(stringResource(Res.string.scrap_delete), filled = false, tag = "reader-lasso-delete",
+            enabled = holdsInk, modifier = Modifier.weight(1f)) {
+            lassoEraseActions(state.lassoCaught(pageTextHangs)).forEach(dispatch)
+            dispatch("lassoDrop")
+        }
+    }
+    T(tr("Vazgeç"), "lassoCancel", horizontalPadding = 10.dp)
 }
 
 @Composable
@@ -2119,21 +2165,28 @@ private fun PenEraserPanel(state: UiState, hasInk: Boolean, clearAction: String)
 }
 
 @Composable
-private fun PanelButton(label: String, filled: Boolean, tag: String, onClick: () -> Unit) {
+private fun PanelButton(
+    label: String,
+    filled: Boolean,
+    tag: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val shape = if (LocalEInk.current) androidx.compose.ui.graphics.RectangleShape else ControlShape
     Box(
-        Modifier
+        modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(if (filled) Ink else Color.Transparent)
-            .border(1.dp, if (filled) Ink else InkTertiary, shape)
+            .background(if (filled && enabled) Ink else Color.Transparent)
+            .border(1.dp, if (!enabled) DisabledInk else if (filled) Ink else InkTertiary, shape)
             .eInkAlone(main = filled)
             .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (filled) Paper else Ink, fontSize = 15.sp, fontWeight = buttonWeight(FontWeight.SemiBold))
+        Text(label, color = if (!enabled) DisabledInk else if (filled) Paper else Ink, fontSize = 15.sp, fontWeight = buttonWeight(FontWeight.SemiBold))
     }
 }
 

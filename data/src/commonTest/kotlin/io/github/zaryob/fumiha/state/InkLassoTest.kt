@@ -16,10 +16,10 @@ class InkLassoTest {
         "r.pen.on" to true, "r.pen.tool" to "lasso", "r.book" to 1, "r.page" to 4, "r.ink.1:4" to listOf(inside, outside),
     )
 
-    private fun kept() = page().let { it.reduce(it.lassoAction(loop, phone = true)!!) }
+    private fun kept() = page().let { it.reduce(it.lassoAction(loop)!!) }
 
     @Test
-    fun onAPhoneTheLoopWaitsAndNothingOpens() {
+    fun onEveryScreenTheLoopWaitsAndNothingOpens() {
         val state = kept()
         assertTrue(!state.liveNoteOpen())
         assertEquals(loop, state.lassoLoop())
@@ -28,11 +28,11 @@ class InkLassoTest {
     }
 
     @Test
-    fun elsewhereItOpensTheNoteAsBefore() {
-        assertEquals("lassoRect:100:100:300:200", page().lassoAction(loop, phone = false))
-        assertEquals("lassoRect:100:100:300:200", page().update("r.pen.on" to false).lassoAction(loop, phone = true))
-        assertEquals("lassoRect:100:100:300:200", page().update("r.split" to "text").lassoAction(loop, phone = true))
-        assertNull(page().lassoAction(emptyList(), phone = true))
+    fun withoutThePenBarTheNoteOpensAsBefore() {
+        assertEquals("lassoRect:100:100:300:200", page().update("r.pen.on" to false).lassoAction(loop))
+        assertEquals("lassoRect:100:100:300:200", page().update("r.pen.expanded" to false).lassoAction(loop))
+        assertEquals("lassoRect:100:100:300:200", page().update("r.split" to "text").lassoAction(loop))
+        assertNull(page().lassoAction(emptyList()))
     }
 
     @Test
@@ -83,7 +83,7 @@ class InkLassoTest {
         val state = blank.update("r.pen.on" to true, "r.pen.tool" to "lasso", "r.book" to 1, "r.epub" to true)
         val sheet = state.inkSheet()
         val with = state.update(CARRIED_INK_PATH to listOf(inside), CARRIED_INK_SHEET_SHOWN to sheet, inkPath(1, sheet) to listOf(outside))
-        val caught = with.reduce(with.lassoAction(loop, phone = true)!!).lassoCaught()
+        val caught = with.reduce(with.lassoAction(loop)!!).lassoCaught()
         assertEquals(listOf("eraseInkCarried:page:a1"), lassoEraseActions(caught))
         assertEquals("inkCopy:page:#a1", lassoCopyAction(caught))
     }
