@@ -779,6 +779,8 @@ fun SharedReaderToolCard(
                 } else if (tool == "annotation") {
                     if (state.b(NOTE_READ)) {
                         T(tr("Düzenle"), "noteEdit", primary = true)
+                        // The mark's own menu is a tap away, with its colour and its ways to copy.
+                        T(tr("İşaret"), "annotationMenu")
                     } else {
                         T(stringResource(Res.string.tools_save_note), "annotationEdit:$note", primary = true)
                     }
@@ -1627,6 +1629,7 @@ private fun PhoneNotePage(
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(tr("Düzenle"), "noteEdit", primary = true)
                 T(stringResource(Res.string.scrap_add_to_notebook), MARK_TO_NOTEBOOK)
+                T(tr("İşaret"), "annotationMenu")
                 T(stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
             }
         } else {

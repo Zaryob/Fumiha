@@ -550,6 +550,8 @@ internal class Reducer(private var state: UiState) {
             }
             // A saved mark's note is read first; its Edit opens the field and the pad.
             "noteEdit" -> save(NOTE_READ, false)
+            // The reading gives way to the mark's own menu, where its words, colour and copy are.
+            "annotationMenu" -> if (text("r.tool.mode") in listOf("annotation", "annotationNote")) save("r.tool.mode", "annotation")
             "noteText" -> save(NOTE_DRAFT, payload.take(NOTE_LENGTH))
             // The handwriting pads: "live" for the live note, "note" for a highlight's note card.
             "liveInk", "noteInk" -> {

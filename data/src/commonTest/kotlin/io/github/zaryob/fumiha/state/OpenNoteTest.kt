@@ -34,6 +34,8 @@ class OpenNoteTest {
         assertFalse(read.reduce("noteEdit").b(NOTE_READ))
         val menu = read.update("r.tool.mode" to "annotation")
         assertFalse(menu.reduce("noteTool").b(NOTE_READ))
+        // The reading gives way to the mark's own menu, which keeps its colour and its ways to copy.
+        assertEquals("annotation", read.reduce("annotationMenu").s("r.tool.mode"))
     }
 
     @Test fun backKeepsTheTextOfANewNote() {
