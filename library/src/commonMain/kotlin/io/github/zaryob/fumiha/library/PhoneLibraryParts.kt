@@ -434,10 +434,10 @@ internal fun phoneHomeWays(chosen: String): List<PhoneHomeWay> {
 
 /** The bar along a phone's foot. */
 @Composable
-internal fun PhoneHomeBar(chosen: String) {
+internal fun PhoneHomeBar(chosen: String, modifier: Modifier = Modifier) {
     val ways = phoneHomeWays(chosen)
     val mark = rememberSlidingMark(ways.firstOrNull { it.chosen }?.icon)
-    MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).height(64.dp).slidingMarkRow(mark).testTag("phone-home-bar")) {
+    MirroredRow(modifier.fillMaxWidth().risenEdge().background(Paper).height(64.dp).slidingMarkRow(mark).testTag("phone-home-bar")) {
         ways.forEach { PhoneHomeTab(mark, it.icon, it.label, it.chosen, it.onTouch) }
     }
 }

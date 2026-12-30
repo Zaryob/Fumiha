@@ -21,14 +21,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -233,8 +232,9 @@ private fun FumihaRailShell(
         // On a phone each of these pages has a head of its own, and the ways between them are along the foot.
         val phone = phoneLibrary()
         if (!phone && (screen == "library" || (screen == "notes" && !notebookOpen))) HomeTopBar(state, screen)
-        // While something is typed the keyboard has the foot of the screen.
-        val tab = if (!phone || WindowInsets.ime.getBottom(LocalDensity.current) > 0) null
+        // The ways along the foot stay while something is typed: they rise with the keyboard, so that
+        // a search is left, or gone on with in another place, without putting the keyboard away first.
+        val tab = if (!phone) null
         else if (screen == "notes") "notes".takeUnless { notebookOpen } else state.phoneTab(opened = phoneLibraryOpened())
         // A phone on its side has the same ways down one edge, where the height is left to the page.
         val beside = tab != null && phoneLibraryOnSide()
@@ -246,7 +246,7 @@ private fun FumihaRailShell(
                 state, Modifier.align(Alignment.BottomCenter).then(if (beside) Modifier.besideHomeBar() else Modifier).padding(bottom = 8.dp))
             if (tab != null && beside) PhoneSideHomeBar(tab, Modifier.align(homeBarEdge()))
         }
-        if (tab != null && !beside) PhoneHomeBar(tab)
+        if (tab != null && !beside) PhoneHomeBar(tab, Modifier.imePadding())
     }
 }
 
