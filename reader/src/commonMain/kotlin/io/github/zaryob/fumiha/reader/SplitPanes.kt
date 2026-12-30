@@ -180,7 +180,9 @@ internal fun SplitPanes(
             val printed = remember(print, along, stacked, density) { print?.let { lazy(LazyThreadSafetyMode.NONE) { it.picture(along, stacked, density) } } }
             Box(Modifier.fillMaxSize().comes().drawBehind {
                 // While it is dragged the line goes with the finger, and the pages' own edge stays in view.
-                for (at in setOf(rests, moves)) {
+                // A band of cloth is drawn once, where the finger is: with the pages taking the drag's size,
+                // the band left at the edge it set out from fell across the words of the page under it.
+                for (at in if (bound) setOf(moves) else setOf(rests, moves)) {
                     if (ownBand && at == rests) continue
                     if (bound) { if (stacked) stackedBinding(at) else uprightBinding(at) }
                     else if (printed != null) tabletStrip(at, stacked, printed.value)
