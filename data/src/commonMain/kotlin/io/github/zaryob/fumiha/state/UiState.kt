@@ -445,8 +445,15 @@ data class UiState internal constructor(
     fun penPalmLock(): Boolean = b("r.pen.palm")
     fun penScribbleErase(): Boolean = b("r.pen.scribbleErase")
     fun penCircleHighlight(): Boolean = value("r.pen.circleHighlight") != false
-    fun isNightMode(): Boolean = b("r.night") || s("r.bg") == "night"
-    fun readingBackground(): String = if (b("r.night")) "night" else s("r.bg", "doc").takeIf { it in readingBackgrounds } ?: "doc"
+    fun isNightMode(): Boolean = readingBackground() == "night"
+    /**
+     * The ground the book is read on. "device" is the app's own default: the sheet follows the
+     * screen, dark on a phone in its dark appearance and light on one that is not.
+     */
+    fun readingBackground(): String = if (b("r.night")) "night" else when (val chosen = s("r.bg", READING_BACKGROUND_DEVICE)) {
+        READING_BACKGROUND_DEVICE -> if (SystemAppearance.dark) "night" else "doc"
+        else -> chosen.takeIf { it in readingBackgrounds } ?: "doc"
+    }
     fun customTheme(slot: Int): CustomReadingTheme {
         val clean = slot.coerceIn(0, CUSTOM_THEME_COUNT - 1)
         val prefix = "r.customThemes.$clean"
@@ -579,7 +586,16 @@ val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc",
     "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "progress", "look", "display",
     "refreshpanel", "notebook", "night")
 
-val readingBackgrounds = setOf("doc", "light", "sepia", "night")
+val readingBackgrounds = setOf("device", "doc", "light", "sepia", "night")
+/** The choice that lets the screen decide: dark where it is dark, light where it is not. */
+const val READING_BACKGROUND_DEVICE = "device"
+/**
+ * Whether the screen is in its dark appearance now. The screens say so where they can read it,
+ * and the reading ground asks here, since what a book is drawn on is read far from a composition.
+ */
+object SystemAppearance {
+    var dark: Boolean = false
+}
 const val CUSTOM_THEME_COUNT = 2
 data class CustomReadingTheme(val slot: Int, val name: String, val saved: Boolean, val values: Map<String, Any?>)
 val customThemeSnapshotKeys = listOf(

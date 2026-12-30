@@ -228,6 +228,7 @@
     <string name="reader_front_light_minimum">Minimum</string>
     <string name="reader_night_mode">Night mode</string>
     <string name="reader_bg_color">Background</string>
+    <string name="reader_bg_device">Device</string>
     <string name="reader_bg_document">Document</string>
     <string name="reader_bg_light">Light</string>
     <string name="reader_bg_sepia">Sepia</string>

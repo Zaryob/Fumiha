@@ -490,11 +490,14 @@ private fun PhoneGroundTiles(
     /** A book of fixed pages has a document's ground and a light one, not a book's and a paper's. */
     fixed: Boolean = false,
 ) {
-    val active = state.readingBackground()
+    // The chosen ground, not the one a dark screen makes of it: the device's tile is lit when it is chosen.
+    val active = state.s("r.bg", io.github.zaryob.fumiha.state.READING_BACKGROUND_DEVICE)
     val line = Accent
     val mark = rememberSlidingMark(active)
     MirroredRow(Modifier.fillMaxWidth().slidingMarkRow(mark, over = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
+            // The screen's own: dark where it is dark, and the light paper where it is not.
+            Triple(io.github.zaryob.fumiha.state.READING_BACKGROUND_DEVICE, Res.string.reader_bg_device, Color(0xFFEDEDED) to Color(0xFF1C1C1E)),
             // The book's own ground is shown as the book has it, whatever the menu around it wears.
             Triple("doc", if (fixed) Res.string.reader_bg_document else Res.string.reader_bg_book, Color.White to Color(0xFF15171C)),
             Triple("light", if (fixed) Res.string.reader_bg_light else Res.string.reader_bg_paper, Color.White to Color(0xFF15171C)),

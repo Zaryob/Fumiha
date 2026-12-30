@@ -1236,6 +1236,10 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     }
 
     fun dispatch(action: String) {
+        // The paper is the app's, not one page's: a ground chosen on one of two books is the other's too.
+        if (action.startsWith("set:r.bg:") || action.startsWith("set:r.night:") || action == "zact:night") {
+            beside?.dispatch(action)
+        }
         // Sent by links and widgets: the library comes at once.
         val quiet = action == "libDirect"
         if (quiet) io.github.zaryob.fumiha.library.BookOpening.leaveQuietly()
@@ -2126,6 +2130,16 @@ private fun FumihaIosAppRoot(
     val state = controller.frontState()
     // A notebook opened over the pages is the touched book's own; beside the book it is the first reader's.
     val notebookReader = if (front !== controller && front.state.b("r.scrap.full")) front else controller
+    // Whether the screen is in its dark appearance, and the ground the whole app is read on: what the
+    // reader chose for the page is the paper of the library and the notebooks too.
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val ground = state.readingBackground()
+    val groundTablet = io.github.zaryob.fumiha.core.ui.tabletLayout()
+    androidx.compose.runtime.DisposableEffect(systemDark, ground, groundTablet) {
+        io.github.zaryob.fumiha.state.SystemAppearance.dark = systemDark
+        io.github.zaryob.fumiha.core.ui.useGround(ground, groundTablet)
+        onDispose { }
+    }
     // The tour draws over the app on its own state; all it leaves behind is its sample book.
     var tourOpen by remember { mutableStateOf(false) }
     var tourLeaving by remember { mutableStateOf(false) }

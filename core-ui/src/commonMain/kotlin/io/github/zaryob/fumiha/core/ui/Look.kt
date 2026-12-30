@@ -81,6 +81,19 @@ val ClothLook = Look(
 var currentLook: Look by mutableStateOf(EInkMonoLook)
     private set
 
+/** What a phone shows around a book read on its sepia sheet: that paper, and an ink a shade browner. */
+val SepiaLook = Look(
+    ink = Color(0xFF3B3024),
+    paper = Color(0xFFF6EFE2),
+    lift = Color(0xFFFBF6EC),
+    tint = Color(0xFFEDE3D2),
+    deep = Color(0xFFDCCDB4),
+    secondary = Color(0xFF6B5F4E),
+    tertiary = Color(0xFF8B7F6C),
+    hairline = Color(0xFFDCCDB4),
+    hairlineStrong = Color(0xFFB3A489),
+    shadows = true,
+)
 /** What a phone shows around a book that is read on its night ground: the menus and sheets are as dark as the page. */
 val NightLook = Look(
     ink = Color(0xFFE6E4DE),
@@ -138,9 +151,12 @@ var screenKindNow: ScreenKind by mutableStateOf(ScreenKind.MonoEInk)
     private set
 private var nightNow = false
 private var nightOnTablet = false
+private var sepiaNow = false
 
 /** The look for a screen of [kind]; at [night] a [tablet] that is not e-ink has its own. */
-internal fun lookFor(kind: ScreenKind, night: Boolean, tablet: Boolean = false): Look = when {
+internal fun lookFor(kind: ScreenKind, night: Boolean, tablet: Boolean = false, sepia: Boolean = false): Look = when {
+    // Sepia is a colour screen's own sheet; on e-ink the greys are what there is.
+    kind == ScreenKind.Colour && sepia && !night -> SepiaLook
     kind == ScreenKind.Colour -> if (!night) ClothLook else if (tablet) TabletNightLook else NightLook
     night -> if (kind == ScreenKind.ColourEInk) EInkNightLook else EInkMonoNightLook
     kind == ScreenKind.ColourEInk -> EInkClothLook
@@ -151,7 +167,7 @@ internal fun lookFor(kind: ScreenKind, night: Boolean, tablet: Boolean = false):
 val lightLook: Look get() = lookFor(screenKindNow, night = false)
 
 private fun settle() {
-    val wanted = lookFor(screenKindNow, nightNow, nightOnTablet)
+    val wanted = lookFor(screenKindNow, nightNow, nightOnTablet, sepiaNow)
     if (currentLook != wanted) currentLook = wanted
 }
 
@@ -164,6 +180,18 @@ fun useLook(eInk: Boolean, colour: Boolean = false) {
 /** Turns the night look on or off, on a [tablet] the tablet's own. */
 fun useNight(on: Boolean, tablet: Boolean = false) {
     nightNow = on
+    sepiaNow = false
+    nightOnTablet = tablet
+    settle()
+}
+/**
+ * Takes the look of the ground the whole app is read and used on: light, sepia, or night. It is held
+ * for the app, not for one page: what a reader chooses is the paper the library and the notebooks
+ * stand on too, and a split's two pages are the same paper.
+ */
+fun useGround(ground: String, tablet: Boolean = false) {
+    nightNow = ground == "night"
+    sepiaNow = ground == "sepia"
     nightOnTablet = tablet
     settle()
 }

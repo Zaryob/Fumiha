@@ -514,6 +514,19 @@ class ReadingActivity : FragmentActivity() {
         }
         setContent {
             val state = model.state
+            // Whether the phone is in its dark appearance, and the ground the whole app is read on:
+            // a reader's choice of paper holds for the library and the notebooks as it does for the page.
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val ground = state.readingBackground()
+            androidx.compose.runtime.DisposableEffect(systemDark) {
+                io.github.zaryob.fumiha.state.SystemAppearance.dark = systemDark
+                onDispose { }
+            }
+            val groundTablet = io.github.zaryob.fumiha.core.ui.tabletLayout()
+            androidx.compose.runtime.DisposableEffect(ground, groundTablet) {
+                io.github.zaryob.fumiha.core.ui.useGround(ground, groundTablet)
+                onDispose { }
+            }
             // The tour is a world of its own drawn over this one; the app's state is never replaced
             // and never written by it. Nothing remembers that it was seen.
             var tourOpen by remember { mutableStateOf(false) }

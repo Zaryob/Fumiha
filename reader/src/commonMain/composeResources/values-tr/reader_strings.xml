@@ -228,6 +228,7 @@
     <string name="reader_front_light_minimum">En düşük</string>
     <string name="reader_night_mode">Gece modu</string>
     <string name="reader_bg_color">Arka plan</string>
+    <string name="reader_bg_device">Cihaz</string>
     <string name="reader_bg_document">Belge</string>
     <string name="reader_bg_light">Açık</string>
     <string name="reader_bg_sepia">Sepya</string>

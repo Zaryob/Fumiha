@@ -1438,6 +1438,10 @@ internal class ReadingModel(
     }
 
     fun dispatch(action: String) {
+        // The paper is the app's, not one page's: a ground chosen on one of two books is the other's too.
+        if (action.startsWith("set:r.bg:") || action.startsWith("set:r.night:") || action == "zact:night") {
+            beside?.dispatch(action)
+        }
         try {
             state.whileFinished(action)?.let(::dispatchAction)
         } finally {
@@ -8374,7 +8378,7 @@ internal class ReadingModel(
             "r.status" to preferences.getBoolean("r.status", true),
             "r.statusClock" to preferences.getBoolean("r.statusClock", false),
             "r.night" to (preferences.getBoolean("r.night", false) || preferences.getString("r.bg", "doc") == "night"),
-            "r.bg" to if (preferences.getBoolean("r.night", false)) "night" else (preferences.getString("r.bg", "doc") ?: "doc"),
+            "r.bg" to if (preferences.getBoolean("r.night", false)) "night" else (preferences.getString("r.bg", "device") ?: "device"),
             "r.bgBeforeNight" to (preferences.getString("r.bgBeforeNight", "doc") ?: "doc"),
             // The highlight colour last picked stays the one the next highlight is made in.
             "r.hlc" to preferences.getInt("r.hlc", 0),

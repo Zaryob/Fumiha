@@ -227,6 +227,7 @@
     <string name="reader_front_light_minimum">最小</string>
     <string name="reader_night_mode">ナイトモード</string>
     <string name="reader_bg_color">背景色</string>
+    <string name="reader_bg_device">デバイス</string>
     <string name="reader_bg_document">元の色</string>
     <string name="reader_bg_light">ライト</string>
     <string name="reader_bg_sepia">セピア</string>

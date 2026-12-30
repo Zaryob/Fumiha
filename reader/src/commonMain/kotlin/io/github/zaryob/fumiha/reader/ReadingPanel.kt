@@ -2016,10 +2016,11 @@ internal fun ThemePresetSection(state: UiState, presets: List<Pair<String, Strin
 
 @Composable
 private fun BackgroundColorRow(state: UiState) {
-    val activeBg = state.readingBackground()
+    val activeBg = state.s("r.bg", io.github.zaryob.fumiha.state.READING_BACKGROUND_DEVICE)
     LabeledChoices(stringResource(Res.string.reader_bg_color)) { modifier ->
         Segment(
             listOf(
+                Choice(stringResource(Res.string.reader_bg_device), "set:r.bg:device", activeBg == "device"),
                 Choice(stringResource(Res.string.reader_bg_document), "set:r.bg:doc", activeBg == "doc"),
                 Choice(stringResource(Res.string.reader_bg_light), "set:r.bg:light", activeBg == "light"),
                 Choice(stringResource(Res.string.reader_bg_sepia), "set:r.bg:sepia", activeBg == "sepia"),

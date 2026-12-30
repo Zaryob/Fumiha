@@ -339,9 +339,12 @@ internal fun ReaderBookPane(
     // A book read on its night ground has its menus and sheets as dark as its page.
     val nightAround = state.isNightMode()
     val nightTablet = tabletLayout()
-    androidx.compose.runtime.DisposableEffect(nightAround, nightTablet) {
-        io.github.zaryob.fumiha.core.ui.useNight(nightAround, nightTablet)
-        onDispose { io.github.zaryob.fumiha.core.ui.useNight(false) }
+    // The ground holds for the whole app, not for this page: the library and the notebooks stand on
+    // the same paper, and a split's two pages are the same paper. Nothing is put back on leaving.
+    val ground = state.readingBackground()
+    androidx.compose.runtime.DisposableEffect(ground, nightTablet) {
+        io.github.zaryob.fumiha.core.ui.useGround(ground, nightTablet)
+        onDispose { }
     }
     val fingerWrites = fingerWritesWithPen(
         penOut = bookPen || sharedPen, nativeStylus = LocalNativeStylusInput.current,
