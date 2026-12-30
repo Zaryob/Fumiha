@@ -7517,8 +7517,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let location = row.locator?.citation(text: quote) ?? ""
             // What stands in the card goes in, as it stands there; the mark itself keeps its note.
             let note = (state.value(path: "r.tool.draft") as? String) ?? row.note
-            let ink = state.value(path: "r.tool.ink") ?? row.ink
-            // The notebook takes the hand's lines as the payload the marks keep them in.
+            let draftInk = (state.value(path: "r.tool.ink") as? [[String: Any]]) ?? row.ink
+            // The notebook takes the hand's lines in one box, as the marks draw them.
+            let ink = NoteInkKt.wholeNoteInk(strokes: NoteInkKt.openedNoteInk(saved: draftInk))
             let inkPayload = (try? JSONSerialization.data(withJSONObject: ink))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? ""
             controller.markToNotebook(
