@@ -9522,13 +9522,17 @@ final class FumihaWindowHostController: UIViewController {
         // The region's frame is in the view's points, which are the dp Compose measures in.
         let frame = region.frame
         let vertical = frame.height >= frame.width
+        // Only a hinge divides the window and makes the phone one that is half-opened. A camera housing
+        // or the island is a strip reserved beside the page: taken for a hinge it laid the reader out as
+        // a folding phone on a phone that does not fold, its page and its keys in bands of a tabletop.
+        let divides = region.kind == .division
         controller.reportReservedRegion(
             orientation: vertical ? "vertical" : "horizontal",
             startDp: Float(vertical ? frame.minX : frame.minY),
             endDp: Float(vertical ? frame.maxX : frame.maxY),
-            separatesWindow: region.kind == .division,
+            separatesWindow: divides,
             occludes: region.kind == .occlusion,
-            halfOpened: true
+            halfOpened: divides
         )
     }
 
