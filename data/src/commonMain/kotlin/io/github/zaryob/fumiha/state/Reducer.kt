@@ -544,8 +544,12 @@ internal class Reducer(private var state: UiState) {
                     save(NOTE_INK_BEFORE, list("r.tool.ink"))
                     save(QUOTE_TOO, false)
                     save(QUOTE_INTO_ASKED, false)
+                    // The note that is opened to be written shows its field and pad, not the reading of it.
+                    save(NOTE_READ, false)
                 }
             }
+            // A saved mark's note is read first; its Edit opens the field and the pad.
+            "noteEdit" -> save(NOTE_READ, false)
             "noteText" -> save(NOTE_DRAFT, payload.take(NOTE_LENGTH))
             // The handwriting pads: "live" for the live note, "note" for a highlight's note card.
             "liveInk", "noteInk" -> {

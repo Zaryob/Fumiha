@@ -88,6 +88,20 @@ class QuotePlacementTest {
         assertTrue(store.controller.canUndo)
     }
 
+    @Test fun aNoteGoesInWholeAndIsStored() {
+        val store = Store("open" to listOf(ScrapPage()), "closed" to listOf(ScrapPage()))
+        store.controller.open("open")
+        val entry = StudyNoteEntry(
+            id = "entry-1", notebookId = "closed", kind = "quote", body = "düşünce",
+            quote = "sözler", bookId = "b", bookTitle = "Kitap", page = 3, location = "yer", createdAt = 0L,
+        )
+        assertEquals(QuotePlace(0, madePage = false), now { store.controller.storeEntry("closed", entry) })
+        val page = decodeScrapPages(store.rows["closed"].orEmpty().toList()).single()
+        assertEquals(listOf("q-entry-1", "t-entry-1"), page.items.map { it.id })
+        assertEquals(1, store.quotes("closed"))
+        assertEquals(0, store.quotes("open"))
+    }
+
     @Test fun aNotebookThatCannotBeStoredSaysSo() {
         val store = Store("open" to listOf(ScrapPage()), "closed" to listOf(ScrapPage()))
         store.controller.open("open")

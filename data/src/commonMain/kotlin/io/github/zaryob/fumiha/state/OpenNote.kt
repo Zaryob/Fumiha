@@ -7,6 +7,12 @@ const val NEW_NOTE = "new"
 /** The longest note a mark takes. */
 const val NOTE_LENGTH = 4_000
 
+/**
+ * The note of a saved mark is read before it is written: the card first shows what was kept, and
+ * its Edit opens the pad and the field. Set when a mark that has a note is touched.
+ */
+const val NOTE_READ = "r.tool.noteRead"
+
 /** The note to words of the book as it is typed, before it is kept. */
 internal const val NOTE_DRAFT = "r.tool.draft"
 

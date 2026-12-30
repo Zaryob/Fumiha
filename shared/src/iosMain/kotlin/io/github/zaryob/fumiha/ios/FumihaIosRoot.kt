@@ -911,6 +911,40 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         }
     }
 
+    /**
+     * Puts a saved mark into [notebookId] whole: its words, the note written to it and the hand's
+     * own lines. The page says so once it is stored, and the mark keeps its note where it was.
+     */
+    fun markToNotebook(
+        notebookId: String, entryId: String, quote: String, note: String, bookId: String, bookTitle: String,
+        page: Int, location: String, inkPayload: String,
+    ) {
+        if (notebookId.isEmpty() || quote.isEmpty()) return
+        val ink = inkPayload.takeIf { it.isNotEmpty() && it != "[]" }
+        val entry = StudyNoteEntry(
+            id = entryId,
+            notebookId = notebookId,
+            kind = if (ink == null) "quote" else "sketch",
+            body = note.trim(),
+            quote = quote.trim(),
+            bookId = bookId,
+            bookTitle = bookTitle,
+            page = page.coerceAtLeast(1),
+            location = location.takeIf { it.isNotEmpty() },
+            inkPayload = ink,
+            createdAt = 0L,
+        )
+        val book = state.i("r.book")
+        writeQuote { pages ->
+            val place = pages.storeEntry(notebookId, entry)
+            if (state.i("r.book") == book) {
+                sayQuoteAdded(notebookId, "q-$entryId", place, withNote = true)
+                notebookHost.refreshNotebookPreviews()
+            }
+        }
+        platform.handleAction("dismissTool", state)
+    }
+
     /** Takes the quote just added to the end of [notebookId]. */
     fun moveAddedQuote(notebookId: String) {
         val book = state.i("r.book")

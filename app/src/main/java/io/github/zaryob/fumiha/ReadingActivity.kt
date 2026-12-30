@@ -2660,6 +2660,15 @@ class ReadingActivity : FragmentActivity() {
                         }
                     } else line.copy(alpha = if (night) .28f else .18f)
                     drawMark(mark.target, mark.style, markColor, 0f..(made?.takeIf { it.id == mark.id }?.share ?: 1f))
+                    // A mark that has a note keeps a small sign of it beside its words.
+                    if (mark.note.isNotBlank() || mark.ink.isNotEmpty()) {
+                        mark.target.boxes.firstOrNull()?.let { box ->
+                            val dot = 2.5.dp.toPx()
+                            val x = ((box.right + 6f) * frame.scale + frame.offsetX).coerceIn(dot, size.width - dot)
+                            val y = ((box.top + 2f) * frame.scale + frame.offsetY).coerceIn(dot, size.height - dot)
+                            drawCircle(line, dot, Offset(x, y))
+                        }
+                    }
                 }
                 lit?.let { drawMark(it.target, "highlight", Color.Gray.copy(alpha = .5f * litNow)) }
                 // The sentence being read aloud is washed where colours show, and underlined on black-and-white e-ink;
@@ -3082,9 +3091,9 @@ class ReadingActivity : FragmentActivity() {
                     val shift = model.epubPageShift
                     if (at != null && bounds != null && width > 0f && host.height > 0 && now.readerTouchEnabled() &&
                         io.github.zaryob.fumiha.state.markTapIsPages((at.x + shift) / width, (bounds.left + shift) / width, (bounds.right + shift) / width,
-                            toolsOpen = now.s("r.tool.mode") == "annotation" && now.s("r.tool.id") == id)
+                            toolsOpen = now.s("r.tool.mode") in listOf("annotation", "annotationNote") && now.s("r.tool.id") == id)
                     ) {
-                        if (now.s("r.tool.mode") == "annotation") model.dispatch("dismissTool")
+                        if (now.s("r.tool.mode") in listOf("annotation", "annotationNote")) model.dispatch("dismissTool")
                         if (host.taps.last.let { it != null && it == epubSelectionEndedBy }) return@onMarkTap true
                         // The tools' own place on the page opens the menu, and the sides turn the page.
                         dispatch("zone:${touchZoneIndex((at.x + shift) / width, at.y / host.height)}")

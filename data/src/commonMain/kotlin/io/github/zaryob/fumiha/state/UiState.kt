@@ -48,6 +48,8 @@ data class ReaderResult(
     val createdAt: Long = 0L,
     val note: String = "",
     val quote: String = "",
+    /** The hand's own lines of the note, as a short picture in the list of notes. */
+    val ink: List<Any?> = emptyList(),
 )
 enum class CatalogNoteKind { HIGHLIGHT, UNDERLINE, NOTEBOOK }
 data class CatalogNoteResult(val id: String, val book: Int, val page: Int?, val quote: String, val note: String, val kind: CatalogNoteKind)

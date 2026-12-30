@@ -738,6 +738,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         var before = ""
         var after = ""
         var share = 0.0
+        /// The mark's words carry a note, which a small dot beside them says.
+        var note = false
 
         init(spokenText: String, offset: Int) {
             id = ""
@@ -765,6 +767,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             }
             style = ["underline", "strike", "wavy"].contains(row.style)
                 ? row.style : (row.style == "box" ? "box-" : "") + String((0...3).contains(row.colorIndex) ? row.colorIndex : 0)
+            note = !row.note.isEmpty || !row.ink.isEmpty
         }
     }
 
@@ -1129,7 +1132,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         let active = speechOnly ? [speech].compactMap { $0 } : marks
         let rows: [[String: Any]] = active.map {
             ["id": $0.id, "quote": $0.quote, "offset": $0.offset, "style": $0.style,
-             "before": $0.before, "after": $0.after, "share": $0.share]
+             "before": $0.before, "after": $0.after, "share": $0.share, "note": $0.note]
         }
         webView.callAsyncJavaScript("""
             if (!CSS.highlights || !document.body) return;
@@ -1143,8 +1146,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             }
             if (!speechOnly) window.__fumihaMarkRanges = [];
             // Frames are no highlight of the browser's: they are laid over the words, in the highlights' full colours.
-            const framed = [], frames = window.__fumihaFrames;
-            if (!rows.length) { if (line) sweep.quiet(); else if (!speechOnly && frames) frames.set(framed); return; }
+            const framed = [], noted = [], frames = window.__fumihaFrames;
+            if (!rows.length) { if (line) sweep.quiet(); else if (!speechOnly && frames) frames.set(framed, noted); return; }
             let lined = false;
             const nodes = [];
             const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -1155,7 +1158,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 text += node.data;
             }
             const norm = s => s.replace(/\\s+/g, ' ').trim();
-            for (const {id, quote, offset, style, before, after, share} of rows) {
+            for (const {id, quote, offset, style, before, after, share, note} of rows) {
                 if (!quote) continue;
                 let start = offset;
                 let matchLen = quote.length;
@@ -1193,6 +1196,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 const range = document.createRange();
                 range.setStart(a.node, start - a.start);
                 range.setEnd(b.node, end - b.start);
+                if (note && !speechOnly) noted.push(range);
                 if (style.startsWith('box-')) {
                     framed.push({id: id, range: range, color: ['#D4A017', '#2E5E8E', '#3D7051', '#B5527A'][+style.slice(4)]});
                     if (id) window.__fumihaMarkRanges.push({id: id, range: range});
@@ -1217,7 +1221,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             if (line && !lined) sweep.quiet();
             if (!speechOnly && frames) {
                 if (sweep && made && framed.some(frame => frame.id === made)) sweep.boxes(made, sweepMs);
-                frames.set(framed);
+                frames.set(framed, noted);
             }
             """, arguments: ["rows": rows, "speechOnly": speechOnly, "made": made ?? "", "flows": flows,
                              "sweepMs": Int(EpubSweepScriptKt.MARK_SWEEP_MS)], in: nil, in: .page, completionHandler: nil)

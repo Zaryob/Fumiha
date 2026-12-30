@@ -140,6 +140,28 @@ internal class EpubLitStyle(val blinks: Boolean) : org.readium.r2.navigator.Deco
     }
 }
 
+/**
+ * A small dot at the top corner of a saved mark whose words carry a note, so the note is found on
+ * the page. It is one element round all the words, not one for each line.
+ */
+internal class EpubNoteStyle : org.readium.r2.navigator.Decoration.Style {
+    override fun describeContents() = 0
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = Unit
+    override fun equals(other: Any?) = other is EpubNoteStyle
+    override fun hashCode() = 3
+
+    companion object {
+        @JvmField val CREATOR = object : android.os.Parcelable.Creator<EpubNoteStyle> {
+            override fun createFromParcel(source: android.os.Parcel) = EpubNoteStyle()
+            override fun newArray(size: Int) = arrayOfNulls<EpubNoteStyle>(size)
+        }
+        const val ELEMENT = "<div class=\"fumiha-note\"></div>"
+        const val STYLESHEET = ".fumiha-note{box-sizing:border-box;pointer-events:none;}" +
+            ".fumiha-note::after{content:\"\";position:absolute;right:-8px;top:-4px;width:6px;height:6px;border-radius:50%;background:#000;}" +
+            "$EPUB_NIGHT .fumiha-note::after{background:#fff;}"
+    }
+}
+
 /** An EPUB page in night colours, as the EPUB engine marks it on the page itself. */
 private const val EPUB_NIGHT = ":root[style*='readium-night-on']"
 
@@ -177,6 +199,8 @@ internal fun EpubNavigatorFragment.Configuration.drawOwnMarks() {
         boxes, wrap, { it.named(EpubHighlightStyle.element(it)) }, EpubHighlightStyle.STYLESHEET))
     decorationTemplates.set(EpubLitStyle::class, HtmlDecorationTemplate(
         boxes, wrap, EpubLitStyle::element, EpubLitStyle.STYLESHEET))
+    decorationTemplates.set(EpubNoteStyle::class, HtmlDecorationTemplate(
+        HtmlDecorationTemplate.Layout.BOUNDS, wrap, { it.named(EpubNoteStyle.ELEMENT) }, EpubNoteStyle.STYLESHEET))
     // The engine draws an underline itself; it only gets the mark's name.
     val underline = org.readium.r2.navigator.Decoration.Style.Underline::class
     decorationTemplates[underline]?.let { own ->

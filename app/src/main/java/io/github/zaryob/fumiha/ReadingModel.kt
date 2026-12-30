@@ -199,6 +199,11 @@ import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.NEW_NOTE
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.NOTE_KEPT_ALONE
+import io.github.zaryob.fumiha.state.NOTE_READ
+import io.github.zaryob.fumiha.state.MARK_TO_NOTEBOOK
+import io.github.zaryob.fumiha.state.noteDraft
+import io.github.zaryob.fumiha.state.QUOTE_INTO_ASKED
+import io.github.zaryob.fumiha.state.wholeNoteInk
 import io.github.zaryob.fumiha.state.ChosenQuote
 import io.github.zaryob.fumiha.state.DELETE_NOTES_AND_QUOTES
 import io.github.zaryob.fumiha.state.quoteNoteId
@@ -2209,6 +2214,7 @@ internal class ReadingModel(
             "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
             "scrapAdd" -> if (action == ADD_QUOTE_HERE) addQuoteHere() else addSelectionToNotebook(payload)
             QUOTE_OF_NOTE -> quoteOfNote(payload)
+            MARK_TO_NOTEBOOK -> markToNotebook()
             TELL_QUOTE_NOTEBOOK -> tellQuoteNotebook(payload)
             MOVE_QUOTE -> moveAddedQuote(payload)
             CHOOSE_QUOTE_NOTEBOOK -> {
@@ -5907,6 +5913,11 @@ internal class ReadingModel(
             "r.tool.color" to (if (io.github.zaryob.fumiha.data.markHasColour(mark.style)) mark.colorIndex else -1),
             "r.tool.style" to mark.style,
             "r.tool.undo" to emptyList<Any>())
+        // A mark that has a note shows it first, as it was written; its Edit opens the field and pad.
+        if (mark.note.isNotBlank() || mark.ink.isNotEmpty()) {
+            state = state.update("r.tool.mode" to "annotationNote", "r.tool.draft" to mark.note,
+                "r.tool.inkBefore" to mark.ink, NOTE_READ to true, QUOTE_TOO to false, QUOTE_INTO_ASKED to false)
+        }
     }
 
     private fun editMark(note: String) {
@@ -5923,13 +5934,11 @@ internal class ReadingModel(
         annotations = items
         val chapters = state.document.chapters
         state = state.update("r.annotations" to items.map {
-            // A note written by hand only still shows that it has one.
-            val note = it.note.ifBlank { if (it.ink.isNotEmpty()) "✎" else "" }
             // A text-flow book is laid out again when the type changes; the page follows the words.
             val page = currentNotePage(it.target)
             ReaderResult(
                 id = it.id,
-                text = listOf(note, it.target.text).filter(String::isNotBlank).joinToString(" · "),
+                text = it.target.text,
                 page = page,
                 style = it.style,
                 colorIndex = it.colorIndex,
@@ -5937,6 +5946,8 @@ internal class ReadingModel(
                 createdAt = it.createdAt,
                 note = it.note,
                 quote = it.target.text,
+                // The hand's own lines stand in the list as a small picture, not as a sign of a note.
+                ink = it.ink,
             )
         })
     }
@@ -9647,6 +9658,43 @@ internal class ReadingModel(
                     if (readingBook?.id == book.id) state = state.update(NOTE_KEPT to kept.id, NOTE_KEPT_ALONE to true)
                 }
             }
+        }
+    }
+
+    /**
+     * Puts the saved mark being looked at into the notebook whole: its words, the note written to
+     * it and the hand's own lines. The mark keeps its note on the page, and no empty working note
+     * opens for it.
+     */
+    private fun markToNotebook() {
+        val book = readingBook ?: return
+        val mark = annotations.firstOrNull { it.id == state.s("r.tool.id") } ?: return
+        // What stands in the card goes in, as it stands there; the mark itself keeps its note.
+        val note = state.noteDraft().trim()
+        val ink = noteCardInk(state.list("r.tool.ink"))
+        if (note.isBlank() && ink.isEmpty()) return
+        val entry = StudyNoteEntry(
+            id = "entry-${System.currentTimeMillis()}",
+            notebookId = "",
+            kind = if (ink.isNotEmpty()) "sketch" else "quote",
+            body = note,
+            quote = mark.target.text.trim(),
+            bookId = book.id,
+            bookTitle = book.title.ifBlank { book.filename },
+            page = mark.target.page.coerceAtLeast(1),
+            location = mark.target.encodeCitation(),
+            inkPayload = ink.takeIf { it.isNotEmpty() }?.let { JSONArray(wholeNoteInk(it)).toString() },
+            createdAt = System.currentTimeMillis(),
+        )
+        val pages = (leader ?: this).scrapbook
+        dismissTool()
+        write {
+            val notebooks = repository.studyNotebooks().map { it.id }
+            val chosen = preferences.getString(NOTEBOOK_OF_QUOTES + book.id, null)
+            val notebook = notebookForQuotes(chosen, notebooks) ?: bookNotebook(book).id
+            val stored = entry.copy(notebookId = notebook)
+            val place = pages.storeEntry(notebook, stored)
+            sayQuoteAdded(book, notebook, "q-${stored.id}", place, withNote = true)
         }
     }
 

@@ -1755,13 +1755,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
             self.takeFront()
             let now = self.controller.currentState()
-            let itsTools = now.s(path: "r.tool.mode", default: "") == "annotation" && now.s(path: "r.tool.id", default: "") == tap.id
+            let itsTools = (now.s(path: "r.tool.mode", default: "") == "annotation"
+                || now.s(path: "r.tool.mode", default: "") == "annotationNote") && now.s(path: "r.tool.id", default: "") == tap.id
             if now.readerTouchEnabled(), TouchZonesKt.markTapIsPages(
                 x: Float(tap.x), left: Float(tap.left), right: Float(tap.right), toolsOpen: itsTools
             ) {
                 // A page marked from end to end is still turned at its sides, and a second tap on the
                 // mark whose tools are open puts them away and is the page's too.
-                if now.s(path: "r.tool.mode", default: "") == "annotation" { self.controller.dispatch(action: "dismissTool") }
+                if now.s(path: "r.tool.mode", default: "") == "annotation" || now.s(path: "r.tool.mode", default: "") == "annotationNote" {
+                    self.controller.dispatch(action: "dismissTool")
+                }
                 let zone = TouchZonesKt.touchZoneIndex(xFraction: Float(tap.x), yFraction: Float(tap.y))
                 self.controller.dispatch(action: "zone:\(zone)")
                 return
@@ -2667,7 +2670,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
              "translatePacks", "translatePackStop", "translateOpen":
             return handleTranslationAction(command: command, payload: payload, state: state)
 
-        case "markSelection", "saveMark", "annotationInspect", "annotationEdit",
+        case "markSelection", "saveMark", "annotationInspect", "annotationEdit", "markToNotebook",
              "annotationGo", "annotationDelete", "annotationDeleteBatch",
              "removedRestore", "removedDismiss",
              "copySelection", "findSelection", "shareSelection", "scrapAdd", "scrapMove", "quoteOfNote", "quoteInto",
@@ -7102,7 +7105,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                        width: box[2] - box[0], height: box[3] - box[1]).intersection(crop)
             }
             // Joined here too, so a mark saved word by word is drawn as one. Its note shows once.
-            for (index, bounds) in PDFTextTarget.joinedByLine(pieces).enumerated() {
+            let joined = PDFTextTarget.joinedByLine(pieces)
+            for (index, bounds) in joined.enumerated() {
                 let mark = PDFAnnotation(bounds: bounds, forType: kind, withProperties: nil)
                 mark.color = kind == .highlight ? color : kind == .square ? color.withAlphaComponent(1) : .black
                 if kind == .square {
@@ -7128,6 +7132,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if index == 0, !row.note.isEmpty { mark.contents = row.note }
                 page.addAnnotation(mark)
                 pageMarks.append(mark)
+            }
+            // A mark that has a note keeps a small ring beside its first words.
+            if !row.note.isEmpty || !row.ink.isEmpty, let first = joined.first {
+                let dot = PDFAnnotation(bounds: CGRect(x: first.maxX + 2, y: first.maxY - 8, width: 6, height: 6),
+                                        forType: .circle, withProperties: nil)
+                dot.color = .black
+                page.addAnnotation(dot)
+                pageMarks.append(dot)
             }
         }
     }
@@ -7248,17 +7260,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func syncBookAnnotations(for book: Book) {
         annotations = keptAnnotations(of: book)
         let mapped = annotations.map { row in
-            let note = row.note.isEmpty && !row.ink.isEmpty ? "✎" : row.note
-            return ReaderResult(
+            ReaderResult(
                 id: row.id,
-                text: [note, row.quote].filter { !$0.isEmpty }.joined(separator: " · "),
+                text: row.quote,
                 page: row.page,
                 style: row.style,
                 colorIndex: row.colorIndex,
                 chapter: row.chapter,
                 createdAt: row.createdAt,
                 note: row.note,
-                quote: row.quote
+                quote: row.quote,
+                ink: NoteInkKt.openedNoteInk(saved: row.ink)
             )
         }
         controller.applyAnnotations(annotations: mapped)
@@ -7463,7 +7475,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "annotationInspect":
             guard let row = annotations.first(where: { $0.id == payload }) else { return true }
-            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            var updates: [String: Any] = [
                 "r.tool.mode": "annotation",
                 "r.tool.id": row.id,
                 "r.tool.text": row.quote,
@@ -7473,7 +7485,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.tool.color": ReadingRecordsKt.markHasColour(style: row.style) ? row.colorIndex : -1,
                 "r.tool.style": row.style,
                 "r.menu": false,
-            ]))
+            ]
+            // A mark that has a note shows it first, as it was written; its Edit opens the field and pad.
+            if !row.note.isEmpty || !row.ink.isEmpty {
+                updates["r.tool.mode"] = "annotationNote"
+                updates["r.tool.draft"] = row.note
+                updates["r.tool.inkBefore"] = NoteInkKt.openedNoteInk(saved: row.ink)
+                updates["r.tool.noteRead"] = true
+                updates["r.tool.quoteToo"] = false
+                updates["r.tool.quoteAsked"] = false
+            }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
             return true
 
         case "annotationEdit":
@@ -7482,6 +7504,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             row.fields["note"] = payload.trimmingCharacters(in: .whitespacesAndNewlines)
             row.fields["ink"] = NoteInkKt.noteInkFields(state: state)
             saveMark(row, book: book)
+            return true
+
+        case "markToNotebook":
+            let targetId = state.s(path: "r.tool.id", default: "")
+            guard let book, let row = annotations.first(where: { $0.id == targetId }),
+                  !row.note.isEmpty || !row.ink.isEmpty, let db = try? store.database() else { return true }
+            let quote = row.quote.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !quote.isEmpty else { return true }
+            let into = quoteNotebookId(in: db, book: book) ?? ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
+            let page = Int32(max(1, row.page))
+            let location = row.locator?.citation(text: quote) ?? ""
+            // What stands in the card goes in, as it stands there; the mark itself keeps its note.
+            let note = (state.value(path: "r.tool.draft") as? String) ?? row.note
+            let ink = state.value(path: "r.tool.ink") ?? row.ink
+            // The notebook takes the hand's lines as the payload the marks keep them in.
+            let inkPayload = (try? JSONSerialization.data(withJSONObject: ink))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            controller.markToNotebook(
+                notebookId: into, entryId: "entry-\(UUID().uuidString.lowercased())",
+                quote: quote, note: note, bookId: book.id, bookTitle: book.title,
+                page: page, location: location, inkPayload: inkPayload
+            )
             return true
 
         case "annotationGo":

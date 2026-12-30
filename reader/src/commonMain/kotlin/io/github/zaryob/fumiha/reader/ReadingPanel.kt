@@ -122,6 +122,7 @@ import io.github.zaryob.fumiha.state.inkMarkGroups
 import io.github.zaryob.fumiha.state.inkSheetPage
 import io.github.zaryob.fumiha.state.InkSnippet
 import io.github.zaryob.fumiha.state.inkSnippet
+import io.github.zaryob.fumiha.state.parseInkFieldsList
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.NoteFilter
 import io.github.zaryob.fumiha.state.noteChapter
@@ -1340,6 +1341,8 @@ internal data class Entry(
     val page: Int, val label: String, val detail: String, val icon: String? = null, val selected: Boolean = false,
     val action: String? = null, val deleteAction: String? = null, val indent: Int = 0,
     val snippet: InkSnippet? = null,
+    /** The hand's own lines of the note kept with the mark, drawn small beside its words. */
+    val noteSnippet: InkSnippet? = null,
     val annotationId: String? = null, val noteType: String = "", val colorIndex: Int = -1, val chapter: String = "",
     /** Where the note stands in the book's list of chapters, and whether words were written to it: what its list is narrowed by. */
     val chapterIndex: Int = -1, val hasNote: Boolean = false,
@@ -1402,7 +1405,7 @@ internal fun indexLists(
             val detail = listOfNotNull(item.chapter.takeIf { it.isNotBlank() }, pageStr).joinToString(" · ")
             add(Entry(
                 page = item.page,
-                label = item.text,
+                label = listOf(item.note.trim(), item.text).filter(String::isNotBlank).joinToString(" · "),
                 detail = detail,
                 icon = "note",
                 selected = item.id in rawNotesSelectedIds,
@@ -1413,7 +1416,9 @@ internal fun indexLists(
                 colorIndex = item.colorIndex,
                 chapter = chapterLabel(state, item.page).ifEmpty { item.chapter },
                 chapterIndex = state.noteChapter(item.page),
-                hasNote = item.note.isNotBlank(),
+                hasNote = item.note.isNotBlank() || item.ink.isNotEmpty(),
+                // The hand's own lines of the note, drawn small beside its words.
+                noteSnippet = remember(item.ink) { item.ink.takeIf { it.isNotEmpty() }?.let { inkSnippet(parseInkFieldsList(it)) } },
                 note = item.note.trim(),
                 quote = if (item.note.isBlank()) "" else item.quote.trim(),
                 title = chapterHeading(chapters, item.page)?.title.orEmpty(),
@@ -1717,11 +1722,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             }
             if (entry.deleteAction != null) {
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    EntryRow(entry.label.take(90), entry.detail, action, entry.icon, modifier = Modifier.weight(1f))
+                    EntryRow(entry.label.take(90), entry.detail, action, entry.icon, modifier = Modifier.weight(1f),
+                        handwriting = entry.snippet ?: entry.noteSnippet)
                     B("trash", "Sil", entry.deleteAction, io = true)
                 }
             } else {
-                EntryRow(entry.label, entry.detail, action, entry.icon, entry.selected, indent = entry.indent, handwriting = entry.snippet)
+                EntryRow(entry.label, entry.detail, action, entry.icon, entry.selected, indent = entry.indent,
+                    handwriting = entry.snippet ?: entry.noteSnippet)
             }
         }
     }
@@ -1899,7 +1906,7 @@ private const val MATCH_LEAD = 24
 
 /** A piece of handwriting drawn small in black, kept in proportion and set against the end of its box. */
 @Composable
-private fun InkSnippetView(snippet: InkSnippet) {
+internal fun InkSnippetView(snippet: InkSnippet) {
     Canvas(Modifier.size(width = 132.dp, height = 38.dp)) {
         val scale = minOf(size.width / snippet.width, size.height / snippet.height)
         val width = snippet.width * scale

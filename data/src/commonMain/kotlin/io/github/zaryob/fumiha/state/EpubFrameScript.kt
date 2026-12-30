@@ -9,7 +9,7 @@ package io.github.zaryob.fumiha.state
 const val EPUB_FRAME_JS = """
 (function(){
   if(window.__fumihaFrames)return;
-  var F=window.__fumihaFrames={},frames=[],layer=null;
+  var F=window.__fumihaFrames={},frames=[],dots=[],layer=null;
   // One box for each line of words: the pieces a line is made of are joined, those of the next are not.
   F.lines=function(rects,down){
     var lines=[];
@@ -49,7 +49,7 @@ const val EPUB_FRAME_JS = """
   F.clear=function(){if(layer)layer.remove();layer=null;};
   F.place=function(){
     F.clear();
-    if(!frames.length||!document.body)return;
+    if((!frames.length&&!dots.length)||!document.body)return;
     layer=document.createElement('div');
     layer.setAttribute('aria-hidden','true');
     layer.style.cssText='all:initial;position:absolute;left:0;top:0;width:0;height:0;pointer-events:none';
@@ -64,8 +64,18 @@ const val EPUB_FRAME_JS = """
         layer.appendChild(box);
       });
     });
+    // A small dot beside the last words of a mark whose note is kept with them, in the page's own ink.
+    var ink=getComputedStyle(document.body).color||'#000';
+    dots.forEach(function(range){
+      var lines=F.lines(F.rects(range),down),r=lines.length?lines[lines.length-1]:null;
+      if(!r)return;
+      var dot=document.createElement('div');
+      dot.style.cssText='all:initial;position:absolute;box-sizing:border-box;pointer-events:none;width:5px;height:5px;border-radius:50%;background:'+ink+
+        ';left:'+(r.right-from.left+4)+'px;top:'+(r.top-from.top-4)+'px';
+      layer.appendChild(dot);
+    });
   };
-  // All the framed marks of the page: [{id, range, color}].
-  F.set=function(next){frames=next;F.place();};
+  // All the framed marks of the page ([{id, range, color}]) and the ranges whose notes a dot marks.
+  F.set=function(next,marked){frames=next;dots=marked||[];F.place();};
 })();
 """

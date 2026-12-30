@@ -4,6 +4,7 @@ import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.ruleColour
+import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.raisedBox
 import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.tabletLayout
@@ -121,9 +122,11 @@ import io.github.zaryob.fumiha.state.DictionarySource
 import io.github.zaryob.fumiha.state.ADD_QUOTE_HERE
 import io.github.zaryob.fumiha.state.QUOTE_INTO_ASKED
 import io.github.zaryob.fumiha.state.QUOTE_OF_NOTE
+import io.github.zaryob.fumiha.state.MARK_TO_NOTEBOOK
 import io.github.zaryob.fumiha.state.QUOTE_TOO
 import io.github.zaryob.fumiha.state.NEW_NOTE
 import io.github.zaryob.fumiha.state.NOTE_KEPT
+import io.github.zaryob.fumiha.state.NOTE_READ
 import io.github.zaryob.fumiha.state.NOTE_LENGTH
 import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
 import io.github.zaryob.fumiha.state.TextApp
@@ -426,7 +429,12 @@ fun SharedReaderToolCard(
         val whereTitle = if (state.b("r.tool.appsTranslate")) stringResource(Res.string.reader_word_where_translate) else text.replace(Regex("\\s+"), " ").trim().let { if (it.length > 40) it.take(40).trimEnd() + "…" else it }
             .let { stringResource(Res.string.reader_word_where, it) }
         // While the translation waits for a language pack, the sheet speaks of the pack alone.
-        val packShown = selectionMenuIsSheet() && tool == "translate" && packStateShown(state.s("r.translate.selStatus"))
+        val packShown = selectionMenuIsSheet() && tool == "translate" && packStateShown(state.s("r.translate.selectionStatus"))
+        // A mark that has a note goes whole into the notebook: its words, what was written and the
+        // hand's own lines. Its button says so, and the empty working note is not opened for it.
+        val marked = tool == "annotation" && (note.isNotBlank() || state.noteCardInk().isNotEmpty())
+        val quoteLabel = if (marked) Res.string.scrap_add_to_notebook else Res.string.tools_add_quote
+        val quoteAction = if (marked) MARK_TO_NOTEBOOK else if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text"
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // What is long scrolls between the title and the buttons: on a phone on its side the
             // way to save a note, and the way out, lay under the screen's edge.
@@ -447,8 +455,7 @@ fun SharedReaderToolCard(
                         fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
                         lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote" && !where && tool != "translate") {
-                        T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
-                            primary = true, horizontalPadding = 12.dp, fontSize = 14)
+                        T(stringResource(quoteLabel), quoteAction, primary = true, horizontalPadding = 12.dp, fontSize = 14)
                     }
                     Box(Modifier.size(48.dp).testTag("tool-close").semantics { contentDescription = shut }
                         .eInkAlone().clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
@@ -467,8 +474,8 @@ fun SharedReaderToolCard(
                 )
                 if (text.isNotBlank() && tool != "licenses" && !where) {
                     T(
-                        stringResource(Res.string.tools_add_quote),
-                        if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
+                        stringResource(quoteLabel),
+                        quoteAction,
                         primary = true,
                         horizontalPadding = 10.dp,
                         fontSize = 13,
@@ -653,24 +660,29 @@ fun SharedReaderToolCard(
             }
 
             if (tool == "selection" || tool == "annotation") {
-                Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .plane()
-                        .padding(10.dp),
-                ) {
-                    BasicTextField(
-                        note,
-                        { onNoteChange(it.take(NOTE_LENGTH)) },
-                        Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(color = Ink, fontSize = 15.sp),
-                        cursorBrush = SolidColor(Ink),
-                        minLines = 2,
-                        maxLines = 6,
-                    )
+                // A saved mark's note is read first, as it was written; Edit opens the field and the pad.
+                if (tool == "annotation" && state.b(NOTE_READ)) {
+                    NoteReading(state, note, Modifier.fillMaxWidth())
+                } else {
+                    Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .plane()
+                            .padding(10.dp),
+                    ) {
+                        BasicTextField(
+                            note,
+                            { onNoteChange(it.take(NOTE_LENGTH)) },
+                            Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(color = Ink, fontSize = 15.sp),
+                            cursorBrush = SolidColor(Ink),
+                            minLines = 2,
+                            maxLines = 6,
+                        )
+                    }
+                    NoteInkPad(state, "note", state.noteCardInk(), Modifier.fillMaxWidth())
                 }
-                NoteInkPad(state, "note", state.noteCardInk(), Modifier.fillMaxWidth())
             } else if (tool == "licenses") {
                 val kind = state.s("r.tool.licenseKind")
                 val intro = if (kind == "fumiha") Res.string.tools_license_fumiha else Res.string.tools_license_third_party
@@ -765,7 +777,11 @@ fun SharedReaderToolCard(
                 } else if (tool == "selection") {
                     T(stringResource(Res.string.tools_sel_save_note), "saveMark:$note", primary = true)
                 } else if (tool == "annotation") {
-                    T(stringResource(Res.string.tools_save_note), "annotationEdit:$note", primary = true)
+                    if (state.b(NOTE_READ)) {
+                        T(tr("Düzenle"), "noteEdit", primary = true)
+                    } else {
+                        T(stringResource(Res.string.tools_save_note), "annotationEdit:$note", primary = true)
+                    }
                     T(stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
                     T(stringResource(Res.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
                 }
@@ -775,6 +791,19 @@ fun SharedReaderToolCard(
             }
         }
     }
+}
+
+/**
+ * A saved mark's note as it was kept: the words as typed and the hand's own lines beneath them,
+ * with no field or pad over them until Edit is asked for.
+ */
+@Composable
+private fun NoteReading(state: UiState, note: String, modifier: Modifier) {
+    if (note.isNotBlank()) Text(
+        note.trim(), modifier, color = Ink, fontSize = 15.sp, lineHeight = 22.sp,
+    )
+    val ink = state.noteCardInk()
+    if (ink.isNotEmpty()) NoteInkPad(state, "note", ink, Modifier.fillMaxWidth(), active = false, editable = false)
 }
 
 @Composable
@@ -1535,6 +1564,8 @@ private fun PhoneNotePage(
     val box = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(byHand) { if (!byHand) runCatching { box.requestFocus() } }
     val written = note.isNotBlank() || state.noteCardInk().isNotEmpty()
+    // A saved mark's note is read first; Edit opens the keyboard and the hand.
+    val reading = tool == "annotation" && state.b(NOTE_READ)
     Column(
         modifier.fillMaxHeight().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
             .testTag("note-page"),
@@ -1543,7 +1574,11 @@ private fun PhoneNotePage(
             Text(stringResource(Res.string.reader_note_page_title), Modifier.weight(1f), color = Ink, fontSize = 24.sp, lineHeight = 30.sp,
                 fontWeight = FontWeight.Black, fontFamily = face, maxLines = 1)
             Box(
-                Modifier.height(48.dp).testTag("note-done").clickable(role = Role.Button) {
+                Modifier.height(48.dp).testTag(if (reading) "note-close" else "note-done").clickable(role = Role.Button) {
+                    if (reading) {
+                        dispatch("dismissTool")
+                        return@clickable
+                    }
                     val mark = if (tool == "annotation") state.s("r.tool.id") else NEW_NOTE
                     val quoteToo = state.b(QUOTE_TOO)
                     when {
@@ -1559,7 +1594,12 @@ private fun PhoneNotePage(
                     else if (written) dispatch("set:$NOTE_KEPT:$mark")
                 }.padding(start = 12.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(stringResource(Res.string.reader_note_done), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
+            ) {
+                Text(
+                    stringResource(if (reading) Res.string.tools_close else Res.string.reader_note_done),
+                    color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = face,
+                )
+            }
         }
         if (text.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.width(2.5.dp).fillMaxHeight().background(Ink))
@@ -1575,6 +1615,21 @@ private fun PhoneNotePage(
                 Text(stringResource(Res.string.reader_note_show) + " ›", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = face)
             }
         } else Spacer(Modifier.height(14.dp))
+        if (reading) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (note.isNotBlank()) Text(note.trim(), color = Ink, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face)
+                val keptInk = state.noteCardInk()
+                if (keptInk.isNotEmpty()) NoteInkGlance(state, "note", keptInk, Modifier.fillMaxWidth().height(180.dp).testTag("note-ink-read"))
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(tr("Düzenle"), "noteEdit", primary = true)
+                T(stringResource(Res.string.scrap_add_to_notebook), MARK_TO_NOTEBOOK)
+                T(stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
+            }
+        } else {
         val mark = rememberSlidingMark(byHand)
         Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, frame).slidingMarkRow(mark)) {
             @Composable
@@ -1643,5 +1698,6 @@ private fun PhoneNotePage(
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(Res.string.tools_sel_remove), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
         if (!byHand && text.isNotBlank()) PhoneNoteQuoteRow(state)
+        }
     }
 }

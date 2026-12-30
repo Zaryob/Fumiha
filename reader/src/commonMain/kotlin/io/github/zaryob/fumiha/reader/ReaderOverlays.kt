@@ -516,7 +516,11 @@ internal fun NoteInkGlance(state: UiState, prefix: String, strokes: List<DemoStr
  * which the device's pen engine writes into. With [fill] the pad takes all the height it is given.
  */
 @Composable
-fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifier: Modifier = Modifier, active: Boolean = true, fill: Boolean = false) {
+fun NoteInkPad(
+    state: UiState, prefix: String, strokes: List<DemoStroke>, modifier: Modifier = Modifier, active: Boolean = true, fill: Boolean = false,
+    /** False where the pad is only read: the writing is shown as it was kept, with no bar and no pen over it. */
+    editable: Boolean = true,
+) {
     val dispatch = LocalDispatch.current
     val density = LocalDensity.current.density
     val written = state.notePadWritten(prefix)
@@ -529,7 +533,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
         val penTool = state.notePenTool()
         val penWidth = penToolWidth(penTool, state.i("r.pen.w", 3).toFloat())
         val penInkHex = notebookInkColor(penTool, state.s("r.pen.color", "#1E1D1B"))
-        NotePenBar(
+        if (editable) NotePenBar(
             state, vertical = false, canUndo = state.canUndoPadInk(prefix) || strokes.isNotEmpty(), undoAction = "${prefix}UndoInk",
             hasInk = strokes.isNotEmpty(), clearAction = "${prefix}ClearInk", panelWidth = 360.dp, panelMaxHeight = panelRoom,
         )
@@ -569,7 +573,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                 Canvas(Modifier.fillMaxSize().onSizeChanged { padSize = it }) {
                     drawNoteInk(saved, written, state.color, dark, notePadShape(size.width, density))
                 }
-                if (active && livePad?.nativePen != true) androidx.compose.runtime.key(prefix) {
+                if (editable && active && livePad?.nativePen != true) androidx.compose.runtime.key(prefix) {
                     LiveNoteInkSurface(penTool, notebookLiveInk(penTool, penInkHex, state.color, dark, highlightsInGrey), penWidth, dark) { samples, erasing ->
                         val pts = encodeInkSamples(samples)
                         val aspect = padSize.width.toFloat() / padSize.height.coerceAtLeast(1)

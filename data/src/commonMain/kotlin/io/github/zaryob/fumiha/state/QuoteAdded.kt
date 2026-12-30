@@ -19,6 +19,12 @@ const val QUOTE_TOO = "r.tool.quoteToo"
 /** Puts the words of a note just kept into the notebook, if that was asked for: the mark's id after the colon, or [NEW_NOTE]. */
 const val QUOTE_OF_NOTE = "quoteOfNote"
 
+/**
+ * Puts the saved mark being looked at into the notebook whole: its words, the note written to it and
+ * the hand's own lines. The card asks for it with "Deftere ekle" where the note is there already.
+ */
+const val MARK_TO_NOTEBOOK = "markToNotebook"
+
 /** Tells under [QUOTE_INTO] which notebook this book's quotes go to; an id after the colon makes it that one from now on. */
 const val TELL_QUOTE_NOTEBOOK = "quoteInto"
 

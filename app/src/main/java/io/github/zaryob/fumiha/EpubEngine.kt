@@ -224,6 +224,10 @@ internal class EpubView private constructor(
             val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
             val style = mark.epubStyle(color, night)
             Decoration(mark.id, locator, style)
+        } + marks.filter { it.note.isNotBlank() || it.ink.isNotEmpty() }.mapNotNull { mark ->
+            // A small dot over the mark's own words says that a note is kept with them.
+            val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
+            Decoration("${mark.id}:note", locator, EpubNoteStyle())
         }
         fragment.applyDecorations(decorations, "marks")
     }

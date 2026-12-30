@@ -27,6 +27,15 @@ class OpenNoteTest {
         assertEquals("First", kept().noteDraft())
     }
 
+    @Test fun aSavedNoteIsReadBeforeItsEditWritesIt() {
+        val read = kept().update(NOTE_READ to true)
+        assertTrue(read.b(NOTE_READ))
+        // Its Edit puts the reading away, and so does opening the note from the menu to write it.
+        assertFalse(read.reduce("noteEdit").b(NOTE_READ))
+        val menu = read.update("r.tool.mode" to "annotation")
+        assertFalse(menu.reduce("noteTool").b(NOTE_READ))
+    }
+
     @Test fun backKeepsTheTextOfANewNote() {
         val typed = newNote.reduce("noteText:10:30, by the sea:\nlight")
         assertEquals(BackLayer.ToolCard, typed.backLayer())

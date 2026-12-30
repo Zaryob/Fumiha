@@ -301,6 +301,12 @@ internal fun PagedTextPage(
                 savedMarkRange(slice, safeStart, mark.target.locator, mark.target.text.trim())?.let { mark to it }
             }
         }
+        // A mark that has a note keeps a small sign of it beside its words.
+        val noted = remember(slice, safeStart, marks) {
+            marks.filter { it.note.isNotBlank() || it.ink.isNotEmpty() }.mapNotNull { mark ->
+                savedMarkRange(slice, safeStart, mark.target.locator, mark.target.text.trim())?.let { mark to it }
+            }
+        }
 
         Text(
             text = annotated,
@@ -339,6 +345,19 @@ internal fun PagedTextPage(
                     if (hidden.isEmpty) return@drawWithContent drawContent()
                     clipPath(hidden, ClipOp.Difference) { this@drawWithContent.drawContent() }
                     clipPath(hidden) { drawText(under.layout(measurer, layout.layoutInput), color = pageTextColor) }
+                },
+            ).then(
+                if (noted.isEmpty()) Modifier else Modifier.drawWithContent {
+                    drawContent()
+                    val layout = renderHandle.layoutResult?.takeIf { it.layoutInput.text == annotated } ?: return@drawWithContent
+                    val dot = 2.5.dp.toPx()
+                    // Beside the last words of the mark, so a note is found where its words end.
+                    for ((_, words) in noted) {
+                        val line = layout.lineBoxes(words).lastOrNull() ?: continue
+                        val x = (line.rect.right + dot * 1.6f).coerceIn(dot, size.width - dot)
+                        val y = (line.rect.bottom - dot).coerceIn(dot, size.height - dot)
+                        drawCircle(pageTextColor, dot, Offset(x, y))
+                    }
                 },
             ),
             color = pageTextColor,

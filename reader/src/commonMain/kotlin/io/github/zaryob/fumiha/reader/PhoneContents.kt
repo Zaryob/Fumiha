@@ -447,6 +447,8 @@ private fun PhoneNoteRow(state: UiState, entry: Entry, choosing: Boolean) {
             Text(words, if (entry.noteType == "box") Modifier.border(1.5.dp, boxMarkColour(entry.colorIndex, state.color, currentLook.dark)).padding(horizontal = 5.dp, vertical = 2.dp) else Modifier, color = Ink, fontSize = 16.sp, lineHeight = 23.sp, fontFamily = BookWords, maxLines = 4, overflow = TextOverflow.Ellipsis)
             if (entry.note.isNotEmpty()) Text(entry.note, color = Ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                 fontFamily = UiFont, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            // The hand's own lines, where the note was written by hand.
+            entry.noteSnippet?.let { InkSnippetView(it) }
             // Where the words stand: the chapter by its own name, then the page.
             val place = if (entry.title.isNotBlank() && entry.title !in entry.detail) "${entry.title} · ${entry.detail}" else entry.detail
             if (place.isNotEmpty()) Text(place, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont,

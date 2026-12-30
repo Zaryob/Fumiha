@@ -1235,6 +1235,21 @@ class ScrapbookController(
     }
 
     /**
+     * Puts [entry] at the end of notebook [id], open here or not, and returns where it stands once
+     * it is stored. Its quote, the words written to it and the hand's own lines land together, as a
+     * live note's do.
+     */
+    suspend fun storeEntry(id: String, entry: StudyNoteEntry): QuotePlace {
+        lateinit var place: QuotePlace
+        changeStored(id) { pages ->
+            val (updated, at) = appendEntryToPages(pages, entry)
+            place = QuotePlace(at, madePage = updated.size > pages.size)
+            updated
+        }
+        return place
+    }
+
+    /**
      * Takes the quote [itemId] from the end of one notebook to the end of another. It is stored in
      * the second before it leaves the first; null when it is no longer in the first.
      */
