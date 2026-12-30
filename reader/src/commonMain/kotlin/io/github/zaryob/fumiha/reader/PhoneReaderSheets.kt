@@ -198,7 +198,7 @@ private fun openBookPlace(state: UiState, book: DemoBook, here: Boolean): String
 @Composable
 internal fun PhoneSheetHead(title: String, close: String) {
     val shut = tr("Kapat")
-    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 20.dp, end = 6.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 20.dp, end = 6.dp).pulledDownTo(close)) {
         Text(title, Modifier.weight(1f), color = Ink, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont,
             letterSpacing = (-0.2).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Box(Modifier.size(48.dp).testTag("sheet-close").semantics { contentDescription = shut }.eInkAlone().action(close, role = Role.Button),
@@ -211,8 +211,8 @@ internal fun PhoneSheetHead(title: String, close: String) {
 internal fun PhonePageTitle(title: String, back: String?, close: String, small: Boolean = false) {
     val shut = tr("Kapat")
     val backward = tr("Geri")
-    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (back == null) 20.dp else 6.dp, end = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (back == null) 20.dp else 6.dp, end = 6.dp)
+        .pulledDownTo(close), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (back != null) Box(Modifier.size(48.dp).semantics { contentDescription = backward }.eInkAlone().action(back, role = Role.Button),
             contentAlignment = Alignment.Center) { Icon("back", Modifier.size(20.dp), Ink) }
         Text(title, Modifier.weight(1f), color = Ink, fontSize = if (small) 19.sp else 24.sp, lineHeight = if (small) 25.sp else 30.sp,

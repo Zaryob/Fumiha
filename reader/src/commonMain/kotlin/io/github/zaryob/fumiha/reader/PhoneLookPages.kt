@@ -427,7 +427,7 @@ internal fun PhoneDirectionRow(state: UiState, path: String, modifier: Modifier 
 private fun PhonePageHead(title: String, back: String?, note: String) {
     val backLabel = tr("Geri")
     val shut = tr("Kapat")
-    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).pulledDownTo("panel:look")) {
         if (back != null) Box(
             Modifier.padding(end = 2.dp).size(width = eInkTouchSize(36.dp), height = 48.dp).testTag("reader-look-back").semantics { contentDescription = backLabel }
                 .eInkAlone().action(back, role = Role.Button),

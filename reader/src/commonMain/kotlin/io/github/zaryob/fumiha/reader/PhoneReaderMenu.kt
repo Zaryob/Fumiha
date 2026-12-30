@@ -245,8 +245,8 @@ internal fun PhoneReaderMenu(
             // What lies at the foot goes on behind an iPhone's home bar.
             .intoEdges(if (!strip) ground else if (night) NightStrip else PaperTint)
             .background(ground)
-            // A page that takes the whole screen begins under the clock, not over it.
-            .then(if (strip) Modifier else Modifier.padding(top = safeTop))
+            // A sheet keeps its own head at its own edge: the room the clock takes is only for a page
+            // that runs the screen's whole height, and that page says so below.
             .consumeBackgroundTaps()
             .testTag("reader-menu"),
     ) {

@@ -21,6 +21,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +82,20 @@ internal fun chapterLabel(state: UiState, page: Int): String {
     else stringResource(Res.string.reader_chapter, heading.number, heading.title)
 }
 
+/**
+ * A page of a phone's menu put away by its head: held and pulled down past a finger's reach, the
+ * page is shut, as a sheet is. The list under it keeps its own scrolling.
+ */
+internal fun Modifier.pulledDownTo(close: String?): Modifier = if (close == null) this else composed {
+    val dispatch = LocalDispatch.current
+    var pulled by remember { mutableStateOf(0f) }
+    pointerInput(close) {
+        detectVerticalDragGestures(
+            onDragStart = { pulled = 0f },
+            onDragEnd = { if (pulled > 96.dp.toPx()) dispatch(close) },
+        ) { change, by -> change.consume(); pulled += by }
+    }
+}
 internal data class Tool(val key: String, val icon: String, val label: String)
 internal val quickTools = listOf(
     Tool("pen", "pen", "El yazısı"), Tool("eraser", "eraser", "Silgi"),
