@@ -704,6 +704,9 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     }
 
     private func setup() {
+        // The page keeps to the band it is given: beside a notebook, a page scrolled past its edge was
+        // drawn on under the divider and into the notebook's page.
+        clipsToBounds = true
         pdfView.displayMode = .singlePage
         pdfView.displayDirection = .horizontal
         pdfView.usePageViewController(true)

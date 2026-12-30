@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -147,7 +148,9 @@ internal fun SplitPanes(
             }
             arrival.area = arrivalArea(Size(maxWidth.toPx(), maxHeight.toPx()), stacked, bookFirst, edge.toPx(), geometry.divider.toPx(), grip)
         }
-        fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
+        // A page is cut at the band it has: the book scrolled past its edge ran on under the divider and
+        // into the notebook beside it.
+        fun Modifier.pane(size: Dp) = (if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()).clipToBounds()
         content(
             geometry,
             Modifier.align(if (bookFirst) first else second).pane(geometry.book).then(if (bookFirst) Modifier else bandRoom),
