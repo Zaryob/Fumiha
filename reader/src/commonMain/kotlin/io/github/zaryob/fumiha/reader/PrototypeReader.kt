@@ -116,6 +116,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.wereHere
+import io.github.zaryob.fumiha.state.notebookInTab
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.CHOOSE_QUOTE_NOTEBOOK
 import io.github.zaryob.fumiha.state.OPEN_QUOTE_NOTEBOOK
@@ -1083,7 +1084,9 @@ private fun ReadingScreen(
             } else {
                 // What stands along the page's foot, which a tablet's notices keep above.
                 val footTaken = rememberFootTaken()
-                val returnNoteId = state.s("r.returnNote.noteId")
+                // With the notebook's tab under the page, that tab is the way back: no button over the words,
+                // and no room kept above them for one.
+                val returnNoteId = state.s("r.returnNote.noteId").takeIf { !state.notebookInTab() }.orEmpty()
                 if (returnNoteId.isNotEmpty() && !state.liveNoteOpen()) {
                     val noteTitle = state.s("r.returnNote.noteTitle")
                     val label = if (noteTitle.isNotEmpty()) {
@@ -1115,11 +1118,13 @@ private fun ReadingScreen(
                 cardRise.Leaving(under = false)
                 // As tall as the bar turns out: it is taller where its labels take two lines.
                 var speechBarHeight by remember { mutableStateOf(0) }
+                // The book's and the notebook's tabs stand over the status row: the bar goes above them.
+                val tabsRoom = if (tabs != null && !tabs.choosing) PhoneSplitTabsHeight else 0.dp
                 // On a tabletop both of these live in the frame that already split the window.
                 if (tts && !(live && menu) && state.b("r.ttsSingle") && !tabletopActive) {
                     // Over the page, which stays where the sentence is, down to the bar and no less:
                     // a strip of the page left showing between the two looked like a fault.
-                    val bar = if (sidePhone) 0.dp else with(LocalDensity.current) { speechBarHeight.toDp() } + if (live) 0.dp else statusHeight
+                    val bar = if (sidePhone) 0.dp else with(LocalDensity.current) { speechBarHeight.toDp() } + tabsRoom + if (live) 0.dp else statusHeight
                     SingleSentenceView(state, Modifier.fillMaxSize().padding(bottom = bar))
                 }
                 if (tts && sidePhone) {
@@ -1132,7 +1137,7 @@ private fun ReadingScreen(
                     // In the place of the status row, so it hides no line of the page being read.
                     TtsBar(
                         state,
-                        Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "speech").then(if (live) Modifier else Modifier.offset(y = -statusHeight))
+                        Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "speech").offset(y = -(tabsRoom + if (live) 0.dp else statusHeight))
                             .onSizeChanged { speechBarHeight = it.height }.standsAtFoot(speechRise),
                     )
                 }

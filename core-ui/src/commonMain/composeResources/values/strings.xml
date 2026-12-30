@@ -373,6 +373,7 @@
     <string name="p_otomatik_cevir">Auto page turn</string>
     <string name="p_bos_sayfa">Blank page</string>
     <string name="p_ekran_goruntusu">Screenshot</string>
+    <string name="p_gece_modu">Night mode</string>
     <string name="p_siyah">Black</string>
     <string name="p_gri">Gray</string>
     <string name="p_kirmizi">Red</string>

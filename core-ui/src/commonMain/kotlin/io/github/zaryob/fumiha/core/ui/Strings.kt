@@ -387,6 +387,7 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Otomatik çevir" to Res.string.p_otomatik_cevir,
     "Boş sayfa" to Res.string.p_bos_sayfa,
     "Ekran görüntüsü" to Res.string.p_ekran_goruntusu,
+    "Gece modu" to Res.string.p_gece_modu,
     "Siyah" to Res.string.p_siyah,
     "Gri" to Res.string.p_gri,
     "Kırmızı" to Res.string.p_kirmizi,

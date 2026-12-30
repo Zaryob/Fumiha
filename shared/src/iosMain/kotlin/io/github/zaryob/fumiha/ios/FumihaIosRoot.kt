@@ -1337,6 +1337,12 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
 
     private fun performAction(asked: String) {
         val action = state.whileFinished(asked) ?: return
+        // A shortcut on the quick bar is drawn and named the same here as on the other system, so
+        // it does the same thing: what it asks for is read here, in the words every screen knows.
+        if (action.startsWith("quick:")) {
+            performAction(io.github.zaryob.fumiha.reader.quickToolRequest(action.substringAfter(':')))
+            return
+        }
         // However the page is left, what was being written over it stays. The list of voices closes before it.
         if (voices == null || action != "back") {
             val drafts = state.draftsLeftBy(action)

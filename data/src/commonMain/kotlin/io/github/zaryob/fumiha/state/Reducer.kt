@@ -931,6 +931,8 @@ internal class Reducer(private var state: UiState) {
         save("r.finished", false)
         save("r.sel", null)
         if (switchingBook) {
+            // The way back to the note that brought the reader to a book is no way back from another.
+            save("r.returnNote", null)
             save("r.notes.q", "")
             save("r.notes.type", "all")
             save("r.notes.color", -2)
@@ -967,6 +969,8 @@ internal class Reducer(private var state: UiState) {
         // The library's list of open books goes away with the last of them.
         if (rest.isEmpty() && text("sheet") == "open") save("sheet", null)
         if (!reader || int("r.book") != id) return
+        // Closed, the book is left as if it had never been opened: no way back to the note it came from.
+        save("r.returnNote", null)
         val next = rest.getOrNull(index) ?: rest.lastOrNull()
         if (next == null) library() else open(next)
     }

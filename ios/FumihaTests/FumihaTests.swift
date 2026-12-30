@@ -1675,6 +1675,27 @@ final class FumihaTests: XCTestCase {
         }
     }
 
+    /// A shortcut of the quick bar is named the same on both systems, and does the same thing on both:
+    /// it was carried to this side before and no one answered it, so the whole bar was dead.
+    @MainActor
+    func testTheQuickBarsShortcutsAnswerHereToo() async throws {
+        let url = try makeSamplePDF(named: "quick.pdf", pageCount: 3, title: "Fumiha", author: nil)
+        _ = try await store.importPDF(from: url)
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        controller.dispatch(action: "open:\(id)")
+        controller.dispatch(action: "quick:toc")
+        XCTAssertTrue(controller.currentState().b(path: "r.menu", default: false))
+        XCTAssertEqual(controller.currentState().s(path: "r.panel", default: ""), "toc")
+        // The same shortcut, touched again, puts the menu away.
+        controller.dispatch(action: "quick:menu")
+        XCTAssertFalse(controller.currentState().b(path: "r.menu", default: true))
+    }
     @MainActor
     func testAComicSaysWhenItsFirstPageIsThereAndIsGoneOnWithFromItsFirstPage() async throws {
         let png = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 60)).image { ctx in

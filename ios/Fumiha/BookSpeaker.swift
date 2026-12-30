@@ -53,6 +53,14 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private var canRetry = false
     private let defaults: UserDefaults
     private let customIntelligencePreparer: (@Sendable (String, String) async -> String?)?
+    /// Whether the on-device model can read the book aloud in a language. It is asked once: the answer
+    /// does not change while the voice speaks, and asking it for every sentence cost the page its smoothness.
+    private var readiness: [String: Bool] = [:]
+    /// One session for the whole reading, made once per language: a session made for every sentence
+    /// was slow enough to be felt, and the voice went on over a page that could not keep up with it.
+    /// It is held as a plain object so that the voice still builds where the model is not there.
+    private var languageSession: AnyObject?
+    private var sessionLanguage = ""
     private let samplePlayer = SampleVoicePlayer()
     var spokenNames: [String: String] = [:]
     var currentLanguage: String { detectedLanguage }
@@ -143,6 +151,9 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         timer?.cancel()
         sleepMinutes = 0
         paused = false
+        // The model is let go with the reading; it is loaded again when the voice next starts.
+        languageSession = nil
+        sessionLanguage = ""
         focus(page, words, nil)
         words = PageWords(embedded: "")
         sentences = []
@@ -364,7 +375,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         }
         let rawText = (words.text as NSString).substring(with: range)
         let cleaned = Self.cleanSpokenSentence(rawText)
-        let useIntelligence = customIntelligencePreparer != nil || Self.isAppleIntelligenceReady(for: detectedLanguage)
+        let useIntelligence = customIntelligencePreparer != nil || appleIntelligenceReady(for: detectedLanguage)
         if useIntelligence {
             if let cached = preparedSentences[index] {
                 speakPrepared(cached, range: range)
@@ -799,7 +810,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         if let customIntelligencePreparer {
             result = await customIntelligencePreparer(cleaned, language)
         } else {
-            result = await Self.prepareWithAppleIntelligence(cleaned, language: language)
+            result = await prepareWithAppleIntelligence(cleaned, language: language)
         }
         guard let candidate = result?.trimmingCharacters(in: .whitespacesAndNewlines),
               Self.isValidSpokenRewrite(candidate, original: cleaned)
@@ -828,23 +839,38 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         return false
     }
 
-    nonisolated private static func prepareWithAppleIntelligence(_ sentence: String, language: String) async -> String? {
+    /// Whether the model can speak this language, asked once and remembered.
+    private func appleIntelligenceReady(for language: String) -> Bool {
+        if let known = readiness[language] { return known }
+        let ready = Self.isAppleIntelligenceReady(for: language)
+        readiness[language] = ready
+        return ready
+    }
+    /// Rewrites one sentence for the voice on the model this reading has already loaded.
+    private func prepareWithAppleIntelligence(_ sentence: String, language: String) async -> String? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
-            let model = SystemLanguageModel.default
-            guard model.availability == .available, model.supportsLocale(Locale(identifier: language)) else {
-                return nil
-            }
-            do {
-                let session = LanguageModelSession(instructions: """
+            if sessionLanguage != language || !(languageSession is LanguageModelSession) {
+                let model = SystemLanguageModel.default
+                guard model.availability == .available, model.supportsLocale(Locale(identifier: language)) else {
+                    return nil
+                }
+                languageSession = LanguageModelSession(instructions: """
                     You prepare a single extracted book sentence for natural text-to-speech playback.
                     Keep the exact meaning, names, numbers, and original language (\(language)).
                     Fix split words, PDF line breaks, OCR spacing errors, or awkward punctuation for natural speech.
                     Never add new facts, explanations, quotes, or commentary. Return only the spoken sentence.
                     """)
+                sessionLanguage = language
+            }
+            guard let session = languageSession as? LanguageModelSession else { return nil }
+            do {
                 let response = try await session.respond(to: sentence)
                 return response.content
             } catch {
+                // A session that has failed is not kept: the next sentence asks for a fresh one.
+                languageSession = nil
+                sessionLanguage = ""
                 return nil
             }
         }

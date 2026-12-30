@@ -1313,6 +1313,25 @@ internal fun UiState.quickToolAction(key: String): String = when {
 }
 
 /**
+ * What the shortcut [key] asks for, in the words every screen already understands. A bar that is
+ * named the same on both systems does the same thing on both: a shortcut that is dead on one of
+ * them is a bar that cannot be used. The page the shortcut is on is the screen's to know, so the
+ * turn, the chapter and the notebook beside the book are asked for as the screen asks them.
+ */
+fun quickToolRequest(key: String): String = when (key) {
+    "prev" -> "turn:-1"
+    "next" -> "turn:1"
+    "prevch" -> "ch:-1"
+    "nextch" -> "ch:1"
+    "notebook" -> "notebookOpen"
+    "split" -> "split:text"
+    // These ask the screen, which knows the book it holds; the bar's own word reaches it as it is.
+    "bm", "find", "backpos", "tts" -> key
+    // The rest is the reader's own, and each screen carries it in the same words.
+    else -> "zact:$key"
+}
+
+/**
  * The reader's own shortcuts, in the order set on the toolbar settings screen. With the pen in
  * hand its own tools follow on the same bar, so the pen and eraser shortcuts step aside for them.
  */

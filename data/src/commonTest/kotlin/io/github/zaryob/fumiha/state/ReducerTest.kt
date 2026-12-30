@@ -908,6 +908,14 @@ class ReducerTest {
         assertTrue(state.readerTabs().isEmpty())
         assertEquals("library", state.s("screen"))
     }
+    /** The button over a page that leads back to the note it was opened from goes with that book, not the next. */
+    @Test fun theWayBackToANoteGoesWithTheBookItCameFrom() {
+        val marked = initialCatalogState().reduce("open:3")
+            .update("r.returnNote" to mapOf("noteId" to "nb-1", "noteTitle" to "Notlar", "page" to 4))
+        assertEquals("nb-1", marked.s("r.returnNote.noteId"))
+        assertNull(marked.reduce("open:7").value("r.returnNote"))
+        assertNull(marked.reduce("tabclose:3").value("r.returnNote"))
+    }
 
     @Test fun closingABackgroundTabKeepsTheOpenBook() {
         val state = initialCatalogState().reduce("open:1").reduce("open:2").update("r.menu" to true).reduce("tabclose:1")

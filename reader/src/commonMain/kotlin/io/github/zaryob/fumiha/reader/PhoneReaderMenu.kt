@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -209,6 +213,8 @@ internal fun PhoneReaderMenu(
                 // What is typed, and the rows under it, stay in sight above the keyboard.
                 .imePadding()
                 .fillMaxHeight()
+                // A page that takes the whole screen begins under the clock, not over it.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .registerOverlayBounds("readingPanel")
                 .intoEdges(Paper)
                 .background(Paper)
@@ -233,6 +239,8 @@ internal fun PhoneReaderMenu(
             // What lies at the foot goes on behind an iPhone's home bar.
             .intoEdges(if (!strip) ground else if (night) NightStrip else PaperTint)
             .background(ground)
+            // A page that takes the whole screen begins under the clock, not over it.
+            .then(if (strip) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)))
             .consumeBackgroundTaps()
             .testTag("reader-menu"),
     ) {

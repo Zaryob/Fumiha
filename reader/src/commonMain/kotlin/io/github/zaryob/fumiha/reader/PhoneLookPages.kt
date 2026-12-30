@@ -193,6 +193,13 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
             Box(Modifier.padding(horizontal = margins).height(52.dp), contentAlignment = Alignment.Center) { PhonePageHead(tr("Görünüm"), back = null, note = "") }
             Box(Modifier.padding(start = margins, top = 4.dp, end = margins, bottom = 12.dp)) { PhoneTypeSizeRow(state) }
             Box(Modifier.padding(start = margins, top = 4.dp, end = margins, bottom = 14.dp)) { PhoneGroundTiles(state) }
+            // Which way the screen is held is asked here, on the page that says how the book looks:
+            // it is asked for often, and it was four touches deep in the reading settings.
+            PhoneDirectionRow(
+                state, FLOW_SCREEN_DIRECTION,
+                Modifier.fillMaxWidth().topRule(1.dp, Hairline).padding(start = margins, top = 10.dp, end = margins, bottom = 10.dp)
+                    .testTag("reader-look-direction"),
+            )
             spaces(null) { content ->
                 Box(
                     Modifier.fillMaxWidth().topRule(1.dp, Hairline).heightIn(min = 58.dp).padding(horizontal = margins, vertical = 4.dp),
@@ -336,6 +343,11 @@ internal fun PhoneLookFixed(state: UiState, isPdf: Boolean): Boolean {
         if (state.s("r.pdf.zoom") == "manual") PhoneStepRow(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, lastRow = true)
         PhoneGroundTiles(state, fixed = true)
     }
+    // Which way the screen is held, on the page that says how the page is laid out.
+    PhoneDirectionRow(
+        state, "r.pdf.direction",
+        Modifier.fillMaxWidth().topRule(1.dp, Hairline).padding(horizontal = 20.dp, vertical = 10.dp).testTag("pdf-look-direction"),
+    )
     MenuListRow(stringResource(Res.string.reader_pdf_look_tone), "set:r.more:pdfTone", modifier = Modifier.testTag("pdf-look-tone"))
     MenuListRow(stringResource(Res.string.reader_pdf_look_crop), "set:r.more:pdfCrop", modifier = Modifier.testTag("pdf-look-crop"))
     MenuListRow(stringResource(Res.string.reader_pdf_look_turn), "set:r.more:pdfTurn", modifier = Modifier.testTag("pdf-look-turn"), lastRow = true)
@@ -389,6 +401,24 @@ private fun RowScope.PhoneModeTile(icon: String, label: String, action: String, 
     }
 }
 
+/**
+ * Which way the screen is held: the device's own way, portrait, or landscape. A book of fixed pages
+ * keeps its own setting and a flowing book shares one, so the caller says which of the two is set.
+ */
+@Composable
+internal fun PhoneDirectionRow(state: UiState, path: String, modifier: Modifier = Modifier) {
+    val held = state.s(path).takeIf { it == "portrait" || it == "landscape" } ?: "system"
+    // One line, as the spacing rows above it have: the page stays short and the book stays in sight.
+    MirroredRow(modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.reader_settings_turn), Modifier.weight(1f), color = Ink, fontSize = 14.sp, lineHeight = 17.sp,
+            fontWeight = FontWeight.SemiBold, fontFamily = UiFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Segment(
+            listOf("system" to Res.string.tools_device_default, "portrait" to Res.string.tools_pdf_portrait, "landscape" to Res.string.tools_pdf_landscape)
+                .map { (key, name) -> Choice(stringResource(name), "set:$path:$key", held == key) },
+            Modifier.width(192.dp),
+        )
+    }
+}
 /**
  * The head of one of the look's pages: the way back to the page above it, its name, which books
  * the settings are for, and the cross that shuts the menu's page.

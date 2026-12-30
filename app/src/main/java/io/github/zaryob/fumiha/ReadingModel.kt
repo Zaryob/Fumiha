@@ -9943,12 +9943,16 @@ internal class ReadingModel(
         val entry = books.entries.firstOrNull { (_, candidate) -> candidate.id == item.bookKey }
         if (inline) {
             state = state.update("r.returnNote" to null)
+            // The book was asked for: its own tab comes to the front, not the notebook's.
+            reduce(splitTabAction(notebook = false))
             openTarget(target)
         } else if (entry == null) {
             showRelinkDialog(request)
         } else {
             setNotebookReturn(request)
             open(entry.value, entry.key, citationPage = target.page, citationTarget = target, relinkOnFailure = request)
+            // The book was asked for: its own tab comes to the front, not the notebook's.
+            reduce(splitTabAction(notebook = false))
         }
     }
 

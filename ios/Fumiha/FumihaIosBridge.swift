@@ -4378,6 +4378,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 openNotebookInMain(noteId, reload: false)
                 return true
             }
+            // Gone back: the note is what is on the screen now, so nothing is left to go back to.
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.returnNote": NSNull(),
+            ]))
             controller.reduceAction(action: "go:notes")
             if !noteId.isEmpty {
                 controller.requestScrapSelection(notebookId: noteId, page: scrapPage, itemId: entryId)
@@ -7330,7 +7334,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         let page = Int32(place?.number ?? chapter)
         let location = place?.citation(text: quote) ?? ""
-        let pageLabel = state.b(path: "r.epub", default: false) ? "\(page)" : "s. \(page)"
+        // The label says the page the reader sees. A flowing book is counted by its own positions,
+        // which stand a little ahead of the pages on the screen, and the note read higher than the foot.
+        let pageLabel = state.b(path: "r.epub", default: false)
+            ? "\(state.shownPageOf(page: page))"
+            : "s. \(page)"
         let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
         let into = quoteNotebookId(in: db, book: book) ?? ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
         let id = "q-\(UUID().uuidString.lowercased())"
@@ -9058,6 +9066,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: self.controller.currentState(), updates: [
                         "r.scrap.full": false,
                     ]))
+                    // The book was asked for: its own tab comes to the front, not the notebook's.
+                    self.controller.reduceAction(action: "splitTab:book")
                 })
                 return
             } else if let asked = BookLocator(location), let place = activeFlow?.place(of: asked) {
@@ -9071,6 +9081,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                 "r.scrap.full": false,
             ]))
+            // The book was asked for: its own tab comes to the front, not the notebook's.
+            controller.reduceAction(action: "splitTab:book")
         } else {
             let returnInfo = controller.currentState().value(path: "r.returnNote") as? [String: Any]
             let noteId = (returnInfo?["noteId"] as? String) ?? controller.scrapbookNotebookId()
