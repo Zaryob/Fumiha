@@ -247,9 +247,10 @@ private fun FumihaRailShell(
                 state, Modifier.align(Alignment.BottomCenter).then(if (beside) Modifier.besideHomeBar() else Modifier).padding(bottom = 8.dp))
             if (tab != null && beside) PhoneSideHomeBar(tab, Modifier.align(homeBarEdge()))
         }
-        // The bar rises by the keyboard's own height, measured here: an insets node in this place threw in Compose.
+        // The bar rises by the keyboard's own height, measured here: an insets node in this place threw in
+        // Compose. The room is taken above the bar, so that the bar itself sits at the foot, over the keys.
         val keyboard = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
-        if (tab != null && !beside) PhoneHomeBar(tab, Modifier.padding(bottom = keyboard))
+        if (tab != null && !beside) PhoneHomeBar(tab, Modifier.padding(top = keyboard))
     }
 }
 

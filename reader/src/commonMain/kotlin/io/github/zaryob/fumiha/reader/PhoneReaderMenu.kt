@@ -71,6 +71,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.core.ui.Accent
@@ -216,6 +217,8 @@ internal fun PhoneReaderMenu(
                 // What is typed, and the rows under it, stay in sight above the keyboard.
                 .imePadding()
                 .fillMaxHeight()
+                // Over the page beneath it, whatever was drawn there.
+                .zIndex(1f)
                 // A page that takes the whole screen begins under the clock, not over it.
                 .padding(top = safeTop)
                 .registerOverlayBounds("readingPanel")

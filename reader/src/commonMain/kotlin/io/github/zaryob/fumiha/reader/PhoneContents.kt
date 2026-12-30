@@ -72,6 +72,8 @@ import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.Hairline
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
@@ -237,8 +239,18 @@ internal fun ColumnScope.PhoneIndexPage(
 @Composable
 private fun PhoneIndexHead(title: String, close: String?, heavy: Boolean = false, actions: @Composable () -> Unit = {}) {
     val shut = tr("Kapat")
+    // The page goes down the way it came up: held by its head and pulled down, it is put away.
+    val dispatch = LocalDispatch.current
+    var pulled by remember { mutableStateOf(0f) }
     MirroredRow(
-        Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp).testTag("index-head"),
+        Modifier.fillMaxWidth().height(60.dp).padding(start = 20.dp, end = 6.dp).testTag("index-head")
+            .pointerInput(close) {
+                if (close == null) return@pointerInput
+                detectVerticalDragGestures(
+                    onDragStart = { pulled = 0f },
+                    onDragEnd = { if (pulled > 96.dp.toPx()) dispatch(close) },
+                ) { change, by -> change.consume(); pulled += by }
+            },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val weight = if (heavy) FontWeight.Black else FontWeight.ExtraBold
