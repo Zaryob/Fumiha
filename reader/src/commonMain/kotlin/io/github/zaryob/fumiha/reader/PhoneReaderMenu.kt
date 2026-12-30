@@ -201,6 +201,9 @@ internal fun PhoneReaderMenu(
     // No bar stands over the page, so a list may take all the height the strip under it leaves.
     val bodyMax = (if (low) viewportHeight - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+    // Measured rather than asked for as insets: an insets node added while the tree was being attached
+    // threw inside Compose, and the app went down with it.
+    val safeTop = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() }
     val typing = keyboard > 0.dp && panel == "toc"
     val tocHeight = menuListHeight(viewportHeight, bodyMax, low).let { height ->
         if (typing) minOf(height, (viewportHeight - keyboard).coerceAtLeast(110.dp)) else height
@@ -214,7 +217,7 @@ internal fun PhoneReaderMenu(
                 .imePadding()
                 .fillMaxHeight()
                 // A page that takes the whole screen begins under the clock, not over it.
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(top = safeTop)
                 .registerOverlayBounds("readingPanel")
                 .intoEdges(Paper)
                 .background(Paper)
@@ -240,7 +243,7 @@ internal fun PhoneReaderMenu(
             .intoEdges(if (!strip) ground else if (night) NightStrip else PaperTint)
             .background(ground)
             // A page that takes the whole screen begins under the clock, not over it.
-            .then(if (strip) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)))
+            .then(if (strip) Modifier else Modifier.padding(top = safeTop))
             .consumeBackgroundTaps()
             .testTag("reader-menu"),
     ) {

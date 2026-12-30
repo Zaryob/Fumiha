@@ -27,7 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -246,7 +247,9 @@ private fun FumihaRailShell(
                 state, Modifier.align(Alignment.BottomCenter).then(if (beside) Modifier.besideHomeBar() else Modifier).padding(bottom = 8.dp))
             if (tab != null && beside) PhoneSideHomeBar(tab, Modifier.align(homeBarEdge()))
         }
-        if (tab != null && !beside) PhoneHomeBar(tab, Modifier.imePadding())
+        // The bar rises by the keyboard's own height, measured here: an insets node in this place threw in Compose.
+        val keyboard = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+        if (tab != null && !beside) PhoneHomeBar(tab, Modifier.padding(bottom = keyboard))
     }
 }
 
