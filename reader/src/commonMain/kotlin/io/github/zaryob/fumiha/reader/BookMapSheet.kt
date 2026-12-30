@@ -245,7 +245,7 @@ fun SharedExportedFileBanner(
     if (selectionMenuIsSheet()) {
         // The strip goes away by itself; the file stays where it was saved.
         androidx.compose.runtime.LaunchedEffect(fileName) {
-            kotlinx.coroutines.delay(10_000)
+            kotlinx.coroutines.delay(NOTICE_INFO_MS)
             onDismiss()
         }
         PhoneNotice(stringResource(Res.string.tools_export_saved_named, fileName), modifier.padding(bottom = 56.dp),

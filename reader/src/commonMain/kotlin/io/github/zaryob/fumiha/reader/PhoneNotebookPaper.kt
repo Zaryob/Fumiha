@@ -238,7 +238,7 @@ private fun PhonePaperPage(
     val gone = removal.pending
     LaunchedEffect(gone) {
         if (gone != null) {
-            delay(PAPER_REMOVAL_MS)
+            delay(noticeLifetimeMs(undoOrChange = true))
             removal.settle()
         }
     }
@@ -322,9 +322,6 @@ private fun PhonePaperPage(
         }
     }
 }
-
-/** How long a deleted paper can still be put back. */
-private const val PAPER_REMOVAL_MS = 10_000L
 
 /**
  * A paper of one's own on its way out. It is off the list at once and deleted only when [settle] is

@@ -29,7 +29,7 @@ internal fun PhoneNoteKept(state: UiState, modifier: Modifier) {
     val alone = state.b(NOTE_KEPT_ALONE)
     DisposableEffect(Unit) { onDispose { dispatch("set:$NOTE_KEPT:"); if (alone) dispatch("set:$NOTE_KEPT_ALONE:false") } }
     LaunchedEffect(kept) {
-        kotlinx.coroutines.delay(NOTE_KEPT_MS)
+        kotlinx.coroutines.delay(NOTICE_INFO_MS)
         dispatch("set:$NOTE_KEPT:")
     }
     val open = if (mark == null) emptyArray() else arrayOf<Pair<String, () -> Unit>>(tr("Aç") to {
@@ -38,5 +38,3 @@ internal fun PhoneNoteKept(state: UiState, modifier: Modifier) {
     })
     PhoneNotice(stringResource(if (alone) Res.string.reader_note_kept_alone else Res.string.reader_note_kept), modifier, *open)
 }
-
-private const val NOTE_KEPT_MS = 5_000L

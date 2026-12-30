@@ -217,6 +217,7 @@ fun PrototypeReader(
 ) {
     // Here, above everything that is laid out one way upright and another on its side.
     CloseMenusOnTurn(state)
+    DismissNoticesOnTurn(state)
     val spread = rememberPageColourSpread(state, companion?.state)
     // What is chosen in the reader is marked in the colour of the book that is open.
     CompositionLocalProvider(
@@ -1255,7 +1256,7 @@ private fun ReadingScreen(
                     if (tabletNotices) {
                         val dismiss = LocalDispatch.current
                         LaunchedEffect(toastNoteId, state.s("r.scrapToast.itemId")) {
-                            kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                            kotlinx.coroutines.delay(noticeLifetimeMs(undoOrChange = true))
                             dismiss("scrapToastDismiss")
                         }
                     }
@@ -1265,7 +1266,7 @@ private fun ReadingScreen(
                         LaunchedEffect(toastNoteId, state.s("r.scrapToast.itemId"), choosing) {
                             // It stays while it is being asked where the quote belongs.
                             if (choosing) return@LaunchedEffect
-                            kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                            kotlinx.coroutines.delay(noticeLifetimeMs(undoOrChange = true))
                             dispatch("scrapToastDismiss")
                         }
                         if (state.quoteJustAdded()) PhoneNotice(
@@ -1308,7 +1309,7 @@ private fun ReadingScreen(
                     // Over the page the offer does not wait for ever: it goes after a while, as a notice does.
                     val dismiss = LocalDispatch.current
                     LaunchedEffect(removedText) {
-                        kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                        kotlinx.coroutines.delay(noticeLifetimeMs(undoOrChange = true))
                         dismiss("removedDismiss")
                     }
                     if (phoneNotices) PhoneNotice(
@@ -1330,9 +1331,15 @@ private fun ReadingScreen(
                 // left; after that the menu keeps the count, and the words under the strip are free again.
                 val making = state.b("r.prep.running") && phoneNotices && !state.b("r.menu")
                 var makingSaid by remember(making) { mutableStateOf(false) }
+                val makingTurn = state.turnKey()
+                var makingTurnSeen by remember(making) { mutableStateOf(makingTurn) }
                 if (making) LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                    kotlinx.coroutines.delay(noticeLifetimeMs(undoOrChange = false))
                     makingSaid = true
+                }
+                // A page turned says no more of the voice being made: the notice was of the page left behind.
+                if (making) LaunchedEffect(makingTurn) {
+                    if (makingTurn != makingTurnSeen) makingSaid = true
                 }
                 if (making && !makingSaid && !toolOpen && !tts && removedText == null && toastNoteId.isEmpty() && !fullNotebook) {
                     val dispatch = LocalDispatch.current
@@ -1428,6 +1435,26 @@ private fun CloseMenusOnTurn(state: UiState) {
         shown = wide
         if (state.s("r.tool.mode") in setOf("selection", "annotation")) dispatch("dismissTool")
         if (state.b("r.menu")) dispatch("set:r.menu:false")
+    }
+}
+
+/**
+ * A page turned takes the notices that spoke of the page left behind with it: what was just added,
+ * taken back or kept, and the word of a language pack that has come. A word that only says how a
+ * long job goes is dealt with where it is drawn.
+ */
+@Composable
+private fun DismissNoticesOnTurn(state: UiState) {
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    val turn = state.turnKey()
+    var seen by remember { mutableStateOf(turn) }
+    LaunchedEffect(turn) {
+        if (seen == turn) return@LaunchedEffect
+        seen = turn
+        if (state.s("r.scrapToast.noteId").isNotEmpty()) dispatch("scrapToastDismiss")
+        if (state.value("r.removed") != null) dispatch("removedDismiss")
+        if (state.s(NOTE_KEPT).isNotEmpty()) dispatch("set:$NOTE_KEPT:")
+        if (state.s("r.translate.arrived").isNotEmpty()) dispatch("set:r.translate.arrived:")
     }
 }
 
@@ -2378,5 +2405,3 @@ internal fun PhoneSpeechOptions(state: UiState) {
         MenuListRow(label = stringResource(Res.string.reader_speech_voice), action = "ttsVoices", trailing = "$voice ›", lastRow = true)
     }
 }
-
-private const val REMOVED_NOTICE_MS = 10_000L

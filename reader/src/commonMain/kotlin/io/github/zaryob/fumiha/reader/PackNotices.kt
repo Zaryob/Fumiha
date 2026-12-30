@@ -14,13 +14,11 @@ import io.github.zaryob.fumiha.state.UiState
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
-/** How long a word about a language pack stays over the page. */
-private const val PACK_NOTICE_MS = 10_000L
-
 /**
  * On a phone, over the foot of the page: that a language pack goes on coming after its sheet was
  * closed, with the way to give it up, and that it is here, with the way to the translation that
- * waited for it. Both leave after a while; the second waits until the page is [free] to be seen.
+ * waited for it. Both leave after a while, and at once when the page is turned; the second waits
+ * until the page is [free] to be seen.
  */
 @Composable
 internal fun PackNotices(state: UiState, phone: Boolean, free: Boolean, modifier: Modifier) {
@@ -34,7 +32,7 @@ internal fun PackNotices(state: UiState, phone: Boolean, free: Boolean, modifier
     if (!free) return
     if (arrived.isNotEmpty()) {
         LaunchedEffect(arrived) {
-            delay(PACK_NOTICE_MS)
+            delay(NOTICE_INFO_MS)
             dispatch("set:r.translate.arrived:")
         }
         PhoneNotice(packsHere(languageCodesIn(arrived)), modifier, stringResource(Res.string.reader_pack_open) to { dispatch("translateOpen") })
@@ -43,10 +41,15 @@ internal fun PackNotices(state: UiState, phone: Boolean, free: Boolean, modifier
     val coming = state.s("r.translate.coming")
     // The page beside the book says of itself what it waits for.
     if (coming.isEmpty() || state.s("r.split") == "translate") return
+    val turn = state.turnKey()
     var said by remember(coming) { mutableStateOf(false) }
+    var seenTurn by remember(coming) { mutableStateOf(turn) }
     LaunchedEffect(coming) {
-        delay(PACK_NOTICE_MS)
+        delay(NOTICE_INFO_MS)
         said = true
+    }
+    LaunchedEffect(turn) {
+        if (turn != seenTurn) said = true
     }
     val codes = languageCodesIn(coming)
     if (!said) PhoneNotice(
