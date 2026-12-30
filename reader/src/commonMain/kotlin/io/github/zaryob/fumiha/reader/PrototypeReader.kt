@@ -117,6 +117,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.wereHere
 import io.github.zaryob.fumiha.state.bookmarksHere
+import io.github.zaryob.fumiha.state.chapterHeading
 import io.github.zaryob.fumiha.state.notebookInTab
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.CHOOSE_QUOTE_NOTEBOOK
@@ -196,6 +197,8 @@ import kotlin.math.roundToInt
 
 // E Ink repaints slowly, so a dragged selection is re-read a few times a second, not every frame.
 private val STATUS_ROW_HEIGHT = PaneStatusHeight
+/** How many letters of a chapter's name the line under the page can say before it is cut short. */
+private const val CHAPTER_NAME_ROOM = 24
 /**
  * The one bar's width in a wide, low window: a 48 dp target with room for its rule against the
  * page. `WindowLayout.usesSideBar` decides when it is drawn.
@@ -1934,7 +1937,17 @@ private fun ReadingStatus(
             left == null -> stringResource(Res.string.reader_status_chapter, screens.first, screens.second)
             // A phone's line is short: it says whose time this is and the time, and no count beside it.
             phoneLine -> stringResource(Res.string.reader_status_chapter_time, left)
-            else -> stringResource(Res.string.reader_status_chapter_left, screens.first, screens.second, left)
+            else -> {
+                // A wide line names the chapter it is in, so that the name is seen without the menu;
+                // a name longer than the room the line has is cut short, the count and the time stay.
+                val name = chapterHeading(chapters, page)?.title.orEmpty().trim()
+                val short = if (name.length > CHAPTER_NAME_ROOM) name.take(CHAPTER_NAME_ROOM - 1).trimEnd() + "…" else name
+                if (short.isEmpty()) {
+                    stringResource(Res.string.reader_status_chapter_left, screens.first, screens.second, left)
+                } else {
+                    stringResource(Res.string.reader_status_chapter_named_left, short, screens.first, screens.second, left)
+                }
+            }
         }
     }
     val statusBg = state.pagePaper()
@@ -2039,9 +2052,13 @@ private fun ReadingStatus(
             color = statusInk, fontSize = if (phoneLine) stripTextSize(13) else 13.sp, lineHeight = if (phoneLine) stripTextSize(16) else 16.sp,
             maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         // Between the menu and the pen the words need the page number's room too; it is back with the next page.
+        // The page's number is the way to a page by its number: a touch opens the bar to type one in,
+        // and the rest of the line still opens the menu.
         if (!(penHere && back == null && here != null)) Text(
             "$displayed / $total",
-            (if (phoneLine && !hint && !penHere && !(clockLine && state.returnOfferPage == null)) Modifier.weight(1f) else end).testTag("reader-page-indicator"),
+            (if (phoneLine && !hint && !penHere && !(clockLine && state.returnOfferPage == null)) Modifier.weight(1f) else end)
+                .testTag("reader-page-indicator")
+                .action("gotoOpen", role = Role.Button),
             color = statusInk,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,

@@ -322,6 +322,7 @@
     <string name="reader_time_hours">%1$d sa %2$d dk</string>
     <string name="reader_time_whole_hours">%1$d sa</string>
     <string name="reader_status_chapter_left">Bu bölüm (%1$d/%2$d) · %3$s kaldı</string>
+    <string name="reader_status_chapter_named_left">%1$s (%2$d/%3$d) · %4$s kaldı</string>
     <string name="reader_status_chapter_time">Bölüm: %1$s</string>
     <string name="reader_status_clock">Saat ve pil</string>
     <string name="reader_book_time_left">kitapta %1$s kaldı</string>
