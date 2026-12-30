@@ -103,6 +103,46 @@ internal fun PhoneNoteQuoteRow(state: UiState) {
     }
 }
 
+/**
+ * Inside a tablet's note card: lets the reader keep the quoted words in a notebook when saving
+ * this note, without opening a second note editor over it.
+ */
+@Composable
+internal fun TabletNoteQuoteRow(state: UiState, modifier: Modifier = Modifier) {
+    val dispatch = LocalDispatch.current
+    LaunchedEffect(Unit) { dispatch(TELL_QUOTE_NOTEBOOK) }
+    val notebooks = state.studyNotebooks()
+    val activeId = state.s("$QUOTE_INTO.id").ifEmpty { notebooks.firstOrNull()?.id.orEmpty() }
+    val on = state.b(QUOTE_TOO)
+    val label = stringResource(Res.string.reader_note_quote_too)
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 44.dp).topRule(1.dp, Hairline).padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (notebooks.isNotEmpty()) {
+                io.github.zaryob.fumiha.core.ui.NotebookPicker(
+                    notebooks.map { it.id to it.title }, activeId, { dispatch("$TELL_QUOTE_NOTEBOOK:$it") }, fontSize = 13,
+                )
+            }
+        }
+        Row(
+            Modifier.heightIn(min = 44.dp).testTag("note-quote-too")
+                .semantics(mergeDescendants = true) {
+                    contentDescription = label
+                    toggleableState = ToggleableState(on)
+                }
+                .phoneTap(role = Role.Switch) { dispatch("set:$QUOTE_TOO:${!on}") },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(label, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont, maxLines = 1)
+            RoundSwitch(on, width = 46.dp, height = 28.dp, knob = 22.dp)
+        }
+    }
+}
+
 /** Over a note's page: which notebook this book's quotes go to. A new one can be made once the quote is in one. */
 @Composable
 internal fun PhoneQuoteIntoSheet(state: UiState) {

@@ -89,7 +89,7 @@ class ReaderNavigationTest {
             compose.onNode(hasContentDescription("Yer imleri") or hasContentDescription("Bookmarks")).performClick()
             compose.onNode(hasContentDescription("Bu sayfaya yer imi ekle") or hasContentDescription("Bookmark this page")).performClick()
             compose.onNode(hasContentDescription("Kitapta ara") or hasContentDescription("Find in book")).performClick()
-            compose.onNode(hasText("Yer imleri ve açıklamalar") or hasText("Bookmarks and annotations")).performClick()
+            compose.onNode(hasText("Notlar ve vurgular") or hasText("Notes and highlights")).performClick()
         }
         val found = hasText("Yer imi · sayfa 1") or hasText("Bookmark · page 1")
         compose.waitUntil(5_000) { compose.onAllNodes(found).fetchSemanticsNodes().isNotEmpty() }

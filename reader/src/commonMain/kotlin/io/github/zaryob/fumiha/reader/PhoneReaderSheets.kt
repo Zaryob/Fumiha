@@ -336,7 +336,7 @@ private fun ColumnScope.ReadingSettings(state: UiState, book: DemoBook) {
         val minutes = state.screenStayMinutes()
         PhoneWordSegment(
             listOf(
-                Choice(tr("Telefonun süresi"), "screenStay:device", stay == "device"),
+                Choice(tr("Cihazın süresi"), "screenStay:device", stay == "device"),
                 Choice(tr("Hep açık"), "screenStay:always", stay == "always"),
                 Choice(tr("$minutes dk"), "screenStay:$minutes", stay == "$minutes"),
             ),

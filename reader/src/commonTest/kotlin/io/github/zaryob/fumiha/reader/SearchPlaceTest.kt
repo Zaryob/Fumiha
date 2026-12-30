@@ -34,4 +34,16 @@ class SearchPlaceTest {
         val state = reading(emptyList(), "r.search.places" to mapOf("0" to 5))
         assertEquals(SearchPlace(null, 5), state.searchPlace(ReaderResult("0", "words", 0)))
     }
+
+    @Test
+    fun formattedSearchPlaceNeverFallsBackToFormatName() {
+        val state = reading(values = arrayOf("r.search.places" to mapOf("0" to 5)))
+        val fmt: (ReaderResult, Boolean) -> String = { result, marks ->
+            formatSearchPlace(state, result, marks, { "s. $it" }, { "Konum $it" }, { ch, pos -> "Bölüm $ch · Konum $pos" })
+        }
+        assertEquals("Bölüm 2 · Konum 5", fmt(ReaderResult("0", "words", 0), false))
+        assertEquals("", fmt(ReaderResult("missing", "words", 0), false))
+        assertEquals("s. 4", fmt(ReaderResult("m1", "mark", 4), true))
+        assertEquals("", fmt(ReaderResult("m2", "mark", 0), true))
+    }
 }

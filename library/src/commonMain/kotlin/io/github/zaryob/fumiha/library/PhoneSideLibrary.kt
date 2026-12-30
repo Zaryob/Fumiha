@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.paleCloth
@@ -185,7 +187,7 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
                     val across = sideCoversAcross(maxWidth.value, least = if (LocalScreenEdges.current.none) 100f else 97f)
                     Shelf(state, shown, if (shelf.covers) across else 1, { if (shelf.covers) PhoneCoverCell(it, state.color, Modifier, low = true) else PhoneBookRow(it, state.color) }) {
                         LazyColumn(Modifier.fillMaxSize(), state = shelfPlace(if (shelf.covers) "all" else "list"),
-                            contentPadding = PaddingValues(top = if (shelf.covers) 4.dp else 0.dp, bottom = 12.dp)) {
+                            contentPadding = PaddingValues(top = if (shelf.covers) 4.dp else 0.dp, bottom = shelfBottomPadding(12.dp, LocalScreenEdges.current.foot, state.b("lib.select")))) {
                             // With no book begun there is no field beside the covers, so the notebook stands over them.
                             if (now == null && shelf.covers) item("notebook") { PhoneLastNotebook(state) }
                             item("notes") { PhoneShelfNotes(state, shelf.filtered) }
@@ -203,6 +205,10 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
         }
     }
 }
+
+/** Bottom scroll clearance for shelf lists so covers stay above the Home Indicator and selection bar. */
+internal fun shelfBottomPadding(base: Dp, homeBarFoot: Dp, selecting: Boolean = false): Dp =
+    base + homeBarFoot + if (selecting) 60.dp else 0.dp
 
 /** How many covers stand in a row of [width] on a phone on its side, each about as wide as on an upright one and no narrower than [least]. */
 internal fun sideCoversAcross(width: Float, least: Float = 100f): Int = ((width - 44f + 10f) / (least + 10f)).toInt().coerceAtLeast(2)
@@ -247,10 +253,12 @@ internal fun PhoneSideNow(
             MirroredRow(Modifier.fillMaxWidth()) {
                 PhoneLibText(place, 14, 18, FontWeight.Bold, Modifier.weight(1f), color = cloth.words, maxLines = 1)
                 // What else can be done with this book: it is not among the covers, whose dots lead there.
-                if (menu) Box(
-                    Modifier.offset(x = 8.dp).size(44.dp, 18.dp).semantics { contentDescription = about }.action("info:${book.id}", role = Role.Button),
-                    contentAlignment = Alignment.Center,
-                ) { PhoneLibText("···", 20, 18, FontWeight.Bold, color = cloth.words) }
+                if (menu) Box(Modifier.offset(x = 8.dp).size(44.dp, 24.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.requiredSize(48.dp).semantics { contentDescription = about }.action("info:${book.id}", role = Role.Button),
+                        contentAlignment = Alignment.Center,
+                    ) { PhoneLibText("···", 20, 18, FontWeight.Bold, color = cloth.words) }
+                }
             }
             Box(
                 Modifier.fillMaxWidth().height(48.dp).background(Color.White).testTag("phone-open")

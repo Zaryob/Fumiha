@@ -196,7 +196,9 @@ private fun PhoneProfileEdit(state: UiState, modifier: Modifier) {
                     Box(Modifier.weight(1f).heightIn(min = 48.dp).action("profile:choosePhoto"), contentAlignment = Alignment.CenterStart) {
                         PhoneText(stringResource(Res.string.lib_profile_photo_choose), 16f, 18f, weight = FontWeight.Bold, maxLines = 2)
                     }
-                    Row { profileAccents.forEach { key -> PhoneColourDot(key, key == accent) } }
+                }
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    profileAccents.forEach { key -> PhoneColourDot(key, key == accent) }
                 }
                 if (photo.isNotEmpty()) Box(Modifier.heightIn(min = 48.dp).action("profile:removePhoto"), contentAlignment = Alignment.CenterStart) {
                     PhoneText(stringResource(Res.string.lib_profile_photo_remove), 16f, 18f, weight = FontWeight.Bold)
@@ -222,7 +224,7 @@ private fun PhoneProfileEdit(state: UiState, modifier: Modifier) {
 private fun PhoneColourDot(key: String, chosen: Boolean) {
     val label = accentLabel(key)
     Box(
-        Modifier.size(width = 32.dp, height = 48.dp).semantics { contentDescription = label; selected = chosen }
+        Modifier.size(width = 44.dp, height = 48.dp).semantics { contentDescription = label; selected = chosen }
             .action("set:profile.draft.accent:$key", role = Role.RadioButton),
         contentAlignment = Alignment.Center,
     ) {

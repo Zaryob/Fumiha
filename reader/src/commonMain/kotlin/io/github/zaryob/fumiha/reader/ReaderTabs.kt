@@ -88,7 +88,7 @@ internal fun ReaderTabs(open: List<DemoBook>, reading: Int, detail: String, modi
     // Between two arrows on a phone three letters of the book before took their room from this one.
     fun peek(room: Int): Float = if (room < narrow) 0f else room * PEEK
     // On a phone the row is narrower than a long title: the title gives way, never the cross after it.
-    val titleRoom = with(LocalDensity.current) { (room - peek(room)).toDp() - (if (eInk) 62.dp else if (cloth != null) 68.dp else 54.dp) }.coerceIn(72.dp, 200.dp)
+    val titleRoom = with(LocalDensity.current) { (room - peek(room)).toDp() - (if (eInk) 62.dp else if (cloth != null) 72.dp else 58.dp) }.coerceIn(72.dp, 200.dp)
     val readingPlace = places[reading]
     // The book being read is whole in sight, with the edge of the one before it.
     // The row cannot be scrolled until its whole length is known: asked before that it stayed at its
@@ -135,7 +135,9 @@ private fun TabsArrow(count: Int, before: Boolean, onMove: () -> Unit) {
     val rule = ruleColour()
     Box(
         Modifier
-            .size(30.dp, 48.dp)
+            .widthIn(min = 44.dp)
+            .height(48.dp)
+            .padding(horizontal = 6.dp)
             .testTag(if (before) "reader-tabs-before" else "reader-tabs-after")
             // A rule on the row's side: the arrow stands beside the tabs, it is not one of them.
             .drawBehind {
@@ -161,7 +163,10 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
     // On a tablet the open book's tab lies on its cloth, and thin lines of the cloth part the others.
     val cloth = openTabCloth()
     // There a closed book is told by a stripe in its own colour, with its name in smaller type beside it.
-    val stripe = if (cloth != null && !selected) bookCloth(book.id).color else null
+    // On black-and-white e-ink a pale cloth such as saffron fades into the paper, so use secondary ink.
+    val stripe = if (cloth != null && !selected) {
+        if (io.github.zaryob.fumiha.core.ui.drawsColour) bookCloth(book.id).color else io.github.zaryob.fumiha.core.ui.InkSecondary
+    } else null
     val width = if (selected) titleRoom else if (stripe != null) StripedTitle else 132.dp
     val ink = if (selected && cloth != null) cloth.words else Ink
     // On e-ink the open tab is a cell like the others, and keeps a cell's own edges.
@@ -217,7 +222,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, titleRo
             )
         }
         if (selected) Box(
-            (if (eInk) Modifier.width(EInkTouch).fillMaxHeight().eInkCell(ink = ink, paper = null) else Modifier.padding(end = if (onCloth) 3.dp else 0.dp).size(40.dp, 48.dp))
+            (if (eInk) Modifier.width(EInkTouch).fillMaxHeight().eInkCell(ink = ink, paper = null) else Modifier.padding(end = if (onCloth) 3.dp else 0.dp).size(44.dp, 48.dp))
                 .semantics { contentDescription = close }
                 .action("tabclose:${book.id}", role = Role.Button),
             contentAlignment = Alignment.Center,

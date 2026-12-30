@@ -1711,21 +1711,22 @@ private fun ReaderTitleRow(state: UiState, title: String, detail: String, open: 
 
 /**
  * The actions a bar carries beside the book's name, in the order they stand: reading aloud, the
- * book's notebook, and, where [bookmark] is set, the bookmark that the top bar offers so it need
- * not be looked for inside the menu. Reading aloud is the book's and is left out where the menu
- * belongs to the page beside it.
+ * book's notebook, and, where [bookmark] is set, the bookmark and search that the top bar offers
+ * so they need not be looked for inside the menu. Reading aloud and search belong to the book and
+ * are left out where the menu belongs to the page beside it.
  */
 internal fun readerBookActions(state: UiState, bookmark: Boolean): List<String> = buildList {
     if ((state.b("r.ttsSupported") || state.b("r.tts")) && !state.menuOnSide()) add("tts")
     if (state.catalog != null) add("notebookOpen")
     if (bookmark && state.catalog != null) add("bm")
+    if (bookmark && state.catalog != null && state.b("r.searchSupported") && !state.menuOnSide()) add("find")
 }
 
 /** The bookmark's sign: solid once the page has one, so the bar says which way the button goes. */
 internal fun readerBookmarkIcon(marked: Boolean): String =
     if (marked) "bookmarkFilled" else "bookmark"
 
-/** Listening, the book's notebook and its bookmark: each done with one touch, from the bar. */
+/** Listening, the book's notebook, its bookmark and search: each done with one touch, from the bar. */
 @Composable
 private fun ReaderBookActions(state: UiState, labelled: Boolean, tight: Boolean = false, bookmark: Boolean = false) {
     val actions = readerBookActions(state, bookmark)
@@ -1749,6 +1750,16 @@ private fun ReaderBookActions(state: UiState, labelled: Boolean, tight: Boolean 
             action = "bm", tag = "reader-bookmark", labelled = labelled, tight = tight,
             chosen = marked,
             said = stringResource(if (marked) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add),
+        )
+    }
+    if ("find" in actions) {
+        val active = state.b("r.menu") && state.s("r.panel") == "toc" && state.s("r.toc") == "find"
+        ReaderLabelledAction(
+            icon = "search",
+            label = tr("Ara"),
+            action = "find", tag = "reader-find", labelled = labelled, tight = tight,
+            chosen = active,
+            said = tr("Kitapta ara"),
         )
     }
 }

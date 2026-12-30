@@ -155,6 +155,7 @@
     <string name="tools_sel_pink">ピンク</string>
     <string name="tools_sel_color">ハイライトの色 %1$d</string>
     <string name="tools_sel_note">メモを書く</string>
+    <string name="tools_edit_note">メモを編集</string>
     <string name="tools_copy_selection">コピー</string>
     <string name="tools_search_selection">本の中を検索</string>
     <string name="tools_share_selection">共有</string>

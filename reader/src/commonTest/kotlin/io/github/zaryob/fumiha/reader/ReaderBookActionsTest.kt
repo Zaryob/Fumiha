@@ -14,6 +14,14 @@ class ReaderBookActionsTest {
         assertEquals(listOf("tts", "notebookOpen", "bm"), readerBookActions(state, bookmark = true))
     }
 
+    @Test fun searchJoinsTheTabletsBarWhenTheBookCanBeSearched() {
+        val state = initialCatalogState().update("r.searchSupported" to true)
+        assertEquals(listOf("notebookOpen", "bm", "find"), readerBookActions(state, bookmark = true))
+        val onSide = state.update("r.menu" to true, "r.focus" to "side", "r.split" to "doc", "r.compare.total" to 10)
+        assertEquals(listOf("notebookOpen", "bm"), readerBookActions(onSide, bookmark = true))
+        assertEquals(listOf("notebookOpen"), readerBookActions(state, bookmark = false))
+    }
+
     @Test fun theBarBesideANotebookKeepsItsOwnCells() {
         assertEquals(listOf("notebookOpen"), readerBookActions(initialCatalogState(), bookmark = false))
     }

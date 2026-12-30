@@ -40,4 +40,12 @@ class CoreUiCommonTest {
         assertNull(tiledPaperGapPx("cornell", width = 1000f, tileUnitPx = 0.5f))
         assertNull(tiledPaperGapPx("week@2026-12-14", width = 1000f, tileUnitPx = 0.5f))
     }
+
+    @Test
+    fun stripTextScaleClampsToRequestedCeiling() {
+        assertEquals(13f, stripScaledSp(13, fontScale = 1.0f))
+        assertEquals(13f, stripScaledSp(13, fontScale = 1.2f))
+        assertEquals(13f * (1.2f / 1.5f), stripScaledSp(13, fontScale = 1.5f), 0.001f)
+        assertEquals(13f * (1.35f / 1.5f), stripScaledSp(13, fontScale = 1.5f, maxScale = 1.35f), 0.001f)
+    }
 }

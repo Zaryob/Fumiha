@@ -1,9 +1,13 @@
 package io.github.zaryob.fumiha.core.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.dp
 
 /*
  * What a screen asks before it draws. There are three questions, and each has its own answer:
@@ -115,3 +119,38 @@ private val BoxMarkColours = listOf(Color(0xFFD4A017), Color(0xFF2E5E8E), Color(
 
 /** What to lay thinly over a page, black on a light one and white on a dark one, for its ground to take that grey while its words stay. */
 fun highlightVeil(index: Int, night: Boolean): Color = highlightGrey(index, night).let { if (night) Color.White.copy(alpha = it.red) else Color.Black.copy(alpha = 1f - it.red) }
+
+/**
+ * How each of the four monochrome e-ink highlight tones tells itself apart beyond its grey fill:
+ * neighbouring greys look close on a 16-level panel, so each tone also carries a distinct bottom mark.
+ */
+enum class GreyHighlightEdge { THIN, DASHED, SOLID, HEAVY }
+
+fun greyHighlightEdge(index: Int): GreyHighlightEdge = when (index) {
+    1 -> GreyHighlightEdge.DASHED
+    2 -> GreyHighlightEdge.SOLID
+    3 -> GreyHighlightEdge.HEAVY
+    else -> GreyHighlightEdge.THIN
+}
+
+/** Draws the distinguishing bottom edge for grey highlight tone [index] in [color]. */
+fun DrawScope.drawGreyHighlightEdge(index: Int, color: Color) {
+    val edge = greyHighlightEdge(index)
+    val stroke = when (edge) {
+        GreyHighlightEdge.THIN -> 1.dp.toPx()
+        GreyHighlightEdge.DASHED -> 1.5.dp.toPx()
+        GreyHighlightEdge.SOLID -> 2.dp.toPx()
+        GreyHighlightEdge.HEAVY -> 3.dp.toPx()
+    }
+    val y = size.height - stroke / 2f
+    val effect = if (edge == GreyHighlightEdge.DASHED) {
+        PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 2.5.dp.toPx()))
+    } else null
+    drawLine(
+        color = color,
+        start = Offset(0f, y),
+        end = Offset(size.width, y),
+        strokeWidth = stroke,
+        pathEffect = effect,
+    )
+}

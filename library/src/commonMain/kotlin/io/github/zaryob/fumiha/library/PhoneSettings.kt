@@ -471,8 +471,10 @@ private fun phoneScreenSettings(state: UiState): List<PhoneSetting> {
         row(stringResource(Res.string.catalog_sleep_allow), stringResource(Res.string.catalog_sleep_allow_note), "sleepAllow",
             value = stringResource(Res.string.catalog_sleep_allow_button)).takeIf { refused },
         state.choice(stringResource(Res.string.phone_turn), "r.turnAnim",
-            "none" to stringResource(Res.string.phone_turn_none), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),
-        state.switch(tr("Hareketi azalt"), "opt.reduceMotion"),
+            "none" to stringResource(Res.string.phone_turn_none), "slide" to tr("Kaydır"), "curl" to tr("Kıvır"))
+            .takeIf { showsMotionSettings(state.b("r.epd") || state.b("opt.eink") || LocalEInk.current) },
+        state.switch(tr("Hareketi azalt"), "opt.reduceMotion")
+            .takeIf { showsMotionSettings(state.b("r.epd") || state.b("opt.eink") || LocalEInk.current) },
         state.switch(stringResource(Res.string.phone_foot_line), "r.status", stringResource(Res.string.phone_foot_line_note)),
         state.switch(stringResource(Res.string.phone_foot_clock), "r.statusClock"),
         state.choice(stringResource(Res.string.phone_buttons), "labels",
@@ -501,7 +503,7 @@ private fun PhoneScreenStay(state: UiState, label: String) {
     var times by remember { mutableStateOf(false) }
     PhoneChoiceBlock(label, stringResource(Res.string.phone_stay_note)) {
         PhoneChoices(listOf(
-            PhoneChoice(tr("Telefonun süresi"), stay == "device") { times = false; dispatch("screenStay:device") },
+            PhoneChoice(tr("Cihazın süresi"), stay == "device") { times = false; dispatch("screenStay:device") },
             PhoneChoice(tr("Hep açık"), stay == "always") { times = false; dispatch("screenStay:always") },
             PhoneChoice(tr("$minutes dk"), timed, opens = true) {
                 times = !times

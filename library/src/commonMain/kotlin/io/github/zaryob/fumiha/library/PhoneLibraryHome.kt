@@ -82,6 +82,7 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.eInkTouchSize
 import io.github.zaryob.fumiha.core.ui.LocalEInk
+import io.github.zaryob.fumiha.core.ui.LocalScreenEdges
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.CatalogFolder
 import io.github.zaryob.fumiha.state.DemoBook
@@ -543,6 +544,10 @@ internal fun PhoneCoverRow(
     }
 }
 
+/** The filled part of a book's shelf progress bar: its cloth in colour, or full ink on black-and-white e-ink. */
+internal fun shelfProgressColor(cloth: Color, ink: Color, drawsColour: Boolean): Color =
+    if (drawsColour) cloth else ink
+
 /**
  * A book on the shelf: its cover, how far it is read as a line in its own colour, its name and
  * author, and what can be done with it. On a [plain] page, a shelf or a folder, the line and the
@@ -573,12 +578,12 @@ internal fun PhoneCoverCell(book: DemoBook, color: Boolean, modifier: Modifier, 
             }
             if (plain) Spacer(Modifier.height(7.dp)) else {
                 val read = if (book.elsewhere) 0 else book.p.coerceIn(0, 100)
-                val cloth = bookCloth(book.id).color
+                val fill = shelfProgressColor(bookCloth(book.id).color, Ink, drawsColour)
                 val track = Hairline
                 Box(Modifier.padding(top = if (low) 8.dp else 9.dp, bottom = if (low) 6.dp else 7.dp).fillMaxWidth().height(4.dp).then(if (read > 0) Modifier.drawBehind {
                     drawRect(track)
                     // The first pages of a long book are less than a dot wide.
-                    drawRect(cloth, size = Size((size.width * read / 100f).coerceAtLeast(3.dp.toPx()), size.height))
+                    drawRect(fill, size = Size((size.width * read / 100f).coerceAtLeast(3.dp.toPx()), size.height))
                 } else Modifier))
             }
             PhoneLibText(book.t, 14, if (low) 17 else 18, if (plain) FontWeight.SemiBold else FontWeight.Bold, Modifier.fillMaxWidth(), maxLines = 2, minLines = 2)
@@ -666,7 +671,7 @@ private fun PhonePart(state: UiState) {
                 val across = if (opened) foldCoversAcross(maxWidth.value) else if (onSide) sideCoversAcross(maxWidth.value) else coversAcross(maxWidth.value)
                 Shelf(state, books, if (covers) across else 1, { if (covers) PhoneCoverCell(it, state.color, Modifier, plain = true) else PhoneBookRow(it, state.color) }) {
                     LazyColumn(Modifier.fillMaxSize(), state = ShelfPlaces.of("$source/${state.s("lib.dir")}/${shelf?.catalogId}"),
-                        contentPadding = PaddingValues(bottom = 8.dp)) {
+                        contentPadding = PaddingValues(bottom = shelfBottomPadding(8.dp, if (onSide) LocalScreenEdges.current.foot else 0.dp, state.b("lib.select")))) {
                         items(inside, key = { "folder-${it.id}" }) { PhoneLibRow(it.name, "dir:${it.id}", icon = "folder", value = "${it.bookCount}") }
                         if (covers) {
                             item("air") { Spacer(Modifier.height(if (inside.isEmpty()) 8.dp else 16.dp)) }

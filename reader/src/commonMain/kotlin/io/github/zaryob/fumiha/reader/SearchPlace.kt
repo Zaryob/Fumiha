@@ -24,13 +24,30 @@ internal fun UiState.searchPlace(result: ReaderResult): SearchPlace? {
     return SearchPlace(chapterHeading(document.chapters, page)?.number, position)
 }
 
-/** What stands beside a search result on a tablet: the chapter and the position in a flowing book's text, and the page of anything else. */
-@Composable
-internal fun searchPlaceLabel(state: UiState, result: ReaderResult, marks: Boolean): String {
+/** Formats a search hit's place for display without falling back to a raw format label like "EPUB". */
+internal inline fun formatSearchPlace(
+    state: UiState,
+    result: ReaderResult,
+    marks: Boolean,
+    pageText: (Int) -> String,
+    positionText: (Int) -> String,
+    chapterPositionText: (Int, Int) -> String,
+): String {
     if (marks || !state.b("r.epub")) {
-        return if (result.page > 0) stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(result, "hits"))) else ""
+        return if (result.page > 0) pageText(state.screenPageOf(state.shownPageOf(result, "hits"))) else ""
     }
     val place = state.searchPlace(result) ?: return ""
-    return if (place.chapter == null) stringResource(Res.string.reader_search_position, place.position)
-    else stringResource(Res.string.reader_search_place, place.chapter, place.position)
+    return if (place.chapter == null) positionText(place.position)
+    else chapterPositionText(place.chapter, place.position)
 }
+
+/** What stands beside a search result: the chapter and the position in a flowing book's text, and the page of anything else. */
+@Composable
+internal fun searchPlaceLabel(state: UiState, result: ReaderResult, marks: Boolean): String = formatSearchPlace(
+    state = state,
+    result = result,
+    marks = marks,
+    pageText = { stringResource(Res.string.reader_page_short, it) },
+    positionText = { stringResource(Res.string.reader_search_position, it) },
+    chapterPositionText = { ch, pos -> stringResource(Res.string.reader_search_place, ch, pos) },
+)

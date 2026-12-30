@@ -81,26 +81,35 @@ internal class EpubBoxStyle(val tint: Int) : org.readium.r2.navigator.Decoration
  * and lays a third-strength tint, so neighbouring boxes overlapped into darker seams and the
  * colour came out as an uneven wash on E Ink.
  */
-internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Decoration.Style {
+internal class EpubHighlightStyle(val tint: Int, val greyTone: Int = -1) : org.readium.r2.navigator.Decoration.Style {
     override fun describeContents() = 0
-    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = dest.writeInt(tint)
-    override fun equals(other: Any?) = other is EpubHighlightStyle && other.tint == tint
-    override fun hashCode() = tint
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) {
+        dest.writeInt(tint)
+        dest.writeInt(greyTone)
+    }
+    override fun equals(other: Any?) = other is EpubHighlightStyle && other.tint == tint && other.greyTone == greyTone
+    override fun hashCode() = 31 * tint + greyTone
 
     companion object {
         @JvmField val CREATOR = object : android.os.Parcelable.Creator<EpubHighlightStyle> {
-            override fun createFromParcel(source: android.os.Parcel) = EpubHighlightStyle(source.readInt())
+            override fun createFromParcel(source: android.os.Parcel) = EpubHighlightStyle(source.readInt(), source.readInt())
             override fun newArray(size: Int) = arrayOfNulls<EpubHighlightStyle>(size)
         }
 
         fun element(decoration: org.readium.r2.navigator.Decoration): String {
-            val tint = (decoration.style as? EpubHighlightStyle)?.tint ?: GRAY
+            val style = decoration.style as? EpubHighlightStyle
+            val tint = style?.tint ?: GRAY
+            val toneClass = if (style != null && style.greyTone in 0..3) " fumiha-hl-grey-${style.greyTone}" else ""
             // A gradient of one colour: in night colours the EPUB engine makes every background colour see-through.
-            return "<div class=\"fumiha-highlight\" style=\"background-image:linear-gradient(#%1$06X,#%1$06X)\"></div>".format(tint and 0xFFFFFF)
+            return "<div class=\"fumiha-highlight$toneClass\" style=\"background-image:linear-gradient(#%1$06X,#%1$06X)\"></div>".format(tint and 0xFFFFFF)
         }
 
         // Multiplied onto a black page every colour is black. There it lights the ground and leaves the letters.
         const val STYLESHEET = ".fumiha-highlight{box-sizing:border-box;mix-blend-mode:multiply;}" +
+            ".fumiha-hl-grey-0{border-bottom:1px solid #111;}" +
+            ".fumiha-hl-grey-1{border-bottom:1.5px dashed #111;}" +
+            ".fumiha-hl-grey-2{border-bottom:2px solid #111;}" +
+            ".fumiha-hl-grey-3{border-bottom:3px solid #111;}" +
             "$EPUB_NIGHT .fumiha-highlight{mix-blend-mode:lighten;filter:brightness(.45) saturate(1.6);}"
 
         /** The swatches as they look laid over white paper; multiplied, the text under them stays black. */
@@ -173,7 +182,7 @@ internal fun ReaderAnnotation.epubStyle(color: Boolean, night: Boolean = false):
     "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
     else -> EpubHighlightStyle(
         // On a night page the stylesheet darkens what is laid here, so the grey is made lighter by as much.
-        if (highlightsInGrey) highlightGrey(colorIndex, night).let { grey ->
+        tint = if (highlightsInGrey) highlightGrey(colorIndex, night).let { grey ->
             if (night) (grey.red / .45f).let { androidx.compose.ui.graphics.Color(it, it, it) } else grey
         }.toArgb()
         else if (color && colorIndex in 0..3) when (colorIndex) {
@@ -182,6 +191,7 @@ internal fun ReaderAnnotation.epubStyle(color: Boolean, night: Boolean = false):
             2 -> EpubHighlightStyle.GREEN
             else -> EpubHighlightStyle.YELLOW
         } else EpubHighlightStyle.GRAY,
+        greyTone = if (highlightsInGrey) colorIndex.coerceIn(0, 3) else -1,
     )
 }
 

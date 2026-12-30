@@ -58,4 +58,11 @@ class LibraryClothTest {
         useLook(eInk = true)
         assertEquals(greyFor(ClothPine), libraryCloth(shelf("plain:#3D7051").reduce("noteOpen:a")))
     }
+
+    @Test fun monoProgressBarUsesInkInsteadOfPaleCloth() {
+        val saffron = io.github.zaryob.fumiha.core.ui.ClothSaffron.color
+        val ink = io.github.zaryob.fumiha.core.ui.EInkMonoLook.ink
+        assertEquals(saffron, shelfProgressColor(saffron, ink, drawsColour = true))
+        assertEquals(ink, shelfProgressColor(saffron, ink, drawsColour = false))
+    }
 }

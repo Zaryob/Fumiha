@@ -626,10 +626,13 @@ fun UpperLabel(text: String, modifier: Modifier = Modifier) {
  * A type size for a label in a strip of fixed cells: it grows with the reader’s type size up to a
  * fifth more, and no further, so that six labels side by side on a phone are not cut short.
  */
+internal fun stripScaledSp(size: Int, fontScale: Float, maxScale: Float = STRIP_TEXT_SCALE): Float =
+    size * (if (fontScale > maxScale) maxScale / fontScale else 1f)
+
 @Composable
-fun stripTextSize(size: Int): androidx.compose.ui.unit.TextUnit {
+fun stripTextSize(size: Int, maxScale: Float = STRIP_TEXT_SCALE): androidx.compose.ui.unit.TextUnit {
     val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    return (size * (if (scale > STRIP_TEXT_SCALE) STRIP_TEXT_SCALE / scale else 1f)).sp
+    return stripScaledSp(size, scale, maxScale).sp
 }
 
 private const val STRIP_TEXT_SCALE = 1.2f

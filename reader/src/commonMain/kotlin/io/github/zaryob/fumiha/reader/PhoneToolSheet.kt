@@ -318,10 +318,15 @@ private fun SavedPenFrames(pen: PhonePen, removable: Boolean) = Row(
 }
 
 @Composable
-private fun RemovePen(slot: Int, modifier: Modifier) =
-    Box(modifier.height(48.dp).action("penPresetRemove:$slot", role = Role.Button).padding(start = 4.dp), contentAlignment = Alignment.CenterEnd) {
-        Text(tr("Sil"), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
+private fun RemovePen(slot: Int, modifier: Modifier) {
+    val label = stringResource(Res.string.reader_pen_slot_remove)
+    Box(
+        modifier.heightIn(min = 48.dp).semantics { contentDescription = label }.action("penPresetRemove:$slot", role = Role.Button).padding(start = 4.dp),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(label, color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
     }
+}
 
 @Composable
 private fun TipRow(tips: List<Pair<String, String>>, chosen: (String) -> Boolean) {

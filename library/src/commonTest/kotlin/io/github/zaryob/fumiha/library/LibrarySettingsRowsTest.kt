@@ -27,4 +27,10 @@ class LibrarySettingsRowsTest {
         assertFalse(showsVolumeKeys(CatalogView(supportsVolumeKeys = false)))
         assertTrue(showsVolumeKeys(CatalogView()))
     }
+
+    @Test
+    fun motionSettingsAreHiddenOnEInk() {
+        assertFalse(showsMotionSettings(eInk = true))
+        assertTrue(showsMotionSettings(eInk = false))
+    }
 }

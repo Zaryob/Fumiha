@@ -479,7 +479,7 @@
     <string name="p_uyku_zamanlayicisi">Uyku zamanlayıcısı</string>
     <string name="p_uyku_zamanlayicisi_yardim">Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır</string>
     <string name="p_ekran_ne_zaman_kapansin">Okurken ekran ne zaman kapansın</string>
-    <string name="p_telefonun_suresi">Telefonun süresi</string>
+    <string name="p_telefonun_suresi">Cihazın süresi</string>
     <string name="p_hep_acik">Hep açık</string>
     <string name="p_ekran_suresi">Süre</string>
     <string name="p_uyku_suresi_islemez">“Okurken ekranı açık tut” kapalıyken bu süre işlemez; ekran cihazın kendi süresinde kapanır</string>

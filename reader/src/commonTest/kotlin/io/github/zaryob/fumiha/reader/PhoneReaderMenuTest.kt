@@ -74,4 +74,10 @@ class PhoneReaderMenuTest {
         // Without a chapter there is nothing to put under the name.
         assertEquals(false, below(100f, chapter = 0f))
     }
+
+    @Test fun writeActionIsNotDuplicatedInMoreListWhenShownInMainBar() {
+        assertEquals(false, showsWriteInMoreList(canWrite = true, penInMainBar = true))
+        assertEquals(true, showsWriteInMoreList(canWrite = true, penInMainBar = false))
+        assertEquals(false, showsWriteInMoreList(canWrite = false, penInMainBar = false))
+    }
 }

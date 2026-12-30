@@ -155,6 +155,7 @@
     <string name="tools_sel_pink">Pembe</string>
     <string name="tools_sel_color">Vurgu rengi %1$d</string>
     <string name="tools_sel_note">Not yaz</string>
+    <string name="tools_edit_note">Notu düzenle</string>
     <string name="tools_copy_selection">Kopyala</string>
     <string name="tools_search_selection">Kitapta ara</string>
     <string name="tools_share_selection">Paylaş</string>

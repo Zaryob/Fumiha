@@ -568,16 +568,22 @@ private fun PhoneNotesBar(state: UiState, lists: IndexLists) {
 /** What an empty list says, in the middle of the page: what it would hold, and how something comes to be in it. */
 @Composable
 private fun PhoneIndexEmpty(toc: String, book: DemoBook, lists: IndexLists) {
-    val (title, hint) = when {
-        toc == "bm" -> stringResource(Res.string.reader_bookmarks_none) to stringResource(Res.string.reader_bookmarks_none_hint)
-        toc == "notes" && lists.allNotes.isNotEmpty() -> stringResource(Res.string.reader_notes_none_match) to ""
-        toc == "notes" -> stringResource(Res.string.reader_notes_none) to stringResource(Res.string.reader_notes_none_hint)
-        book.fixed -> stringResource(Res.string.reader_empty_toc_explanation) to ""
-        else -> tr("Henüz kayıt yok.") to ""
+    val kind = indexEmptyKind(toc, book.fixed, lists.allNotes.isNotEmpty(), lists.filter.active)
+    val (title, hint) = when (kind) {
+        IndexEmptyKind.BOOKMARKS -> stringResource(Res.string.reader_bookmarks_none) to stringResource(Res.string.reader_bookmarks_none_hint)
+        IndexEmptyKind.NOTES_FILTERED -> stringResource(Res.string.reader_notes_none_match) to ""
+        IndexEmptyKind.NOTES_EMPTY -> stringResource(Res.string.reader_notes_none) to stringResource(Res.string.reader_notes_none_hint)
+        IndexEmptyKind.FIXED_NO_TOC -> stringResource(Res.string.reader_empty_toc_explanation) to ""
+        IndexEmptyKind.GENERIC -> tr("Henüz kayıt yok.") to ""
     }
     PhoneSaying(title, hint, Modifier.fillMaxWidth().padding(top = if (phoneOnSide()) 28.dp else 96.dp)) {
-        if (toc !in listOf("bm", "notes") && book.fixed) PhoneFootButton(stringResource(Res.string.reader_browse_pages), "set:r.toc:$PAGES_TAB",
-            Modifier.fillMaxWidth().padding(top = 8.dp), icon = "grid", filled = true)
+        when (kind) {
+            IndexEmptyKind.NOTES_FILTERED -> PhoneFootButton(stringResource(Res.string.reader_notes_reset_filters), "notesFilterReset",
+                Modifier.fillMaxWidth().padding(top = 8.dp), filled = true)
+            IndexEmptyKind.FIXED_NO_TOC -> PhoneFootButton(stringResource(Res.string.reader_browse_pages), "set:r.toc:$PAGES_TAB",
+                Modifier.fillMaxWidth().padding(top = 8.dp), icon = "grid", filled = true)
+            else -> Unit
+        }
     }
 }
 
@@ -847,19 +853,17 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook, close: Strin
             }
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("search-results")) {
             items(items) { result ->
-                // Shown only where it is known: a number guessed for a place would send the reader's eye to the wrong page.
-                val placed = result.page > 0 || (state.value("r.pos.hits") as? Map<*, *>)?.containsKey(result.id) == true
-                val page = if (placed) state.screenPageOf(state.shownPageOf(result, "hits")) else 0
-                PhoneSearchRow(result.text, page,
-                    "searchHit:${result.id}", state.s("r.search.query"))
+                // Uses the shared flowing/fixed place formatter; unknown hits show no guessed page or raw format name.
+                val place = searchPlaceLabel(state, result, marks)
+                PhoneSearchRow(result.text, place, "searchHit:${result.id}", state.s("r.search.query"))
             }
         }
     }
 }
 
-/** One place the words were found: the line they stand in, in the book's face with the words heavy, and its page. */
+/** One place the words were found: the line they stand in, in the book's face with the words heavy, and its location. */
 @Composable
-private fun PhoneSearchRow(text: String, page: Int, action: String, match: String) {
+private fun PhoneSearchRow(text: String, place: String, action: String, match: String) {
     val line = remember(text, match) {
         val whole = text.replace(Regex("\\s+"), " ").trim()
         val found = if (match.isEmpty()) -1 else whole.indexOf(match, ignoreCase = true)
@@ -872,7 +876,7 @@ private fun PhoneSearchRow(text: String, page: Int, action: String, match: Strin
             if (position >= 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), position, position + match.length)
         }
     }
-    if (phoneOnSide()) return PhoneSideSearchRow(line, if (page > 0) stringResource(Res.string.reader_page_short, page) else "", action)
+    if (phoneOnSide()) return PhoneSideSearchRow(line, place, action)
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).bottomRule(1.dp, Hairline).action(action)
             .padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 9.dp),
@@ -880,6 +884,6 @@ private fun PhoneSearchRow(text: String, page: Int, action: String, match: Strin
     ) {
         Text(line, Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 23.sp, fontFamily = BookWords, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
-        if (page > 0) Text(page.toString(), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
+        if (place.isNotEmpty()) Text(place, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
     }
 }

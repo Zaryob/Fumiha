@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
 /** The strip a thumb grabs, wider than the mark it draws. */
-private val DividerGrabWidth = 32.dp
+private val DividerGrabWidth = 48.dp
 private val DividerLine = 1.5.dp
 private val DividerHandleWidth = 10.dp
 private val DividerHandleLength = 44.dp

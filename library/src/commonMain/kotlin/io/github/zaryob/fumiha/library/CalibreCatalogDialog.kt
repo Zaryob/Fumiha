@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,8 @@ import io.github.zaryob.fumiha.library.resources.calibre_server
 import io.github.zaryob.fumiha.library.resources.calibre_title
 import io.github.zaryob.fumiha.library.resources.calibre_username
 import io.github.zaryob.fumiha.library.resources.calibre_working
+import io.github.zaryob.fumiha.library.resources.phone_calibre_connecting
+import io.github.zaryob.fumiha.library.resources.phone_calibre_title
 import io.github.zaryob.fumiha.core.ui.CardShape
 import io.github.zaryob.fumiha.core.ui.DisabledInk
 import io.github.zaryob.fumiha.core.ui.Ink
@@ -70,6 +73,7 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.UndimmedOnEInk
 import io.github.zaryob.fumiha.core.ui.raisedBox
+import io.github.zaryob.fumiha.core.ui.touchSize
 import org.jetbrains.compose.resources.stringResource
 
 data class CalibreUiDownload(val url: String, val format: BookFormat)
@@ -104,6 +108,14 @@ data class CalibreDialogState(
     val detailMessage: String = "",
 )
 
+/** Dialog heading matching the phone Calibre flow: the feed title once loaded, or the default title. */
+internal fun calibreDialogHeading(feedTitle: String?, defaultTitle: String): String =
+    feedTitle?.trim()?.takeIf { it.isNotEmpty() } ?: defaultTitle
+
+/** Label for the Calibre connect button while idle vs connecting. */
+internal fun calibreConnectLabel(busy: Boolean, connecting: String, connect: String): String =
+    if (busy) connecting else connect
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SharedCalibreCatalogDialog(
@@ -134,7 +146,10 @@ fun SharedCalibreCatalogDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(Res.string.calibre_title), Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                    Text(
+                        calibreDialogHeading(feed?.title, stringResource(Res.string.phone_calibre_title)),
+                        Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 21.sp,
+                    )
                     CalibreButton(stringResource(Res.string.calibre_close), onClick = onClose)
                 }
                 if (feed == null) {
@@ -176,13 +191,13 @@ fun SharedCalibreCatalogDialog(
                     )
                     }
                     CalibreButton(
-                        stringResource(Res.string.calibre_connect),
+                        calibreConnectLabel(state.busy, stringResource(Res.string.phone_calibre_connecting), stringResource(Res.string.calibre_connect)),
+                        modifier = Modifier.testTag("calibre-connect"),
                         primary = true,
                         disabled = state.busy,
                         onClick = onConnect,
                     )
                 } else {
-                    Text(feed.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                     if (feed.searchTemplate != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
@@ -275,7 +290,7 @@ private fun CalibreButton(
     onClick: () -> Unit,
 ) {
     CompositionLocalProvider(LocalDispatch provides { onClick() }) {
-        T(label, action = "calibre", modifier = modifier, primary = primary, disabled = disabled)
+        T(label, action = "calibre", modifier = modifier.heightIn(min = touchSize(44.dp)), primary = primary, disabled = disabled)
     }
 }
 

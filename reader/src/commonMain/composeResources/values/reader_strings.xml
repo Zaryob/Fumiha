@@ -150,7 +150,7 @@
     <string name="reader_live_note_ink_mode">Stylus Pad</string>
     <string name="reader_live_note_hint">Add reflection or synthesis to this quote…</string>
     <string name="reader_live_note_save">Save to Notebook</string>
-    <string name="reader_live_note_to_desk">Open beside book</string>
+    <string name="reader_live_note_to_desk">Open side by side</string>
     <string name="reader_return_to_note">Back to %1$s</string>
     <string name="reader_return_to_study_note">Back to Study Note</string>
     <string name="reader_pen_sphere">Stylus toolbar</string>
@@ -252,7 +252,7 @@
     <string name="reader_preview_empty_toc">Open page preview</string>
     <string name="reader_previous_position">Previous position</string>
     <string name="reader_search_content">Content</string>
-    <string name="reader_search_marks">Bookmarks and annotations</string>
+    <string name="reader_search_marks">Notes and highlights</string>
     <string name="reader_search_count">%1$d results</string>
     <string name="reader_go_to_epub_position">Go to page</string>
     <string name="reader_epub_position">Page</string>
@@ -410,6 +410,7 @@
     <string name="reader_exit_confirm_cancel">Cancel</string>
     <string name="reader_exit_confirm_leave">Leave</string>
     <string name="reader_pen_add_slot">Add pen slot</string>
+    <string name="reader_pen_slot_remove">Remove pen</string>
     <string name="reader_pen_remove_slot">Remove this pen slot</string>
     <string name="reader_pen_fill">Fill</string>
     <string name="reader_pen_fill_area">Fill closed area</string>

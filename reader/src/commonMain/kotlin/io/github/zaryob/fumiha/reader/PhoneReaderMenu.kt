@@ -645,7 +645,7 @@ private fun PhoneActionRow(
     // On e-ink they are cells from edge to edge: the way back takes what the others leave, as the gap after it did.
     val eInk = LocalEInk.current
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).then(
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
         if (eInk) Modifier.eInkCells(EInkRow.Ruled, ink, null) else Modifier.padding(start = if (thin) 10.dp else 7.dp, end = if (thin) 10.dp else 6.dp)
     )) {
         val step = with(density) {
@@ -661,7 +661,7 @@ private fun PhoneActionRow(
                 icon = 48.dp.toPx(),
             )
         }
-        MirroredRow(Modifier.fillMaxWidth().fillMaxHeight(), horizontalArrangement = if (thin) Arrangement.SpaceBetween else Arrangement.Start) {
+        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = if (thin) Arrangement.SpaceBetween else Arrangement.Start) {
             if (!thin) {
                 PhoneAction(library, "lib", ink, size, icon = "back", word = step < 1, gap = 8.dp, modifier = if (eInk) Modifier.weight(1f) else Modifier)
                 if (!eInk) Spacer(Modifier.weight(1f))
@@ -688,7 +688,7 @@ private fun PhoneAction(
     val line = Accent
     Row(
         modifier
-            .fillMaxHeight()
+            .heightIn(min = 48.dp)
             .then(if (word) Modifier else Modifier.width(48.dp))
             .then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
             .semantics { contentDescription = label; if (chosen) selected = true }
@@ -703,7 +703,7 @@ private fun PhoneAction(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, Modifier.size(if (action != "bm") 20.dp else if (light) 19.dp else 18.dp), ink)
-        if (word) Text(label, color = ink, fontSize = type, lineHeight = 18.sp, fontFamily = UiFont,
+        if (word) Text(label, color = ink, fontSize = type, lineHeight = (type.value * 1.25f).sp, fontFamily = UiFont,
             fontWeight = if (chosen || action == "lib") FontWeight.Bold else if (light) FontWeight.Medium else buttonWeight(FontWeight.SemiBold), maxLines = 1, softWrap = false)
     }
 }
@@ -743,7 +743,9 @@ internal fun PhoneStripButton(
                 maxLines = 1, softWrap = false)
         } else Icon(icon, Modifier.size(23.dp), ink)
         Text(
-            label, color = ink, fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13), lineHeight = stripTextSize(16),
+            label, color = ink,
+            fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13, maxScale = 1.35f),
+            lineHeight = stripTextSize(16, maxScale = 1.35f),
             fontFamily = UiFont, fontWeight = if (active || marked) FontWeight.Bold else buttonWeight(FontWeight.SemiBold), maxLines = 1, softWrap = false,
             textAlign = TextAlign.Center,
         )
@@ -755,14 +757,18 @@ internal fun PhoneStripButton(
  * exports, the book's own tools, settings and the way out of the book. The top bar's tabs and the
  * strip's "side by side" are here on a phone, since the menu has neither.
  */
+/** Avoids duplicating "Write on book" inside More when the main bar already shows the pen button. */
+internal fun showsWriteInMoreList(canWrite: Boolean, penInMainBar: Boolean): Boolean = canWrite && !penInMainBar
+
 @Composable
 internal fun PhoneMoreList(state: UiState, book: DemoBook, penShown: Boolean) {
     val open = state.openBooks()
     val beside = state.sideKind().isNotEmpty()
-    if (penShown) PhoneMenuRow(label = stringResource(Res.string.reader_more_write), action = "penStart", leadsOn = false, icon = "pen", first = true,
+    val showWrite = showsWriteInMoreList(canWrite = penShown, penInMainBar = penShown && !state.menuOnSide())
+    if (showWrite) PhoneMenuRow(label = stringResource(Res.string.reader_more_write), action = "penStart", leadsOn = false, icon = "pen", first = true,
         modifier = Modifier.testTag("reader-menu-write"))
     // The contents are a plain page on a phone; the map of the book's chapters and marks is reached from here.
-    PhoneMenuRow(label = stringResource(Res.string.reader_more_place), action = "set:r.more:$PLACE_PAGE", icon = "goto", first = !penShown,
+    PhoneMenuRow(label = stringResource(Res.string.reader_more_place), action = "set:r.more:$PLACE_PAGE", icon = "goto", first = !showWrite,
         value = "${state.screenPage} / ${state.screenPages.coerceAtLeast(1)}", modifier = Modifier.testTag("reader-menu-map"))
     PhoneMenuRow(
         label = stringResource(Res.string.reader_more_side), action = "panel:split", icon = "split",

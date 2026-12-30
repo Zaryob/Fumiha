@@ -595,6 +595,9 @@ private fun profileCategory(state: UiState) = SettingsCategory(
  * Whether the "Removed books" row belongs here: only a library that hides its books has books to
  * bring back. A reader whose removal is final must not be offered a button that does nothing.
  */
+/** Whether motion and page-turn animation settings apply to the current screen. */
+internal fun showsMotionSettings(eInk: Boolean): Boolean = !eInk
+
 internal fun showsRemovedBooks(catalog: CatalogView?): Boolean = catalog?.removeDeletesBook != true
 
 /** Whether the sleep timer is honoured here; a platform that leaves sleeping to the system shows no row. */
@@ -670,7 +673,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             val stay = state.screenStay()
             val minutes = state.screenStayMinutes()
             add(SettingEntry("Okurken ekran ne zaman kapansın", control = SettingControl.Choices(listOf(
-                Choice(tr("Telefonun süresi"), "screenStay:device", stay == "device"),
+                Choice(tr("Cihazın süresi"), "screenStay:device", stay == "device"),
                 Choice(tr("Hep açık"), "screenStay:always", stay == "always"),
                 Choice(tr("$minutes dk"), "screenStay:$minutes", stay == "$minutes"),
             ))))
@@ -687,15 +690,20 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             stringResource(Res.string.catalog_sleep_allow), stringResource(Res.string.catalog_sleep_allow_note),
             button(stringResource(Res.string.catalog_sleep_allow_button), "sleepAllow"),
         ))
-        add(SettingEntry("Hareketi azalt", tr("Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır."), toggle("opt.reduceMotion")))
+        val motionSettings = showsMotionSettings(eInk || state.b("opt.eink") || LocalEInk.current)
+        if (motionSettings) {
+            add(SettingEntry("Hareketi azalt", tr("Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır."), toggle("opt.reduceMotion")))
+        }
         // An e-ink reader of another make is not known by itself, so its owner says so here.
         if (!eInk && !libraryOnIos) {
             add(SettingEntry(stringResource(Res.string.lib_eink_screen), stringResource(Res.string.lib_eink_screen_note), toggle("opt.eink")))
         }
-        add(SettingEntry(
-            "Sayfa çevirme hareketi",
-            control = options("r.turnAnim", "none" to tr("Yok"), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),
-        ))
+        if (motionSettings) {
+            add(SettingEntry(
+                "Sayfa çevirme hareketi",
+                control = options("r.turnAnim", "none" to tr("Yok"), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),
+            ))
+        }
         // A row is only shown where the timer is honoured.
         if (showsSleepTimer(state.catalog) && !oneChoice) {
             add(SettingEntry(

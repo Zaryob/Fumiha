@@ -494,6 +494,7 @@ private fun PhoneGroundTiles(
     val active = state.s("r.bg", io.github.zaryob.fumiha.state.READING_BACKGROUND_DEVICE)
     val line = Accent
     val mark = rememberSlidingMark(active)
+    val allowed = availableReadingGrounds(io.github.zaryob.fumiha.core.ui.drawsColour)
     MirroredRow(Modifier.fillMaxWidth().slidingMarkRow(mark, over = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
             // The screen's own: dark where it is dark, and the light paper where it is not.
@@ -503,7 +504,7 @@ private fun PhoneGroundTiles(
             Triple("light", if (fixed) Res.string.reader_bg_light else Res.string.reader_bg_paper, Color.White to Color(0xFF15171C)),
             Triple("sepia", Res.string.reader_bg_sepia, Color(0xFFF6EFE2) to Color(0xFF2B2418)),
             Triple("night", Res.string.reader_bg_night, Color(0xFF121212) to Color(0xFFE6E4DE)),
-        ).forEach { (key, name, colours) ->
+        ).filter { it.first in allowed }.forEach { (key, name, colours) ->
             val chosen = active == key
             val label = stringResource(name)
             Column(

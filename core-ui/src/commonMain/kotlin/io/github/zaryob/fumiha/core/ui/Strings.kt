@@ -494,6 +494,7 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır" to Res.string.p_uyku_zamanlayicisi_yardim,
     "Okurken ekran ne zaman kapansın" to Res.string.p_ekran_ne_zaman_kapansin,
     "Telefonun süresi" to Res.string.p_telefonun_suresi,
+    "Cihazın süresi" to Res.string.p_telefonun_suresi,
     "Hep açık" to Res.string.p_hep_acik,
     "Süre" to Res.string.p_ekran_suresi,
     "“Okurken ekranı açık tut” kapalıyken bu süre işlemez; ekran cihazın kendi süresinde kapanır" to Res.string.p_uyku_suresi_islemez,

@@ -479,7 +479,7 @@
     <string name="p_uyku_zamanlayicisi">Sleep timer</string>
     <string name="p_uyku_zamanlayicisi_yardim">Left untouched this long, the light goes out and the device is left to sleep</string>
     <string name="p_ekran_ne_zaman_kapansin">When the screen turns off while reading</string>
-    <string name="p_telefonun_suresi">The phone’s own time</string>
+    <string name="p_telefonun_suresi">The device’s own time</string>
     <string name="p_hep_acik">Always on</string>
     <string name="p_ekran_suresi">Time</string>
     <string name="p_uyku_suresi_islemez">This time counts only while “Keep screen on while reading” is on; for now the screen turns off at the device’s own time</string>

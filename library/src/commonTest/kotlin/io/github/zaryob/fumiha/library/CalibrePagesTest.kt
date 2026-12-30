@@ -51,4 +51,12 @@ class CalibrePagesTest {
         pages.rest()
         assertEquals(listOf(page("found")), pages.with(page("found"), canGoBack = true))
     }
+
+    @Test fun dialogHeadingAndConnectLabelMatchPhoneFlow() {
+        assertEquals("Calibre’den indir", calibreDialogHeading(null, "Calibre’den indir"))
+        assertEquals("Calibre’den indir", calibreDialogHeading("   ", "Calibre’den indir"))
+        assertEquals("Recently Added", calibreDialogHeading("Recently Added", "Calibre’den indir"))
+        assertEquals("Bağlan", calibreConnectLabel(busy = false, connecting = "Bağlanıyor…", connect = "Bağlan"))
+        assertEquals("Bağlanıyor…", calibreConnectLabel(busy = true, connecting = "Bağlanıyor…", connect = "Bağlan"))
+    }
 }

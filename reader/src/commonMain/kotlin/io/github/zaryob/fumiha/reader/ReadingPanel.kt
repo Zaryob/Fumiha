@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.castsShadow
 import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.drawGreyHighlightEdge
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.phoneLayout
@@ -1562,6 +1563,17 @@ internal fun indexLists(
     )
 }
 
+/** Which empty-state explanation an index tab shows when no rows match. */
+internal enum class IndexEmptyKind { BOOKMARKS, NOTES_FILTERED, NOTES_EMPTY, FIXED_NO_TOC, GENERIC }
+
+internal fun indexEmptyKind(toc: String, fixed: Boolean, hasAnyNotes: Boolean, filterActive: Boolean): IndexEmptyKind = when {
+    toc == "bm" -> IndexEmptyKind.BOOKMARKS
+    toc == "notes" && (hasAnyNotes || filterActive) -> IndexEmptyKind.NOTES_FILTERED
+    toc == "notes" -> IndexEmptyKind.NOTES_EMPTY
+    fixed -> IndexEmptyKind.FIXED_NO_TOC
+    else -> IndexEmptyKind.GENERIC
+}
+
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, sheet: Boolean = false) {
     // Handwriting is listed with the notes; a state that still names its old list opens them.
@@ -1675,7 +1687,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                             Modifier.size(48.dp).semantics { contentDescription = spoken; selected = notesColor == idx }
                                 .action("set:r.notes.color:$idx"),
                             contentAlignment = Alignment.Center,
-                        ) { Box(Modifier.size(32.dp, 24.dp).background(highlightGrey(idx)).border(if (notesColor == idx) 3.dp else 1.dp, Ink)) }
+                        ) {
+                            Box(
+                                Modifier.size(32.dp, 24.dp)
+                                    .background(highlightGrey(idx))
+                                    .drawBehind { drawGreyHighlightEdge(idx, Ink) }
+                                    .border(if (notesColor == idx) 3.dp else 1.dp, Ink),
+                            )
+                        }
                     } else T(stringResource(res), "set:r.notes.color:$idx", selected = notesColor == idx, horizontalPadding = 8.dp, fontSize = 12)
                 }
             }
@@ -1701,16 +1720,30 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(entryScroll)) {
         if (removedText != null) RemovedRow(removedText, Modifier.fillMaxWidth().height(50.dp).bottomRule(1.dp).padding(horizontal = 10.dp))
         if (entries.isEmpty()) {
+            val emptyKind = indexEmptyKind(toc, book.fixed && live && toc != "ink" && toc != "find", allNoteEntries.isNotEmpty(), notesFiltersActive)
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (live && book.fixed && toc !in listOf("bm", "notes", "ink", "find")) {
-                    Caption(stringResource(Res.string.reader_empty_toc_explanation))
-                    T(stringResource(Res.string.reader_browse_pages), "pdfPreview:4", icon = "grid", primary = true)
-                } else {
-                    Text(tr("Henüz kayıt yok."), fontSize = 17.sp)
+                when (emptyKind) {
+                    IndexEmptyKind.BOOKMARKS -> {
+                        Text(stringResource(Res.string.reader_bookmarks_none), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Caption(stringResource(Res.string.reader_bookmarks_none_hint))
+                    }
+                    IndexEmptyKind.NOTES_FILTERED -> {
+                        Text(stringResource(Res.string.reader_notes_none_match), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        T(stringResource(Res.string.reader_notes_reset_filters), "notesFilterReset", primary = true)
+                    }
+                    IndexEmptyKind.NOTES_EMPTY -> {
+                        Text(stringResource(Res.string.reader_notes_none), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Caption(stringResource(Res.string.reader_notes_none_hint))
+                    }
+                    IndexEmptyKind.FIXED_NO_TOC -> {
+                        Caption(stringResource(Res.string.reader_empty_toc_explanation))
+                        T(stringResource(Res.string.reader_browse_pages), "pdfPreview:4", icon = "grid", primary = true)
+                    }
+                    IndexEmptyKind.GENERIC -> Text(tr("Henüz kayıt yok."), fontSize = 17.sp)
                 }
             }
         }
@@ -1808,7 +1841,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
                     "empty" -> Caption(stringResource(Res.string.tools_no_results))
                     "error" -> Caption(stringResource(Res.string.tools_search_error))
                     else -> items.drop(current * perPage).take(perPage).forEach { result ->
-                        EntryRow(result.text, if (tabletLayout()) searchPlaceLabel(state, result, marks) else if (result.page > 0) stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(result, "hits"))) else "EPUB",
+                        EntryRow(result.text, searchPlaceLabel(state, result, marks),
                             "searchHit:${result.id}", match = state.s("r.search.query"))
                     }
                 }
@@ -2014,9 +2047,15 @@ internal fun ThemePresetSection(state: UiState, presets: List<Pair<String, Strin
     }
 }
 
+/** Reading background keys offered on this screen; monochrome e-ink hides sepia. */
+internal fun availableReadingGrounds(drawsColour: Boolean): List<String> =
+    if (drawsColour) listOf(io.github.zaryob.fumiha.state.READING_BACKGROUND_DEVICE, "doc", "light", "sepia", "night")
+    else listOf(io.github.zaryob.fumiha.state.READING_BACKGROUND_DEVICE, "doc", "light", "night")
+
 @Composable
 private fun BackgroundColorRow(state: UiState) {
     val activeBg = state.s("r.bg", io.github.zaryob.fumiha.state.READING_BACKGROUND_DEVICE)
+    val allowed = availableReadingGrounds(io.github.zaryob.fumiha.core.ui.drawsColour)
     LabeledChoices(stringResource(Res.string.reader_bg_color)) { modifier ->
         Segment(
             listOf(
@@ -2025,7 +2064,7 @@ private fun BackgroundColorRow(state: UiState) {
                 Choice(stringResource(Res.string.reader_bg_light), "set:r.bg:light", activeBg == "light"),
                 Choice(stringResource(Res.string.reader_bg_sepia), "set:r.bg:sepia", activeBg == "sepia"),
                 Choice(stringResource(Res.string.reader_bg_night), "set:r.bg:night", activeBg == "night"),
-            ),
+            ).filter { it.action.substringAfter("set:r.bg:") in allowed },
             modifier,
         )
     }

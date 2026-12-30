@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.onThisScreen
+import io.github.zaryob.fumiha.core.ui.drawGreyHighlightEdge
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
 import io.github.zaryob.fumiha.core.ui.ruleColour
@@ -182,6 +183,7 @@ import io.github.zaryob.fumiha.reader.resources.tools_saved_annotation
 import io.github.zaryob.fumiha.reader.resources.tools_search_selection
 import io.github.zaryob.fumiha.reader.resources.tools_sel_blue
 import io.github.zaryob.fumiha.reader.resources.tools_sel_green
+import io.github.zaryob.fumiha.reader.resources.tools_edit_note
 import io.github.zaryob.fumiha.reader.resources.tools_sel_note
 import io.github.zaryob.fumiha.reader.resources.tools_sel_pink
 import io.github.zaryob.fumiha.reader.resources.tools_sel_remove
@@ -406,7 +408,10 @@ fun SharedReaderToolCard(
     dispatch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CompositionLocalProvider(LocalDispatch provides dispatch, LocalCloth provides sheetCloth(state)) {
+    val cardDispatch: (String) -> Unit = { action ->
+        if (action == "saveNoteCard") saveNoteAndOptionalQuote(state, tool, note, dispatch) else dispatch(action)
+    }
+    CompositionLocalProvider(LocalDispatch provides cardDispatch, LocalCloth provides sheetCloth(state)) {
         // On a phone a note is written on a page of its own, not on a card over the book.
         if (selectionMenuIsSheet() && (tool == "selection" || tool == "annotation")) {
             Box {
@@ -431,8 +436,11 @@ fun SharedReaderToolCard(
         // While the translation waits for a language pack, the sheet speaks of the pack alone.
         val packShown = selectionMenuIsSheet() && tool == "translate" && packStateShown(state.s("r.translate.selectionStatus"))
         // A mark that has a note goes whole into the notebook: its words, what was written and the
-        // hand's own lines. Its button says so, and the empty working note is not opened for it.
+        // hand's own lines. While editing a note, the card offers an inline notebook toggle instead
+        // of opening a second competing LiveNoteCard.
+        val readingSavedNote = tool == "annotation" && state.b(NOTE_READ)
         val marked = tool == "annotation" && (note.isNotBlank() || state.noteCardInk().isNotEmpty())
+        val showHeaderQuote = showsToolHeaderQuoteButton(tool, text.isNotBlank(), readingSavedNote, marked)
         val quoteLabel = if (marked) Res.string.scrap_add_to_notebook else Res.string.tools_add_quote
         val quoteAction = if (marked) MARK_TO_NOTEBOOK else if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text"
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -472,7 +480,7 @@ fun SharedReaderToolCard(
                     lineHeight = 24.sp,
                     fontWeight = if (tabletLayout()) FontWeight.ExtraBold else FontWeight.Bold,
                 )
-                if (text.isNotBlank() && tool != "licenses" && !where) {
+                if (showHeaderQuote) {
                     T(
                         stringResource(quoteLabel),
                         quoteAction,
@@ -682,6 +690,7 @@ fun SharedReaderToolCard(
                         )
                     }
                     NoteInkPad(state, "note", state.noteCardInk(), Modifier.fillMaxWidth())
+                    if (text.isNotBlank()) TabletNoteQuoteRow(state)
                 }
             } else if (tool == "licenses") {
                 val kind = state.s("r.tool.licenseKind")
@@ -775,14 +784,14 @@ fun SharedReaderToolCard(
                     }
                     T(stringResource(Res.string.tools_ink_marks), "inkMarks")
                 } else if (tool == "selection") {
-                    T(stringResource(Res.string.tools_sel_save_note), "saveMark:$note", primary = true)
+                    T(stringResource(Res.string.tools_sel_save_note), "saveNoteCard", primary = true)
                 } else if (tool == "annotation") {
                     if (state.b(NOTE_READ)) {
                         T(tr("Düzenle"), "noteEdit", primary = true)
                         // The mark's own menu is a tap away, with its colour and its ways to copy.
                         T(tr("İşaret"), "annotationMenu")
                     } else {
-                        T(stringResource(Res.string.tools_save_note), "annotationEdit:$note", primary = true)
+                        T(stringResource(Res.string.tools_save_note), "saveNoteCard", primary = true)
                     }
                     T(stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
                     T(stringResource(Res.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
@@ -808,6 +817,68 @@ private fun NoteReading(state: UiState, note: String, modifier: Modifier) {
     if (ink.isNotEmpty()) NoteInkPad(state, "note", ink, Modifier.fillMaxWidth(), active = false, editable = false)
 }
 
+/** Whether the tool card header offers a quote/notebook button (hidden while editing a note to avoid opening a second editor). */
+internal fun showsToolHeaderQuoteButton(tool: String, hasText: Boolean, readingSavedNote: Boolean, hasSavedNote: Boolean): Boolean {
+    if (!hasText || tool == "licenses" || tool == "elsewhere") return false
+    return when (tool) {
+        "selection" -> false
+        "annotation" -> readingSavedNote && hasSavedNote
+        else -> true
+    }
+}
+
+/** Saves a note card's text/ink and forwards its quoted passage to the notebook when toggled on. */
+internal fun saveNoteAndOptionalQuote(state: UiState, tool: String, note: String, dispatch: (String) -> Unit) {
+    val written = note.isNotBlank() || state.noteCardInk().isNotEmpty()
+    val mark = if (tool == "annotation") state.s("r.tool.id") else NEW_NOTE
+    val quoteToo = state.b(QUOTE_TOO)
+    when {
+        tool == "annotation" -> dispatch("annotationEdit:$note")
+        written -> dispatch("saveMark:$note")
+        // Nothing was written to the words: they go to the notebook alone.
+        quoteToo -> dispatch(ADD_QUOTE_HERE)
+        else -> dispatch("dismissTool")
+    }
+    // The page of the book says that the note was kept, and offers the way back into it;
+    // with the quote it says so once that has its place.
+    if (quoteToo && (written || tool == "annotation")) dispatch("$QUOTE_OF_NOTE:$mark")
+    else if (written) dispatch("set:$NOTE_KEPT:$mark")
+}
+
+/** Whether the selection menu is acting on a saved mark that already carries text or handwriting. */
+internal fun UiState.selectionHasSavedNote(): Boolean =
+    s("r.tool.mode") == "annotation" && (s("r.tool.note").isNotBlank() || noteCardInk().isNotEmpty())
+
+@Composable
+private fun SelectionNotePreview(state: UiState, modifier: Modifier, onOpen: () -> Unit) {
+    val note = state.s("r.tool.note").trim()
+    val hasInk = state.noteCardInk().isNotEmpty()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .bottomRule(1.dp, ruleColour())
+            .testTag("selection-note-preview")
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon("note", Modifier.size(16.dp), InkSecondary)
+        Text(
+            note.ifEmpty { stringResource(Res.string.reader_note_hand) },
+            Modifier.weight(1f),
+            color = Ink,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (note.isNotEmpty() && hasInk) Icon("pen", Modifier.size(14.dp), InkSecondary)
+    }
+}
+
 @Composable
 fun SharedSelectionMenu(
     state: UiState,
@@ -830,6 +901,7 @@ fun SharedSelectionMenu(
         return
     }
 
+    val hasNote = existing && state.selectionHasSavedNote()
     val line = partLine()
     Column(
         modifier
@@ -842,6 +914,7 @@ fun SharedSelectionMenu(
             .testTag("selection-menu")
             .verticalScroll(rememberScrollState()),
     ) {
+        if (hasNote) SelectionNotePreview(state, Modifier) { dispatch("noteTool") }
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(
                 "highlight" to Res.string.tools_highlight,
@@ -873,7 +946,7 @@ fun SharedSelectionMenu(
                 modifier = Modifier.weight(1.4f),
             ) { dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full") }
             SharedStripDivider()
-            SharedStripCell(stringResource(Res.string.tools_sel_note), "selection-action-noteTool", Modifier.weight(1f)) {
+            SharedStripCell(stringResource(if (hasNote) Res.string.tools_edit_note else Res.string.tools_sel_note), "selection-action-noteTool", Modifier.weight(1f)) {
                 dispatch("noteTool")
             }
             SharedStripDivider()
@@ -1024,6 +1097,9 @@ private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) 
                         .then(if (active) Modifier.sampleInUse() else Modifier)
                         .size(width = 22.dp, height = 14.dp)
                         .background(highlightSwatch(index, color))
+                        .then(if (highlightsInGrey) Modifier.drawBehind {
+                            drawGreyHighlightEdge(index, Ink)
+                        } else Modifier)
                         .sampleOutline(),
                 )
                 if (!highlightsInGrey) Text(
@@ -1316,6 +1392,8 @@ private fun PhoneSelectionSheet(
     ) {
         val lying = phoneOnSide()
         val opened = phoneOpened()
+        val hasNote = existing && state.selectionHasSavedNote()
+        if (hasNote && !lying) SelectionNotePreview(state, Modifier) { dispatch("noteTool") }
         // What a dictionary on the device says of a single chosen word stands under the word itself.
         val meaning = if (existing || lying) "" else state.s("r.tool.meaning.text")
         val headed = if (meaning.isEmpty()) Modifier.bottomRule(1.dp, rule) else Modifier
@@ -1355,22 +1433,30 @@ private fun PhoneSelectionSheet(
             val colorLabels = listOf(Res.string.tools_sel_yellow, Res.string.tools_sel_blue, Res.string.tools_sel_green, Res.string.tools_sel_pink)
             // A mark shows the colour it has; words not marked yet show the one they would get.
             val chosen = if (state.s("r.tool.mode") == "annotation") state.i("r.tool.color", -1) else state.i("r.hlc")
-            Row(place.padding(start = if (lying) 14.dp else 16.dp, top = if (lying || opened) 0.dp else 10.dp, end = 4.dp, bottom = if (lying || opened) 0.dp else 10.dp),
+            Row(place.padding(start = if (lying) 14.dp else 16.dp, top = if (lying || opened) 0.dp else 6.dp, end = 4.dp, bottom = if (lying || opened) 0.dp else 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (lying || opened) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
                     val active = chosen == index
                     val label = highlightSpoken(index, stringResource(colorLabels[index]))
                     Box(
-                        // Shown as the mark it leaves on the page: the colour laid thinly on the paper.
-                        Modifier.weight(1f).height(if (lying || opened) 34.dp else 36.dp).background(Paper).background(highlightSwatch(index, color.copy(alpha = .45f)))
-                            .then(if (active) Modifier.border(3.dp, line) else Modifier)
+                        Modifier.weight(1f).heightIn(min = 44.dp)
                             .testTag("selection-color-$index")
                             .semantics { contentDescription = label; if (active) selected = true }
                             .clickable(role = Role.Button) {
                                 dispatch("set:r.hlc:$index")
                                 dispatch(state.colourMark())
                             },
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            // Shown as the mark it leaves on the page: the colour laid thinly on the paper.
+                            Modifier.fillMaxWidth().height(if (lying || opened) 34.dp else 36.dp).background(Paper).background(highlightSwatch(index, color.copy(alpha = .45f)))
+                                .then(if (highlightsInGrey) Modifier.drawBehind {
+                                    drawGreyHighlightEdge(index, Ink)
+                                } else Modifier)
+                                .then(if (active) Modifier.border(3.dp, line) else Modifier),
+                        )
+                    }
                 }
                 Box(Modifier.size(48.dp).testTag("selection-close").semantics { contentDescription = close }
                     .eInkAlone().clickable(role = Role.Button) { dispatch("dismissTool") }, contentAlignment = Alignment.Center) {
@@ -1402,7 +1488,7 @@ private fun PhoneSelectionSheet(
         val toNotebook = if (phoneReader()) io.github.zaryob.fumiha.state.ADD_QUOTE_HERE else if (landscape) "scrapAdd:split" else "scrapAdd:full"
         val deeds = if (existing) buildList {
             // On a mark that is there already, what is done with the mark itself comes first.
-            add(Triple("note", stringResource(Res.string.tools_sel_note), "noteTool"))
+            add(Triple("note", stringResource(if (hasNote) Res.string.tools_edit_note else Res.string.tools_sel_note), "noteTool"))
             add(Triple("notes", stringResource(Res.string.reader_sel_to_notebook), toNotebook))
             add(Triple("copy", stringResource(Res.string.tools_copy_selection), "copySelection"))
             add(Triple("trash", stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}"))
@@ -1581,19 +1667,7 @@ private fun PhoneNotePage(
                         dispatch("dismissTool")
                         return@clickable
                     }
-                    val mark = if (tool == "annotation") state.s("r.tool.id") else NEW_NOTE
-                    val quoteToo = state.b(QUOTE_TOO)
-                    when {
-                        tool == "annotation" -> dispatch("annotationEdit:$note")
-                        written -> dispatch("saveMark:$note")
-                        // Nothing was written to the words: they go to the notebook alone.
-                        quoteToo -> dispatch(ADD_QUOTE_HERE)
-                        else -> dispatch("dismissTool")
-                    }
-                    // The page of the book says that the note was kept, and offers the way back into it;
-                    // with the quote it says so once that has its place.
-                    if (quoteToo && (written || tool == "annotation")) dispatch("$QUOTE_OF_NOTE:$mark")
-                    else if (written) dispatch("set:$NOTE_KEPT:$mark")
+                    saveNoteAndOptionalQuote(state, tool, note, dispatch)
                 }.padding(start = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {

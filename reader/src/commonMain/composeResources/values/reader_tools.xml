@@ -155,6 +155,7 @@
     <string name="tools_sel_pink">Pink</string>
     <string name="tools_sel_color">Highlight colour %1$d</string>
     <string name="tools_sel_note">Write note</string>
+    <string name="tools_edit_note">Edit note</string>
     <string name="tools_copy_selection">Copy</string>
     <string name="tools_search_selection">Find in book</string>
     <string name="tools_share_selection">Share</string>

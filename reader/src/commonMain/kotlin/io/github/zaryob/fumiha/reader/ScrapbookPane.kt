@@ -57,6 +57,7 @@ import io.github.zaryob.fumiha.core.ui.risesFromFoot
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.T
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -394,10 +395,10 @@ private fun NotebookPane(
                 Box(Modifier.width(1.dp).fillMaxHeight().background(ruleColour()))
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                // Drawn narrow, the page keeps the notebook's name in sight by giving the page arrows less room.
+                // Drawn narrow, the page keeps its buttons at least 44 dp wide and lets the notebook title truncate.
                 var paneWidth by remember { mutableStateOf(0) }
                 val narrow = with(LocalDensity.current) { paneWidth.toDp() } < 340.dp
-                val step = if (narrow) Modifier.width(36.dp) else Modifier
+                val step = if (narrow) Modifier.width(44.dp) else Modifier
                 val above = with(LocalDensity.current) { NotebookStatusHeight.roundToPx() }
                 Column(Modifier.fillMaxSize().keptAsSheet().onSizeChanged { paneWidth = it.width }) {
                     // A pen bar lying along the foot of this page stands on ground the sheet leaves free
@@ -430,6 +431,21 @@ private fun NotebookPane(
                                 onMenu = pageTouch,
                             )
                         } else Text(stringResource(Res.string.scrap_loading), Modifier.padding(24.dp), color = InkSecondary)
+                    }
+                    val selectedQuoteId = selectedQuoteItemId(book.page.items, book.selection)
+                    if (selectedQuoteId != null) Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        T(
+                            stringResource(Res.string.scrap_open_in_book),
+                            "scrapSource:$selectedQuoteId",
+                            Modifier.heightIn(min = 48.dp).testTag("scrap-open-source"),
+                            icon = "open",
+                            primary = true,
+                            horizontalPadding = 14.dp,
+                            fontSize = 14,
+                        )
                     }
                     // The notebook's line under its page: its name, which opens the other notebooks, and its pages.
                     // Beside a book on a phone the sheet stands bare: the menu has the notebooks and the pages.
@@ -518,7 +534,7 @@ private fun NotebookPane(
                         // The page number opens the notebook's pages: all of them, and what can be done with this one.
                         val actionsLabel = stringResource(Res.string.scrap_page_actions)
                         Text("${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}",
-                            Modifier.heightIn(min = NotebookStatusHeight).widthIn(min = if (narrow) 36.dp else 44.dp).testTag("scrapbook-page")
+                            Modifier.heightIn(min = NotebookStatusHeight).widthIn(min = 44.dp).testTag("scrapbook-page")
                                 .semantics { contentDescription = actionsLabel }
                                 .clickable(enabled = book.loaded, role = Role.Button, interactionSource = null, indication = eInkPress()) {
                                     if (frame.menu && frame.panel == "pages") frame.close() else openMenu("pages")
@@ -1540,6 +1556,12 @@ internal fun QuoteCard(
             }
         }
     }
+}
+
+/** The selected quote's id when a single quote card is selected on the notebook sheet. */
+internal fun selectedQuoteItemId(items: List<ScrapItem>, selection: Set<String>): String? {
+    val one = selection.singleOrNull() ?: return null
+    return items.firstOrNull { it.id == one && it.isQuote }?.id
 }
 
 @Composable

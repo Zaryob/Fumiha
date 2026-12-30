@@ -52,4 +52,15 @@ class PhoneNotebookPageTest {
         // The top of the page is out of sight: the box goes where the reader looks.
         assertEquals(524f, bareLine(ScrapPage(items = listOf(box)), 500f, 1333f))
     }
+
+    @Test
+    fun selectedQuoteItemIdMatchesOnlyASingleSelectedQuote() {
+        val quote = ScrapItem("q1", "quote", 60f, 60f, 400f, "quoted", bookTitle = "Book")
+        val text = ScrapItem("t1", "text", 60f, 200f, 400f, "note")
+        val items = listOf(quote, text)
+        assertEquals("q1", selectedQuoteItemId(items, setOf("q1")))
+        assertEquals(null, selectedQuoteItemId(items, setOf("t1")))
+        assertEquals(null, selectedQuoteItemId(items, setOf("q1", "t1")))
+        assertEquals(null, selectedQuoteItemId(items, emptySet()))
+    }
 }

@@ -119,6 +119,14 @@ class ScreenKindTest {
     }
 
     @Test
+    fun eachGreyHighlightToneHasItsOwnBottomEdge() {
+        val edges = (0..3).map(::greyHighlightEdge)
+        assertEquals(4, edges.toSet().size)
+        assertEquals(GreyHighlightEdge.THIN, greyHighlightEdge(0))
+        assertEquals(GreyHighlightEdge.HEAVY, greyHighlightEdge(3))
+    }
+
+    @Test
     fun rulesAndGreyWordsCanBeSeenOnEInk() {
         for (look in listOf(EInkClothLook, EInkMonoLook, EInkNightLook)) {
             assertTrue(contrast(look.paper, look.secondary) >= 7f)
