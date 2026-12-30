@@ -288,8 +288,7 @@ class ReadingActivity : FragmentActivity() {
     private var wantedSleep: Int? = null
     /** Whether the device goes by the reader's sleep timer, so that the timer here leaves the count to it. */
     private var deviceSleepHeld by mutableStateOf(false)
-    /** The front light (brightness, warmth) as it was before the sleep timer put it out. */
-    private var lightBeforeSleep: Pair<Int?, Int?>? = null
+    /** The screen's brightness as it was before the sleep timer darkened it. */
     private var brightnessBeforeSleep = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     /** The touch that woke the screen goes no further, so it does not also turn the page. */
     private var swallowingWakeTouch = false
@@ -1747,36 +1746,25 @@ class ReadingActivity : FragmentActivity() {
     }
 
     /**
-     * Puts the front light out on e-ink devices, or darkens the screen elsewhere; the system's own
-     * sleep then follows, since the screen is no longer kept on. Android does not let an app switch
-     * the screen off itself.
+     * Lets the screen sleep when the sleep timer runs out. A phone or tablet is darkened here, and
+     * the system's own sleep follows, since the screen is no longer kept on. Android does not let an
+     * app switch the screen off itself.
+     *
+     * An e-ink reader keeps its front light: the device goes by its own auto-sleep time, which
+     * [updateDeviceSleep] sets to the reader's timer, and the light stays at the level the reader
+     * chose, through the sleep and after it.
      */
     private fun dimForSleep() {
-        val boox = booxDisplay
-        if (boox != null) {
-            val cold = boox.frontLightLevel(warm = false)?.index
-            // Where the second channel is a colour temperature it is left as it is.
-            val warm = if (boox.usesTemperatureControl) null else boox.frontLightLevel(warm = true)?.index
-            lightBeforeSleep = cold to warm
-            if (cold != null) boox.setFrontLightStep(warm = false, 0)
-            if (warm != null) boox.setFrontLightStep(warm = true, 0)
-        } else {
-            window.attributes = window.attributes.also {
-                brightnessBeforeSleep = it.screenBrightness
-                it.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
-            }
+        if (sleepScreenOn(booxDisplay != null) == SleepScreen.LeaveToDevice) return
+        window.attributes = window.attributes.also {
+            brightnessBeforeSleep = it.screenBrightness
+            it.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
         }
     }
 
     private fun restoreAfterSleep() {
-        val saved = lightBeforeSleep
-        lightBeforeSleep = null
-        if (booxDisplay != null) {
-            saved?.first?.let { applyFrontLightStep(warm = false, it) }
-            saved?.second?.let { applyFrontLightStep(warm = true, it) }
-        } else {
-            window.attributes = window.attributes.also { it.screenBrightness = brightnessBeforeSleep }
-        }
+        if (sleepScreenOn(booxDisplay != null) == SleepScreen.LeaveToDevice) return
+        window.attributes = window.attributes.also { it.screenBrightness = brightnessBeforeSleep }
     }
 
     private fun applyFrontLightStep(warm: Boolean, index: Int) {
