@@ -151,16 +151,18 @@ internal fun SplitPanes(
         // A page is cut at the band it has: the book scrolled past its edge ran on under the divider and
         // into the notebook beside it.
         fun Modifier.pane(size: Dp) = (if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()).clipToBounds()
+        // The two pages take the size the drag has reached, not the one it set out from: the line moved
+        // under the finger while the pages stood still until it was let go.
         content(
-            geometry,
-            Modifier.align(if (bookFirst) first else second).pane(geometry.book).then(if (bookFirst) Modifier else bandRoom),
-            Modifier.align(if (bookFirst) second else first).pane(geometry.notebook).then(if (bookFirst) bandRoom else Modifier).comes(),
+            live,
+            Modifier.align(if (bookFirst) first else second).pane(live.book).then(if (bookFirst) Modifier else bandRoom),
+            Modifier.align(if (bookFirst) second else first).pane(live.notebook).then(if (bookFirst) bandRoom else Modifier).comes(),
         )
         if (closing != null) {
             val ofBook = closing == SplitPage.Book
             Box(
                 Modifier.align(if (bookFirst == ofBook) first else second)
-                    .pane(if (ofBook) geometry.book else geometry.notebook)
+                    .pane(if (ofBook) live.book else live.notebook)
                     .background(Paper).testTag("split-closes"),
                 contentAlignment = Alignment.Center,
             ) {

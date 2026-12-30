@@ -156,9 +156,9 @@ class SplitPanesComposeTest {
             moveBy(Offset(190.dp.toPx(), 0f))
         }
         waitForIdle()
-        // The pages keep their size under the finger, and the one about to close says so.
-        assertEquals(400f, onNodeWithTag("split-book").widthDp(), 0.5f)
-        assertEquals(400f, onNodeWithTag("split-closes").widthDp(), 0.5f)
+        // The pages take the size the finger has reached, and the one about to close says so.
+        assertEquals(740f, onNodeWithTag("split-book").widthDp(), 1f)
+        assertEquals(60f, onNodeWithTag("split-closes").widthDp(), 1f)
 
         onNodeWithTag("split-divider").performTouchInput { up() }
         waitForIdle()
