@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.library
 
 import io.github.zaryob.fumiha.core.ui.FootSheet
+import io.github.zaryob.fumiha.core.ui.pictureFilter
 import io.github.zaryob.fumiha.core.ui.onThisScreen
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
@@ -1426,7 +1427,7 @@ internal fun BookCover(
                 .clipToBounds()
                 .clearAndSetSemantics { },
         ) {
-            Image(img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Image(img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = pictureFilter)
         }
         return
     }

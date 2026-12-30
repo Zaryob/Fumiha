@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.graphics.Color
+import io.github.zaryob.fumiha.core.ui.greyFor
 import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.ink.StrokeData
 import io.github.zaryob.fumiha.ink.notebookInkColor
@@ -16,7 +17,9 @@ class WhiteInkOnLightPageTest {
 
     @Test fun whiteAndNearlyWhiteWritingIsDarkOnALightPage() {
         for (hex in whites) for (colorScreen in listOf(true, false)) for (mono in listOf(true, false)) {
-            for (tool in writing) assertEquals(darkInk, strokeInkShown(tool, hex, colorScreen, nightMode = false, mono = mono), "$tool $hex")
+            // A black-and-white panel shows that black as its own grey.
+            val shown = if (colorScreen) darkInk else greyFor(darkInk)
+            for (tool in writing) assertEquals(shown, strokeInkShown(tool, hex, colorScreen, nightMode = false, mono = mono), "$tool $hex")
             assertEquals(darkInk, notebookInkShown(hex, colorScreen, dark = false, mono = mono), hex)
             // The line under the pen has the colour it keeps when the pen lifts.
             assertEquals(darkInk, notebookLiveInk("pen", hex, colorScreen, dark = false, mono = mono), hex)

@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.reader
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import io.github.zaryob.fumiha.core.ui.NightLook
+import io.github.zaryob.fumiha.core.ui.greyFor
 import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.ink.CommonSoftwareInk
 import io.github.zaryob.fumiha.ink.notebookInkColor
@@ -22,7 +23,8 @@ class NotebookInkOnDarkPageTest {
     fun blackAndNearlyBlackInkIsLightOnADarkPage() {
         for (hex in listOf("#1E1D1B", "#000", "#000000", "#15171C", "#222222", "#333333", "#0A0A40", "1e1d1b")) {
             assertEquals(lightInk, notebookInkShown(hex, colorScreen = true, dark = true), hex)
-            assertEquals(lightInk, notebookInkShown(hex, colorScreen = false, dark = true), hex)
+            // A black-and-white panel shows that light as its own grey.
+            assertEquals(greyFor(lightInk), notebookInkShown(hex, colorScreen = false, dark = true), hex)
         }
     }
 

@@ -139,7 +139,7 @@ class NotebookPdfTest {
     @Test
     fun thePaperIsUnderEveryPage() {
         val file = open(write(pages))
-        val lift = Color(0xFFFAF8F4)
+        val lift = io.github.zaryob.fumiha.core.ui.lightLook.lift
         pages.forEachIndexed { i, page ->
             if (i < 4) assertNear(lift, Seen(file, i + 1, page).at(4f, 4f), "the ground of page ${i + 1}")
         }
@@ -155,7 +155,7 @@ class NotebookPdfTest {
     @Test
     fun aCardStandsWhereItWasPlacedAndOverTheInk() {
         val seen = Seen(open(write(pages)), 2, pages[1])
-        assertNear(Color(0xFFFAF8F4), seen.at(740f, 215f), "the card's ground over the paper's margin column")
+        assertNear(io.github.zaryob.fumiha.core.ui.lightLook.lift, seen.at(740f, 215f), "the card's ground over the paper's margin column")
         assertTrue(seen.darkest(56f, 300f, 66f, 302f) < .85f, "no frame on the card's left")
         assertTrue(seen.darkest(120f, 220f, 740f, 260f) < .3f, "no words on the card")
         assertTrue(seen.darkest(508f, 910f, 700f, 950f) < .3f, "no words in the text box")

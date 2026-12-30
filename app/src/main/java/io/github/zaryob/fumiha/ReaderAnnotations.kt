@@ -97,6 +97,8 @@ private fun decodeNoteStroke(stroke: JSONObject): Map<String, Any?>? {
         put("w", stroke.optDouble("w", 3.0))
         put("c", stroke.optString("c", "#1E1D1B"))
         put("pts", points)
+        // The pen it was written with, so a pencil or a brush comes back as that pen.
+        stroke.optString("kind").takeIf { it.isNotEmpty() }?.let { put("kind", it) }
         // The shape of its box, and where that box lies in a note that outgrew the known one.
         for (key in listOf("paperAspect", "box", "pad")) {
             stroke.optDouble(key).takeIf { it.isFinite() && it > 0 }?.let { put(key, it) }

@@ -78,6 +78,7 @@ import io.github.zaryob.fumiha.core.ui.CitationPill
 import io.github.zaryob.fumiha.core.ui.HairlineStrong
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.greyFor
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.NoteTemplateChoices
@@ -262,6 +263,13 @@ internal fun notebookLiveInk(tool: String, hex: String, colorScreen: Boolean, da
     return if (dark && tool == "marker") shown.copy(alpha = DARK_PAPER_MARKER_OPACITY) else shown
 }
 
+/**
+ * The colour the device's pen engine writes [tool] with on a book's page, the same one the app draws
+ * the kept stroke in: a stroke given another colour at the engine darkened as the pen lifted.
+ */
+fun penEngineInk(tool: String, hex: String, colorScreen: Boolean, night: Boolean, mono: Boolean): Color =
+    strokeInkShown(tool, hex, colorScreen, night, mono)
+
 internal fun isWhiteInkHex(hex: String): Boolean = hex.uppercase() in setOf("#FFF", "#FFFFFF", "#F2EFE9")
 
 internal fun isWhiteInkColor(color: Color): Boolean =
@@ -286,12 +294,14 @@ internal fun strokeInkShown(
 
 internal fun resolveDisplayInkColor(hex: String, colorScreen: Boolean, nightMode: Boolean): Color {
     val upper = hex.trim().uppercase()
+    // A black-and-white panel shows an ink as the grey it is to the eye, never as its warm cast.
+    fun shown(color: Color) = if (colorScreen) color else greyFor(color)
     val allowed = if (colorScreen || upper in monochromeInkWhitelist) swatch(hex) else Ink
-    if (!nightMode) return allowed
+    if (!nightMode) return shown(allowed)
     return when (upper) {
-        "#000", "#000000", "#1E1D1B" -> Color(0xFFECEAE4)
-        "#555", "#555555" -> Color(0xFFB8B5AE)
-        else -> if (!colorScreen && upper !in monochromeInkWhitelist) Color(0xFFECEAE4) else allowed
+        "#000", "#000000", "#1E1D1B" -> shown(Color(0xFFECEAE4))
+        "#555", "#555555" -> shown(Color(0xFFB8B5AE))
+        else -> if (!colorScreen && upper !in monochromeInkWhitelist) shown(Color(0xFFECEAE4)) else shown(allowed)
     }
 }
 

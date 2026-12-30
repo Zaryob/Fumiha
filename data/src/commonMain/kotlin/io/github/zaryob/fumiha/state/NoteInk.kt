@@ -177,7 +177,9 @@ fun flatNoteInk(strokes: List<Any?>): List<DemoStroke> {
         val stroke = item as? Map<*, *> ?: return@mapNotNull null
         val drawn = DemoStroke(
             (stroke["w"] as? Number)?.toFloat() ?: 3f, stroke["c"].toString(), stroke["pts"].toString(),
+            kind = stroke["kind"]?.toString().orEmpty(),
             paperAspect = (stroke["paperAspect"] as? Number)?.toFloat() ?: 0f,
+            dash = stroke["dash"]?.toString().orEmpty(),
         )
         if (!own || aspect == null) return@mapNotNull drawn
         val across = share(stroke)

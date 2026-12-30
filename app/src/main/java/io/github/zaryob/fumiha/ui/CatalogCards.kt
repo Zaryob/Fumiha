@@ -162,7 +162,7 @@ internal fun BookCover(
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
-            Image(bitmap.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(BooxColors.White))
+            Image(bitmap.asImageBitmap(), null, contentScale = ContentScale.Fit, colorFilter = io.github.zaryob.fumiha.core.ui.pictureFilter, modifier = Modifier.fillMaxSize().background(BooxColors.White))
         } else {
             Box(Modifier.fillMaxSize().padding(start = if (miniature) 4.dp else 9.dp)) {
                 Box(Modifier.padding(vertical = 4.dp).width(1.dp).height(if (miniature) 44.dp else 64.dp).background(BooxColors.Rule))

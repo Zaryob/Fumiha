@@ -231,7 +231,7 @@ internal fun PhoneSmallCover(id: Int, width: Dp = 38.dp, height: Dp = 53.dp, /**
     val picture = cover
     val body = Modifier.size(width, height).let { if (bare) it else it.coverDepth() }
     if (picture == null) Box(body.background(bookCloth(id).color))
-    else Image(picture, null, body, contentScale = ContentScale.Crop)
+    else Image(picture, null, body, contentScale = ContentScale.Crop, colorFilter = io.github.zaryob.fumiha.core.ui.pictureFilter)
 }
 
 /** The other open books, each a touch away, and a cross to close it without going to it. [low] rows are those of the sheet the book's name opens. */

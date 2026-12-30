@@ -1991,13 +1991,12 @@ class ReadingActivity : FragmentActivity() {
     ): NotePen {
         val tool = state.notePenTool()
         val color = state.s("r.pen.color", "#1E1D1B")
-        // On black-and-white e-ink a highlighter writes in the grey its saved stroke has.
-        val grey = if (io.github.zaryob.fumiha.core.ui.highlightsInGrey) io.github.zaryob.fumiha.reader.highlighterGrey(tool, color, dark) else null
-        val argb = grey?.toArgb() ?: if (dark) io.github.zaryob.fumiha.reader.notebookInkShown(color, state.color, dark = true).toArgb() else runCatching {
-            val shown = io.github.zaryob.fumiha.reader.inkForLightPaper(tool, color)
-            val hex = if (shown.length == 4) "#" + shown.drop(1).map { "$it$it" }.joinToString("") else shown
-            android.graphics.Color.parseColor(hex)
-        }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
+        // The pad draws a kept stroke in the colour below; the engine writes it in the same one, so
+        // the line keeps its tone after the pen lifts, on a black-and-white panel most of all.
+        val argb = io.github.zaryob.fumiha.reader.notebookInkShown(
+            notebookInkColor(tool, color), state.color, dark,
+            io.github.zaryob.fumiha.core.ui.highlightsInGrey,
+        ).toArgb()
         if (tool == "eraser") {
             val mode = penEraseMode(state.s("r.pen.erase"))
             val reach = 2f * penEraserRadius(mode) / READER_INK_WIDTH * surface.width
@@ -2073,7 +2072,7 @@ class ReadingActivity : FragmentActivity() {
                 } else if (samples.size > 1) {
                     val padKey = if (liveNotePad.prefix == "note") "r.tool.ink" else "r.live.ink"
                     val beforeCount = model.state.list(padKey).size
-                    dispatch("${liveNotePad.prefix}Ink:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$shapes")
+                    dispatch("${liveNotePad.prefix}Ink:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$shapes:${current.tool}")
                     if (model.state.list(padKey).size < beforeCount) livePadPenSession?.requestQuickFlush()
                 }
             }, onAvailabilityChanged = { liveNotePad.nativePen = it }, hardwarePreview = true)
@@ -2128,19 +2127,10 @@ class ReadingActivity : FragmentActivity() {
         val density = LocalDensity.current.density
         val color = state.s("r.pen.color", "#1E1D1B")
         val nightPage = bookState.readingBackground() == "night"
-        val upperColor = color.trim().uppercase()
-        // On black-and-white e-ink a highlighter writes in the grey its saved stroke has.
-        fun highlighterArgb(night: Boolean) =
-            if (io.github.zaryob.fumiha.core.ui.highlightsInGrey) io.github.zaryob.fumiha.reader.highlighterGrey(kind, color, night)?.toArgb() else null
-        fun inkArgb(night: Boolean) = highlighterArgb(night) ?: when {
-            night && upperColor in setOf("#000", "#000000", "#1E1D1B") -> android.graphics.Color.rgb(0xEC, 0xEA, 0xE4)
-            night && upperColor in setOf("#555", "#555555") -> android.graphics.Color.rgb(0xB8, 0xB5, 0xAE)
-            else -> runCatching {
-                val shown = if (night) color else io.github.zaryob.fumiha.reader.inkForLightPaper(kind, color)
-                val hex = if (shown.length == 4) "#" + shown.drop(1).map { "$it$it" }.joinToString("") else shown
-                android.graphics.Color.parseColor(hex)
-            }.getOrDefault(if (night) android.graphics.Color.rgb(0xEC, 0xEA, 0xE4) else android.graphics.Color.rgb(30, 29, 27))
-        }
+        // The engine is given the very colour the app draws the kept stroke in, mono mapping and all,
+        // so that a stroke does not change tone the moment the pen lifts.
+        fun inkArgb(night: Boolean) =
+            io.github.zaryob.fumiha.reader.penEngineInk(kind, color, state.color, night, io.github.zaryob.fumiha.core.ui.highlightsInGrey).toArgb()
         // One page as the engine writes on it: its paper on screen, the part of it inside its own
         // area, and the pen in hand at that page's own scale.
         fun pageTarget(book: Int, page: Int, paper: InkProjection, area: BooxRect, night: Boolean, side: Boolean): OnyxPenTarget? {

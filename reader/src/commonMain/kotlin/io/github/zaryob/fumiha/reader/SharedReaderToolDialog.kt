@@ -79,6 +79,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1589,22 +1591,50 @@ private fun PhoneNotePage(
         if (byHand) {
             NoteInkPad(state, "note", ink, Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp), fill = true)
         } else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
-            // What was written by hand lies under the words, where the keyboard leaves room for both.
-            val glance = ink.isNotEmpty() && maxHeight >= 150.dp
-            Column {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
+            // The words and the handwriting scroll together, by the keyboard's leaving less room. A
+            // pull downwards where there is nothing left to scroll puts the keyboard away.
+            val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            val hideKeyboard = remember(focusManager, keyboard) {
+                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                    override fun onPostScroll(
+                        consumed: androidx.compose.ui.geometry.Offset,
+                        available: androidx.compose.ui.geometry.Offset,
+                        source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                    ): androidx.compose.ui.geometry.Offset {
+                        if (available.y > 0f) {
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                        }
+                        return androidx.compose.ui.geometry.Offset.Zero
+                    }
+                }
+            }
+            // The shape the note was written in: the glance is as tall as the writing, never cut.
+            val inkShape = ink.firstNotNullOfOrNull { it.paperAspect.takeIf { aspect -> aspect > 0f } }
+            val room = maxWidth
+            Column(
+                Modifier.fillMaxWidth().nestedScroll(hideKeyboard)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 150.dp)) {
                     if (note.isEmpty()) Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face)
                     BasicTextField(
                         note,
                         { onNoteChange(it.take(NOTE_LENGTH)) },
-                        Modifier.fillMaxSize().focusRequester(box).testTag("note-text"),
+                        Modifier.fillMaxWidth().defaultMinSize(minHeight = 150.dp).focusRequester(box).testTag("note-text"),
                         textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face),
                         cursorBrush = SolidColor(Ink),
                     )
                 }
-                if (glance) NoteInkGlance(state, "note", ink,
-                    Modifier.padding(top = 8.dp).fillMaxWidth(0.56f).height(84.dp).testTag("note-ink-glance")
-                        .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.reader_note_hand)) { byHand = true })
+                if (ink.isNotEmpty()) {
+                    val glanceWidth = room * 0.56f
+                    // A note of an older version was written on the 176 dp pad, and shows whole at that height.
+                    val glanceHeight = inkShape?.let { glanceWidth / it } ?: 176.dp
+                    NoteInkGlance(state, "note", ink,
+                        Modifier.padding(top = 8.dp).width(glanceWidth).height(glanceHeight).testTag("note-ink-glance")
+                            .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.reader_note_hand)) { byHand = true })
+                }
             }
         }
         if (tool == "annotation") Box(

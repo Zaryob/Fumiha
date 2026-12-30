@@ -567,6 +567,8 @@ internal class Reducer(private var state: UiState) {
                     put("w", first.toDoubleOrNull())
                     put("c", second)
                     put("pts", pts)
+                    // The pen it was written with, so the pad draws it back as that pen and not as a plain one.
+                    args.getOrNull(5)?.takeIf { it in notePenTools }?.let { put("kind", it) }
                 }
                 commitPadInkEdit(command, addNoteStroke(before, stroke, pad, plain))
             }
@@ -970,6 +972,9 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun padInkKey(command: String) = if (command.startsWith("note")) "r.tool.ink" else "r.live.ink"
+
+    /** The pens a handwriting pad keeps with a stroke; the eraser and the page's own tools are not among them. */
+    private val notePenTools = setOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal", "calligraphy", "calligraphyLeft")
     private fun padUndoKey(command: String) = if (command.startsWith("note")) "r.tool.undo" else "r.live.undo"
 
     private fun commitPadInkEdit(command: String, next: List<Any?>) {

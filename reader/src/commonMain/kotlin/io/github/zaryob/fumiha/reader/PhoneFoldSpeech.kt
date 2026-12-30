@@ -219,7 +219,7 @@ private fun FoldBookCover(book: DemoBook, modifier: Modifier, type: TextUnit) {
     LaunchedEffect(cover) { cover?.let { learnBookCloth(book.id, it) } }
     val cloth = bookCloth(book.id)
     Box(modifier.coverDepth().background(if (cover == null) cloth.deep else PaperLift)) {
-        cover?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        cover?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = io.github.zaryob.fumiha.core.ui.pictureFilter) }
             ?: Text(book.t.ifBlank { book.filename }, Modifier.padding(8.dp), color = Color.White, fontSize = type, lineHeight = type * 1.2f,
                 fontWeight = FontWeight.Bold, fontFamily = UiFont, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }

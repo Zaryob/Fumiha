@@ -454,6 +454,9 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
     }
 }
 
+/** The pens whose line is more than its width: a grain, or a nib that swells. Older notes keep no pen and are drawn plain. */
+private val noteTippedInk = setOf("brush", "pencil", "charcoal", "calligraphy", "calligraphyLeft")
+
 /** Draws a note's writing on a pad of the size [pad], whose 176 dp form has the shape [plain]. */
 private fun DrawScope.drawNoteInk(saved: List<Pair<DemoStroke, List<InkSample>>>, written: Float?, colour: Boolean, dark: Boolean, plain: Float,
     pad: Size = size) {
@@ -468,6 +471,14 @@ private fun DrawScope.drawNoteInk(saved: List<Pair<DemoStroke, List<InkSample>>>
         val pts = samples.map { Offset(it.x / READER_INK_WIDTH * across, it.y / READER_INK_HEIGHT * down) }
         if (pts.size == 1) drawCircle(inkColor, width / 2, pts.first())
         if (pts.size < 2) return@forEach
+        // The tips that have a grain or a swelling of their own are drawn as a notebook's ink is, so
+        // that a pencil, a charcoal or a brush stays that after the pen lifts.
+        if (stroke.kind in noteTippedInk) {
+            drawNotebookStroke(stroke.kind, stroke.c, width * READER_INK_WIDTH / across, samples, colour,
+                READER_INK_WIDTH * size.width / across, READER_INK_HEIGHT * size.height / down,
+                dash = stroke.dash, dark = dark, mono = highlightsInGrey)
+            return@forEach
+        }
         if (samples.any { it.pressure != null }) {
             drawPath(pressureOutline(pts.mapIndexed { i, p -> p to samples[i].pressure }, width), inkColor)
             return@forEach
@@ -509,14 +520,18 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
     val dispatch = LocalDispatch.current
     val density = LocalDensity.current.density
     val written = state.notePadWritten(prefix)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    BoxWithConstraints(modifier) {
+        // The pen's panel opens only as tall as the card has room for above the pad: a taller one
+        // ran past the card's edge and left the second row of colours half cut.
+        val panelRoom = if (constraints.hasBoundedHeight) (maxHeight - NOTE_PAD_ROOM).coerceIn(180.dp, 420.dp) else 420.dp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // The pad writes with the reader's pen in hand; its bar picks the pen and the eraser.
         val penTool = state.notePenTool()
         val penWidth = penToolWidth(penTool, state.i("r.pen.w", 3).toFloat())
         val penInkHex = notebookInkColor(penTool, state.s("r.pen.color", "#1E1D1B"))
         NotePenBar(
             state, vertical = false, canUndo = state.canUndoPadInk(prefix) || strokes.isNotEmpty(), undoAction = "${prefix}UndoInk",
-            hasInk = strokes.isNotEmpty(), clearAction = "${prefix}ClearInk", panelWidth = 360.dp, panelMaxHeight = 420.dp,
+            hasInk = strokes.isNotEmpty(), clearAction = "${prefix}ClearInk", panelWidth = 360.dp, panelMaxHeight = panelRoom,
         )
         var padSize by remember { mutableStateOf(IntSize.Zero) }
         val livePad = LocalLiveNotePad.current
@@ -539,6 +554,8 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(height)
+                    // A thick stroke written at the pad's edge is cut there, not left over the card.
+                    .clipToBounds()
                     // A sheet of paper lying on the card.
                     .then(if (tabletLayout()) Modifier.softRaise() else Modifier.border(1.dp, Ink))
                     // The device's pen engine writes straight into the pad once it knows where it is.
@@ -561,7 +578,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                             val mode = state.eraseModeFor(penTool)
                             dispatch("${prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts:$shapes")
                         } else {
-                            dispatch("${prefix}Ink:$penWidth:$penInkHex:$pts:$shapes")
+                            dispatch("${prefix}Ink:$penWidth:$penInkHex:$pts:$shapes:$penTool")
                         }
                     }
                 }
@@ -572,6 +589,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
             val tallest = remember(constraints.maxWidth, androidx.compose.ui.platform.LocalWindowInfo.current.containerSize) { intArrayOf(0) }
             tallest[0] = maxOf(tallest[0], constraints.maxHeight)
             Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) { paper(with(LocalDensity.current) { tallest[0].toDp() }) }
+        }
         }
     }
 }
@@ -635,6 +653,9 @@ private fun QuickToolSet(label: String, tools: List<Tool>, columns: Int, disable
 
 /** Tall enough to write a line or two by hand without cramping. */
 private val LIVE_NOTE_PAD_HEIGHT = 176.dp
+
+/** What the pad keeps of the card's height under the pen's bar and its open panel. */
+private val NOTE_PAD_ROOM = 200.dp
 
 /** The shape of that pad on a card [width] pixels wide: the box a note's ink is kept in while it finds room there. */
 fun notePadShape(width: Float, density: Float): Float = width / (LIVE_NOTE_PAD_HEIGHT.value * density).roundToInt()

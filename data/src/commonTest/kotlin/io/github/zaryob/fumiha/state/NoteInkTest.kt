@@ -128,6 +128,21 @@ class NoteInkTest {
     }
 
     @Test
+    fun `a note keeps the pen each stroke was written with`() {
+        val state = open.reduce("noteInk:5:#B84336:100,200 200,400:$tall:$plain:brush")
+        assertEquals("brush", (state.note().single() as Map<*, *>)["kind"])
+        assertEquals("brush", state.noteCardInk().single().kind)
+        // Saved and opened again, the pen is still there.
+        val saved = keptNoteInk(state.note())
+        assertEquals("brush", (saved.single() as Map<*, *>)["kind"])
+        assertEquals("brush", flatNoteInk(openedNoteInk(saved)).single().kind)
+        // A tool that is not a pen, and a note of an older version, carry none.
+        assertFalse((open.reduce("noteInk:5:#B84336:100,200 200,400:$tall:$plain:eraser").note().single() as Map<*, *>).containsKey("kind"))
+        assertTrue(old.none { (it as Map<*, *>).containsKey("kind") })
+        assertEquals("", flatNoteInk(openedNoteInk(old)).first().kind)
+    }
+
+    @Test
     fun `strokes of an old note saved from cards of two widths stay where they were`() {
         val mixed = listOf(old[0], old[1] + ("paperAspect" to tablet.toDouble()))
         val state = open.update("r.tool.ink" to mixed)

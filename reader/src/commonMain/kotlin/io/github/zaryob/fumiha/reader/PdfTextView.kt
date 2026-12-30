@@ -118,6 +118,7 @@ fun PdfFigureBox(aspectRatio: Float, bitmap: ImageBitmap?) {
                 stringResource(Res.string.tools_pdf_figure),
                 Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
+                colorFilter = io.github.zaryob.fumiha.core.ui.pictureFilter,
             )
         }
     }

@@ -94,7 +94,7 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f).padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
                     cover?.let { picture ->
-                        Image(picture, null, contentScale = ContentScale.Fit,
+                        Image(picture, null, contentScale = ContentScale.Fit, colorFilter = io.github.zaryob.fumiha.core.ui.pictureFilter,
                             modifier = Modifier.height(artHeight).aspectRatio(picture.width.toFloat() / picture.height.coerceAtLeast(1)).coverDepth())
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -125,7 +125,7 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
             cover?.let { picture ->
-                Image(picture, null, contentScale = ContentScale.Fit,
+                Image(picture, null, contentScale = ContentScale.Fit, colorFilter = io.github.zaryob.fumiha.core.ui.pictureFilter,
                     modifier = Modifier.height(artHeight).aspectRatio(picture.width.toFloat() / picture.height.coerceAtLeast(1)).coverDepth())
                 Spacer(Modifier.height(12.dp))
             }
@@ -157,7 +157,7 @@ private fun TabletOpening(title: String, author: String, opening: String, giveUp
         verticalArrangement = AboveTheMiddle,
     ) {
         cover?.let { picture ->
-            Image(picture, null, contentScale = ContentScale.Fit,
+            Image(picture, null, contentScale = ContentScale.Fit, colorFilter = io.github.zaryob.fumiha.core.ui.pictureFilter,
                 modifier = Modifier.weight(1f, fill = false).heightIn(max = coverHeight)
                     .aspectRatio(picture.width.coerceAtLeast(1).toFloat() / picture.height.coerceAtLeast(1)).coverDepth())
             Spacer(Modifier.height(38.3.dp))

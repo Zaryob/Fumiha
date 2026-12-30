@@ -2,6 +2,8 @@ package io.github.zaryob.fumiha.core.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 
 /*
  * What a screen asks before it draws. There are three questions, and each has its own answer:
@@ -72,6 +74,14 @@ fun Color.onThisScreen(): Color = if (drawsColour) this else greyFor(this)
 
 /** This cloth as the screen in use shows it. */
 fun Cloth.onThisScreen(): Cloth = if (drawsColour) this else greyFor(this)
+
+private val noColourPicture = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+/**
+ * The filter a picture — a cover, a figure in a book — is drawn through: on black-and-white e-ink
+ * its colours become the greys of its own light, and on any other screen it is left as it is.
+ */
+val pictureFilter: ColorFilter? get() = if (drawsColour) null else noColourPicture
 
 /**
  * Whether the four highlight colours are four greys here: on every black-and-white e-ink screen. They have no names there, only their order from the lightest to the darkest.

@@ -107,6 +107,18 @@ class ScreenKindTest {
     }
 
     @Test
+    fun blackAndWhiteDrawsTrueGreysAndNoWarmCast() {
+        for (look in listOf(EInkMonoLook, EInkMonoNightLook)) {
+            for (colour in listOf(look.ink, look.paper, look.lift, look.tint, look.deep, look.secondary, look.tertiary, look.hairline, look.hairlineStrong)) {
+                assertEquals(colour.red, colour.green, "$colour")
+                assertEquals(colour.red, colour.blue, "$colour")
+            }
+        }
+        // The colour e-ink's own warm paper is untouched.
+        assertTrue(EInkClothLook.paper != EInkMonoLook.paper)
+    }
+
+    @Test
     fun rulesAndGreyWordsCanBeSeenOnEInk() {
         for (look in listOf(EInkClothLook, EInkMonoLook, EInkNightLook)) {
             assertTrue(contrast(look.paper, look.secondary) >= 7f)

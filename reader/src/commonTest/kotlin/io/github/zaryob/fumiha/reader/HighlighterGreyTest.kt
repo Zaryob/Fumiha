@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.graphics.Color
+import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.ink.CommonSoftwareInk
 import io.github.zaryob.fumiha.state.notebookInkColor
 import kotlin.math.abs
@@ -72,6 +73,19 @@ class HighlighterGreyTest {
         }
         // A colour that cannot be read keeps the old way.
         assertNull(highlighterGrey("marker", "not a colour"))
+    }
+
+    @Test fun aWarmInkIsAGreyOfTheScreenNotOfItsOwnWarmth() {
+        for (hex in listOf("#1E1D1B", "#8C867C", "#F2EFE9", "#555555")) {
+            for (night in listOf(false, true)) {
+                val shown = resolveDisplayInkColor(hex, colorScreen = false, nightMode = night)
+                assertEquals(shown.red, shown.green, "$hex $night")
+                assertEquals(shown.green, shown.blue, "$hex $night")
+            }
+        }
+        // A colour the panel cannot name takes the screen's ink, which is a grey of its own.
+        assertEquals(Ink, resolveDisplayInkColor("#B84336", colorScreen = false, nightMode = false))
+        assertEquals(swatch("#8C867C"), resolveDisplayInkColor("#8C867C", colorScreen = true, nightMode = false))
     }
 
     @Test fun aScreenWithColoursShowsTheirOwn() {

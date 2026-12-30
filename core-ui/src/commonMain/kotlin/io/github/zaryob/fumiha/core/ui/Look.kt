@@ -44,8 +44,20 @@ val EInkClothLook = Look(
     shadows = false,
 )
 
-/** What a black-and-white e-ink screen shows: the same, with greys for the colours. */
-val EInkMonoLook = EInkClothLook.copy(colours = false)
+/** What a black-and-white e-ink screen shows: the same planes, in greys with nothing of the panel's warmth. */
+val EInkMonoLook = Look(
+    ink = Color(0xFF111111),
+    paper = Color(0xFFFAFAFA),
+    lift = Color(0xFFFFFFFF),
+    tint = Color(0xFFE8E8E8),
+    deep = Color(0xFFC9C9C9),
+    secondary = Color(0xFF444444),
+    tertiary = Color(0xFF666666),
+    hairline = Color(0xFF999999),
+    hairlineStrong = Color(0xFF666666),
+    shadows = false,
+    colours = false,
+)
 
 /** What every other screen shows: black on a white ground, with grey planes and rules. */
 val ClothLook = Look(
@@ -111,6 +123,16 @@ val EInkNightLook = NightLook.copy(
     shadows = false,
 )
 
+/** The same on black-and-white e-ink at night: light words on the dark ground, all of them true greys. */
+val EInkMonoNightLook = EInkNightLook.copy(
+    ink = Color(0xFFF4F4F4),
+    secondary = Color(0xFFC8C8C8),
+    tertiary = Color(0xFFA0A0A0),
+    hairline = Color(0xFF7A7A7A),
+    hairlineStrong = Color(0xFFA0A0A0),
+    colours = false,
+)
+
 /** What the screen is made of. */
 var screenKindNow: ScreenKind by mutableStateOf(ScreenKind.MonoEInk)
     private set
@@ -120,7 +142,7 @@ private var nightOnTablet = false
 /** The look for a screen of [kind]; at [night] a [tablet] that is not e-ink has its own. */
 internal fun lookFor(kind: ScreenKind, night: Boolean, tablet: Boolean = false): Look = when {
     kind == ScreenKind.Colour -> if (!night) ClothLook else if (tablet) TabletNightLook else NightLook
-    night -> EInkNightLook.copy(colours = kind == ScreenKind.ColourEInk)
+    night -> if (kind == ScreenKind.ColourEInk) EInkNightLook else EInkMonoNightLook
     kind == ScreenKind.ColourEInk -> EInkClothLook
     else -> EInkMonoLook
 }
