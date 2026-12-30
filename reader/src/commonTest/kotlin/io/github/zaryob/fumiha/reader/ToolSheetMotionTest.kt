@@ -74,4 +74,24 @@ class ToolSheetMotionTest {
         assertTrue(stand.moves(FootLevel.SHEET, "note"))
         assertTrue(stand.moves(FootLevel.NONE, "note"))
     }
+
+    @Test
+    fun aSheetGoesDownUnderTheLiveNoteThatIsCalledFromIt() {
+        val page = ToolGround(listOf("reader", 1, 12), note = false)
+        val stand = ToolStand(FootLevel.MENU, page)
+        assertTrue(stand.moves(FootLevel.NONE, page.copy(note = true)))
+        assertTrue(stand.toNote)
+        // It goes on while the note stands there.
+        assertTrue(stand.moves(FootLevel.NONE, page.copy(note = true)))
+        assertTrue(stand.toNote)
+        // The next sheet is not under a note any more.
+        assertTrue(stand.moves(FootLevel.MENU, page))
+        assertFalse(stand.toNote)
+        assertTrue(stand.moves(FootLevel.NONE, page))
+        assertFalse(stand.toNote)
+        // With another page coming too the sheet is gone at once.
+        val turned = ToolStand(FootLevel.MENU, page)
+        assertFalse(turned.moves(FootLevel.NONE, ToolGround(listOf("reader", 1, 13), note = true)))
+        assertFalse(turned.toNote)
+    }
 }

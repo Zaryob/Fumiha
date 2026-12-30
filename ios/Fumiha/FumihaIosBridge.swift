@@ -233,6 +233,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var nameFromVoices = false
     private let dictionaryStore: DictionaryStore
     private var meaningTask: Task<Void, Never>?
+    private var dictionaryImport: Task<Void, Never>?
+    private var drawnWait: Task<Void, Never>?
     private var annotations: [CatalogAnnotationRecord] = []
     private var removedBookId: String?
     private var removedMarks: [CatalogAnnotationRecord] = []
@@ -620,7 +622,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let demoRecent = reading.prefix(12).map(toDemoBook)
 
         let demoShelves = shelves.map { shelf -> DemoShelf in
-            let ids = books.filter { $0.shelfId == shelf.id }.compactMap { book -> KotlinInt? in
+            let ids = books.filter { $0.shelfIds.contains(shelf.id) }.compactMap { book -> KotlinInt? in
                 guard let uiId = uiIdForBookId[book.id] else { return nil }
                 return KotlinInt(value: uiId)
             }
@@ -809,6 +811,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         for entry in entryRows {
             counts[entry.notebookId, default: 0] += 1
         }
+        let pageCounts = (try? db.studyPageCounts()) ?? [:]
 
         // A notebook made on its own that a book has since used is that book's too: the book
         // remembers it, and the notebook names the book as the one it belongs to.
@@ -835,7 +838,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 bookTitle: bookTitle,
                 updatedAt: row.updatedAt,
                 cover: row.cover,
-                deletedAt: row.deletedAt
+                deletedAt: row.deletedAt,
+                pages: Int32(pageCounts[row.id] ?? 0)
             )
         }
 
@@ -1666,6 +1670,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(number + 1),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
+            self.tellOnceDrawn(page, in: pdfView, book: self.activeBookUiId)
         }
 
         host.onProjectPage = { [weak self, weak host] pageNumber, bounds in
@@ -1679,6 +1684,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(pageNumber),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
+            // Such a page is a picture drawn before it is put in its place.
+            self.controller.fixedPageDrawn(book: self.activeBookUiId)
         }
 
         host.onSelectionEdges = { [weak self, weak host] first, last in
@@ -1788,6 +1795,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 self.settledPosition = position
             }
             self.applyReadingPosition(position)
+            self.findBookmarkWords()
             if host.flowWebView.placeSettled, let positions = position.positions, let book = self.bookById[self.activeBookUiId] {
                 self.recordVisitedPageToday(bookId: book.id, page: position.shownNumber)
                 let share = positions.share(page: position.page, through: position.placeInChapter)
@@ -1854,6 +1862,27 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         activeHostView = host
         activePdfView = pdfView
         return host
+    }
+
+    /// Lets a cover waiting over [page] go once the page is drawn and not only in its place, which a
+    /// heavy scan is a while before. The cover waits a second and a half at most, and so is this looked for.
+    private func tellOnceDrawn(_ page: PDFPage, in pdfView: PDFView, book: Int32) {
+        drawnWait?.cancel()
+        drawnWait = nil
+        if pdfView.hasDrawn(page) {
+            controller.fixedPageDrawn(book: book)
+            return
+        }
+        drawnWait = Task { @MainActor [weak self, weak pdfView] in
+            for _ in 0..<75 {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled, let self, let pdfView, pdfView === self.activePdfView, self.activeBookUiId == book,
+                      pdfView.currentPage === page else { return }
+                guard pdfView.hasDrawn(page) else { continue }
+                self.controller.fixedPageDrawn(book: book)
+                return
+            }
+        }
     }
 
     private func updateReaderPageViewOnMain(view: UIView, state: UiState) {
@@ -2620,7 +2649,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "markSelection", "saveMark", "annotationInspect", "annotationEdit",
              "annotationGo", "annotationDelete", "annotationDeleteBatch",
              "removedRestore", "removedDismiss",
-             "copySelection", "findSelection", "shareSelection", "scrapAdd", "scrapMove",
+             "copySelection", "findSelection", "shareSelection", "scrapAdd", "scrapMove", "quoteOfNote", "quoteInto",
              "scrapToastBeside", "scrapToastOpen", "scrapToastUndo", "scrapToastDismiss", "dismissTool":
             return handleAnnotationAction(command: command, payload: payload, state: state)
 
@@ -2636,6 +2665,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             persistAndSyncReaderState()
             rememberRemoved(bookId: book.id, bookmarks: [targetPage])
             removedBookmarkPlaces = places
+            return true
+
+        case "bookQuotes":
+            refreshBookQuotes()
             return true
 
         case "bookMap", "bookMapSeek", "bookMapEntry", "bookMapReturn", "closeBookMap":
@@ -2738,6 +2771,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "set":
             if payload.hasPrefix("r.a.enc:") {
                 let enc = String(payload.dropFirst("r.a.enc:".count))
+                keepTextEncoding(enc)
                 controller.reduceAction(action: action)
                 reloadTxtEncoding(enc)
                 return true
@@ -3368,7 +3402,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let resolvedFormat = BookFormat.companion.detect(name: fileURL.lastPathComponent, mime: "")
             ?? BookFormat.companion.detect(name: book.filename, mime: "")
             ?? .pdf
-        let textEnc = controller.currentState().s(path: "r.a.enc", default: "UTF-8")
+        let textEnc = textEncoding(of: book)
         let title = book.title
         let turn = openings.ask()
         BookLoading.start(read: {
@@ -3492,6 +3526,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.flow": activeFlow?.flow ?? "auto",
             "r.flowChoice": activeFlow?.offersFlow ?? false,
             "r.bookScrapQuotes": [Any](),
+            "r.bmWords": bookmarkWords(of: book),
             "r.pdf.textOffer": false,
             "r.pos": positions.map { [
                 "starts": $0.starts.map { Int32($0) }, "total": Int32($0.total), "at": Int32(opening.shownNumber),
@@ -3507,7 +3542,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if opened.isFixedLayout { showCoverage(Int(page) - 1) }
         let withRegions = restoringPageRegions(for: book, in: faced)
         let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
-        controller.replaceState(next: withBookAppearance.comingBack(
+        let withEncoding = book.format.uppercased() != "TXT" ? withBookAppearance
+            : FumihaIosRootKt.updateFieldsInState(state: withBookAppearance, updates: ["r.a.enc": textEncoding(of: book)])
+        controller.replaceState(next: withEncoding.comingBack(
             lastRead: KotlinLong(value: lastRead), now: Int64(Date().timeIntervalSince1970 * 1000),
             elsewhere: initialPage != nil || !location.isEmpty))
         keepTabs()
@@ -3838,12 +3875,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 do {
                     let shelf = try store.createShelf(name: name)
                     if sub == "newShelfWith" {
-                        for id in targetUiIds(in: state) {
-                            if let book = bookById[id] { try store.assignShelf(bookId: book.id, shelfId: shelf.id) }
-                        }
-                        if state.b(path: "lib.select", default: false) { controller.reduceAction(action: "select") }
+                        try store.setOnShelf(bookIds: targetUiIds(in: state).compactMap { bookById[$0]?.id }, shelfId: shelf.id, on: true)
+                        // Back to the list it was made from, with the new shelf ticked.
+                        controller.reduceAction(action: "set:sheet:shelfpick")
+                    } else {
+                        controller.reduceAction(action: "sheet:")
                     }
-                    controller.reduceAction(action: "sheet:")
                     refreshCatalog()
                 } catch {
                     showMessage(error.localizedDescription)
@@ -3878,16 +3915,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
-        case "move":
-            if let shelfId = Int64(arg) {
-                for id in targetUiIds(in: state) {
-                    if let book = bookById[id] {
-                        try? store.assignShelf(bookId: book.id, shelfId: shelfId)
-                    }
-                }
-                controller.reduceAction(action: "sheet:")
-                if state.b(path: "lib.select", default: false) {
-                    controller.reduceAction(action: "select")
+        case "onShelf", "offShelf":
+            // The list of shelves stays open: a book can stand on several.
+            if let tick = ShelvesKt.shelfTickOf(action: "\(sub):\(arg)") {
+                do {
+                    try store.setOnShelf(bookIds: tick.books.compactMap { bookById[$0.int32Value]?.id }, shelfId: tick.shelf, on: tick.on)
+                    controller.replaceState(next: controller.currentState().ticked(tick: tick))
+                } catch {
+                    showMessage(error.localizedDescription)
                 }
                 refreshCatalog()
             }
@@ -4527,18 +4562,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     func ensureBookNotebookId(in db: CatalogDatabase, book: Book?, state: UiState, nowMs: Int64) -> String {
-        if let book, let existing = try? db.studyNotebooks(binned: false).first(where: { $0.bookId == book.id }) {
-            return existing.id
-        }
-        // A notebook the book used before is the book's own even when it was made on its own.
-        if let book, let remembered = defaults.string(forKey: bookNotebookKey(book)),
-           (try? db.studyNotebooks(binned: false).contains(where: { $0.id == remembered })) == true {
-            return remembered
-        }
-        let active = state.s(path: "notes.active", default: "")
-        if !active.isEmpty, (try? db.studyNotebooks(binned: false).contains(where: { $0.id == active })) == true {
-            return active
-        }
+        if let there = bookNotebookId(in: db, book: book, state: state) { return there }
         let id = "nb-\(UUID().uuidString.lowercased())"
         let nb = CatalogStudyNotebook(
             id: id,
@@ -4551,6 +4575,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         )
         try? db.saveStudyNotebook(nb)
         return id
+    }
+
+    /// The notebook a book writes in, if there is one yet.
+    private func bookNotebookId(in db: CatalogDatabase, book: Book?, state: UiState) -> String? {
+        if let book, let existing = try? db.studyNotebooks(binned: false).first(where: { $0.bookId == book.id }) {
+            return existing.id
+        }
+        // A notebook the book used before is the book's own even when it was made on its own.
+        if let book, let remembered = defaults.string(forKey: bookNotebookKey(book)),
+           (try? db.studyNotebooks(binned: false).contains(where: { $0.id == remembered })) == true {
+            return remembered
+        }
+        let active = state.s(path: "notes.active", default: "")
+        if !active.isEmpty, (try? db.studyNotebooks(binned: false).contains(where: { $0.id == active })) == true {
+            return active
+        }
+        return nil
     }
 
     // MARK: - Reader Layouts & Comparison
@@ -4839,9 +4880,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func bringBookmarksForward(of book: inout Book) {
         guard let flow = activeFlow, flow.positions != nil else { return }
-        for slot in book.bookmarks.subtracting(book.bookmarkPlaces.keys) {
+        let places = book.bookmarkPlaces
+        for slot in book.bookmarks where places[slot] == nil || CatalogDatabase.decodePdfPage(from: places[slot]) != nil {
             guard let place = flow.locator(page: slot, at: 0), let number = place.number else { continue }
             book.bookmarks.remove(slot)
+            if places[slot] != nil { book.bookmarkPlaces[slot] = nil }
             book.bookmarkPlaces[number] = book.bookmarkPlaces[number] ?? place.json
         }
         book.bookmarks.formUnion(book.bookmarkPlaces.keys)
@@ -4860,7 +4903,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if book != kept { try? store.save(book, before: kept) }
         let state = controller.currentState()
         guard state.i(path: "r.book", default: 0) == activeBookUiId else { return }
-        var updates: [String: Any] = ["r.bms": book.bookmarks.sorted().map { Int32($0) }]
+        var updates: [String: Any] = ["r.bms": book.bookmarks.sorted().map { Int32($0) }, "r.bmWords": bookmarkWords(of: book)]
         if positions != nil, let shown = readingPosition {
             updates["r.pos.here"] = bookmarksOnScreen(shown, of: book)
             updates["r.pos.far"] = bookmarksOnScreen(shown, of: book, secondHalf: true)
@@ -4949,6 +4992,81 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         book.bookmarkPlaces = book.bookmarkPlaces.filter { numbers.contains($0.key) }
         book.bookmarks = numbers
+    }
+
+    /// The first words of the pages [book]'s bookmarks are on, by their numbers, for those that have them.
+    private func bookmarkWords(of book: Book) -> [String: String] {
+        var words: [String: String] = [:]
+        for (number, place) in book.bookmarkPlaces {
+            let kept = BookmarkWordsKt.wordsOfBookmark(place: place)
+            if !kept.isEmpty { words[String(number)] = kept }
+        }
+        return words
+    }
+
+    /// Bookmarks whose page was asked for its words and has none, as a scanned page.
+    private var wordlessBookmarks: Set<String> = []
+
+    /// Keeps the first words of the page in view with a bookmark on it that has none: one just put,
+    /// or one from before the words were kept. A page without a bookmark costs nothing.
+    private func findBookmarkWords() {
+        guard let document = activeOpenedDocument, let book = bookById[activeBookUiId] else { return }
+        func lacks(_ number: Int) -> Bool {
+            book.bookmarks.contains(number) && BookmarkWordsKt.wordsOfBookmark(place: book.bookmarkPlaces[number]).isEmpty
+                && !wordlessBookmarks.contains("\(book.id):\(number)")
+        }
+        guard positions != nil else {
+            let state = controller.currentState()
+            let page = Int(state.i(path: "r.page", default: 1))
+            let shown = document.isFixedLayout && PdfRenderOptions(state: state).spread ? [page, page + 1] : [page]
+            for number in shown where lacks(number) {
+                keepBookmarkWords(document.pageText(at: number - 1), number: number, bookId: book.id)
+            }
+            return
+        }
+        guard let position = readingPosition, lacks(position.shownNumber),
+              let place = bookmarkPlace(position.shownNumber, in: book), position.shows(page: place.page, at: place.at),
+              let web = activeHostView?.flowWebView, web.placeSettled, let start = web.placeOffset else { return }
+        let bookId = book.id
+        web.ask("""
+        (function() {
+            if (!document.body) return '';
+            // Letters are counted as a range counts them; a heading and the paragraph under it, or
+            // two lines, are told apart, and how a word is read is left out.
+            var from = \(start), to = from + 600, count = 0, block = null, words = '', node;
+            var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+            while (count < to && (node = walk.nextNode())) {
+                if (node.nodeType !== 3) { if (node.localName === 'br') words += ' '; continue; }
+                var at = count, holder = node.parentElement;
+                count += node.data.length;
+                if (count <= from || holder.closest('rt,rp,script,style')) continue;
+                while (holder !== document.body && /^(inline|ruby)/.test(getComputedStyle(holder).display)) holder = holder.parentElement;
+                if (holder !== block) { words += ' '; block = holder; }
+                words += node.data.slice(Math.max(0, from - at), to - at);
+            }
+            return words;
+        })()
+        """) { [weak self] text in
+            guard let self, let text, self.readingPosition == position else { return }
+            self.keepBookmarkWords(text, number: position.shownNumber, bookId: bookId)
+        }
+    }
+
+    private func keepBookmarkWords(_ text: String, number: Int, bookId: String) {
+        guard var book = bookById[activeBookUiId], book.id == bookId, book.bookmarks.contains(number) else { return }
+        let words = BookmarkWordsKt.firstWords(text: text)
+        guard !words.isEmpty else {
+            wordlessBookmarks.insert("\(bookId):\(number)")
+            return
+        }
+        let kept = book
+        let place = book.bookmarkPlaces[number] ?? CatalogDatabase.encodePdfPosition(page: number)
+        book.bookmarkPlaces[number] = BookmarkWordsKt.bookmarkWithWords(place: place, words: words)
+        guard book != kept else { return }
+        bookById[activeBookUiId] = book
+        try? store.save(book, before: kept)
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["r.bmWords": bookmarkWords(of: book)]))
     }
 
     /// The place inside a chapter a jump goes to, kept until that chapter shows.
@@ -5493,7 +5611,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.f.customPath": state.s(path: "r.f.customPath", default: ""),
             "r.f.customName": state.s(path: "r.f.customName", default: ""),
             "r.f.customFaces": state.s(path: "r.f.customFaces", default: ""),
-            "r.a.enc": state.s(path: "r.a.enc", default: "UTF-8"),
+            // What the open book is read as is its own; this is for the books nothing was chosen for.
+            "r.a.enc": textEncodingForAll,
             "r.pdf.layout": state.s(path: "r.pdf.layout", default: "page"),
             "r.pdf.zoom": state.s(path: "r.pdf.zoom", default: "fit"),
             "r.pdf.manual": Int(state.i(path: "r.pdf.manual", default: 100)),
@@ -5634,7 +5753,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         "r.f.margin", "r.f.marginTop", "r.f.marginBottom",
         "r.a.align", "r.a.cols", "r.a.hyph", "r.a.indent", "r.a.para", "r.a.letter",
         "r.a.nopub", "r.a.noruby", "r.a.head", "r.a.dark", "r.a.light", "r.a.mode", "r.a.dir",
-        "r.bg", "r.bgBeforeNight", "r.night", "r.hlc", "r.a.enc",
+        "r.bg", "r.bgBeforeNight", "r.night", "r.hlc",
     ]
 
     private func bookAppearanceKey(_ book: Book) -> String { "fumiha.book.appearance.v1.\(book.id)" }
@@ -5771,6 +5890,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return updates.isEmpty ? state : FumihaIosRootKt.updateFieldsInState(state: state, updates: updates)
     }
 
+    /// The notebooks' quotes chosen among the book's notes, each as a mark without a note, for the export.
+    private func chosenQuotes(of book: Book, in db: CatalogDatabase, state: UiState) -> [CatalogAnnotationRecord] {
+        let chosen = Set(state.visibleSelectedQuotes().map { ChosenQuotesKt.quoteNoteId(notebook: $0.notebook, item: $0.item) })
+        guard !chosen.isEmpty else { return [] }
+        return ((try? db.allStudyPages()) ?? []).flatMap { row in
+            ScrapbookKt.decodeScrapPage(raw: row.payload).items.compactMap { item in
+                let id = ChosenQuotesKt.quoteNoteId(notebook: row.notebookId, item: item.id)
+                guard chosen.contains(id) else { return nil }
+                return CatalogAnnotationRecord(id: id, fields: ["page": item.page, "text": item.text, "note": "", "style": "highlight", "createdAt": Int64(0)])
+            }
+        }
+    }
+
     private func handleNotesExportAction(selectedOnly: Bool, state: UiState) {
         guard let book = bookById[activeBookUiId],
               let db = try? store.database() else { return }
@@ -5780,7 +5912,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         let inkBySlot = (try? db.readerAttachments(bookId: book.id, kind: "ink")) ?? [:]
         let notebookText = state.s(path: "r.splitText.\(activeBookUiId)", default: "")
-        let annotations = keptAnnotations(of: book)
+        let annotations = keptAnnotations(of: book) + (selectedOnly ? chosenQuotes(of: book, in: db, state: state) : [])
         guard ReaderNotesExporter.hasNotesToExport(
             annotations: annotations,
             inkBySlot: inkBySlot,
@@ -6106,6 +6238,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             Task { @MainActor [weak self] in self?.considerSmallType() }
         }
         try? store.save(book, before: kept)
+        if uiId == activeBookUiId { findBookmarkWords() }
         scheduleWidgetSnapshotSync(immediate: false)
     }
 
@@ -6629,28 +6762,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
 
         case .importDictionary:
-            Task { @MainActor in
-                do {
-                    let imported = try await Task.detached(priority: .userInitiated) { [dictionaryStore] in
-                        let source = try dictionaryStore.importFiles(urls)
-                        return (id: source.id, name: source.name)
-                    }.value
-                    let all = dictionaryStore.sources()
-                    controller.applyDictionarySources(sources: all)
-                    controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
-                        state: controller.currentState(),
-                        updates: [
-                            "dictionaryImportStatus": String(localized: "Dictionary added: \(imported.name)"),
-                            "r.tool.dictionary": imported.id,
-                        ]
-                    ))
-                } catch {
-                    controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
-                        state: controller.currentState(),
-                        updates: ["dictionaryImportStatus": error.localizedDescription, "msgError": error.localizedDescription]
-                    ))
-                }
-            }
+            importDictionary(urls)
 
         case .restoreBackup:
             guard let url = urls.first else { return }
@@ -6788,6 +6900,51 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return state.value(path: "r.tool.meaning") ?? NSNull()
     }
 
+    /// Reads a dictionary in and says how far it is meanwhile. One is read in at a time.
+    private func importDictionary(_ urls: [URL]) {
+        guard dictionaryImport == nil else { return }
+        // Only the latest percent waits to be shown, and the screen takes a new one ten times a second at most.
+        let (steps, feed) = AsyncStream.makeStream(of: Int.self, bufferingPolicy: .bufferingNewest(1))
+        updateFields(["r.tool.importing": true, "dictionaryImportStatus": String(localized: "Importing dictionary…")])
+        let shown = Task { @MainActor [weak self] in
+            for await percent in steps {
+                guard !Task.isCancelled else { return }
+                self?.updateFields([
+                    "dictionaryImportStatus": String(localized: "Importing dictionary (\(percent)%)…"),
+                    "dictionaryImportPercent": Int32(percent),
+                ])
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        dictionaryImport = Task { @MainActor [weak self, dictionaryStore] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result {
+                    let source = try dictionaryStore.importFiles(urls) { feed.yield($0) }
+                    return (id: source.id, name: source.name)
+                }
+            }.value
+            feed.finish()
+            shown.cancel()
+            guard let self else { return }
+            self.dictionaryImport = nil
+            var updates: [String: Any] = ["r.tool.importing": false, "dictionaryImportPercent": NSNull()]
+            switch result {
+            case let .success(imported):
+                self.controller.applyDictionarySources(sources: dictionaryStore.sources())
+                updates["dictionaryImportStatus"] = String(localized: "Dictionary added: \(imported.name)")
+                updates["r.tool.dictionary"] = imported.id
+            case let .failure(error):
+                updates["dictionaryImportStatus"] = error.localizedDescription
+                updates["msgError"] = error.localizedDescription
+            }
+            self.updateFields(updates)
+        }
+    }
+
+    private func updateFields(_ updates: [String: Any]) {
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: updates))
+    }
+
     /// What a dictionary on the device says first about the one word chosen, for the head of the menu
     /// over it. More words, no dictionary and a word it does not have leave the menu as it is.
     private func lookUpFirstMeaning(of text: String) {
@@ -6797,12 +6954,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let state = controller.currentState()
         let book = state.i(path: "r.book", default: 0)
         let preferred = (state.value(path: "r.tool.dictionary") as? NSNumber)?.int64Value
+        let letters = pickedLetters(of: text)
         meaningTask = Task { @MainActor [weak self, dictionaryStore] in
             // While the handles are dragged the choice changes with every letter: it is asked about once it rests.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             let found = await Task.detached(priority: .userInitiated) {
-                dictionaryStore.firstMeaning(of: word, preferredSourceId: preferred)
+                dictionaryStore.firstMeaning(of: word, letters: letters, preferredSourceId: preferred)
             }.value
             guard let self, let found, !Task.isCancelled else { return }
             let now = self.controller.currentState()
@@ -6812,6 +6970,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.tool.meaning": ["text": found.text, "source": found.source],
             ]))
         }
+    }
+
+    /// What the flowing page told of [text] when it was picked; nothing for other words and other pages.
+    private func pickedLetters(of text: String) -> PickedLetters? {
+        guard let page = activeHostView?.flowWebView, !page.isHidden, let letters = page.pickedLetters,
+              letters.text == text else { return nil }
+        return letters
     }
 
     private func clearTextSelection() {
@@ -6885,8 +7050,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
-    private func rememberRemoved(bookId: String, marks: [CatalogAnnotationRecord] = [], bookmarks: [Int] = []) {
-        guard !marks.isEmpty || !bookmarks.isEmpty else { return }
+    private func rememberRemoved(bookId: String, marks: [CatalogAnnotationRecord] = [], bookmarks: [Int] = [], quotes: Int32 = 0) {
+        guard !marks.isEmpty || !bookmarks.isEmpty || quotes > 0 else { return }
+        // Only what was deleted last can be put back.
+        if quotes == 0 { controller.forgetTakenQuotes() }
         removedBookId = bookId
         removedMarks = marks
         removedBookmarks = bookmarks
@@ -6894,11 +7061,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.removed": [
                 "marks": Int32(marks.count),
                 "bookmarks": Int32(bookmarks.count),
+                "quotes": quotes,
             ],
         ]))
     }
 
     private func forgetRemoved() {
+        controller.forgetTakenQuotes()
         removedBookId = nil
         removedMarks = []
         removedBookmarks = []
@@ -6912,6 +7081,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func restoreRemoved() {
+        controller.putQuotesBack()
         guard let book = bookById[activeBookUiId], removedBookId == book.id else {
             forgetRemoved()
             return
@@ -7097,6 +7267,50 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } catch { showMessage(error.localizedDescription) }
     }
 
+    /// Puts the words of the note just kept on [mark], or on the mark made last, into the notebook, where
+    /// the note's page was asked to. The note is in the store already: a quote that finds no place
+    /// leaves it kept, and the page says which of the two there is. The wish is taken back at once.
+    private func addQuoteOfNote(mark: String, state: UiState) {
+        guard state.b(path: "r.tool.quoteToo", default: false) else { return }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.tool.quoteToo": false]))
+        let row = mark == "new" ? annotations.max { $0.createdAt < $1.createdAt } : annotations.first { $0.id == mark }
+        guard let row, let book = bookById[activeBookUiId] else { return }
+        let quote = row.quote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !quote.isEmpty else { return }
+        let ofNote = row.note.isEmpty && row.ink.isEmpty ? "" : row.id
+        func sayNoteKept(alone: Bool) {
+            guard !ofNote.isEmpty else { return }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: ["r.noteKept": ofNote, "r.noteKeptAlone": alone]))
+        }
+        guard let db = try? store.database() else { return sayNoteKept(alone: true) }
+        let chapter = Int(max(1, row.page))
+        let place = row.locator ?? activeFlow.flatMap { flow in
+            flow.chapters.indices.contains(chapter - 1) ? flow.positions?.locator(
+                page: chapter, chapter: flow.chapters[chapter - 1], quote: quote,
+                offset: (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
+            ) : nil
+        }
+        let page = Int32(place?.number ?? chapter)
+        let location = place?.citation(text: quote) ?? ""
+        let pageLabel = state.b(path: "r.epub", default: false) ? "\(page)" : "s. \(page)"
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        let into = quoteNotebookId(in: db, book: book) ?? ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
+        let id = "q-\(UUID().uuidString.lowercased())"
+        // The notebook a window owns receives the quote there.
+        if NotebookWindowCoordinator.shared.isTaken(into) {
+            _ = NotebookWindowCoordinator.shared.perform(into, .quote(NotebookQuote(
+                id: id, text: quote, bookKey: book.id, bookTitle: book.title, page: page, location: location, pageLabel: pageLabel)))
+            return sayNoteKept(alone: false)
+        }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["r.noteKept": "", "r.scrapToast": NSNull()]))
+        // The first notebook of all may have just been made for it.
+        if !state.studyNotebooks().contains(where: { $0.id == into }) { refreshStudyNotebooks() }
+        controller.addQuote(notebookId: into, id: id, text: quote, bookKey: book.id, bookTitle: book.title,
+                            page: page, location: location, pageLabel: pageLabel, ofNote: ofNote)
+    }
+
     private func handleAnnotationAction(command: String, payload: String, state: UiState) -> Bool {
         let book = bookById[activeBookUiId]
         let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
@@ -7150,7 +7364,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "page": page, "text": quote, "chapter": chapter, "createdAt": nowMs,
                     "boxes": selectedLineBoxes(page: Int(page)),
                     "note": command == "saveMark" ? payload.trimmingCharacters(in: .whitespacesAndNewlines) : "",
-                    "ink": UiStateKt.encodeInkFieldsList(strokes: state.noteCardInk()),
+                    "ink": NoteInkKt.noteInkFields(state: state),
                 ])
                 if case .flow = activeOpenedDocument {
                     record.fields["flowOffset"] = state.i(path: "r.tool.flowOffset", default: -1)
@@ -7168,7 +7382,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.tool.id": row.id,
                 "r.tool.text": row.quote,
                 "r.tool.note": row.note,
-                "r.tool.ink": row.ink,
+                "r.tool.ink": NoteInkKt.openedNoteInk(saved: row.ink),
                 "r.tool.undo": [Any](),
                 "r.tool.color": ReadingRecordsKt.markHasColour(style: row.style) ? row.colorIndex : -1,
                 "r.tool.style": row.style,
@@ -7180,7 +7394,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let targetId = state.s(path: "r.tool.id", default: "")
             guard let book, var row = annotations.first(where: { $0.id == targetId }) else { return true }
             row.fields["note"] = payload.trimmingCharacters(in: .whitespacesAndNewlines)
-            row.fields["ink"] = UiStateKt.encodeInkFieldsList(strokes: state.noteCardInk())
+            row.fields["ink"] = NoteInkKt.noteInkFields(state: state)
             saveMark(row, book: book)
             return true
 
@@ -7205,19 +7419,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "annotationDelete", "annotationDeleteBatch":
             guard let book else { return true }
             let ids = command == "annotationDeleteBatch" ? Array(state.visibleSelectedNoteIds()) : [payload]
-            guard !ids.isEmpty else { return true }
+            let withQuotes = command == "annotationDeleteBatch" && payload == "quotes" && !state.visibleSelectedQuotes().isEmpty
+            guard !ids.isEmpty || withQuotes else { return true }
+            let elsewhere = withQuotes && controller.choosesQuotesElsewhere()
             let existing = (try? store.database().annotations(bookId: book.id)) ?? annotations
             let idSet = Set(ids)
             let removed = existing.filter { idSet.contains($0.id) }
             do {
                 try store.database().deleteAnnotations(ids: ids, bookId: book.id)
+                let quotes = withQuotes ? controller.takeChosenQuotes() : 0
                 syncBookAnnotations(for: book)
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                     "r.tool.mode": "", "r.tool.id": "", "r.tool.text": "", "r.tool.note": "",
                     "r.tool.ink": [Any](), "r.tool.undo": [Any](),
                     "r.notes.selected": [String](), "r.notes.select": false, "r.notes.confirmDelete": false,
                 ]))
-                rememberRemoved(bookId: book.id, marks: removed)
+                rememberRemoved(bookId: book.id, marks: removed, quotes: quotes)
+                if elsewhere {
+                    showMessage(String(localized: "Quotes in a notebook that is open in another window were left there."))
+                }
             } catch { showMessage(error.localizedDescription) }
             return true
 
@@ -7318,7 +7538,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     bookTitle: book?.title ?? "",
                     page: page,
                     location: location,
-                    pageLabel: pageLabel
+                    pageLabel: pageLabel,
+                    ofNote: ""
                 )
                 return true
             }
@@ -7356,6 +7577,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "r.tool.text": "",
                 ]))
             }
+            return true
+
+        case "quoteInto":
+            // Which notebook this book's quotes go to, or the one they are to go to from now on. None is made for the asking.
+            guard let book, let db = try? store.database() else { return true }
+            if !payload.isEmpty { defaults.set(payload, forKey: quoteNotebookKey(book)) }
+            let into = quoteNotebookId(in: db, book: book) ?? bookNotebookId(in: db, book: book, state: state)
+            let named = into.flatMap { id in (try? db.studyNotebooks(binned: false))?.first { $0.id == id }?.title }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.quoteInto": ["id": into ?? "", "title": named ?? book.title],
+            ]))
+            return true
+
+        case "quoteOfNote":
+            addQuoteOfNote(mark: payload, state: state)
             return true
 
         case "scrapMove":
@@ -7439,6 +7675,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     // MARK: - Book Map, Ink Marks, Lasso & TXT Encoding
+
+    private func textEncodingKey(_ book: Book) -> String { "fumiha.book.encoding.v1.\(book.id)" }
+
+    /// The encoding chosen for every text file, before each could have its own.
+    private var textEncodingForAll: String {
+        TextEncodingKt.textEncoding(ofBook: nil, forAll: defaults.dictionary(forKey: Self.prefsStorageKey)?["r.a.enc"] as? String)
+    }
+
+    private func textEncoding(of book: Book) -> String {
+        TextEncodingKt.textEncoding(ofBook: defaults.string(forKey: textEncodingKey(book)), forAll: textEncodingForAll)
+    }
+
+    /// Keeps the encoding chosen for the open text file, or for all of them when none is open.
+    private func keepTextEncoding(_ encoding: String) {
+        if let book = bookById[activeBookUiId], book.format.uppercased() == "TXT" {
+            defaults.set(encoding, forKey: textEncodingKey(book))
+        } else {
+            var saved = defaults.dictionary(forKey: Self.prefsStorageKey) ?? [:]
+            saved["r.a.enc"] = encoding
+            defaults.set(saved, forKey: Self.prefsStorageKey)
+        }
+    }
 
     private func reloadTxtEncoding(_ encoding: String) {
         guard let book = bookById[activeBookUiId],
@@ -8315,7 +8573,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "dictionary", "dictionarySource":
             let term = state.s(path: "r.tool.text", default: "")
             let preferredId: Int64? = command == "dictionarySource" ? Int64(payload) : nil
-            let lookup = dictionaryStore.lookup(term: term, preferredSourceId: preferredId)
+            let lookup = dictionaryStore.lookup(term: term, letters: pickedLetters(of: term), preferredSourceId: preferredId)
             controller.applyDictionarySources(sources: lookup.sources)
             var updates: [String: Any] = [
                 "r.tool.mode": "dictionary",

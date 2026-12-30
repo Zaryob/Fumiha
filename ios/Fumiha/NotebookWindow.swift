@@ -563,9 +563,9 @@ final class NotebookWindowBridge: NSObject, NotebookWindowSession, UIDocumentPic
     func reloadState() {
         guard let db = try? store.database() else { return }
         let now = Int64((Date().timeIntervalSince1970 * 1000).rounded())
-        _ = now
         let activeRows = (try? db.studyNotebooks(binned: false)) ?? []
-        let binnedRows = (try? db.studyNotebooks(binned: true)) ?? []
+        // The main window takes the ones whose days are over out of the store; here they are only not shown.
+        let binnedRows = NotebookBin.kept((try? db.studyNotebooks(binned: true)) ?? [], now: now)
         let snapshots = (activeRows + binnedRows).map { row in
             IosStudyNotebookSnapshot(
                 id: row.id,

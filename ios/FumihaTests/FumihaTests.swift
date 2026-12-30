@@ -164,7 +164,7 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(remaining.map(\.id), [second.id])
     }
 
-    func testCatalogDatabaseSchemaV10AndCascadeDelete() async throws {
+    func testCatalogDatabaseSchemaV11AndCascadeDelete() async throws {
         let source = try makeSamplePDF(named: "schema.pdf", pageCount: 3, title: "Schema", author: nil)
         var book = try await store.importPDF(from: source)
         book.page = 2
@@ -172,14 +172,14 @@ final class FumihaTests: XCTestCase {
         try store.save(book)
 
         let db = try store.database()
-        XCTAssertEqual(try db.schemaVersion(), 10)
+        XCTAssertEqual(try db.schemaVersion(), 11)
 
         let tables = try db.tableNames()
         let expectedTables: Set<String> = [
             "sources", "folders", "shelves", "books", "locations",
             "reading_history", "reading_positions", "reader_attachments",
             "reading_sessions", "reading_coverage",
-            "study_notebooks", "study_entries", "study_pages",
+            "study_notebooks", "study_entries", "study_pages", "book_shelves",
         ]
         XCTAssertTrue(expectedTables.isSubset(of: tables))
 
@@ -193,6 +193,159 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(try db.readingMillis(bookId: book.id), 0)
     }
 
+    // MARK: - A book on several shelves
+
+    private func shelfNames(of id: String) throws -> [String] {
+        let on = try XCTUnwrap(try store.database().book(id: id)).shelfIds
+        return try store.shelves().filter { on.contains($0.id) }.map(\.name)
+    }
+
+    /// What another device makes of the cloud's file: the shelves the book stands on, or the one an older version names.
+    private func rewrite(_ place: Place, shelf: String?, shelves: [String]?, names: [String]) throws {
+        let state = try place.read()
+        let book = try XCTUnwrap(state.library.books.first)
+        try place.write(state.doCopy(
+            library: LibraryBackup(shelves: names, books: [
+                book.doCopy(id: book.id, key: book.key, shelf: shelf, progress: book.progress, location: book.location, opened: book.opened,
+                            attachments: book.attachments, placedAt: book.placedAt, shelves: shelves),
+            ], studyNotebooks: state.library.studyNotebooks, studyEntries: state.library.studyEntries, studyPages: state.library.studyPages),
+            settings: state.settings, settingsAt: state.settingsAt, generation: state.generation, profile: state.profile, readingLog: state.readingLog
+        ))
+    }
+
+    func testABookStandsOnSeveralShelvesAndLeavesThemOneByOne() async throws {
+        let book = try await store.importPDF(from: makeSamplePDF(named: "a.pdf", pageCount: 2, title: "Alpha", author: "Ada"))
+        let other = try await store.importPDF(from: makeSamplePDF(named: "b.pdf", pageCount: 3, title: "Beta", author: "Grace"))
+        let sea = try store.createShelf(name: "Deniz")
+        let school = try store.createShelf(name: "Okul")
+        try store.setOnShelf(bookIds: [book.id], shelfId: sea.id, on: true)
+        // Several books go on a shelf and leave none of theirs.
+        try store.setOnShelf(bookIds: [book.id, other.id], shelfId: school.id, on: true)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Deniz", "Okul"])
+        XCTAssertEqual(try shelfNames(of: other.id), ["Okul"])
+        // Saving how far a book is read, as it was read before its shelves changed, leaves them alone.
+        try store.save(book)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Deniz", "Okul"])
+        try store.setOnShelf(bookIds: [book.id], shelfId: sea.id, on: false)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Okul"])
+        try store.setOnShelf(bookIds: [book.id], shelfId: sea.id, on: true)
+        try store.deleteShelf(id: school.id)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Deniz"])
+        let left = try await store.books()
+        XCTAssertEqual(left.count, 2)
+
+        // A backup brings back every shelf and takes the book from none it stands on now.
+        let backup = try store.database().exportBackupJSON()
+        try store.deleteShelf(id: sea.id)
+        let summer = try store.createShelf(name: "Yaz")
+        try store.setOnShelf(bookIds: [book.id], shelfId: summer.id, on: true)
+        _ = try store.restoreBackupJSON(backup)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Deniz", "Yaz"])
+    }
+
+    func testALibraryOfVersionTenKeepsEveryShelf() async throws {
+        let on = try await store.importPDF(from: makeSamplePDF(named: "a.pdf", pageCount: 2, title: "Alpha", author: "Ada"))
+        let off = try await store.importPDF(from: makeSamplePDF(named: "b.pdf", pageCount: 3, title: "Beta", author: "Grace"))
+        let shelf = try store.createShelf(name: "Deniz")
+        _ = try store.createShelf(name: "Boş")
+        store = nil
+        // The library as version ten left it: one shelf in the book's own row, and no pairs.
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(tempRoot.appending(path: "Books/fumiha.db").path, &handle), SQLITE_OK)
+        for step in ["DROP TABLE elsewhere_shelves", "DROP TABLE book_shelves",
+                     "UPDATE books SET shelf_id = \(shelf.id) WHERE id = '\(on.id)'", "PRAGMA user_version = 10"] {
+            XCTAssertEqual(sqlite3_exec(handle, step, nil, nil, nil), SQLITE_OK, step)
+        }
+        sqlite3_close(handle)
+
+        store = BookStore(root: tempRoot.appending(path: "Books", directoryHint: .isDirectory))
+        XCTAssertEqual(try store.database().schemaVersion(), 11)
+        XCTAssertEqual(try shelfNames(of: on.id), ["Deniz"])
+        XCTAssertEqual(try shelfNames(of: off.id), [])
+        XCTAssertEqual(Set(try store.shelves().map(\.name)), ["Deniz", "Boş"])
+        // Taken off, it stays off when the library is opened again.
+        try store.setOnShelf(bookIds: [on.id], shelfId: shelf.id, on: false)
+        store = nil
+        store = BookStore(root: tempRoot.appending(path: "Books", directoryHint: .isDirectory))
+        XCTAssertEqual(try shelfNames(of: on.id), [])
+    }
+
+    func testShelvesTravelWithASyncAndAnOlderDeviceTakesNoneAway() async throws {
+        let book = try await store.importPDF(from: makeSamplePDF(named: "a.pdf", pageCount: 2, title: "Alpha", author: "Ada"))
+        try store.save(book)
+        for name in ["Deniz", "Okul"] {
+            try store.setOnShelf(bookIds: [book.id], shelfId: try store.createShelf(name: name).id, on: true)
+        }
+        let place = try await Place("drive", in: tempRoot)
+        try place.sync(store)
+        var written = try XCTUnwrap(try place.read().library.books.first)
+        XCTAssertEqual(written.shelf, "Deniz")
+        XCTAssertEqual(written.shelves, ["Deniz", "Okul"])
+
+        // An older version writes the book back with its one shelf.
+        try rewrite(place, shelf: "Deniz", shelves: nil, names: ["Deniz", "Okul"])
+        try place.sync(store)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Deniz", "Okul"])
+        written = try XCTUnwrap(try place.read().library.books.first)
+        XCTAssertEqual(written.shelves, ["Deniz", "Okul"])
+
+        // Another device of this version adds one shelf, takes the book from another and removes that.
+        try rewrite(place, shelf: "Okul", shelves: ["Okul", "Yaz"], names: ["Okul", "Yaz"])
+        try place.sync(store)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Okul", "Yaz"])
+        XCTAssertEqual(try store.shelves().map(\.name), ["Okul", "Yaz"])
+
+        // A removal here wins over the shelf the older version still names.
+        let school = try XCTUnwrap(try store.shelves().first { $0.name == "Okul" })
+        try store.setOnShelf(bookIds: [book.id], shelfId: school.id, on: false)
+        try rewrite(place, shelf: "Okul", shelves: nil, names: ["Okul", "Yaz"])
+        try place.sync(store)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Yaz"])
+        XCTAssertEqual(try place.read().library.books.first?.shelves, ["Yaz"])
+    }
+
+    func testABookOfAnotherDeviceComesWithAllItsShelves() async throws {
+        let source = try makeSamplePDF(named: "Wagner.pdf", pageCount: 4, title: "Wagner", author: "Nietzsche")
+        let place = try await Place("drive", in: tempRoot)
+        let theirs = record(try key(of: source), title: "Wagner Bir", marks: ["a"])
+        try place.write(state(books: [theirs]))
+        try rewrite(place, shelf: "Deniz", shelves: ["Deniz", "Okul"], names: ["Deniz", "Okul"])
+        try place.sync(store)
+        // A shelf renamed here before the file comes is renamed for the book too.
+        let sea = try XCTUnwrap(try store.shelves().first { $0.name == "Deniz" })
+        try store.database().renameShelf(id: sea.id, name: "Mavi")
+        let book = try await store.importPDF(from: source)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Mavi", "Okul"])
+        try place.sync(store)
+        XCTAssertEqual(try shelfNames(of: book.id), ["Mavi", "Okul"])
+        XCTAssertEqual(try place.read().library.books.first?.shelves, ["Mavi", "Okul"])
+        XCTAssertEqual(Set(try place.read().library.shelves), ["Mavi", "Okul"])
+    }
+
+    @MainActor
+    func testTheListOfShelvesStaysOpenWhileABookIsTicked() async throws {
+        let book = try await store.importPDF(from: makeSamplePDF(named: "a.pdf", pageCount: 2, title: "Alpha", author: "Ada"))
+        let sea = try store.createShelf(name: "Deniz")
+        let school = try store.createShelf(name: "Okul")
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where (controller.currentState().catalog?.shelves.count ?? 0) < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        controller.reduceAction(action: "info:\(id)")
+        controller.reduceAction(action: "set:sheet:shelfpick")
+        controller.dispatch(action: "catalog:onShelf:\(sea.id):\(id)")
+        controller.dispatch(action: "catalog:onShelf:\(school.id):\(id)")
+        XCTAssertEqual(controller.currentState().s(path: "sheet", default: ""), "shelfpick")
+        XCTAssertEqual(controller.currentState().catalog?.shelves.map { $0.ids.count }, [1, 1])
+        XCTAssertEqual(try shelfNames(of: book.id), ["Deniz", "Okul"])
+        controller.dispatch(action: "catalog:offShelf:\(sea.id):\(id)")
+        XCTAssertEqual(try shelfNames(of: book.id), ["Okul"])
+        controller.dispatch(action: "catalog:newShelfWith:Yaz")
+        XCTAssertEqual(controller.currentState().s(path: "sheet", default: ""), "shelfpick")
+        XCTAssertEqual(try shelfNames(of: book.id), ["Okul", "Yaz"])
+    }
+
     func testShelvesFavoritesAndClearingShelfOnDelete() async throws {
         let urlA = try makeSamplePDF(named: "a.pdf", pageCount: 2, title: "Alpha", author: "Ada")
         let urlB = try makeSamplePDF(named: "b.pdf", pageCount: 2, title: "Beta", author: "Grace")
@@ -202,17 +355,17 @@ final class FumihaTests: XCTestCase {
         let shelf = try store.createShelf(name: "Philosophy")
         XCTAssertEqual(try store.shelves(), [shelf])
 
-        try store.assignShelf(bookId: bookA.id, shelfId: shelf.id)
+        try store.setOnShelf(bookIds: [bookA.id], shelfId: shelf.id, on: true)
         try store.setFavorite(bookB, favorite: true)
 
         let listed = try await store.books()
-        XCTAssertEqual(listed.first { $0.id == bookA.id }?.shelfId, shelf.id)
+        XCTAssertEqual(listed.first { $0.id == bookA.id }?.shelfIds, [shelf.id])
         XCTAssertEqual(listed.first { $0.id == bookB.id }?.favorite, true)
 
         try store.deleteShelf(id: shelf.id)
         XCTAssertTrue(try store.shelves().isEmpty)
         let afterDelete = try await store.books()
-        XCTAssertNil(afterDelete.first { $0.id == bookA.id }?.shelfId)
+        XCTAssertEqual(afterDelete.first { $0.id == bookA.id }?.shelfIds, [])
     }
 
     func testLegacyBookJsonMigratesIntoSQLiteV10() async throws {
@@ -281,7 +434,7 @@ final class FumihaTests: XCTestCase {
                         BackupAttachment(kind: "annotation", slot: "2:1", payload: "{\"quote\":\"Quiet page\"}"),
                         BackupAttachment(kind: "ink", slot: "3", payload: "[{\"w\":2,\"c\":\"#1E1D1B\"}]"),
                     ],
-                    placedAt: nil
+                    placedAt: nil, shelves: nil
                 ),
             ],
             studyNotebooks: [
@@ -325,7 +478,7 @@ final class FumihaTests: XCTestCase {
         let restoredBook = try XCTUnwrap(restoredBooks.first { $0.id == imported.id })
         let shelves = try store.shelves()
         XCTAssertEqual(shelves.map(\.name), ["Philosophy"])
-        XCTAssertEqual(restoredBook.shelfId, shelves.first?.id)
+        XCTAssertEqual(restoredBook.shelfIds, Set(shelves.map(\.id)))
         XCTAssertEqual(restoredBook.page, 3)
         XCTAssertEqual(restoredBook.progress, 75)
         XCTAssertEqual(restoredBook.bookmarks, [2])
@@ -372,7 +525,7 @@ final class FumihaTests: XCTestCase {
             id: String(repeating: "b", count: 64),
             key: BackupBookKey(filename: imported.filename, format: .pdf, size: imported.size,
                                title: imported.title, author: imported.author ?? ""),
-            shelf: nil, progress: 10, location: nil, opened: 100, attachments: [], placedAt: nil
+            shelf: nil, progress: 10, location: nil, opened: 100, attachments: [], placedAt: nil, shelves: nil
         )
         // Two marks and a page, as the last sync left them.
         let base = LibraryBackup(
@@ -381,7 +534,7 @@ final class FumihaTests: XCTestCase {
                                   location: record.location, opened: 100, attachments: [
                                     BackupAttachment(kind: "annotation", slot: "1:a", payload: "{\"v\":1,\"page\":1,\"text\":\"a\"}"),
                                     BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b\"}"),
-                                  ], placedAt: nil)],
+                                  ], placedAt: nil, shelves: nil)],
             studyNotebooks: first.studyNotebooks,
             studyEntries: [],
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0"), BackupStudyPage(notebookId: "nb-sync", page: 1, payload: "p1")]
@@ -396,7 +549,7 @@ final class FumihaTests: XCTestCase {
             books: [theirs.doCopy(id: theirs.id, key: theirs.key, shelf: theirs.shelf, progress: 60,
                                   location: "pdf2:3:page:fit:100:0:0:0", opened: 900, attachments: [
                                     BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b2\"}"),
-                                  ], placedAt: nil)],
+                                  ], placedAt: nil, shelves: nil)],
             studyNotebooks: local.studyNotebooks,
             studyEntries: [],
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0")]
@@ -418,7 +571,7 @@ final class FumihaTests: XCTestCase {
             books: [other.doCopy(id: other.id, key: other.key, shelf: other.shelf, progress: other.progress,
                                  location: other.location, opened: other.opened, attachments: [
                                     BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b3\"}"),
-                                 ], placedAt: nil)],
+                                 ], placedAt: nil, shelves: nil)],
             studyNotebooks: before.studyNotebooks,
             studyEntries: [],
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0-other")]
@@ -494,7 +647,7 @@ final class FumihaTests: XCTestCase {
             id: String(repeating: id, count: 64),
             key: BackupBookKey(filename: key.filename, format: key.format, size: key.size, title: title, author: "Başka"),
             shelf: nil, progress: KotlinInt(value: progress), location: "pdf2:3:page:fit:100:0:0:0",
-            opened: KotlinLong(value: opened), attachments: marks.map(mark), placedAt: KotlinLong(value: opened)
+            opened: KotlinLong(value: opened), attachments: marks.map(mark), placedAt: KotlinLong(value: opened), shelves: nil
         )
     }
 
@@ -612,7 +765,7 @@ final class FumihaTests: XCTestCase {
         try drive.write(there.doCopy(
             library: LibraryBackup(shelves: [], books: there.library.books.map { book in
                 book.doCopy(id: book.id, key: book.key, shelf: nil, progress: book.progress, location: book.location, opened: book.opened,
-                            attachments: book.attachments.filter { $0.slot != "d" }, placedAt: book.placedAt)
+                            attachments: book.attachments.filter { $0.slot != "d" }, placedAt: book.placedAt, shelves: nil)
             }, studyNotebooks: [], studyEntries: [], studyPages: []),
             settings: [:], settingsAt: 0, generation: there.generation, profile: nil, readingLog: nil
         ))
@@ -659,14 +812,14 @@ final class FumihaTests: XCTestCase {
         let url = tempRoot.appending(path: "Books/fumiha.db")
         var handle: OpaquePointer?
         XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
-        for table in ["elsewhere_attachments", "elsewhere_books", "sync_held", "reading_log", "sync_device"] {
+        for table in ["elsewhere_shelves", "elsewhere_attachments", "elsewhere_books", "sync_held", "reading_log", "sync_device"] {
             XCTAssertEqual(sqlite3_exec(handle, "DROP TABLE \(table)", nil, nil, nil), SQLITE_OK)
         }
         sqlite3_close(handle)
 
         store = BookStore(root: tempRoot.appending(path: "Books", directoryHint: .isDirectory))
         let opened = try store.database()
-        XCTAssertEqual(try opened.schemaVersion(), 10)
+        XCTAssertEqual(try opened.schemaVersion(), 11)
         XCTAssertEqual(try opened.exportBackup(), before)
         let own = try opened.syncLibrary(place: "drive")
         XCTAssertNil(own.held)
@@ -811,6 +964,10 @@ final class FumihaTests: XCTestCase {
         XCTAssertFalse(NotebookBin.isOver(deletedAt: 0, now: now))
         XCTAssertFalse(NotebookBin.isOver(deletedAt: now - (days - 1) * day, now: now))
         XCTAssertTrue(NotebookBin.isOver(deletedAt: now - (days + 1) * day, now: now))
+        let binned = [days - 1, days + 1].map { age in
+            CatalogStudyNotebook(id: "\(age)", title: "", template: "dot", bookId: nil, updatedAt: 0, cover: "", deletedAt: now - age * day)
+        }
+        XCTAssertEqual(NotebookBin.kept(binned, now: now).map(\.id), ["\(days - 1)"])
     }
 
     func testSmallPdfTypeIsToldByThePageFittedToTheScreen() {
@@ -948,7 +1105,7 @@ final class FumihaTests: XCTestCase {
                 opened: nil,
                 favorite: false,
                 progress: nil,
-                shelfId: nil,
+                shelfIds: [],
                 locations: [],
                 series: "Notes",
                 seriesIndex: 1,
@@ -968,7 +1125,7 @@ final class FumihaTests: XCTestCase {
                 opened: nil,
                 favorite: false,
                 progress: nil,
-                shelfId: nil,
+                shelfIds: [],
                 locations: [],
                 series: "",
                 seriesIndex: 0,
@@ -1440,6 +1597,48 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testAnInflectedJapaneseWordIsFoundByItsDictionaryForm() throws {
+        let tsv = tempRoot.appending(path: "Jisho.tsv")
+        try "食べる\tto eat\n食\tmeal\n今日\ttoday\nrun\tto go fast\n".write(to: tsv, atomically: true, encoding: .utf8)
+        let dictionaries = DictionaryStore(root: store.root)
+        let id = try dictionaries.importFiles([tsv]).id
+        let letters = PickedLetters(text: "食たべ", picked: "食べ", after: "ました。")
+        XCTAssertEqual(dictionaries.firstMeaning(of: "食べました", preferredSourceId: id)?.text, "to eat")
+        XCTAssertEqual(dictionaries.firstMeaning(of: "食たべ", letters: letters, preferredSourceId: id)?.text, "to eat")
+        XCTAssertEqual(dictionaries.lookup(term: "食べました", preferredSourceId: id).definition, "to eat")
+        XCTAssertEqual(dictionaries.lookup(term: "食たべ", letters: letters, preferredSourceId: id).definition, "to eat")
+        // The menu names what was picked; only the card falls back on the word it starts with.
+        XCTAssertNil(dictionaries.firstMeaning(of: "今日は晴れ", preferredSourceId: id))
+        XCTAssertEqual(dictionaries.lookup(term: "今日は晴れ", preferredSourceId: id).definition, "today")
+        // Other writing is looked up as it was.
+        XCTAssertEqual(DictionaryStore.lookupTerms("running", letters: nil, whole: true), ["running"])
+        XCTAssertEqual(dictionaries.lookup(term: "runs", preferredSourceId: id).definition, "to go fast")
+    }
+
+    /// A word picked in a book is told without its furigana, with the letters after it in its block.
+    @MainActor
+    func testAPickInABookTellsTheLettersAfterItWithoutFurigana() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
+        let html = "<p><ruby>食<rt>た</rt></ruby><span id='end'>べ</span>ました。</p><p>次</p>"
+        let chapter = FlowChapter(index: 0, title: "A", html: html, plainText: "食べました。", baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "A", author: "", language: "ja", chapters: [chapter],
+                            toc: [], coverData: nil, ownVertical: false, cacheDir: nil)
+        var picked: PickedLetters?
+        view.onSelectionChange = { [weak view] _, _, _ in picked = view?.pickedLetters }
+        view.load(book: book, chapterIndex: 0, cacheKey: "letters", style: .default)
+        for _ in 0..<200 where view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        _ = try await view.webView.evaluateJavaScript("""
+            const range = document.createRange();
+            range.setStart(document.querySelector('p'), 0);
+            range.setEndAfter(document.getElementById('end'));
+            window.getSelection().addRange(range);
+            """)
+        for _ in 0..<100 where picked == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(picked?.picked, "食べ")
+        XCTAssertEqual(picked?.after, "ました。")
+    }
+
+    @MainActor
     func testSharedReaderProjectsInkOnTheDisplayedPage() async throws {
         let url = try makeSamplePDF(named: "layout.pdf", pageCount: 2, title: "Fumiha", author: nil)
         _ = try await store.importPDF(from: url)
@@ -1463,6 +1662,7 @@ final class FumihaTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(50))
             }
             XCTAssertEqual(controller.currentState().i(path: "r.inkPage", default: 0), Int32(number))
+            for _ in 0..<100 where controller.drawnBook != id { try await Task.sleep(for: .milliseconds(20)) }
             XCTAssertEqual(controller.drawnBook, id, "a cover waiting over the page is told that it is there")
             let box = try XCTUnwrap(controller.currentState().value(path: "r.inkProjection") as? InkProjection)
             XCTAssertGreaterThan(box.width, 0)
@@ -1924,6 +2124,8 @@ final class FumihaTests: XCTestCase {
         try db.saveStudyEntry(e2)
         try db.reorderStudyEntries(notebookId: "nb-test-1", orderedIds: ["e-2", "e-1"])
         try db.saveStudyPage(CatalogStudyPage(notebookId: "nb-test-1", page: 0, payload: "3.0|#1E1D1B|10,20 40,60", updatedAt: 1250))
+        // The library's search tells a notebook by how many pages it has.
+        XCTAssertEqual(try db.studyPageCounts()["nb-test-1"], 1)
 
         let entries = try db.studyEntries(notebookId: "nb-test-1")
         XCTAssertEqual(entries.map(\.id), ["e-2", "e-1"])
@@ -2263,6 +2465,24 @@ final class FumihaTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         try await check(controller, XCTUnwrap(findHost(in: window)))
+    }
+
+    @MainActor
+    /// Compose puts the page into a view of its own and lets that one go. A page left inside it sent
+    /// VoiceOver, asking where the page stands, into a view that was half gone, and the app closed.
+    func testAPageThatIsLeftStandsInNoViewThatIsGoing() async throws {
+        let url = tempRoot.appending(path: "left.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 550)).writePDF(to: url) { $0.beginPage() }
+        try await withPDFHost(file: url) { controller, host in
+            @MainActor func above() -> [String] {
+                sequence(first: host as UIView, next: { $0.superview }).map { String(describing: type(of: $0)) }
+            }
+            XCTAssertTrue(above().contains { $0.contains("InteropWrappingView") })
+            controller.dispatch(action: "libDirect")
+            for _ in 0..<80 where host.window != nil { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertNil(host.window)
+            XCTAssertFalse(above().contains { $0.contains("InteropWrappingView") }, "\(above())")
+        }
     }
 
     @MainActor
@@ -2953,6 +3173,56 @@ final class FumihaTests: XCTestCase {
         XCTAssertTrue(dictionaries.sources().isEmpty)
     }
 
+    /// A page has its place before its picture; only the picture lets a waiting cover go.
+    @MainActor
+    func testAPdfPageIsDrawnOnlyOnceItsPictureCoversIt() async throws {
+        let document = try XCTUnwrap(PDFDocument(url: makeSamplePDF(named: "drawn.pdf", pageCount: 2, title: nil, author: nil)))
+        let page = try XCTUnwrap(document.page(at: 0))
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        XCTAssertFalse(view.hasDrawn(page))
+        view.displayMode = .singlePage
+        view.usePageViewController(true)
+        view.autoScales = true
+        view.document = document
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        root.view.addSubview(view)
+        window.rootViewController = root
+        window.windowLevel = .normal + 1
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for _ in 0..<100 where !view.hasDrawn(page) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(view.hasDrawn(page))
+    }
+
+    func testADictionaryImportTellsEachPercentOnceAndForwards() throws {
+        let tsv = tempRoot.appending(path: "big.tsv")
+        try (0..<5_000).map { "word\($0)\tmeaning \($0)" }.joined(separator: "\n").write(to: tsv, atomically: true, encoding: .utf8)
+        var told: [Int] = []
+        _ = try DictionaryStore(root: tempRoot).importFiles([tsv]) { told.append($0) }
+        XCTAssertEqual(told, Array(1...95))
+
+        var index = Data()
+        for number in 0..<2_000 {
+            index.append(Data("w\(number)".utf8))
+            index.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 0, 1])
+        }
+        let zip = tempRoot.appending(path: "big.zip")
+        try ZipArchive.createStoredArchive(entries: [
+            ("book.ifo", Data("StarDict's dict ifo file\nbookname=Big\n".utf8)), ("book.idx", index), ("book.dict", Data("X".utf8)),
+        ]).write(to: zip)
+        told = []
+        _ = try DictionaryStore(root: tempRoot).importFiles([zip]) { told.append($0) }
+        XCTAssertEqual(told, told.sorted())
+        XCTAssertEqual(Set(told).count, told.count)
+        XCTAssertEqual(told.first, 5)
+        XCTAssertEqual(told.last, 95)
+
+        let turkish = try XCTUnwrap(Bundle.main.path(forResource: "tr", ofType: "lproj").flatMap(Bundle.init(path:)))
+        XCTAssertEqual(String(localized: "Importing dictionary (\(34)%)…", bundle: turkish), "Sözlük içe aktarılıyor (%34)…")
+    }
+
     @MainActor
     func testCalibreAndDictionaryActionsUseSharedDialogState() throws {
         let tsv = tempRoot.appending(path: "local.tsv")
@@ -3554,6 +3824,186 @@ final class FumihaTests: XCTestCase {
         bridge.controller.dispatch(action: "open:\(uiBook.id)")
         bridge.controller.dispatch(action: "set:r.a.enc:Windows-1254")
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.a.enc", default: ""), "Windows-1254")
+    }
+
+    /// A bookmark keeps the first words of its page inside its place, also through being deleted and
+    /// put back; one from before they were kept gets them when its page is next in view.
+    @MainActor
+    func testABookmarkKeepsTheFirstWordsOfItsPage() async throws {
+        let pdfURL = try makeSamplePDF(named: "yerimi.pdf", pageCount: 5, title: "Yer İmi", author: nil)
+        let imported = try await store.importBook(from: pdfURL)
+        var old = try XCTUnwrap(try store.database().book(id: imported.id))
+        old.bookmarks = [3]
+        try store.database().saveBookState(old)
+        let suite = "fumiha.test.bmwords.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+        for _ in 0..<200 where bridge.controller.currentState().i(path: "r.book", default: 0) != uiBook.id {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        func words(_ number: Int) -> String {
+            (bridge.controller.currentState().value(path: "r.bmWords") as? [String: Any])?[String(number)] as? String ?? ""
+        }
+        func kept() throws -> [Int: String] {
+            try XCTUnwrap(try store.database().book(id: imported.id)).bookmarkPlaces
+        }
+        XCTAssertEqual(words(3), "")
+        bridge.controller.dispatch(action: "bm")
+        XCTAssertEqual(words(1), "Page 1")
+        // The place itself reads as it always did.
+        XCTAssertEqual(CatalogDatabase.decodePdfPage(from: try kept()[1]), 1)
+        XCTAssertEqual(BookmarkWordsKt.wordsOfBookmark(place: try kept()[1]), "Page 1")
+
+        bridge.controller.dispatch(action: "bmdel:1")
+        XCTAssertNil(try kept()[1])
+        bridge.controller.dispatch(action: "removedRestore")
+        XCTAssertEqual(BookmarkWordsKt.wordsOfBookmark(place: try kept()[1]), "Page 1")
+
+        bridge.controller.dispatch(action: "jump:3")
+        XCTAssertEqual(words(3), "Page 3")
+        XCTAssertEqual(BookmarkWordsKt.wordsOfBookmark(place: try kept()[3]), "Page 3")
+    }
+
+    /// The note's page puts the words into the notebook with the note, once, and only where it was asked to.
+    @MainActor
+    func testANoteTakesItsWordsToTheNotebookOnce() async throws {
+        let pdfURL = try makeSamplePDF(named: "notlu.pdf", pageCount: 3, title: "Notlu", author: nil)
+        let imported = try await store.importBook(from: pdfURL)
+        let suite = "fumiha.test.quotetoo.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        let db = try store.database()
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+        for _ in 0..<200 where bridge.controller.currentState().i(path: "r.book", default: 0) != uiBook.id {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        func write(_ words: String, too: Bool) {
+            bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: bridge.controller.currentState(), updates: ["r.tool.mode": "selection", "r.tool.id": "", "r.tool.text": words]))
+            bridge.controller.dispatch(action: "noteTool")
+            bridge.controller.dispatch(action: "quoteInto")
+            if too { bridge.controller.dispatch(action: "set:r.tool.quoteToo:true") }
+            bridge.controller.dispatch(action: "noteText:Not")
+            bridge.controller.dispatch(action: "saveMark:Not")
+            bridge.controller.dispatch(action: "quoteOfNote:new")
+            bridge.controller.dispatch(action: "quoteOfNote:new")
+        }
+        func quotes() throws -> [String] {
+            try db.allStudyPages().flatMap { ScrapbookKt.decodeScrapPage(raw: $0.payload).items.filter(\.isQuote).map(\.text) }
+        }
+        write("Page 1", too: false)
+        XCTAssertEqual(try db.annotations(bookId: imported.id).count, 1)
+        XCTAssertEqual(try quotes(), [])
+        // Asking which notebook it would be has made none.
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.quoteInto.id", default: "x"), "")
+        XCTAssertEqual(try db.studyNotebooks(binned: false).count, 0)
+
+        write("Page", too: true)
+        for _ in 0..<200 where bridge.controller.currentState().s(path: "r.scrapToast.noteId", default: "").isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(try db.annotations(bookId: imported.id).count, 2)
+        XCTAssertEqual(try quotes(), ["Page"])
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.scrapToast.withNote", default: false))
+    }
+
+    /// A quote in a notebook is deleted from the notes' list with a mark and put back with it, and nothing else leaves its page.
+    @MainActor
+    func testANotebooksQuoteIsDeletedWithTheNotesAndPutBack() async throws {
+        let pdfURL = try makeSamplePDF(named: "alintili.pdf", pageCount: 3, title: "Alıntılı", author: nil)
+        let imported = try await store.importBook(from: pdfURL)
+        let db = try store.database()
+        try db.saveStudyNotebook(CatalogStudyNotebook(id: "nb-q", title: "Gezi", template: "dot", bookId: nil, updatedAt: 5, cover: "", deletedAt: 0))
+        func page() throws -> [String] {
+            try db.studyPages(notebookId: "nb-q").flatMap { ScrapbookKt.decodeScrapPage(raw: $0.payload).items.map(\.id) }
+        }
+        let payload = """
+        {"items":[{"id":"t-1","kind":"text","x":60,"y":60,"w":400,"text":"Kendi yazım"},\
+        {"id":"q-1","kind":"quote","x":60,"y":300,"w":460,"text":"Page 2","bookKey":"\(imported.id)","bookTitle":"Alıntılı","page":2}],"strokes":[]}
+        """
+        try db.saveStudyPage(CatalogStudyPage(notebookId: "nb-q", page: 0, payload: payload, updatedAt: 5))
+        XCTAssertEqual(try page(), ["t-1", "q-1"])
+        try db.saveAnnotation(CatalogAnnotationRecord(id: "ann-1", fields: ["page": 1, "text": "Page 1", "style": "highlight", "createdAt": Int64(5)]),
+                              bookId: imported.id)
+
+        let suite = "fumiha.test.quotedelete.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+        for _ in 0..<200 where bridge.controller.currentState().i(path: "r.book", default: 0) != uiBook.id {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let quote = ChosenQuotesKt.quoteNoteId(notebook: "nb-q", item: "q-1")
+        bridge.controller.dispatch(action: "notesSelectToggle")
+        bridge.controller.dispatch(action: "notesSelectAll:ann-1,\(quote)")
+        // The way older screens delete takes the marks alone; this one takes both.
+        bridge.controller.dispatch(action: "annotationDeleteBatch:quotes")
+        for _ in 0..<200 where try page().count > 1 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(try page(), ["t-1"])
+        XCTAssertEqual(try db.annotations(bookId: imported.id).count, 0)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.removed.quotes", default: 0), 1)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.removed.marks", default: 0), 1)
+
+        bridge.controller.dispatch(action: "removedRestore")
+        for _ in 0..<200 where try page().count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(try page(), ["t-1", "q-1"])
+        XCTAssertEqual(try db.annotations(bookId: imported.id).count, 1)
+    }
+
+    /// A text file is read as was chosen for it; another one is not, and is read as before.
+    @MainActor
+    func testATextFilesEncodingIsItsOwn() async throws {
+        for name in ["bir", "iki"] {
+            let url = tempRoot.appending(path: "\(name).txt")
+            try Data("Metin \(name).".utf8).write(to: url)
+            _ = try await store.importBook(from: url)
+        }
+        let suite = "fumiha.test.txtenc.own.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        // What an older version kept for every text file.
+        prefs.set(["r.a.enc": "ISO-8859-9"], forKey: "fumiha.ui.prefs.v1")
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let books = bridge.controller.currentState().books
+        XCTAssertEqual(books.count, 2)
+        func encoding() -> String { bridge.controller.currentState().s(path: "r.a.enc", default: "") }
+        func open(_ index: Int) async throws {
+            bridge.controller.dispatch(action: "open:\(books[index].id)")
+            for _ in 0..<200 where bridge.controller.currentState().i(path: "r.book", default: 0) != books[index].id {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await open(0)
+        XCTAssertEqual(encoding(), "ISO-8859-9")
+        bridge.controller.dispatch(action: "set:r.a.enc:Windows-1254")
+        bridge.persistPreferences()
+        try await open(1)
+        XCTAssertEqual(encoding(), "ISO-8859-9")
+        try await open(0)
+        XCTAssertEqual(encoding(), "Windows-1254")
     }
 
     @MainActor

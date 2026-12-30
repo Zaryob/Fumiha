@@ -44,6 +44,26 @@ import platform.UIKit.UIView
 private class PageView {
     var view: UIView? = null
     var at = Rect.Zero
+    val hold = PageHold()
+}
+
+/**
+ * The view Compose has put a page into. Compose lets that view go with the page still in it, while the
+ * page lives on for the next screen. VoiceOver, asking such a page where it stands, then went up into a
+ * view that was half gone, and the app closed.
+ */
+internal class PageHold {
+    private var holder: UIView? = null
+
+    fun placed(view: UIView) {
+        if (holder == null) holder = view.superview
+    }
+
+    /** Takes [view] out of the view it was put into here, unless it already stands somewhere else. */
+    fun letGo(view: UIView) {
+        if (holder != null && view.superview == holder) view.removeFromSuperview()
+        holder = null
+    }
 }
 
 private val pageViews = LinkedHashSet<PageView>()
@@ -58,7 +78,11 @@ internal fun PicturedPageView(factory: () -> UIView, update: (UIView) -> Unit, m
     }
     UIKitView(
         factory = { factory().also { page.view = it } },
-        update = update,
+        update = { view ->
+            page.hold.placed(view)
+            update(view)
+        },
+        onRelease = page.hold::letGo,
         modifier = modifier.onGloballyPositioned { page.at = Rect(it.positionInWindow(), it.size.toSize()) },
     )
 }

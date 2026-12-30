@@ -3,6 +3,9 @@ import io.github.zaryob.fumiha.pdf.TextTarget
 
 import android.graphics.RectF
 import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.flatNoteInk
+import io.github.zaryob.fumiha.state.keptNoteInk
+import io.github.zaryob.fumiha.state.openedNoteInk
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,13 +40,11 @@ internal data class ReaderAnnotation(
     val createdAt: Long = 0L,
 ) {
     /** The note's handwriting as strokes the exports draw, in the pad's ink units. */
-    fun inkStrokes(): List<DemoStroke> = ink.mapNotNull { stroke ->
-        val points = stroke["pts"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        DemoStroke(
-            (stroke["w"] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f } ?: 3f,
-            stroke["c"]?.toString() ?: "#1E1D1B",
-            points,
-            paperAspect = (stroke["paperAspect"] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f } ?: 0f,
+    fun inkStrokes(): List<DemoStroke> = flatNoteInk(ink.filter { !it["pts"]?.toString().isNullOrBlank() }).map { stroke ->
+        stroke.copy(
+            w = stroke.w.takeIf { it.isFinite() && it > 0f } ?: 3f,
+            c = stroke.c.takeIf { it != "null" } ?: "#1E1D1B",
+            paperAspect = stroke.paperAspect.takeIf { it.isFinite() && it > 0f } ?: 0f,
         )
     }
 
@@ -56,7 +57,7 @@ internal data class ReaderAnnotation(
         put("underline", underline)
         put("style", style)
         if (colorIndex >= 0) put("hlc", colorIndex)
-        if (ink.isNotEmpty()) put("ink", JSONArray(ink.map { stroke -> JSONObject(stroke.filterValues { it != null }) }))
+        if (ink.isNotEmpty()) put("ink", JSONArray(noteCardInk(keptNoteInk(ink)).map { stroke -> JSONObject(stroke.filterValues { it != null }) }))
         if (createdAt > 0L) put("createdAt", createdAt)
         put("boxes", JSONArray(target.boxes.map { JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }))
     }.toString()
@@ -84,15 +85,22 @@ internal data class ReaderAnnotation(
 }
 
 /** A note's handwriting, read back into the form the note card's pad keeps it in. */
-internal fun decodeNoteInk(array: JSONArray?): List<Map<String, Any?>> = List(array?.length() ?: 0) { index ->
+internal fun decodeNoteInk(array: JSONArray?): List<Map<String, Any?>> = noteCardInk(openedNoteInk(List(array?.length() ?: 0) { index ->
     checkNotNull(array).optJSONObject(index)
-}.filterNotNull().mapNotNull { stroke ->
+}.filterNotNull().mapNotNull { stroke -> decodeNoteStroke(stroke)?.let { drawn ->
+    stroke.optJSONObject("own")?.let(::decodeNoteStroke)?.let { drawn + ("own" to it) } ?: drawn
+} }))
+
+private fun decodeNoteStroke(stroke: JSONObject): Map<String, Any?>? {
     val points = stroke.optString("pts")
-    if (points.isBlank()) null else buildMap {
+    return if (points.isBlank()) null else buildMap {
         put("w", stroke.optDouble("w", 3.0))
         put("c", stroke.optString("c", "#1E1D1B"))
         put("pts", points)
-        stroke.optDouble("paperAspect").takeIf { it.isFinite() && it > 0 }?.let { put("paperAspect", it) }
+        // The shape of its box, and where that box lies in a note that outgrew the known one.
+        for (key in listOf("paperAspect", "box", "pad")) {
+            stroke.optDouble(key).takeIf { it.isFinite() && it > 0 }?.let { put(key, it) }
+        }
     }
 }
 

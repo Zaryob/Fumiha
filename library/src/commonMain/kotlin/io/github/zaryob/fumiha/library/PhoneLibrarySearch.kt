@@ -87,7 +87,8 @@ internal fun PhoneSearch(state: UiState, modifier: Modifier) {
                 if (notebooks.isNotEmpty() || written.isNotEmpty()) item("notebooks") { PhoneFoundName(tr("Defterler")) }
                 items(notebooks, key = { "notebook-${it.id}" }) { notebook ->
                     PhoneLibRow(notebook.title, "noteOpen:${notebook.id}", height = 62.dp, leads = false,
-                        note = pluralStringResource(Res.plurals.lib_home_notebook_items, notebook.count, notebook.count)) { PhoneNotebookCover(notebook, 36, 48) }
+                        note = if (notebook.pages > 0) pluralStringResource(Res.plurals.lib_page_count, notebook.pages, notebook.pages)
+                        else pluralStringResource(Res.plurals.lib_home_notebook_items, notebook.count, notebook.count)) { PhoneNotebookCover(notebook, 36, 48) }
                 }
                 items(written, key = { "written-${it["noteId"]}-${it["scrapPage"]}-${it["itemId"]}" }) { hit ->
                     val page = (hit["scrapPage"] as? Number)?.toInt() ?: 0

@@ -48,10 +48,15 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.CoverPlaces
 import io.github.zaryob.fumiha.core.ui.KeptPicture
 import io.github.zaryob.fumiha.core.ui.LeftPage
+import io.github.zaryob.fumiha.core.ui.FoldOrientation
 import io.github.zaryob.fumiha.core.ui.LocalMotion
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.WindowLayout
 import io.github.zaryob.fumiha.core.ui.bookCloth
+import io.github.zaryob.fumiha.core.ui.foldHalves
+import io.github.zaryob.fumiha.core.ui.isOpenedPhone
 import io.github.zaryob.fumiha.core.ui.keptIn
 import io.github.zaryob.fumiha.core.ui.printedCloth
 import kotlin.math.roundToInt
@@ -218,31 +223,52 @@ internal class CoverFlight(
     val lining: Float,
 )
 
+/** Where the two halves of a window meet, in its pixels: the left one ends at [left] and the right one begins at [right]. */
+internal data class CoverSeam(val left: Float, val right: Float)
+
+/**
+ * The fold of a phone that is opened out, which a book opens on there as its two pages lie on both
+ * sides of it. Null without an upright fold, and on a phone that folds in three, where the pages
+ * follow neither fold.
+ */
+internal fun WindowLayout.coverSeam(density: Float): CoverSeam? {
+    val upright = folds.ifEmpty { listOfNotNull(fold) }.count { it.orientation == FoldOrientation.Vertical }
+    if (!isOpenedPhone || upright != 1) return null
+    val (near, hidden) = foldHalves()
+    return CoverSeam(near.value * density, (near + hidden).value * density)
+}
+
+/** Whether a book opens from the middle of the [window], as it does on one wider than tall and on every fold. */
+internal fun opensFromMiddle(window: Size, seam: CoverSeam?): Boolean = seam != null || window.width > window.height
+
 /**
  * The opening of a book whose cover stood at [from] in a [window], with the cover [grown] so far and
  * [turning] through its turn, both from 0 to 1. On a window wider than tall the book opens from its
  * middle: the cover comes down on the half where the book begins, which is the right one, or the left
- * for a book read from right to left ([leftHalf] 1), and turns over onto the other.
+ * for a book read from right to left ([leftHalf] 1), and turns over onto the other. On an opened
+ * folding phone the halves are the two sides of its [seam].
  */
-internal fun coverFlight(from: Rect, window: Size, grown: Float, turning: Float, leftHalf: Float): CoverFlight {
-    val wide = window.width > window.height
+internal fun coverFlight(from: Rect, window: Size, grown: Float, turning: Float, leftHalf: Float, seam: CoverSeam? = null): CoverFlight {
+    val wide = opensFromMiddle(window, seam)
     val down = wide && turning >= LAID_DOWN
     return turnedCover(
         from, window, grown, leftHalf,
         turned = Motion.Standard.transform(if (wide) (turning / LAID_DOWN).coerceAtMost(1f) else turning),
-        lining = if (down) ((1f - turning) / (1f - LAID_DOWN)).coerceIn(0f, 1f) else 1f, down = down,
+        lining = if (down) ((1f - turning) / (1f - LAID_DOWN)).coerceIn(0f, 1f) else 1f, down = down, seam = seam,
     )
 }
 
 /** The cover of [coverFlight] when it has [turned] so far; once it is [down] on the other half the whole window is the book's. */
-internal fun turnedCover(from: Rect, window: Size, grown: Float, leftHalf: Float, turned: Float, lining: Float, down: Boolean): CoverFlight {
-    val wide = window.width > window.height
-    val width = if (wide) window.width / 2 else window.width
-    val left = if (wide) width * (1f - leftHalf) else 0f
+internal fun turnedCover(
+    from: Rect, window: Size, grown: Float, leftHalf: Float, turned: Float, lining: Float, down: Boolean, seam: CoverSeam? = null,
+): CoverFlight {
+    val wide = opensFromMiddle(window, seam)
+    val left = if (wide) (seam?.right ?: (window.width / 2)) * (1f - leftHalf) else 0f
+    val right = if (wide) window.width + ((seam?.left ?: (window.width / 2)) - window.width) * leftHalf else window.width
     val cover = Rect(
         left = from.left + (left - from.left) * grown,
         top = from.top * (1f - grown),
-        right = from.right + (left + width - from.right) * grown,
+        right = from.right + (right - from.right) * grown,
         bottom = from.bottom + (window.height - from.bottom) * grown,
     )
     return CoverFlight(
@@ -280,6 +306,7 @@ fun BookOpeningOverlay(state: UiState) {
     var boundRight by remember(opening) { mutableStateOf(false) }
     var entered by remember(opening) { mutableStateOf(false) }
     val window = LocalWindowInfo.current.containerSize
+    val seam = LocalWindowLayout.current.coverSeam(LocalDensity.current.density)
     LaunchedEffect(opening, reading) {
         // Gone back before the book was open: the library is there again, with nothing over it.
         if (reading) entered = true else if (entered) BookOpening.end()
@@ -299,7 +326,7 @@ fun BookOpeningOverlay(state: UiState) {
             // A page reported just now is drawn in the next frame.
             withFrameNanos { }
             boundRight = now.rightToLeft
-            if (boundRight && window.width > window.height) leftHalf.animateTo(1f, tween(Motion.SHORT, easing = Motion.Standard))
+            if (boundRight && opensFromMiddle(window.toSize(), seam)) leftHalf.animateTo(1f, tween(Motion.SHORT, easing = Motion.Standard))
             turning.animateTo(1f, tween(TURN_MS, easing = LinearEasing))
         }
         // A touch takes the cover away at once, but not off a library the book has not come up over yet.
@@ -308,7 +335,7 @@ fun BookOpeningOverlay(state: UiState) {
     }
     if (window.width <= 0 || window.height <= 0) return
     val whole = window.toSize()
-    fun flight() = coverFlight(opening.from, whole, grown.value, turning.value, leftHalf.value)
+    fun flight() = coverFlight(opening.from, whole, grown.value, turning.value, leftHalf.value, seam)
     val paper = opening.ground ?: Paper
     OverWindow(window) {
         Canvas(Modifier.fillMaxSize()) {
@@ -328,7 +355,7 @@ fun BookOpeningOverlay(state: UiState) {
         }
         FlyingBookCover(
             opening.book, opening.color, opening.images, opening.picture, laidCover(opening.from),
-            coverFlight(opening.from, whole, 1f, 0f, 0f).cover.size, boundRight, ::flight,
+            coverFlight(opening.from, whole, 1f, 0f, 0f, seam).cover.size, boundRight, ::flight,
         )
     }
 }

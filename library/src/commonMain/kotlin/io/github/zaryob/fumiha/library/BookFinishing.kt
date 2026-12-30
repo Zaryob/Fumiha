@@ -50,6 +50,7 @@ import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LeftPage
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalMotion
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.UiFont
@@ -178,12 +179,14 @@ internal fun BookFinishingOverlay(state: UiState) {
         finishedCover(Size(whole.width / this.density, whole.height / this.density), phone, BELOW_COVER * fontScale.coerceAtLeast(1f))
     }
     val at = with(density) { Rect(rest.left.dp.toPx(), rest.top.dp.toPx(), rest.right.dp.toPx(), rest.bottom.dp.toPx()) }
-    val full = coverFlight(Rect.Zero, whole, 1f, 0f, leftHalf).cover
-    fun moment() = bookFinishingAt(ms.value, whole.width > whole.height)
+    // On an opened folding phone the cover comes down on the fold, as it went up from it.
+    val seam = LocalWindowLayout.current.coverSeam(LocalDensity.current.density)
+    val full = coverFlight(Rect.Zero, whole, 1f, 0f, leftHalf, seam).cover
+    fun moment() = bookFinishingAt(ms.value, opensFromMiddle(whole, seam))
     fun place(): CoverFlight {
         val now = moment()
         val pushed = at.translate(0f, with(density) { now.push.dp.toPx() })
-        return turnedCover(pushed, whole, now.cover.grown, leftHalf, now.cover.turned, now.cover.lining, now.cover.down)
+        return turnedCover(pushed, whole, now.cover.grown, leftHalf, now.cover.turned, now.cover.lining, now.cover.down, seam)
     }
 
     OverWindow(window) {

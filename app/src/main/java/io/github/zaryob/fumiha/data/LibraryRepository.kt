@@ -332,9 +332,7 @@ class LibraryRepository private constructor(private val context: Context) {
         database.updateBook(book.id, ContentValues().apply { put("favorite", if (book.favorite) 0 else 1) })
     }
 
-    suspend fun move(books: Set<String>, shelf: Long?) = change {
-        database.updateBooks(books, ContentValues().apply { put("shelf_id", shelf) })
-    }
+    suspend fun setOnShelf(books: Set<String>, shelf: Long, on: Boolean) = change { database.setOnShelf(books, shelf, on) }
 
     suspend fun progress(book: Book, percent: Int?) = change {
         database.updateBook(book.id, ContentValues().apply { put("progress", percent?.coerceIn(0, 100)) })

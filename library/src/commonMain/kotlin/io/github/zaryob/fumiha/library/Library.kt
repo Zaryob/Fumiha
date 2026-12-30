@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import io.github.zaryob.fumiha.state.BOOK_FINISHED
 import io.github.zaryob.fumiha.state.continueMinutesLeft
 import io.github.zaryob.fumiha.state.openBooks
 import io.github.zaryob.fumiha.state.CatalogFolder
@@ -633,7 +634,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                 ) {
                     // A tablet has the other open books beside the one being read, where they leave its words their room.
                     val inner = viewportWidth - dimensions.pad * 2
-                    val open = if (!tabletLayout()) emptyList() else state.openBooks().filter { it.id != current.id }
+                    val open = if (!tabletLayout()) emptyList() else state.openBooks().filter { it.id != current.id && it.p < BOOK_FINISHED }
                         .let { it.take(openBooksShown(inner, it.size, lastNotebook != null)) }
                     // With them the two cloths meet nearer the notebook than half way between the cards.
                     val seam = if (open.isEmpty()) 24.dp else HERO_SEAM_WITH_OPEN

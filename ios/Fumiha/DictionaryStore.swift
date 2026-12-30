@@ -4,6 +4,14 @@ import Foundation
 import FumihaKit
 import UIKit
 
+/// What was picked in a flowing book ([text]), as the page prints it without furigana ([picked]), and
+/// the letters that follow it: the ending of a Japanese word often lies just past the pick.
+struct PickedLetters: Sendable, Equatable {
+    let text: String
+    let picked: String
+    let after: String
+}
+
 /// Local offline dictionary store supporting UTF-8 TSV files and StarDict (`.ifo` + `.idx` + `.dict`/`.dict.dz` or `.zip`).
 final class DictionaryStore: @unchecked Sendable {
     struct StoredSource: Codable, Sendable, Equatable {
@@ -52,7 +60,9 @@ final class DictionaryStore: @unchecked Sendable {
         loadStoredSources().map { DictionarySource(id: $0.id, name: $0.name) }
     }
 
-    func importFiles(_ urls: [URL]) throws -> DictionarySource {
+    /// Reads a dictionary in. [progress] hears how far it is, in whole percent, each step once.
+    func importFiles(_ urls: [URL], progress: @escaping (Int) -> Void = { _ in }) throws -> DictionarySource {
+        let steps = ImportSteps(told: progress)
         guard !urls.isEmpty else { throw DictError.unsupportedFormat }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 
@@ -71,7 +81,7 @@ final class DictionaryStore: @unchecked Sendable {
             let ext = url.pathExtension.lowercased()
             if ext == "tsv" || ext == "txt" {
                 let raw = try String(contentsOf: url, encoding: .utf8)
-                let entries = Self.parseTSV(raw)
+                let entries = Self.parseTSV(raw) { steps.reach(0.95 * $0) }
                 guard !entries.isEmpty else { throw DictError.unsupportedFormat }
                 let title = url.deletingPathExtension().lastPathComponent
                 let id = Self.stableId(for: title + "-" + UUID().uuidString)
@@ -87,13 +97,13 @@ final class DictionaryStore: @unchecked Sendable {
                 return DictionarySource(id: stored.id, name: stored.name)
             }
             if ext == "zip" {
-                return try importStarDictZip(url)
+                return try importStarDictZip(url, steps: steps)
             }
         }
 
         // Multi-file StarDict (.ifo + .idx + .dict/.dict.dz)
         if urls.contains(where: { $0.pathExtension.lowercased() == "ifo" }) {
-            return try importStarDictFiles(urls)
+            return try importStarDictFiles(urls, steps: steps)
         }
         throw DictError.unsupportedFormat
     }
@@ -111,7 +121,7 @@ final class DictionaryStore: @unchecked Sendable {
     }
 
     @MainActor
-    func lookup(term: String, preferredSourceId: Int64?) -> LookupResult {
+    func lookup(term: String, letters: PickedLetters? = nil, preferredSourceId: Int64?) -> LookupResult {
         let clean = Self.normalizeLookupTerm(term)
         let stored = loadStoredSources()
         let publicSources = stored.map { DictionarySource(id: $0.id, name: $0.name) }
@@ -132,14 +142,16 @@ final class DictionaryStore: @unchecked Sendable {
             ordered.insert(chosen, at: 0)
         }
 
-        for src in ordered {
-            if let hit = lookupInSource(src, term: clean) {
-                return LookupResult(
-                    definition: hit,
-                    sources: publicSources,
-                    selectedSourceId: src.id,
-                    hasSystemDefinition: sysAvailable
-                )
+        for word in Self.lookupTerms(clean, letters: letters, whole: false) {
+            for src in ordered {
+                if let hit = lookupInSource(src, term: word) {
+                    return LookupResult(
+                        definition: hit,
+                        sources: publicSources,
+                        selectedSourceId: src.id,
+                        hasSystemDefinition: sysAvailable
+                    )
+                }
             }
         }
 
@@ -156,16 +168,28 @@ final class DictionaryStore: @unchecked Sendable {
 
     /// The first meaning of [word] in the dictionaries here, the preferred one asked first, and the
     /// name of the one that has it. Reads files, so it is not for the main thread.
-    func firstMeaning(of word: String, preferredSourceId: Int64?) -> (text: String, source: String)? {
+    func firstMeaning(of word: String, letters: PickedLetters? = nil, preferredSourceId: Int64?) -> (text: String, source: String)? {
         let term = Self.normalizeLookupTerm(word)
         guard !term.isEmpty else { return nil }
         let stored = loadStoredSources()
-        for source in stored.filter({ $0.id == preferredSourceId }) + stored.filter({ $0.id != preferredSourceId }) {
-            guard let entry = lookupInSource(source, term: term) else { continue }
-            let text = DictionaryMarkupKt.firstMeaning(word: term, definition: entry)
-            if !text.isEmpty { return (text, source.name) }
+        let ordered = stored.filter { $0.id == preferredSourceId } + stored.filter { $0.id != preferredSourceId }
+        for word in Self.lookupTerms(term, letters: letters, whole: true) {
+            for source in ordered {
+                guard let entry = lookupInSource(source, term: word) else { continue }
+                let text = DictionaryMarkupKt.firstMeaning(word: word, definition: entry)
+                if !text.isEmpty { return (text, source.name) }
+            }
         }
         return nil
+    }
+
+    /// The words [term] is looked up as, the likeliest first. A Japanese word is looked for by its
+    /// dictionary form too; with [whole] it is not taken for a shorter word it starts with.
+    static func lookupTerms(_ term: String, letters: PickedLetters?, whole: Bool) -> [String] {
+        let picked = (letters?.picked).map { String($0.drop { !$0.isLetter && !$0.isNumber }) } ?? term
+        let forms = JapaneseWordsKt.japaneseTerms(picked: picked, after: letters?.after ?? "", whole: whole)
+        let all = whole ? [term] + forms : forms + [term]
+        return all.enumerated().filter { all.firstIndex(of: $1) == $0 }.map(\.element)
     }
 
     // MARK: - Storage
@@ -212,7 +236,7 @@ final class DictionaryStore: @unchecked Sendable {
                 }
                 lock.unlock()
                 let file = dir.appendingPathComponent("dict.tsv")
-                let parsed = (try? String(contentsOf: file, encoding: .utf8)).map(Self.parseTSV) ?? [:]
+                let parsed = (try? String(contentsOf: file, encoding: .utf8)).map { Self.parseTSV($0) } ?? [:]
                 lock.lock()
                 tsvCache[source.id] = parsed
                 lock.unlock()
@@ -250,9 +274,13 @@ final class DictionaryStore: @unchecked Sendable {
 
     // MARK: - Parsers
 
-    static func parseTSV(_ raw: String) -> [String: String] {
+    static func parseTSV(_ raw: String, read: @escaping (Double) -> Void = { _ in }) -> [String: String] {
         var out: [String: String] = [:]
+        let total = Double(max(1, raw.utf8.count))
+        var done = 0
         raw.enumerateLines { line, _ in
+            done += line.utf8.count + 1
+            read(min(1, Double(done) / total))
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return }
             guard let tab = trimmed.firstIndex(of: "\t") else { return }
@@ -267,7 +295,7 @@ final class DictionaryStore: @unchecked Sendable {
         return out
     }
 
-    private func importStarDictZip(_ zipURL: URL) throws -> DictionarySource {
+    private func importStarDictZip(_ zipURL: URL, steps: ImportSteps) throws -> DictionarySource {
         let archive = try ZipArchive(url: zipURL)
         guard let ifoEntry = archive.entries.first(where: { $0.name.lowercased().hasSuffix(".ifo") }),
               let idxEntry = archive.entries.first(where: { $0.name.lowercased().hasSuffix(".idx") || $0.name.lowercased().hasSuffix(".idx.gz") }),
@@ -277,18 +305,21 @@ final class DictionaryStore: @unchecked Sendable {
         }
         let ifoData = try archive.extractData(for: ifoEntry)
         let idxRaw = try archive.extractData(for: idxEntry)
+        steps.reach(0.05)
         let dictRaw = try archive.extractData(for: dictEntry)
+        steps.reach(0.15)
         let idxData = idxEntry.name.lowercased().hasSuffix(".gz") ? try Self.gunzip(idxRaw) : idxRaw
-        let dictData = dictEntry.name.lowercased().hasSuffix(".dz") ? try Self.gunzip(dictRaw) : dictRaw
+        let dictData = dictEntry.name.lowercased().hasSuffix(".dz") ? try Self.gunzip(dictRaw) { steps.reach(0.15 + 0.25 * $0) } : dictRaw
         return try saveStarDict(
             ifoData: ifoData,
             idxData: idxData,
             dictData: dictData,
-            fallbackName: zipURL.deletingPathExtension().lastPathComponent
+            fallbackName: zipURL.deletingPathExtension().lastPathComponent,
+            steps: steps
         )
     }
 
-    private func importStarDictFiles(_ urls: [URL]) throws -> DictionarySource {
+    private func importStarDictFiles(_ urls: [URL], steps: ImportSteps) throws -> DictionarySource {
         guard let ifoURL = urls.first(where: { $0.pathExtension.lowercased() == "ifo" }),
               let idxURL = urls.first(where: { $0.lastPathComponent.lowercased().hasSuffix(".idx") || $0.lastPathComponent.lowercased().hasSuffix(".idx.gz") }),
               let dictURL = urls.first(where: { $0.lastPathComponent.lowercased().hasSuffix(".dict") || $0.lastPathComponent.lowercased().hasSuffix(".dict.dz") })
@@ -298,19 +329,21 @@ final class DictionaryStore: @unchecked Sendable {
         let ifoData = try Data(contentsOf: ifoURL)
         let idxRaw = try Data(contentsOf: idxURL)
         let dictRaw = try Data(contentsOf: dictURL)
+        steps.reach(0.15)
         let idxData = idxURL.lastPathComponent.lowercased().hasSuffix(".gz") ? try Self.gunzip(idxRaw) : idxRaw
-        let dictData = dictURL.lastPathComponent.lowercased().hasSuffix(".dz") ? try Self.gunzip(dictRaw) : dictRaw
+        let dictData = dictURL.lastPathComponent.lowercased().hasSuffix(".dz") ? try Self.gunzip(dictRaw) { steps.reach(0.15 + 0.25 * $0) } : dictRaw
         return try saveStarDict(
             ifoData: ifoData,
             idxData: idxData,
             dictData: dictData,
-            fallbackName: ifoURL.deletingPathExtension().lastPathComponent
+            fallbackName: ifoURL.deletingPathExtension().lastPathComponent,
+            steps: steps
         )
     }
 
-    private func saveStarDict(ifoData: Data, idxData: Data, dictData: Data, fallbackName: String) throws -> DictionarySource {
+    private func saveStarDict(ifoData: Data, idxData: Data, dictData: Data, fallbackName: String, steps: ImportSteps) throws -> DictionarySource {
         let info = ParsedStarDict.parseIfo(ifoData)
-        let parsed = try ParsedStarDict(ifo: info, idxData: idxData, dictData: dictData)
+        let parsed = try ParsedStarDict(ifo: info, idxData: idxData, dictData: dictData) { steps.reach(0.4 + 0.55 * $0) }
         let title = info.bookName.isEmpty ? fallbackName : info.bookName
         let id = Self.stableId(for: title + "-" + UUID().uuidString)
         let folder = "\(id)"
@@ -348,7 +381,7 @@ final class DictionaryStore: @unchecked Sendable {
         return Int64(max(1, val & 0x7FFF_FFFF_FFFF_FFFF))
     }
 
-    static func gunzip(_ data: Data) throws -> Data {
+    static func gunzip(_ data: Data, read: (Double) -> Void = { _ in }) throws -> Data {
         guard data.count > 10, data[0] == 0x1F, data[1] == 0x8B else { return data }
         var pos = 10
         let flg = data[3]
@@ -389,12 +422,30 @@ final class DictionaryStore: @unchecked Sendable {
                 let produced = chunkSize - stream.dst_size
                 guard out.count + produced <= 256 * 1024 * 1024 else { return false }
                 if produced > 0 { out.append(dst, count: produced) }
+                read(1 - Double(stream.src_size) / Double(max(1, deflatePayload.count)))
                 if st == COMPRESSION_STATUS_END { return true }
                 if st == COMPRESSION_STATUS_ERROR || (stream.src_size == 0 && produced == 0) { return false }
             }
         }
         guard ok else { throw DictError.invalidArchive }
         return out
+    }
+}
+
+/// How far an import is, told in whole percent: only forwards, and each percent once.
+private final class ImportSteps {
+    private let told: (Int) -> Void
+    private var last = 0
+
+    init(told: @escaping (Int) -> Void) {
+        self.told = told
+    }
+
+    func reach(_ share: Double) {
+        let percent = Int(share * 100)
+        guard percent > last else { return }
+        last = percent
+        told(percent)
     }
 }
 
@@ -431,7 +482,7 @@ private final class ParsedStarDict {
         return try ParsedStarDict(ifo: parseIfo(ifoData), idxData: idxData, dictData: dictData)
     }
 
-    init(ifo: IfoInfo, idxData: Data, dictData: Data) throws {
+    init(ifo: IfoInfo, idxData: Data, dictData: Data, read: (Double) -> Void = { _ in }) throws {
         self.dictData = dictData
         var parsed: [String: (offset: Int, length: Int)] = [:]
         var pos = 0
@@ -462,6 +513,7 @@ private final class ParsedStarDict {
                 parsed[word] = (offset, Int(sizeVal))
             }
             pos = metaPos + offBytes + 4
+            read(Double(pos) / Double(idxData.count))
         }
         guard !parsed.isEmpty else { throw DictionaryStore.DictError.invalidArchive }
         self.entries = parsed

@@ -1037,6 +1037,8 @@ private fun ReadingScreen(
                 // A page of the menu in a column down the side does not come from the foot.
                 moves = !sideBar || notebookMenu || sidePhone || !menuStands || state.s("r.panel").isEmpty(),
             )
+            // The page number asked for from the menu comes up over the menu that goes down.
+            val gotoOverMenu = live && state.b("r.goto") && !noteStands && !footCovered
             // One pen bar for the page, the book's or the one of the notebook beside it. A menu, or the contents, stands in its place.
             val penBar = rememberPenBarMotion()
             penBar.Leaving()
@@ -1100,7 +1102,10 @@ private fun ReadingScreen(
                     )
                 }
                 // The live note takes the place of the page's number being asked for, and of the card it is called from.
-                if (noteStands) gotoRise.Leaving(under = false)
+                if (noteStands) {
+                    gotoRise.Leaving(under = false)
+                    SheetUnderNote.Leaving()
+                }
                 cardRise.Leaving(under = true)
                 if (state.liveNoteOpen()) {
                     LiveNoteCard(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "note").standsAtFoot(cardRise, written = true))
@@ -1132,6 +1137,7 @@ private fun ReadingScreen(
                     )
                 }
                 speechRise.Leaving(under = false)
+                if (gotoOverMenu) menuRise.Leaving(under = false)
                 if (live && state.b("r.goto") && !state.liveNoteOpen()) {
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).takesFoot(footTaken, "goto").imePadding().standsAtFoot(gotoRise))
                 }
@@ -1257,7 +1263,7 @@ private fun ReadingScreen(
                             dispatch("scrapToastDismiss")
                         }
                         if (state.quoteJustAdded()) PhoneNotice(
-                            stringResource(Res.string.reader_quote_added, toastTitle),
+                            stringResource(if (state.b("r.scrapToast.withNote")) Res.string.reader_note_kept_added else Res.string.reader_quote_added, toastTitle),
                             Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp),
                             tr("Değiştir") to { dispatch(CHOOSE_QUOTE_NOTEBOOK) }, tr("Aç") to { dispatch(OPEN_QUOTE_NOTEBOOK) },
                         ) else PhoneNotice(
@@ -1300,7 +1306,7 @@ private fun ReadingScreen(
                         dismiss("removedDismiss")
                     }
                     if (phoneNotices) PhoneNotice(
-                        if (state.i("r.removed.marks") == 1) stringResource(Res.string.reader_removed_mark) else removedText,
+                        if (state.i("r.removed.marks") == 1 && state.i("r.removed.quotes") == 0) stringResource(Res.string.reader_removed_mark) else removedText,
                         Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 8.dp),
                         tr("Geri al") to { dismiss("removedRestore") },
                     ) else RemovedRow(
@@ -1356,7 +1362,7 @@ private fun ReadingScreen(
                     }
                 }
             }
-            menuRise.Leaving(under = false)
+            if (!gotoOverMenu) menuRise.Leaving(under = false)
             // Under the menu's bar while that is open: in the bar beside the title it was cut to a word.
             MessageTimeout(state.s("msg"), held = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") || state.b("r.pdf.select"))
             FootSheet(asksToLeave && !sidePhone) { PhoneLeaveSheet() }
@@ -1525,7 +1531,8 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.25f))
+            // A grey veil over an e-ink page is a full redraw and ghosts: the window's own frame sets it apart there.
+            .then(if (LocalEInk.current) Modifier else Modifier.background(Color.Black.copy(alpha = 0.25f)))
             .consumeBackgroundTaps()
             .registerOverlayBounds("inkTextBox")
             .imePadding(),
@@ -1939,7 +1946,8 @@ private fun ReadingStatus(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("‹ $label", color = statusInk, fontSize = stripTextSize(15), fontWeight = FontWeight.Bold, maxLines = 1,
+                val short = if (back > 0) stringResource(Res.string.reader_trail_back_short, back, turkishTowards(back)) else label
+                Text("‹ $short", color = statusInk, fontSize = stripTextSize(15), fontWeight = FontWeight.Bold, maxLines = 1,
                     fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
                     overflow = TextOverflow.Ellipsis)
             }

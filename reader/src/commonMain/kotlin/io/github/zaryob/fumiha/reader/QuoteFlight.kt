@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -28,14 +31,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Motion
+import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.PlayingEffects
 import io.github.zaryob.fumiha.notebook.ScrapItem
+import io.github.zaryob.fumiha.notebook.ScrapbookController
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long the quote's card takes from the page to its place in the notebook. */
@@ -201,4 +207,32 @@ internal fun QuoteFlightLayer() {
             QuoteCard(quote.item, selected = true, ::unit, ::font, openSource = null)
         }
     }
+}
+
+/**
+ * A quote sent to [book] takes the first free place by itself as soon as the notebook is read, on a
+ * new page where this one is full, and lies picked there to be moved. Where things may move its
+ * card flies over from the words it was made of; a notebook in a window of its own is too far for
+ * that ([flies]). With [penAway] the pen is laid down for it; [placing] is told the quote's id just before.
+ */
+@Composable
+internal fun QuotesPlaceThemselves(book: ScrapbookController, flies: Boolean, penAway: Boolean = false, placing: (String) -> Unit = {}) {
+    val moves = LocalMotion.current
+    val flights = rememberCoroutineScope()
+    LaunchedEffect(book.pending, book.loaded) {
+        val quote = book.pending?.takeIf { book.loaded } ?: return@LaunchedEffect
+        val from = QuoteFlight.takeSource()?.takeIf { moves && flies }
+        val flying = from?.let { QuoteFlight.begin(quote, it) }
+        placing(quote.id)
+        book.placeWaitingQuote(penAway)
+        if (flying != null) flights.launch { QuoteFlight.fly(flying) }
+    }
+    DisposableEffect(Unit) { onDispose { QuoteFlight.letGo() } }
+}
+
+/** Puts the quote that waits for a place in the first free one and leaves it picked; [penAway] closes the pen's bar for it. */
+internal fun ScrapbookController.placeWaitingQuote(penAway: Boolean) {
+    if (pending == null || !loaded) return
+    if (penAway) putPenAway()
+    placeAuto()
 }

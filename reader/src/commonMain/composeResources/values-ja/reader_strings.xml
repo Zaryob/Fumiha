@@ -269,6 +269,7 @@
     <string name="reader_menu_notebook_full">全画面ノート</string>
     <string name="reader_menu_more">その他</string>
     <string name="reader_notebook_quote">ノートの引用 · %1$s · p. %2$d</string>
+    <string name="reader_notebook_quote_short">ノートの引用</string>
     <string name="reader_scrap_undone">ノートから削除しました</string>
     <string name="reader_empty_toc_explanation">このPDFには目次が埋め込まれていません。</string>
     <string name="reader_browse_pages">ページを一覧</string>
@@ -325,11 +326,19 @@
     <plurals name="reader_removed_marks">
         <item quantity="other">%1$d件のマークを削除しました</item>
     </plurals>
+    <plurals name="reader_removed_notes">
+        <item quantity="other">%1$d件を削除しました</item>
+    </plurals>
+    <plurals name="reader_removed_quotes">
+        <item quantity="other">ノートの引用を%1$d件削除しました</item>
+    </plurals>
     <string name="reader_removed_bookmark">しおりを削除しました</string>
+    <string name="reader_removed_bookmark_of">「%1$s」のしおりを削除しました</string>
     <string name="reader_menu_light">ライト</string>
     <string name="reader_menu_refresh">画面の更新</string>
     <string name="reader_trail_back">戻る</string>
     <string name="reader_trail_back_page">%1$dページに戻る</string>
+    <string name="reader_trail_back_short">%1$dページに戻る</string>
     <string name="reader_were_here">ここまで読みました</string>
     <string name="reader_chapter_head">章の最初へ</string>
     <string name="reader_trail_forward">進む</string>
@@ -682,4 +691,7 @@
     <string name="reader_phone_pen_ballpoint_short">ボールペン</string>
     <string name="reader_phone_pen_charcoal_short">木炭</string>
     <string name="reader_note_kept">ノートを保存しました</string>
+    <string name="reader_note_quote_too">そこにも追加</string>
+    <string name="reader_note_kept_added">ノートを保存し、追加しました：%1$s</string>
+    <string name="reader_note_kept_alone">ノートは保存しましたが、引用を追加できませんでした</string>
 </resources>

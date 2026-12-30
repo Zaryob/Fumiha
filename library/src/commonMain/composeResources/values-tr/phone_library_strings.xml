@@ -20,6 +20,10 @@
     <string name="phone_lib_all_books">Bütün kitaplar</string>
     <string name="phone_lib_folder_name">%1$s klasörü</string>
     <string name="phone_lib_choose_books">Kitapları seç</string>
+    <plurals name="phone_lib_chosen_count">
+        <item quantity="one">%1$d seçildi</item>
+        <item quantity="other">%1$d seçildi</item>
+    </plurals>
     <string name="phone_lib_sort_filter">Sırala ve süz</string>
     <string name="phone_lib_list_view">Kapaklar yerine liste</string>
     <string name="phone_lib_elsewhere_too">Öbür cihazlardaki kitaplar da</string>
@@ -30,12 +34,17 @@
     <string name="phone_lib_calibre">Calibre’den indir</string>
     <string name="phone_lib_calibre_note">Bilgisayarındaki kitaplık</string>
     <string name="phone_lib_stats">Okuma istatistiği</string>
+    <plurals name="phone_lib_read_today">
+        <item quantity="one">Bugün %1$d dakika okudun</item>
+        <item quantity="other">Bugün %1$d dakika okudun</item>
+    </plurals>
     <string name="phone_lib_rescan">Klasörleri yeniden tara</string>
     <string name="phone_lib_book">Kitap</string>
     <string name="phone_lib_read_part">%1$s okundu</string>
     <string name="phone_lib_finished">Bitti say</string>
     <string name="phone_lib_nearby">Yakındaki cihaza gönder</string>
     <string name="phone_lib_open_with">Başka uygulamada aç</string>
+    <string name="phone_lib_hand_over">Paylaş ya da başka uygulamada aç</string>
     <string name="phone_lib_share">Paylaş</string>
     <string name="phone_lib_remove">Kitaplıktan kaldır</string>
     <string name="phone_lib_delete">Kitabı sil</string>
@@ -52,13 +61,21 @@
     <string name="phone_lib_rename_shelf">Adını değiştir</string>
     <string name="phone_lib_delete_shelf">Rafı sil</string>
     <string name="phone_lib_delete_shelf_ask">“%1$s” rafı silinsin mi?</string>
-    <string name="phone_lib_which_shelf">“%1$s” hangi rafta?</string>
+    <string name="phone_lib_which_shelf">“%1$s” hangi raflarda?</string>
     <string name="phone_lib_no_favorites">Henüz favori yok.</string>
     <string name="phone_lib_no_favorites_hint">Bir kitabın yanındaki “···”a bas, “Favorilere ekle”yi aç.</string>
     <string name="phone_lib_shelf_empty">Bu raf boş.</string>
     <string name="phone_lib_shelf_empty_hint">Bir kitabın yanındaki “···”a bas, “Rafa ekle”yi seç.</string>
     <string name="phone_lib_back_home">Kitaplığa dön</string>
     <string name="phone_lib_no_match">Bu süzgece uyan kitap yok.</string>
+    <string name="phone_lib_none_new">Okunmamış kitap yok.</string>
+    <string name="phone_lib_none_new_of">Okunmamış %1$s yok.</string>
+    <string name="phone_lib_none_reading">Okunmakta olan kitap yok.</string>
+    <string name="phone_lib_none_reading_of">Okunmakta olan %1$s yok.</string>
+    <string name="phone_lib_none_done">Bitmiş kitap yok.</string>
+    <string name="phone_lib_none_done_of">Bitmiş %1$s yok.</string>
+    <string name="phone_lib_none_of">%1$s yok.</string>
+    <string name="phone_lib_and">%1$s ve %2$s</string>
     <string name="phone_lib_filter_on">%1$s açık.</string>
     <string name="phone_lib_filter_off">Süzgeci kaldır</string>
     <string name="phone_lib_first_title">İlk kitabını ekle.</string>
@@ -101,6 +118,10 @@
     <plurals name="phone_lib_show_count">
         <item quantity="one">%1$d kitabı göster</item>
         <item quantity="other">%1$d kitabı göster</item>
+    </plurals>
+    <plurals name="phone_lib_shelf_count">
+        <item quantity="one">%1$d raf</item>
+        <item quantity="other">%1$d raf</item>
     </plurals>
     <plurals name="phone_lib_shelf_books_stay">
         <item quantity="one">İçindeki %1$d kitap kitaplığında kalır.</item>

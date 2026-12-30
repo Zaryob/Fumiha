@@ -560,6 +560,27 @@ final class ReaderPDFView: PDFView {
     }
 }
 
+extension PDFView {
+    /// Whether what is seen of [page] has been drawn. PDFKit gives a page its place at once and its
+    /// picture later, in a layer over the whole page or in tiles; neither is told of, so the layers
+    /// are looked at: the page is there once those that hold a picture cover it.
+    func hasDrawn(_ page: PDFPage) -> Bool {
+        let seen = convert(page.bounds(for: displayBox), from: page).intersection(bounds)
+        guard !seen.isEmpty else { return false }
+        var covered: CGFloat = 0
+        func look(_ one: CALayer) {
+            guard !one.isHidden, one.opacity > 0 else { return }
+            if one.contents != nil {
+                let part = layer.convert(one.bounds, from: one).intersection(seen)
+                if !part.isEmpty { covered += part.width * part.height }
+            }
+            one.sublayers?.forEach(look)
+        }
+        look(layer)
+        return covered >= seen.width * seen.height * 0.9
+    }
+}
+
 /// Leads something on the page from 0 to 1, evenly. However it ends, its last step is 1.
 final class SweepClock: NSObject {
     private let duration: CFTimeInterval

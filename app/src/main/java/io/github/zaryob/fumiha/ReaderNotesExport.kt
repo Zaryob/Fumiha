@@ -64,7 +64,8 @@ internal fun readerNoteHeading(
     options: NotesExportOptions,
 ): String {
     val label = context.getString(
-        if (mark.style == "box") R.string.tools_sel_box else if (mark.underline) R.string.tools_underline else R.string.tools_highlight,
+        if (io.github.zaryob.fumiha.state.quoteOfNoteId(mark.id) != null) io.github.zaryob.fumiha.reader.R.string.reader_notebook_quote_short
+        else if (mark.style == "box") R.string.tools_sel_box else if (mark.underline) R.string.tools_underline else R.string.tools_highlight,
     )
     val page = mark.target.page.takeIf { it > 0 }
     val locator = mark.target.locator?.let { runCatching { JSONObject(it) }.getOrNull() }

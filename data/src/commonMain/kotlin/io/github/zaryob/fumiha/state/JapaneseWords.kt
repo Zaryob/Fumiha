@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.state
 
 /**
  * The dictionary words a picked piece of Japanese may stand for, the likeliest first.
@@ -13,7 +13,7 @@ package io.github.zaryob.fumiha
  *
  * Empty when [picked] does not start in Japanese or Chinese writing.
  */
-internal fun japaneseTerms(picked: String, after: String = "", whole: Boolean = false): List<String> {
+fun japaneseTerms(picked: String, after: String = "", whole: Boolean = false): List<String> {
     val word = picked.filterNot(Char::isWhitespace)
     val own = word.takeWhile(::isJapaneseLetter)
     if (own.isEmpty()) return emptyList()
@@ -23,7 +23,7 @@ internal fun japaneseTerms(picked: String, after: String = "", whole: Boolean = 
     val terms = LinkedHashSet<String>()
     if (whole && own.length < word.length) return emptyList()
     for (length in run.length downTo if (whole) own.length else 1) {
-        if (Character.isHighSurrogate(run[length - 1])) continue
+        if (run[length - 1].isHighSurrogate()) continue
         val printed = run.substring(0, length)
         terms += printed
         terms += plainForms(printed)

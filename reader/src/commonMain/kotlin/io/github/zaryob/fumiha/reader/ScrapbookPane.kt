@@ -142,9 +142,6 @@ import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.LocalEInk
-import io.github.zaryob.fumiha.core.ui.LocalMotion
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import io.github.zaryob.fumiha.core.ui.eInkCell
 import io.github.zaryob.fumiha.core.ui.signColour
 import io.github.zaryob.fumiha.core.ui.eInkPress
@@ -357,19 +354,7 @@ private fun NotebookPane(
             modifier.registerOverlayBounds("splitPane").onGloballyPositioned { penLink?.besidePane = it.boundsInRoot() },
             dispatch, canOpenWindow, spine = afterBook || stacked)
     }
-    // A quote sent here takes the first free place by itself as soon as the notebook is read, on a
-    // new page where this one is full, and lies picked there to be moved. Where things may move its
-    // card flies over from the words it was made of; a notebook in a window of its own is too far for that.
-    val moves = LocalMotion.current
-    val flights = rememberCoroutineScope()
-    LaunchedEffect(book.pending, book.loaded) {
-        val quote = book.pending?.takeIf { book.loaded } ?: return@LaunchedEffect
-        val from = QuoteFlight.takeSource()?.takeIf { moves && placement != "window" }
-        val flying = from?.let { QuoteFlight.begin(quote, it) }
-        book.placeAuto()
-        if (flying != null) flights.launch { QuoteFlight.fly(flying) }
-    }
-    DisposableEffect(Unit) { onDispose { QuoteFlight.letGo() } }
+    QuotesPlaceThemselves(book, flies = placement != "window")
     var topBarHeight by remember { mutableStateOf(0) }
     var menuHeight by remember(frame.menu) { mutableStateOf(0) }
     val band = sheetBand(

@@ -237,9 +237,9 @@ private fun SyncState.saysTheSameAs(other: SyncState): Boolean =
 
 private fun LibraryBackup.saysTheSameAs(other: LibraryBackup): Boolean {
     fun LibraryBackup.said() = listOf(
-        shelves.toSet(),
+        shelves.shelfKeys(),
         books.associate { book ->
-            book.key.file to listOf(book.shelf != null, book.place, book.attachments.toSet())
+            book.key.file to listOf(book.shelf != null, book.shelves?.shelfKeys(), book.place, book.attachments.toSet())
         },
         studyNotebooks.associate { it.id to (it.copy(bookId = null, bookKey = null) to it.bookKey?.file) },
         studyEntries.associate { it.id to (it.copy(bookId = null, bookKey = null) to it.bookKey?.file) },
@@ -258,6 +258,8 @@ private fun LibraryBackup.saysTheSameAs(other: LibraryBackup): Boolean {
  * its pages and entries from the device that changed the notebook last. A notebook both devices hold
  * under one name with nothing agreed on yet, and with pages or entries that differ, is kept twice
  * rather than one written over the other.
+ *
+ * A book stands on every shelf either device put it on (see [mergeShelves]).
  *
  * What one device removed since [base] is removed from the result, even if the other changed it
  * meanwhile; without a base nothing is removed. Books themselves are never removed: each device keeps
@@ -360,12 +362,27 @@ fun mergeLibraries(
         remote = remote.studyPages.associateBy { it.notebookId to it.page },
     ) { _, theirs -> remoteChangedLater(theirs.notebookId) }.values.filter { it.notebookId in notebooks }
     return LibraryBackup(
-        shelves = (local.shelves + remote.shelves).distinct(),
+        shelves = mergeShelfNames(local.shelves, remote.shelves, base?.shelves.orEmpty(), books),
         books = withIdsOfTheirOwn(books),
         studyNotebooks = notebooks.values.toList(),
         studyEntries = entries,
         studyPages = pages,
     )
+}
+
+/**
+ * The shelves of both devices. One of [agreed] that either no longer has was removed or renamed there
+ * and is left out, unless a book of [books] still stands on it.
+ */
+private fun mergeShelfNames(local: List<String>, remote: List<String>, agreed: List<String>, books: List<BackupBook>): List<String> {
+    val old = agreed.shelfKeys()
+    val here = local.shelfKeys()
+    val there = remote.shelfKeys()
+    val used = books.flatMapTo(HashSet()) { book -> book.onShelves.map(::shelfKey) }
+    return (local + remote).distinctBy(::shelfKey).filter { name ->
+        val shelf = shelfKey(name)
+        shelf !in old || shelf in used || (shelf in here && shelf in there)
+    }
 }
 
 /** The other side's record of each of [local], by the id of the book here: of the same file, or else of the same id. */
@@ -397,8 +414,7 @@ private fun mergeBook(mine: BackupBook, theirs: BackupBook, old: BackupBook): Ba
         val other = there[slot]
         if (slot in agreed || ours == null || other == null) taken else joinAttachments(ours, other, remoteLater)
     }
-    return mine.copy(
-        shelf = mine.shelf ?: theirs.shelf,
+    return mergeShelves(mine, theirs, old).copy(
         progress = won.progress ?: lost.progress,
         location = won.location ?: lost.location,
         opened = won.opened ?: lost.opened,
@@ -534,6 +550,11 @@ class SyncChanges(
     /** Notebooks and entries that are as they were, but whose book the other device knows and this one did not. */
     val linkNotebooks: List<BackupStudyNotebook> = emptyList(),
     val linkEntries: List<BackupStudyEntry> = emptyList(),
+    /** Shelves books are put on and taken from, by name; every other shelf of theirs stays. */
+    val putOnShelves: List<SyncShelf> = emptyList(),
+    val takeOffShelves: List<SyncShelf> = emptyList(),
+    /** Shelves removed on another device. One that has a book on it when it is to go stays. */
+    val removeShelves: List<String> = emptyList(),
 ) {
     /** The books whose marks, notes or ink change. */
     val touchedBooks: Set<BackupBookKey> get() = (putAttachments + removeAttachments).mapTo(HashSet()) { it.book.key }
@@ -544,6 +565,9 @@ class SyncChanges(
 
 /** A mark, note or page of ink in [book], as the sync state names them. */
 class SyncAttachment(val book: BackupBook, val attachment: BackupAttachment)
+
+/** The shelf named [shelf], for [book] as the sync state names it. */
+class SyncShelf(val book: BackupBook, val shelf: String)
 
 /**
  * What taking [merged] changes in a library that held [local] when the sync began and holds [current]
@@ -556,12 +580,22 @@ fun syncChanges(local: LibraryBackup, current: LibraryBackup, merged: LibraryBac
     val places = ArrayList<BackupBook>()
     val putAttachments = ArrayList<SyncAttachment>()
     val removeAttachments = ArrayList<SyncAttachment>()
+    val putOnShelves = ArrayList<SyncShelf>()
+    val takeOffShelves = ArrayList<SyncShelf>()
     for (record in merged.books) {
         val before = localBooks[record.key.file]
         val present = currentBooks[record.key.file]
         // A book removed here while the sync was away is left alone.
         if (before != null && present == null) continue
         if (before?.place == present?.place && record.place != present?.place) places += record
+        val stood = before?.onShelves.orEmpty().shelfKeys()
+        val stands = present?.onShelves.orEmpty()
+        val shelvesNow = stands.shelfKeys()
+        val wantedShelves = record.onShelves.shelfKeys()
+        record.onShelves.filter { shelfKey(it).let { shelf -> shelf !in shelvesNow && shelf !in stood } }
+            .mapTo(putOnShelves) { SyncShelf(record, it) }
+        if (record.shelves != null) stands.filter { shelfKey(it).let { shelf -> shelf !in wantedShelves && shelf in stood } }
+            .mapTo(takeOffShelves) { SyncShelf(record, it) }
         val was = before?.attachments.orEmpty().associateBy { it.kind to it.slot }
         val has = present?.attachments.orEmpty().associateBy { it.kind to it.slot }
         val will = record.attachments.associateBy { it.kind to it.slot }
@@ -577,6 +611,8 @@ fun syncChanges(local: LibraryBackup, current: LibraryBackup, merged: LibraryBac
         }
     }
 
+    val shelvesBefore = local.shelves.shelfKeys()
+    val shelvesWanted = merged.shelves.shelfKeys()
     val keptNotebooks = merged.studyNotebooks.mapTo(HashSet()) { it.id }
     val notebooks = diff(
         local.studyNotebooks.associateBy { it.id },
@@ -608,6 +644,9 @@ fun syncChanges(local: LibraryBackup, current: LibraryBackup, merged: LibraryBac
         removePages = pages.remove.filter { it.notebookId in keptNotebooks },
         linkNotebooks = notebooks.alike.filter { (now, wanted) -> now.bookKey == null && wanted.bookKey != null }.map { it.second },
         linkEntries = entries.alike.filter { (now, wanted) -> now.bookKey == null && wanted.bookKey != null }.map { it.second },
+        putOnShelves = putOnShelves,
+        takeOffShelves = takeOffShelves,
+        removeShelves = current.shelves.filter { shelfKey(it).let { shelf -> shelf in shelvesBefore && shelf !in shelvesWanted } },
     )
 }
 

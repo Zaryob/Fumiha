@@ -61,7 +61,7 @@ class CoverScreenComposeTest {
 
         onNodeWithTag("cover-idle").assertExists()
         onNodeWithTag("cover-title").assertTextEquals("Kış Bahçesi")
-        onNodeWithTag("cover-chapter").assertTextEquals("Chapter 2 · Kış")
+        onNodeWithTag("cover-chapter").assertTextEquals("Kış")
         onNodeWithTag("cover-percent").assertTextContains("%", substring = true)
         // One button, and it starts the reader's own speech from the saved place.
         onNodeWithTag("cover-read").assertExists().performClick()

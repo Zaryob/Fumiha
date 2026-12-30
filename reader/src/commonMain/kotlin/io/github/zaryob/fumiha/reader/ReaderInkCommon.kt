@@ -119,6 +119,8 @@ val LocalPenOnlyDrawing get() = io.github.zaryob.fumiha.ink.LocalPenOnlyDrawing
  */
 class LiveNotePad {
     var bounds by mutableStateOf<Rect?>(null)
+    /** The whole pad, of which [bounds] is what can be seen: its ink is laid out over all of it. */
+    var place by mutableStateOf<Rect?>(null)
     var nativePen by mutableStateOf(false)
     /** Which pad it is: "live" for the live note, "note" for a highlight's note card. */
     var prefix by mutableStateOf("live")

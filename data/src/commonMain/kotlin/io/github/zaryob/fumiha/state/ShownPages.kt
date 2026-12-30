@@ -42,6 +42,12 @@ val UiState.bookmarksHere: List<Int> get() {
     return ints("r.bms").filter { it == shown || it in onScreen || it in facing }
 }
 
+/** Where the first words of the bookmarks' pages stand, by the numbers in "r.bms"; one kept without them is not there. */
+const val BOOKMARK_WORDS = "r.bmWords"
+
+/** The first words of the page the bookmark [number] is on; empty where they are not known. */
+fun UiState.bookmarkWords(number: Int): String = (value(BOOKMARK_WORDS) as? Map<*, *>)?.get(number.toString())?.toString().orEmpty()
+
 /** The document's page that holds the [shown] number. */
 fun UiState.pageAtShown(shown: Int): Int =
     if (i("r.pos.total") <= 0) shown else ints("r.pos.starts").indexOfLast { it <= shown }.coerceAtLeast(0) + 1

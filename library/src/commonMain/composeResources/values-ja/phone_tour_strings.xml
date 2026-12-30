@@ -11,7 +11,7 @@
     <string name="phone_calibre_search">本を検索</string>
     <string name="phone_calibre_change">サーバーを変更</string>
     <string name="phone_calibre_more_before">前のページ</string>
-    <string name="phone_calibre_more_next">次のページ</string>
+    <string name="phone_calibre_more_next">さらに表示</string>
     <string name="phone_calibre_empty">ここには本がありません。</string>
     <string name="phone_calibre_download">ダウンロード</string>
     <string name="phone_calibre_downloading">ダウンロード中…</string>

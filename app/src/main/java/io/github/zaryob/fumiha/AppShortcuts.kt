@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import io.github.zaryob.fumiha.state.BOOK_FINISHED
 import io.github.zaryob.fumiha.data.Book
 
 /** A thing holding the app's icon offers. */
@@ -22,8 +23,8 @@ internal fun appShortcuts(bookId: String?, notebookId: String?): List<AppShortcu
     else -> listOf(AppShortcut.Continue, AppShortcut.LastNotebook, AppShortcut.Listen)
 }
 
-/** The book the icon's Continue and Listen open: the one read last. */
-internal fun shortcutBook(books: List<Book>): Book? = books.filter { it.opened != null }.maxByOrNull { it.opened ?: 0L }
+/** The book the icon's Continue and Listen open: the one read last that is not finished. */
+internal fun shortcutBook(books: List<Book>): Book? = books.filter { it.opened != null && it.progress != BOOK_FINISHED }.maxByOrNull { it.opened ?: 0L }
 
 /**
  * What a long press on the app's icon offers, kept in step with the library: the book read last,

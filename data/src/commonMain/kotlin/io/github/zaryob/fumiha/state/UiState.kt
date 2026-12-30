@@ -283,7 +283,7 @@ data class UiState internal constructor(
     val markColors get() = color && !b("dev.mono")
     val document get() = openDocument ?: fixture.sampleDocument ?: emptyDocument
 
-    fun withCatalog(books: List<DemoBook>, catalog: CatalogView) = copy(books = books, catalog = catalog)
+    fun withCatalog(books: List<DemoBook>, catalog: CatalogView) = copy(books = books, catalog = catalog).keepingShelfOf(this)
     fun withDocument(document: DocumentTimeline?) = copy(openDocument = document)
     fun reduce(action: String) = Reducer(this).dispatch(action).leavingReaderOf(this)
     fun update(vararg values: Pair<String, Any?>) = Reducer(this).update(values)
@@ -365,14 +365,7 @@ data class UiState internal constructor(
     /** The handwriting on the note card of a highlight. */
     fun noteCardInk() = padInk("r.tool.ink")
     fun liveNoteInk() = padInk("r.live.ink")
-    private fun padInk(key: String) = list(key).mapNotNull { stroke ->
-        (stroke as? Map<*, *>)?.let {
-            DemoStroke(
-                (it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString(),
-                paperAspect = (it["paperAspect"] as? Number)?.toFloat() ?: 0f,
-            )
-        }
-    }
+    private fun padInk(key: String) = flatNoteInk(list(key))
 
     fun penSlotCount(): Int = i("r.pen.slotCount", PEN_SLOT_DEFAULT).coerceIn(PEN_SLOT_MIN, PEN_SLOT_MAX)
 
@@ -519,6 +512,7 @@ data class UiState internal constructor(
                 updatedAt = (it["updated"] as? Number)?.toLong() ?: 0L,
                 cover = it["cover"]?.toString().orEmpty(),
                 deletedAt = (it["deleted"] as? Number)?.toLong() ?: 0L,
+                pages = (it["pages"] as? Number)?.toInt() ?: 0,
             )
         }?.takeIf { it.id.isNotEmpty() }
     }
@@ -619,10 +613,11 @@ fun UiState.openBooks(): List<DemoBook> {
 
 /**
  * The books a phone's library has on the strip over its covers: all the open ones once there are
- * several. Otherwise the one open book while it is being read, or else the one read last.
+ * several. Otherwise the one open book while it is being read, or else the one read last. A finished
+ * book is not one to go on with: it stays in the list of open books, and off the strip.
  */
 fun UiState.stripBooks(): List<DemoBook> {
-    val open = openBooks()
+    val open = openBooks().filter { it.p < BOOK_FINISHED }
     if (open.size > 1) return open
     return listOfNotNull(open.singleOrNull()?.takeIf { one -> recent.any { it.id == one.id } } ?: recent.firstOrNull())
 }

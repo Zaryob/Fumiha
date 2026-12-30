@@ -5,6 +5,7 @@ import io.github.zaryob.fumiha.core.ui.phoneLayout
 import io.github.zaryob.fumiha.core.ui.paleCloth
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.isOpenedPhone
+import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.pressTone
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Accent
@@ -516,7 +517,10 @@ private fun phoneWordSettings(state: UiState): List<PhoneSetting> {
     val sources = state.list("dictionarySources").filterIsInstance<DictionarySource>()
     val pending = (state.value("dictionaryPendingRemoval") as? DictionarySource)?.id
     val removing = state.b("dictionaryRemoving")
-    val said = state.s("dictionaryImportStatus")
+    // One being added has a row of its own among the others, so its progress is not said a second time over them.
+    val coming = state.s("dictionaryImportName").takeIf { state.b("r.tool.importing") }.orEmpty()
+    val said = state.s("dictionaryImportStatus").takeIf { coming.isEmpty() }.orEmpty()
+    val progress = stringResource(Res.string.phone_dictionary_coming, percent(state.i("dictionaryImportPercent")))
     val none = stringResource(when {
         state.b("dictionarySourcesError") -> Res.string.catalog_dictionary_list_error
         state.value("dictionarySources") == null -> Res.string.catalog_dictionary_loading
@@ -529,9 +533,10 @@ private fun phoneWordSettings(state: UiState): List<PhoneSetting> {
     )
     return listOf(part(stringResource(Res.string.phone_dictionaries))) +
         listOfNotNull(PhoneSetting { PhoneText(said, 14f, 20f, Modifier.padding(horizontal = PhoneSide, vertical = 8.dp)) }.takeIf { said.isNotEmpty() }) +
-        (if (sources.isEmpty()) listOf(PhoneSetting {
+        (if (sources.isEmpty() && coming.isNotEmpty()) emptyList() else if (sources.isEmpty()) listOf(PhoneSetting {
             PhoneText(none, 15f, 22f, Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 6.dp, bottom = 14.dp))
         }) else sources.map { PhoneSetting(it.name) { _ -> PhoneDictionary(it, removing, asked = pending == it.id) } }) +
+        listOfNotNull(PhoneSetting { PhoneRow(coming, progress) }.takeIf { coming.isNotEmpty() }) +
         listOf(
             row(stringResource(Res.string.catalog_add_dictionary), stringResource(Res.string.phone_dictionary_kinds), "importDictionary", icon = "plus"),
             part(stringResource(Res.string.phone_highlights)),

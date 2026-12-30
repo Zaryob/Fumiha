@@ -11,7 +11,7 @@
     <string name="phone_calibre_search">Kitap ara</string>
     <string name="phone_calibre_change">Sunucuyu değiştir</string>
     <string name="phone_calibre_more_before">Önceki sayfa</string>
-    <string name="phone_calibre_more_next">Sonraki sayfa</string>
+    <string name="phone_calibre_more_next">Daha fazla göster</string>
     <string name="phone_calibre_empty">Burada kitap yok.</string>
     <string name="phone_calibre_download">İndir</string>
     <string name="phone_calibre_downloading">İniyor…</string>

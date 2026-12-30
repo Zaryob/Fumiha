@@ -24,7 +24,16 @@ data class BackupBook(
     val attachments: List<BackupAttachment>,
     /** When the place was last saved, in milliseconds since 1970; null where it was never kept. */
     val placedAt: Long? = null,
-)
+    /**
+     * Every shelf the book stands on, by name; an empty list says it stands on none. Null where the
+     * record was written by a version that knows one shelf only: that says nothing about the others.
+     * [shelf] stays the first of these, which is all such a version reads.
+     */
+    val shelves: List<String>? = null,
+) {
+    /** The shelves this record names, in whichever form it names them. */
+    val onShelves: List<String> get() = shelves ?: listOfNotNull(shelf)
+}
 
 data class BackupStudyNotebook(
     val id: String,
@@ -92,6 +101,7 @@ data class LibraryBackup(
                     json.field("title", book.key.title)
                     json.field("author", book.key.author)
                     book.shelf?.let { json.field("shelf", it) }
+                    book.shelves?.let { names -> json.fieldArray("shelves", names) { json.string(it) } }
                     book.progress?.let { json.field("progress", it.toLong()) }
                     book.location?.let { json.field("location", it) }
                     book.opened?.let { json.field("opened", it) }
@@ -304,6 +314,7 @@ data class LibraryBackup(
             var title = ""
             var author = ""
             var shelf: String? = null
+            var shelves: List<String>? = null
             var progress: Int? = null
             var location: String? = null
             var opened: Long? = null
@@ -318,6 +329,7 @@ data class LibraryBackup(
                     "title" -> title = nextString()
                     "author" -> author = nextString()
                     "shelf" -> shelf = nextString().also { require(it.isNotBlank() && it.length <= 80) }
+                    "shelves" -> shelves = readList { nextString().also { require(it.isNotBlank() && it.length <= 80) } }
                     "progress" -> progress = nextInt().also { require(it in 0..100) }
                     "location" -> location = nextString()
                     "opened" -> opened = nextLong().also { require(it >= 0) }
@@ -328,7 +340,7 @@ data class LibraryBackup(
             }
             require(id.length == 64 && filename.isNotBlank() && size >= 0)
             val key = BackupBookKey(filename, requireNotNull(format), size, title, author)
-            return BackupBook(id, key, shelf, progress, location, opened, attachments, placedAt)
+            return BackupBook(id, key, shelf, progress, location, opened, attachments, placedAt, shelves)
         }
 
         private fun JsonTextReader.readAttachment(): BackupAttachment {

@@ -96,11 +96,14 @@ internal fun PhoneNotebookPage(
     val cloth = notebookCloth(notebook?.let { notebookCover(it.cover, it.id)?.color } ?: "#1E1D1B")
     val scroll = remember(book.notebookId) { PhonePageScroll() }
     val side = phoneOnSide()
+    // The pen is laid down for a quote that comes, so that the foot shows what can be done with it.
+    QuotesPlaceThemselves(book, flies = placement != "window" && !away, penAway = true) { quote ->
+        scroll.placed = quote
+    }
     val typing = book.editing != null
-    val placing = book.pending != null
-    val writing = book.penBarOpen && !frame.menu && !placing
-    val picked = book.selection.isNotEmpty() && !typing && !placing && !book.penBarOpen
-    val tabsStand = tabRoom != null && !typing && !placing && !writing
+    val writing = book.penBarOpen && !frame.menu
+    val picked = book.selection.isNotEmpty() && !typing && !book.penBarOpen
+    val tabsStand = tabRoom != null && !typing && !writing
     if (tabRoom != null) {
         NotebookBehindTab(book, frame, state, away, dispatch)
         // A sheet over the page lies over the tabs too.
@@ -142,7 +145,6 @@ internal fun PhoneNotebookPage(
                 if (tabsStand) tabRoom.picture()
                 when {
                     typing -> PhoneTypingBar(book)
-                    placing -> PhonePlacingBar(book, others = placement != "window" && state.studyNotebooks().size > 1) { onChoosing(true) }
                     writing || side -> Unit
                     picked -> PhoneNotebookFoot { Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                         pickedDeeds(book, dispatch).forEach { deed -> PhoneFootDeed(deed.icon, deed.label, deed.tag, onClick = deed.act) }
@@ -404,17 +406,4 @@ private fun TypingSize(sign: String, size: Int, said: String, tag: String, enabl
     Modifier.width(60.dp).fillMaxHeight().testTag(tag).semantics { contentDescription = said }.phoneTap(enabled, onClick = onClick), contentAlignment = Alignment.Center,
 ) {
     Text(sign, color = if (enabled) Ink else DisabledInk, fontSize = size.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, maxLines = 1, softWrap = false)
-}
-
-/** A quote waits for its place: where it goes is asked at the foot, and nothing else is done until it has one. */
-@Composable
-private fun PhonePlacingBar(book: ScrapbookController, others: Boolean, onOther: () -> Unit) = PhoneNotebookFoot {
-    Text(stringResource(Res.string.scrap_place_hint), Modifier.padding(start = 20.dp, top = 14.dp, end = 20.dp).testTag("scrapbook-placing"), color = Ink,
-        fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont)
-    PhoneButtonRow {
-        PhoneNotebookButton(stringResource(Res.string.scrap_cancel), Modifier.weight(1f)) { book.pending = null }
-        // The quote stays waiting while another notebook is chosen; it goes where it is placed.
-        if (others) PhoneNotebookButton(stringResource(Res.string.scrap_other_notebook), Modifier.weight(1f).testTag("scrapbook-placing-switch"), onClick = onOther)
-        PhoneNotebookButton(stringResource(Res.string.scrap_place_here), Modifier.weight(1f).testTag("scrapbook-place-here"), filled = true, enabled = book.loaded) { book.placeAuto() }
-    }
 }

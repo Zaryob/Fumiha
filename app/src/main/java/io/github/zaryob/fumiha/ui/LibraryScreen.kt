@@ -134,7 +134,7 @@ internal fun LibraryScreen(
             directoryMode -> library.books.filter { book ->
                 folder != null && book.locations.any { it.source == folder.source && it.folder == folder.id }
             }
-            destination == Destination.SHELVES -> if (shelf == null) emptyList() else library.books.filter { it.shelfId == shelf.id }
+            destination == Destination.SHELVES -> if (shelf == null) emptyList() else library.books.filter { shelf.id in it.shelfIds }
             destination == Destination.RECENT -> library.books.filter { it.opened != null }
             destination == Destination.FAVORITES -> library.books.filter(Book::favorite)
             else -> library.books
@@ -354,7 +354,7 @@ internal fun LibraryScreen(
                         if (shelfGrid) {
                             items(library.shelves.drop(offset).take(pageSize), key = { "shelf/${it.id}" }) { item ->
                                 ShelfTile(
-                                    item, library.books.count { it.shelfId == item.id },
+                                    item, library.books.count { item.id in it.shelfIds },
                                     onOpen = { shelfId = item.id; resetPage() },
                                     onMenu = { dialog = LibraryDialog.ShelfMenu(item) },
                                 )
@@ -569,7 +569,7 @@ private fun SelectionControls(count: Int, onMove: () -> Unit, onHide: () -> Unit
         Box(Modifier.height(BooxDimensions.Touch).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             Text("$count selected", style = BooxTypography.Label, color = BooxColors.Ink)
         }
-        BooxComponents.Button("Move to bookshelf", onMove, icon = BooxIcons.SHELVES, enabled = count > 0, filled = true)
+        BooxComponents.Button("Add to bookshelf", onMove, icon = BooxIcons.SHELVES, enabled = count > 0, filled = true)
         BooxComponents.Button("Remove", onHide, icon = BooxIcons.REMOVE, enabled = count > 0, quiet = true)
         BooxComponents.Button("Done", onDone, quiet = true)
     }

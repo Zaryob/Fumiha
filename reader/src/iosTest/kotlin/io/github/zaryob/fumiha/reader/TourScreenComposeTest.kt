@@ -24,8 +24,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * The card is laid out under the reading surface, never over it, and it stays inside a phone, a
- * tablet and a window whose system font is twice the usual size.
+ * The card stays inside a phone, a tablet and a window whose system font is twice the usual size. It
+ * is laid out under the reading surface, never over it, except on an upright phone, where it rises over the page.
  */
 @OptIn(ExperimentalTestApi::class)
 class TourScreenComposeTest {
@@ -93,9 +93,9 @@ class TourScreenComposeTest {
     }
 
     @Test
-    fun aPhoneKeepsTheCardInsideAndUnderThePage() = runComposeUiTest {
+    fun anUprightEInkPhoneKeepsThePhonesCardInside() = runComposeUiTest {
         screen(360.dp, 640.dp, 1f)
-        walkAllSteps(360f, 640f)
+        walkThePhonesSteps(360f, 640f)
     }
 
     @Test
@@ -111,9 +111,15 @@ class TourScreenComposeTest {
     }
 
     @Test
-    fun aLargeSystemFontKeepsTheCardInsideAndUnderThePage() = runComposeUiTest {
+    fun anUprightEInkPhoneWithALargeSystemFontKeepsThePhonesCardInside() = runComposeUiTest {
         screen(360.dp, 640.dp, 2f)
-        walkAllSteps(360f, 640f)
+        walkThePhonesSteps(360f, 640f)
+    }
+
+    @Test
+    fun aTabletWithALargeSystemFontKeepsTheCardInsideAndUnderThePage() = runComposeUiTest {
+        screen(820.dp, 1180.dp, 2f)
+        walkAllSteps(820f, 1180f)
     }
 
     @Test

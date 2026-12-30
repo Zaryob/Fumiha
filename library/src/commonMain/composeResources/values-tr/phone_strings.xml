@@ -41,6 +41,7 @@
     <string name="phone_icon_name">Simge ve ad</string>
     <string name="phone_dictionaries">Sözlükler</string>
     <string name="phone_dictionary_kinds">StarDict, GCIDE ya da TSV</string>
+    <string name="phone_dictionary_coming">Hazırlanıyor · %1$s</string>
     <string name="phone_dictionary_remove">%1$s sözlüğünü sil</string>
     <string name="phone_highlights">Vurgular</string>
     <string name="phone_day_highlight">Bugün bir vurgu</string>

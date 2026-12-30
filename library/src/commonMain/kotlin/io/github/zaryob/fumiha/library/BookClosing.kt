@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.toSize
 import io.github.zaryob.fumiha.core.ui.LeftPage
 import io.github.zaryob.fumiha.core.ui.LocalMotion
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Motion
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
@@ -156,11 +157,13 @@ internal fun BookClosingOverlay(state: UiState) {
     if (window.width <= 0 || window.height <= 0) return
     val whole = window.toSize()
     val leftHalf = if (flight.boundRight) 1f else 0f
-    val full = coverFlight(Rect.Zero, whole, 1f, 0f, leftHalf).cover
-    fun moment() = bookClosingAt(gone.value, whole.width > whole.height, lands = flight.landing(gone.value) != null)
+    // On an opened folding phone the cover comes down on the fold, as it went up from it.
+    val seam = LocalWindowLayout.current.coverSeam(LocalDensity.current.density)
+    val full = coverFlight(Rect.Zero, whole, 1f, 0f, leftHalf, seam).cover
+    fun moment() = bookClosingAt(gone.value, opensFromMiddle(whole, seam), lands = flight.landing(gone.value) != null)
     fun place(): CoverFlight {
         val now = moment()
-        return turnedCover(flight.landing(gone.value) ?: full, whole, now.grown, leftHalf, now.turned, now.lining, now.down)
+        return turnedCover(flight.landing(gone.value) ?: full, whole, now.grown, leftHalf, now.turned, now.lining, now.down, seam)
     }
     OverWindow(window) {
         Canvas(Modifier.fillMaxSize()) {

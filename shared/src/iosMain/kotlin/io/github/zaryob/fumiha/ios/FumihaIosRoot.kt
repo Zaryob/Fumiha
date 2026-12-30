@@ -99,6 +99,12 @@ import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.NOTE_KEPT
+import io.github.zaryob.fumiha.state.NOTE_KEPT_ALONE
+import io.github.zaryob.fumiha.state.QUOTE_OF_NOTE
+import io.github.zaryob.fumiha.state.QUOTE_TOO
+import io.github.zaryob.fumiha.state.visibleSelectedQuotes
+import io.github.zaryob.fumiha.state.withoutQuotes
+import io.github.zaryob.fumiha.state.quoteGoesWith
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.backLeavesBook
 import io.github.zaryob.fumiha.state.changesScreen
@@ -295,9 +301,12 @@ private fun TourBookPage(page: io.github.zaryob.fumiha.reader.TourPage, platform
             page.paragraphs.joinToString("\n") { "<p>${escape(it)}</p>" } +
             "</body></html>"
     }
+    val hold = remember { PageHold() }
     UIKitView(
         factory = { platform.createTourPageView() },
+        onRelease = hold::letGo,
         update = { view ->
+            hold.placed(view)
             platform.updateTourPageView(
                 view = view,
                 state = page.state,
@@ -867,7 +876,8 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     /** One quote at a time is taken to a notebook: what is asked next waits for it. */
     private var quoteWrite: Job? = null
 
-    private fun writeQuote(work: suspend (ScrapbookController) -> Unit) {
+    /** What [failed] says stands in for the error's own message. */
+    private fun writeQuote(failed: (() -> Unit)? = null, work: suspend (ScrapbookController) -> Unit) {
         val before = quoteWrite
         // The first of two readers side by side has the one open copy of a notebook.
         val pages = (leader ?: this).notebookHost.scrapbook
@@ -878,20 +888,26 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                state = setMessageInState(state, error.message ?: "Defter kaydedilemedi.")
+                if (failed != null) failed() else state = setMessageInState(state, error.message ?: "Defter kaydedilemedi.")
             }
         }
     }
 
-    /** Puts a quote at the end of [notebookId] and says so on the book's page, once it is stored. */
+    /**
+     * Puts a quote at the end of [notebookId] and says so on the book's page, once it is stored.
+     * [ofNote] is the mark whose note was kept with it, or empty: where the quote finds no place, the
+     * page then says that the note was kept without it.
+     */
     fun addQuote(
         notebookId: String, id: String, text: String, bookKey: String, bookTitle: String, page: Int, location: String, pageLabel: String,
+        ofNote: String,
     ) {
         val quote = scrapQuote(id, text, bookKey, bookTitle, page, location, pageLabel) ?: return
         val book = state.i("r.book")
-        writeQuote { pages ->
+        val alone = { if (state.i("r.book") == book) state = state.update(NOTE_KEPT to ofNote, NOTE_KEPT_ALONE to true) }
+        writeQuote(alone.takeIf { ofNote.isNotEmpty() }) { pages ->
             val place = pages.storeQuote(notebookId, quote)
-            if (state.i("r.book") == book) sayQuoteAdded(notebookId, id, place)
+            if (state.i("r.book") == book) sayQuoteAdded(notebookId, id, place, withNote = ofNote.isNotEmpty())
         }
     }
 
@@ -907,10 +923,70 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         }
     }
 
-    private fun sayQuoteAdded(notebookId: String, id: String, place: QuotePlace) {
-        val title = state.studyNotebooks().firstOrNull { it.id == notebookId }?.title.orEmpty()
-        state = state.update("r.scrapToast" to quoteAddedFields(notebookId, title, place.page, id, place.madePage))
+    /** Quotes of the book [takenOf] deleted last, by notebook, for as long as they can be put back. */
+    private var takenQuotes: List<Pair<String, List<io.github.zaryob.fumiha.notebook.TakenQuote>>> = emptyList()
+    private var takenOf = 0
+
+    /** The quotes chosen among the open book's notes, but for those in a notebook that has a window of its own, which writes there itself. */
+    private fun chosenQuotes() = state.visibleSelectedQuotes().groupBy { it.notebook }.filterKeys { !platform.handleAction("notebookTaken:$it", state) }
+
+    /** Whether some of the chosen quotes stay where they are because their notebook has a window of its own. */
+    fun choosesQuotesElsewhere(): Boolean = state.visibleSelectedQuotes().size > chosenQuotes().values.sumOf { it.size }
+
+    /** Takes the chosen quotes off their notebooks' pages, and off nothing else; says how many they are. [putQuotesBack] undoes it. */
+    fun takeChosenQuotes(): Int {
+        val chosen = chosenQuotes()
+        takenQuotes = emptyList()
+        takenOf = state.i("r.book")
+        if (chosen.isEmpty()) return 0
+        state = state.withoutQuotes(chosen.values.flatten())
+        writeQuote { pages ->
+            try {
+                for ((notebook, quotes) in chosen) {
+                    pages.takeQuotes(notebook, quotes.map { it.item }.toSet()) { if (it.isNotEmpty()) takenQuotes += notebook to it }
+                }
+            } finally {
+                quotesChanged()
+            }
+        }
+        return chosen.values.sumOf { it.size }
+    }
+
+    /** Puts the quotes deleted last back on their pages. Those that cannot be stored can still be asked for. */
+    fun putQuotesBack() {
+        val taken = takenQuotes
+        forgetTakenQuotes()
+        if (taken.isEmpty() || takenOf != state.i("r.book")) return
+        writeQuote { pages ->
+            var left = taken
+            try {
+                while (left.isNotEmpty()) {
+                    pages.putQuotesBack(left.first().first, left.first().second)
+                    left = left.drop(1)
+                }
+            } finally {
+                if (left.isNotEmpty() && takenQuotes.isEmpty() && takenOf == state.i("r.book") && state.value("r.removed") == null) {
+                    takenQuotes = left
+                    state = state.update("r.removed" to mapOf("marks" to 0, "bookmarks" to 0, "quotes" to left.sumOf { it.second.size }))
+                }
+                quotesChanged()
+            }
+        }
+    }
+
+    fun forgetTakenQuotes() {
+        takenQuotes = emptyList()
+    }
+
+    private fun quotesChanged() {
+        platform.handleAction("bookQuotes", state)
         notebookHost.refreshNotebookPreviews()
+    }
+
+    private fun sayQuoteAdded(notebookId: String, id: String, place: QuotePlace, withNote: Boolean = false) {
+        val title = state.studyNotebooks().firstOrNull { it.id == notebookId }?.title.orEmpty()
+        state = state.update("r.scrapToast" to quoteAddedFields(notebookId, title, place.page, id, place.madePage, withNote))
+        quotesChanged()
     }
 
     /** The notebook made last from this reader, for the quote that was waiting for it; empty when none was. */
@@ -1238,8 +1314,9 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         platform.handleAction(note.action, state)
         if (state.writingNote()) return false
         val kept = note.mark ?: marks().firstOrNull { it !in before } ?: return true
+        val quoteToo = state.b(QUOTE_TOO)
         platform.handleAction("annotationInspect:$kept", state)
-        state = state.reduce("noteTool")
+        state = state.reduce("noteTool").update(QUOTE_TOO to quoteToo)
         if (tell) state = state.update(NOTE_KEPT to kept)
         return true
     }
@@ -1268,7 +1345,11 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         }
         // However a note is left, what was written in it stays. One that could not be written down stays open.
         val left = state.noteLeftBy(action)
+        val withQuote = left != null && state.quoteGoesWith(left, action)
         if (left != null && !keepOpenNote(tell = left.toldAfter(action))) return
+        if (withQuote) platform.handleAction("$QUOTE_OF_NOTE:${state.s("r.tool.id")}", state)
+        // A note that could not be written down is still open: its quote does not go ahead of it.
+        if (action.substringBefore(':') == QUOTE_OF_NOTE && state.writingNote()) return
         // Anything done before the library is drawn leaves the sync question for the next launch.
         if (!action.startsWith("sync:")) syncOfferGate.touched()
         // A second page of a book laid out for the page is the second column of the same layout.
@@ -1445,11 +1526,15 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         coverRevision++
     }
 
-    fun projectPage(book: Int, page: Int, left: Float, top: Float, width: Float, height: Float) {
-        if (book != state.i("r.book") || page != state.i("r.page") || width <= 0f || height <= 0f) return
-        // A page of fixed size stands on the screen: a cover still waiting over it may go.
+    /** A page of fixed size is drawn on the screen: a cover still waiting over it may go. */
+    fun fixedPageDrawn(book: Int) {
+        if (book != state.i("r.book")) return
         BookOpening.pageShown(book)
         drawnBook = book
+    }
+
+    fun projectPage(book: Int, page: Int, left: Float, top: Float, width: Float, height: Float) {
+        if (book != state.i("r.book") || page != state.i("r.page") || width <= 0f || height <= 0f) return
         val projection = InkProjection(left, top, width, height)
         if (state.i("r.inkPage") != page || state.value("r.inkProjection") != projection) {
             state = state.update("r.inkPage" to page, "r.inkProjection" to projection)
@@ -2506,6 +2591,8 @@ fun openBookInState(
             "r.epub" to isReflowable,
             "r.part" to 0, "r.parts" to 0, "r.scr.counts" to null, "r.scr.starts" to null, "r.scr.file" to 0,
             "r.searchSupported" to true,
+            // A mark that is there already can be read aloud from as chosen words can, before any were chosen.
+            "r.ttsHere" to true,
             "r.ttsSupported" to true,
             "r.find" to "",
             "r.search.scope" to "content",
@@ -2634,7 +2721,13 @@ data class IosStudyNotebookSnapshot(
     val updatedAt: Long,
     val cover: String,
     val deletedAt: Long,
-)
+    /** How many pages it has; 0 where that is not told. */
+    val pages: Int,
+) {
+    constructor(
+        id: String, title: String, template: String, count: Int, book: Int, bookTitle: String, updatedAt: Long, cover: String, deletedAt: Long,
+    ) : this(id, title, template, count, book, bookTitle, updatedAt, cover, deletedAt, pages = 0)
+}
 
 data class IosStudyEntrySnapshot(
     val id: String,
@@ -2669,6 +2762,7 @@ fun applyStudyNotebooks(
         "updated" to nb.updatedAt,
         "cover" to nb.cover,
         "deleted" to nb.deletedAt,
+        "pages" to nb.pages,
     )
     fun mapEntry(entry: IosStudyEntrySnapshot) = mapOf<String, Any?>(
         "id" to entry.id,

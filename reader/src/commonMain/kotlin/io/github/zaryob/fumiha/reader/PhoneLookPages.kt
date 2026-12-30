@@ -26,6 +26,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -69,6 +70,7 @@ import io.github.zaryob.fumiha.core.ui.rememberSlidingMark
 import io.github.zaryob.fumiha.core.ui.risenEdge
 import io.github.zaryob.fumiha.core.ui.slidingFrame
 import io.github.zaryob.fumiha.core.ui.slidingMarkRow
+import io.github.zaryob.fumiha.core.ui.percent
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.eInkTouchSize
@@ -146,7 +148,7 @@ internal fun PhoneLookFlow(state: UiState): Boolean {
             PhoneStepRow(state, "r.f.marginBottom", stringResource(Res.string.reader_gap_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, lastRow = true)
         }
         ENCODING_PAGE -> {
-            Box(Modifier.padding(horizontal = 20.dp)) { PhonePageHead(stringResource(Res.string.reader_enc_title), up, "") }
+            Box(Modifier.padding(horizontal = 20.dp)) { PhonePageHead(stringResource(Res.string.reader_enc_title), up, stringResource(Res.string.reader_scope_only_book)) }
             PhoneEncodingRows(state)
         }
         "typography" -> {
@@ -324,14 +326,15 @@ internal fun PhoneLookFixed(state: UiState, isPdf: Boolean): Boolean {
     }
     if (text) {
         PhoneTypeSizeRow(state)
-        PhoneGroundTiles(state)
+        PhoneGroundTiles(state, fixed = true)
         MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")
         MenuListRow(stringResource(Res.string.reader_look_spacing), "set:r.more:spacing")
     } else {
-        StateSegment(state, "r.pdf.zoom", "fit" to "Ekrana sığsın", "width" to "Eni sığsın", "manual" to "Elle",
+        StateSegment(state, "r.pdf.zoom", "fit" to "Ekrana sığsın", "width" to "Eni sığsın",
+            "manual" to "${tr("Elle")} ${percent(state.n("r.pdf.manual").coerceIn(100.0, 250.0).toInt())}",
             modifier = Modifier.fillMaxWidth())
         if (state.s("r.pdf.zoom") == "manual") PhoneStepRow(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, lastRow = true)
-        PhoneGroundTiles(state)
+        PhoneGroundTiles(state, fixed = true)
     }
     MenuListRow(stringResource(Res.string.reader_pdf_look_tone), "set:r.more:pdfTone", modifier = Modifier.testTag("pdf-look-tone"))
     MenuListRow(stringResource(Res.string.reader_pdf_look_crop), "set:r.more:pdfCrop", modifier = Modifier.testTag("pdf-look-crop"))
@@ -394,16 +397,19 @@ private fun RowScope.PhoneModeTile(icon: String, label: String, action: String, 
 private fun PhonePageHead(title: String, back: String?, note: String) {
     val backLabel = tr("Geri")
     val shut = tr("Kapat")
-    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         if (back != null) Box(
-            Modifier.size(width = eInkTouchSize(36.dp), height = 48.dp).testTag("reader-look-back").semantics { contentDescription = backLabel }
+            Modifier.padding(end = 2.dp).size(width = eInkTouchSize(36.dp), height = 48.dp).testTag("reader-look-back").semantics { contentDescription = backLabel }
                 .eInkAlone().action(back, role = Role.Button),
             contentAlignment = if (LocalEInk.current) Alignment.Center else Alignment.CenterStart,
         ) { Icon("back", Modifier.size(20.dp), Ink) }
-        Text(title, Modifier.weight(1f), color = Ink, fontSize = if (back == null) 20.sp else 19.sp,
-            fontWeight = if (back == null) FontWeight.ExtraBold else FontWeight.Bold,
-            fontFamily = if (back == null) TitleFont else UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 13.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
+        // Where the two do not fit beside each other the note goes under the name, and the name stays whole.
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.padding(end = 8.dp), color = Ink, fontSize = if (back == null) 20.sp else 19.sp,
+                fontWeight = if (back == null) FontWeight.ExtraBold else FontWeight.Bold,
+                fontFamily = if (back == null) TitleFont else UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (note.isNotEmpty()) Text(note, color = Ink, fontSize = 13.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
+        }
         Box(
             Modifier.size(width = eInkTouchSize(36.dp), height = 48.dp).testTag("reader-look-close").semantics { contentDescription = shut }
                 .eInkAlone().action("panel:look", role = Role.Button),
@@ -449,15 +455,19 @@ private fun PhoneTypeSizeRow(state: UiState, height: Int = 52, tight: Boolean = 
 
 /** The four grounds a page can have, each shown as the page would look on it. */
 @Composable
-private fun PhoneGroundTiles(state: UiState) {
+private fun PhoneGroundTiles(
+    state: UiState,
+    /** A book of fixed pages has a document's ground and a light one, not a book's and a paper's. */
+    fixed: Boolean = false,
+) {
     val active = state.readingBackground()
     val line = Accent
     val mark = rememberSlidingMark(active)
     MirroredRow(Modifier.fillMaxWidth().slidingMarkRow(mark, over = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
             // The book's own ground is shown as the book has it, whatever the menu around it wears.
-            Triple("doc", Res.string.reader_bg_book, Color.White to Color(0xFF15171C)),
-            Triple("light", Res.string.reader_bg_paper, Color.White to Color(0xFF15171C)),
+            Triple("doc", if (fixed) Res.string.reader_bg_document else Res.string.reader_bg_book, Color.White to Color(0xFF15171C)),
+            Triple("light", if (fixed) Res.string.reader_bg_light else Res.string.reader_bg_paper, Color.White to Color(0xFF15171C)),
             Triple("sepia", Res.string.reader_bg_sepia, Color(0xFFF6EFE2) to Color(0xFF2B2418)),
             Triple("night", Res.string.reader_bg_night, Color(0xFF121212) to Color(0xFFE6E4DE)),
         ).forEach { (key, name, colours) ->
@@ -693,11 +703,13 @@ private fun PhoneThemePage(state: UiState) {
     val tiles = themePresets(state).filter { (key, _) -> !key.startsWith("custom:") || slots.any { (slot, theme) -> key == "custom:$slot" && theme.saved } }
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(3).forEach { row ->
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A look of the reader's own that stands alone in its row takes two places: its name can be long.
+            val wide = row.singleOrNull()?.first?.startsWith("custom:") == true
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (wide) 4.dp else 8.dp)) {
                 row.forEach { (key, label) ->
                     val chosen = active == key
                     Box(
-                        Modifier.weight(1f).height(48.dp).border(if (chosen) 3.dp else 1.dp, if (chosen) Accent else HairlineStrong)
+                        Modifier.weight(if (wide) 2f else 1f).height(48.dp).border(if (chosen) 3.dp else 1.dp, if (chosen) Accent else HairlineStrong)
                             .semantics { selected = chosen }.action("theme:$key", role = Role.RadioButton).padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -706,7 +718,7 @@ private fun PhoneThemePage(state: UiState) {
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(if (wide) 1 else 3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -739,7 +751,8 @@ private fun PhoneThemePage(state: UiState) {
             }
         }
     }
-    slots.firstOrNull { (slot, theme) -> theme.saved && active == "custom:$slot" }?.let { (slot, theme) ->
+    // Each is named in its row, so it need not be the one in use to be thrown away.
+    slots.filter { (_, theme) -> theme.saved }.forEach { (slot, theme) ->
         Box(Modifier.fillMaxWidth().topRule(1.dp, Hairline).testTag("theme-delete").action("themeReset:$slot", role = Role.Button)) {
             PhonePlainDeed("trash", stringResource(Res.string.reader_theme_delete_named, theme.name), "")
         }

@@ -643,7 +643,7 @@ class ReaderToolsTest {
             database.saveShelf(null, "School")
             database.saveShelf(null, "Empty shelf")
             val shelf = database.snapshot().shelves.first { it.name == "School" }
-            database.updateBook(original.id, android.content.ContentValues().apply { put("shelf_id", shelf.id) })
+            database.setOnShelf(setOf(original.id), shelf.id, on = true)
             database.saveReadingPosition(original.id, "8", 35)
             database.markOpened(original.id, 42L)
             database.saveReaderAttachment(original.id, "annotation", "mark", "highlight")
@@ -667,7 +667,7 @@ class ReaderToolsTest {
             val book = restored.books.first { it.id == moved.id }
             assertEquals(35, book.progress)
             assertEquals(42L, book.opened)
-            assertEquals("School", restored.shelves.first { it.id == book.shelfId }.name)
+            assertEquals("School", restored.shelves.single { it.id in book.shelfIds }.name)
             assertTrue(restored.shelves.any { it.name == "Empty shelf" })
             assertEquals("highlight", database.readerAttachments(moved.id, "annotation")["mark"])
             assertEquals("local notes", database.readerAttachments(moved.id, "notebook")["text"])

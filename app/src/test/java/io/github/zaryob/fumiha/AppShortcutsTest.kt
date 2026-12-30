@@ -37,6 +37,12 @@ class AppShortcutsTest {
     }
 
     @Test
+    fun aFinishedBookIsNotOfferedToContinue() {
+        val books = listOf(book("old", 10), book("new", 30).copy(progress = 100))
+        assertEquals("old", shortcutBook(books)?.id)
+    }
+
+    @Test
     fun aLibraryOnlyAddedToOffersNothingToContinue() {
         val books = listOf(book("one", null), book("two", null))
         assertNull(shortcutBook(books))

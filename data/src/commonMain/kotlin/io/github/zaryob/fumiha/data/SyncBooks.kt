@@ -11,8 +11,7 @@ fun joinBooks(mine: BackupBook, theirs: BackupBook): BackupBook {
     val openedLater = (theirs.opened ?: 0L) > (mine.opened ?: 0L)
     val others = theirs.attachments.associateBy { it.kind to it.slot }
     val slots = mine.attachments.mapTo(HashSet()) { it.kind to it.slot }
-    return mine.copy(
-        shelf = mine.shelf ?: theirs.shelf,
+    return mine.onShelvesOf(theirs, bothShelves(mine, theirs)).copy(
         progress = won.progress ?: lost.progress,
         location = won.location ?: lost.location,
         opened = won.opened ?: lost.opened,
@@ -21,6 +20,45 @@ fun joinBooks(mine: BackupBook, theirs: BackupBook): BackupBook {
         } + theirs.attachments.filter { (it.kind to it.slot) !in slots },
         placedAt = won.placedAt ?: lost.placedAt,
     )
+}
+
+/** What a shelf is known by: its name, however its letters are cased, as each library's own table has it. */
+fun shelfKey(name: String): String = name.lowercase()
+
+internal fun List<String>.shelfKeys(): Set<String> = mapTo(HashSet(), ::shelfKey)
+
+private fun bothShelves(mine: BackupBook, theirs: BackupBook) = (mine.onShelves + theirs.onShelves).distinctBy(::shelfKey)
+
+/**
+ * The record on [names]. It is said to be on no others only where one of the two could say so; from
+ * two records of the version that knew one shelf it stays unsaid.
+ */
+private fun BackupBook.onShelvesOf(theirs: BackupBook, names: List<String>) =
+    copy(shelf = names.firstOrNull(), shelves = names.takeIf { shelves != null || theirs.shelves != null || names.size > 1 })
+
+/** This record after the shelf [name] was called [renamed], or removed where that is null. */
+fun BackupBook.withShelfChanged(name: String, renamed: String?): BackupBook {
+    if (shelfKey(name) !in onShelves.shelfKeys()) return this
+    val names = onShelves.mapNotNull { if (shelfKey(it) == shelfKey(name)) renamed else it }.distinctBy(::shelfKey)
+    return copy(shelf = names.firstOrNull(), shelves = shelves?.let { names })
+}
+
+/**
+ * [mine] on the shelves two devices come to, given [old], what they agreed on last. A shelf either
+ * put the book on is kept, and one of [old]'s that either took it from is gone. Only a record that
+ * lists all its shelves can take one away: a version that knows one shelf writes the file back
+ * without the others, and has not taken the book from them. That version also goes on naming its
+ * own shelf after a removal elsewhere was agreed on, which cannot be told from putting the book there
+ * anew; the shelf is then kept, so none is ever lost.
+ */
+internal fun mergeShelves(mine: BackupBook, theirs: BackupBook, old: BackupBook): BackupBook {
+    val agreed = old.shelves.orEmpty().shelfKeys()
+    val here = mine.onShelves.shelfKeys()
+    val there = theirs.onShelves.shelfKeys()
+    return mine.onShelvesOf(theirs, bothShelves(mine, theirs).filter { name ->
+        val shelf = shelfKey(name)
+        shelf !in agreed || ((shelf in here || mine.shelves == null) && (shelf in there || theirs.shelves == null))
+    })
 }
 
 /**
@@ -171,7 +209,8 @@ fun takeSync(local: LibraryBackup, current: LibraryBackup, merged: LibraryBackup
     fun followed(file: BookFile): Boolean {
         val was = localByFile[file] ?: return true
         val present = currentByFile[file] ?: return false
-        return was.id == present.id || present.attachments.containsAll(was.attachments)
+        return was.id == present.id ||
+            (present.attachments.containsAll(was.attachments) && present.onShelves.shelfKeys().containsAll(was.onShelves.shelfKeys()))
     }
     val put = ArrayList<BackupBook>()
     val drop = ArrayList<String>()
@@ -205,7 +244,9 @@ fun takeSync(local: LibraryBackup, current: LibraryBackup, merged: LibraryBackup
  * - sync_held: for each cloud, the books taken from it at the last sync, and an empty name that
  *   says this was written down at all;
  * - elsewhere_books, elsewhere_attachments: what is known of books whose file is not here. One
- *   removed here by the reader has removed_at set, and is not shown until it is read elsewhere.
+ *   removed here by the reader has removed_at set, and is not shown until it is read elsewhere;
+ * - elsewhere_shelves: every shelf such a book stands on, as [writeShelves] writes them. A book has no
+ *   row where only the one shelf in elsewhere_books is known of it.
  */
 val SYNC_TABLES: List<String> = listOf(
     "CREATE TABLE IF NOT EXISTS sync_device (id TEXT PRIMARY KEY NOT NULL)",
@@ -231,6 +272,37 @@ val SYNC_TABLES: List<String> = listOf(
         PRIMARY KEY (book, kind, slot)
     )
     """.trimIndent(),
+    "CREATE TABLE IF NOT EXISTS elsewhere_shelves (book TEXT PRIMARY KEY NOT NULL REFERENCES elsewhere_books(id) ON DELETE CASCADE, names TEXT NOT NULL)",
+)
+
+/** Names of shelves as one text, for the elsewhere_shelves table. */
+fun writeShelves(names: List<String>): String = buildString {
+    append('[')
+    names.forEachIndexed { index, name ->
+        if (index > 0) append(',')
+        appendQuoted(name)
+    }
+    append(']')
+}
+
+/** What [writeShelves] wrote. */
+fun readShelves(text: String): List<String> = (parseRecord(text) as? List<*>).orEmpty().mapNotNull { it as? String }
+
+/**
+ * Which books stand on which shelves, in each app's library database from its version 11 on: made
+ * where it is missing, then given the one shelf every book had until then. The old column books.shelf_id
+ * stays as it was and is not read again.
+ */
+val BOOK_SHELVES: List<String> = listOf(
+    """
+    CREATE TABLE IF NOT EXISTS book_shelves (
+        book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        shelf INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE,
+        PRIMARY KEY (book, shelf)
+    )
+    """.trimIndent(),
+    "CREATE INDEX IF NOT EXISTS book_shelves_by_shelf ON book_shelves(shelf)",
+    "INSERT OR IGNORE INTO book_shelves (book, shelf) SELECT id, shelf_id FROM books WHERE shelf_id IN (SELECT id FROM shelves)",
 )
 
 /** The name in sync_held that says a cloud's books were written down, though there may be none. */

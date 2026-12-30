@@ -4,7 +4,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.core.ui.FoldLine
+import io.github.zaryob.fumiha.core.ui.FoldOrientation
+import io.github.zaryob.fumiha.core.ui.WindowLayout
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
+import kotlin.test.assertNull
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -114,5 +119,39 @@ class BookOpeningTest {
         assertEquals(Rect(Offset.Zero, window), last.page)
         assertEquals(180f, last.degrees)
         assertEquals(0f, last.lining)
+    }
+
+    private fun upright(at: Int, hinge: Int = 0) =
+        FoldLine(at.dp, FoldOrientation.Vertical, separatesWindow = false, start = (at - hinge / 2).dp, end = (at + hinge / 2).dp, occludes = hinge > 0)
+    private fun opened(width: Int, height: Int, vararg folds: FoldLine) =
+        WindowLayout(widthDp = width, heightDp = height, fold = folds.firstOrNull(), folds = folds.toList())
+
+    @Test
+    fun onAnOpenedFoldingPhoneTheCoverTurnsOnTheFold() {
+        // Taller than wide, and the fold off the middle: the hinge is on it all the same.
+        val seam = opened(674, 841, upright(330)).coverSeam(2f)!!
+        assertEquals(CoverSeam(660f, 660f), seam)
+        val window = Size(1348f, 1682f)
+        assertEquals(Rect(660f, 0f, 1348f, 1682f), coverFlight(from, window, 1f, 0f, 0f, seam).cover)
+        assertEquals(Rect(0f, 0f, 660f, 1682f), coverFlight(from, window, 1f, 0f, 1f, seam).cover)
+        assertEquals(from, coverFlight(from, window, 0f, 0f, 0f, seam).cover)
+        val last = coverFlight(from, window, 1f, 1f, 0f, seam)
+        assertEquals(180f, last.degrees)
+        assertEquals(Rect(Offset.Zero, window), last.page)
+        // A hinge that hides what is under it lies between the cover and the other half.
+        assertEquals(CoverSeam(640f, 680f), opened(674, 841, upright(330, hinge = 20)).coverSeam(2f))
+    }
+
+    @Test
+    fun withoutAnUprightFoldACoverTurnsWhereItDid() {
+        assertNull(opened(1280, 800).coverSeam(2f))
+        assertNull(opened(411, 914).coverSeam(2f))
+        assertNull(opened(841, 674, FoldLine(337.dp, FoldOrientation.Horizontal, separatesWindow = false)).coverSeam(2f))
+        // Folding in three, the pages follow neither fold.
+        assertNull(opened(1014, 790, upright(338), upright(676)).coverSeam(2f))
+        // Closed, the phone has no fold in its window that it is opened at.
+        assertNull(opened(360, 800, upright(180)).coverSeam(2f))
+        assertFalse(opensFromMiddle(Size(400f, 800f), null))
+        assertTrue(opensFromMiddle(Size(800f, 400f), null))
     }
 }

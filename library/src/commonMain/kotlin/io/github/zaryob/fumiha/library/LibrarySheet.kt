@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.holds
+import io.github.zaryob.fumiha.state.touched
 import io.github.zaryob.fumiha.core.ui.Accent
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.Choice
@@ -258,12 +260,16 @@ private fun SheetBody(state: UiState, itemCount: Int, modifier: Modifier) {
             }
         }
         "shelfpick" -> Sheet("Rafa ekle", close, modifier) {
+            val chosen = if (state.b("lib.select")) state.ints("lib.sel") else listOfNotNull(book?.id)
+            val before = remember { state.shelves.associate { it.catalogId to it.ids.toSet() } }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 state.shelves.forEach { shelf ->
-                    T("${shelf.n} · ${shelf.ids.size}", if (live) "catalog:move:${shelf.catalogId}" else "stub:“${shelf.n}” rafına eklendi")
+                    T("${shelf.n} · ${shelf.ids.size}",
+                        if (live) shelf.touched(chosen, before[shelf.catalogId].orEmpty())?.action.orEmpty() else "stub:“${shelf.n}” rafına eklendi",
+                        selected = shelf.holds(chosen))
                 }
                 if (live) T("+ Yeni raf", "sheet:newShelfWith") else T("+ Yeni raf", "stub:Yeni raf: ad girişi alt kartta açılır")
             }

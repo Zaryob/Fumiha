@@ -110,6 +110,8 @@
 "The source book was linked again." = "The source book was linked again.";
 "No match in your own dictionaries. The iOS Dictionary button below shows the system's definition." = "No match in your own dictionaries. The iOS Dictionary button below shows the system's definition.";
 "No entry was found for “%@”." = "No entry was found for “%@”.";
+"Importing dictionary…" = "Importing dictionary…";
+"Importing dictionary (%lld%%)…" = "Importing dictionary (%lld%%)…";
 "Dictionary added: %@" = "Dictionary added: %@";
 "Dictionary removed." = "Dictionary removed.";
 "Compressed CBR archives need the proprietary UnRAR code, which GPLv3 does not allow here." = "Compressed CBR archives need the proprietary UnRAR code, which GPLv3 does not allow here.";
@@ -126,3 +128,5 @@
 "Highlight" = "Highlight";
 "%@ cannot be translated on this device." = "%@ cannot be translated on this device.";
 "%lld books added" = "%lld books added";
+"Notebook quote" = "Notebook quote";
+"Quotes in a notebook that is open in another window were left there." = "Quotes in a notebook that is open in another window were left there.";

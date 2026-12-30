@@ -172,6 +172,7 @@
     <string name="reader_menu_notebook">ノート</string>
     <string name="reader_menu_more">その他</string>
     <string name="reader_notebook_quote">ノートの引用 · %1$s · p. %2$d</string>
+    <string name="reader_notebook_quote_short">ノートの引用</string>
     <string name="reader_scrap_undone">ノートから削除しました</string>
     <string name="reader_empty_toc_explanation">このPDFには目次が埋め込まれていません。</string>
     <string name="reader_browse_pages">ページを一覧</string>

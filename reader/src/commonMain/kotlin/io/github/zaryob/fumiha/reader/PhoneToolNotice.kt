@@ -11,6 +11,7 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.NEW_NOTE
 import io.github.zaryob.fumiha.state.NOTE_KEPT
+import io.github.zaryob.fumiha.state.NOTE_KEPT_ALONE
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.UiState
 import org.jetbrains.compose.resources.stringResource
@@ -19,13 +20,14 @@ import org.jetbrains.compose.resources.stringResource
 internal fun keptNoteMark(kept: String, marks: List<ReaderResult>): String? =
     if (kept == NEW_NOTE) marks.maxByOrNull { it.createdAt }?.id else marks.firstOrNull { it.id == kept }?.id
 
-/** Says over the foot of a phone's page that a note was kept, with the way back into it. It goes by itself. */
+/** Says over the foot of a phone's page that a note was kept, and whether its quote found no place, with the way back into it. It goes by itself. */
 @Composable
 internal fun PhoneNoteKept(state: UiState, modifier: Modifier) {
     val kept = state.s(NOTE_KEPT)
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val mark = keptNoteMark(kept, state.list("r.annotations").filterIsInstance<ReaderResult>())
-    DisposableEffect(Unit) { onDispose { dispatch("set:$NOTE_KEPT:") } }
+    val alone = state.b(NOTE_KEPT_ALONE)
+    DisposableEffect(Unit) { onDispose { dispatch("set:$NOTE_KEPT:"); if (alone) dispatch("set:$NOTE_KEPT_ALONE:false") } }
     LaunchedEffect(kept) {
         kotlinx.coroutines.delay(NOTE_KEPT_MS)
         dispatch("set:$NOTE_KEPT:")
@@ -34,7 +36,7 @@ internal fun PhoneNoteKept(state: UiState, modifier: Modifier) {
         dispatch("annotationInspect:$mark")
         dispatch("noteTool")
     })
-    PhoneNotice(stringResource(Res.string.reader_note_kept), modifier, *open)
+    PhoneNotice(stringResource(if (alone) Res.string.reader_note_kept_alone else Res.string.reader_note_kept), modifier, *open)
 }
 
 private const val NOTE_KEPT_MS = 5_000L

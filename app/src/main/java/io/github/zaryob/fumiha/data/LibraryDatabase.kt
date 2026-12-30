@@ -12,7 +12,7 @@ import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
 
-internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 10) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 11) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -69,10 +69,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         createReadingCoverage(db)
         createStudyNotebooks(db)
         createStudyPages(db)
+        BOOK_SHELVES.forEach(db::execSQL)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..9 && newVersion == 10)
+        check(oldVersion in 1..10 && newVersion == 11)
         if (oldVersion < 2) createReadingPositions(db)
         if (oldVersion < 3) createReaderAttachments(db)
         if (oldVersion < 4) createReadingSessions(db)
@@ -92,6 +93,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             if (!db.hasColumn("study_notebooks", "cover")) db.execSQL("ALTER TABLE study_notebooks ADD COLUMN cover TEXT NOT NULL DEFAULT ''")
             if (!db.hasColumn("study_notebooks", "deleted_at")) db.execSQL("ALTER TABLE study_notebooks ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0")
         }
+        if (oldVersion < 11) BOOK_SHELVES.forEach(db::execSQL)
     }
 
     /** A notebook's free-form pages: each row is one page's cards, text boxes and ink as JSON. */
@@ -404,12 +406,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         val books = allBooks.mapNotNull { book ->
             val digest = book.id.digest()
             if (digest in without) return@mapNotNull null
-            val shelf = shelves[book.shelfId]
+            val names = shelves.filterKeys { it in book.shelfIds }.values.toList()
             val position = positions[book.id]
             val notes = attachments[book.id].orEmpty()
-            if (shelf == null && position == null && book.progress == null && notes.isEmpty() && digest !in always) return@mapNotNull null
-            BackupBook(digest, BackupBookKey(book), shelf, book.progress, position, book.opened, notes,
-                placedAt[book.id].takeIf { position != null })
+            if (names.isEmpty() && position == null && book.progress == null && notes.isEmpty() && digest !in always) return@mapNotNull null
+            BackupBook(digest, BackupBookKey(book), names.firstOrNull(), book.progress, position, book.opened, notes,
+                placedAt[book.id].takeIf { position != null }, names)
         }
         val studyNotebooks = rows("SELECT id, title, template, book_id, updated_at, cover FROM study_notebooks WHERE deleted_at = 0") {
             val rawBookId = if (isNull(3)) null else getString(3)
@@ -495,6 +497,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         val attachments = rows("SELECT book, kind, slot, payload FROM elsewhere_attachments ORDER BY book, kind, slot") {
             getString(0) to BackupAttachment(getString(1), getString(2), getString(3))
         }.groupBy({ it.first }, { it.second })
+        val shelves = rows("SELECT book, names FROM elsewhere_shelves") { getString(0) to readShelves(getString(1)) }.toMap()
         return rows("SELECT id, filename, format, size, title, author, shelf, progress, location, opened, placed_at FROM elsewhere_books ORDER BY id") {
             BackupBook(
                 id = getString(0),
@@ -505,6 +508,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 opened = if (isNull(9)) null else getLong(9),
                 attachments = attachments[getString(0)].orEmpty(),
                 placedAt = if (isNull(10)) null else getLong(10),
+                shelves = shelves[getString(0)],
             )
         }
     }
@@ -516,6 +520,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             record.id, record.key.filename, record.key.format.name, record.key.size, record.key.title, record.key.author,
             record.shelf, record.progress, record.location, record.opened, record.placedAt, removedAt,
         ))
+        record.shelves?.let { execSQL("INSERT INTO elsewhere_shelves VALUES (?, ?)", arrayOf(record.id, writeShelves(it))) }
         for (attachment in record.attachments) {
             execSQL("INSERT OR REPLACE INTO elsewhere_attachments VALUES (?, ?, ?, ?)",
                 arrayOf(record.id, attachment.kind, attachment.slot, attachment.payload))
@@ -524,7 +529,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
 
     /**
      * Gives every book here what was kept of it while its file was on other devices alone: the place,
-     * the marks and the notes. It is done as the file comes, before the book can be opened at its
+     * the shelves, the marks and the notes. It is done as the file comes, before the book can be opened at its
      * first page and that taken for the place last reached.
      */
     private fun SQLiteDatabase.takeWaiting() {
@@ -540,6 +545,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             val joined = joinBooks(library[copy.id]
                 ?: BackupBook(copy.id, copy.key, null, null, null, copy.opened, emptyList()), record)
             writePlace(book, joined)
+            for (shelf in joined.onShelves) putOnShelf(book, shelf)
             for (attachment in joined.attachments) writeAttachment(book, attachment)
             // What each cloud's last sync knew of the record, it now knows of the book.
             execSQL("INSERT OR IGNORE INTO sync_held (place, book) SELECT place, ? FROM sync_held WHERE book = ?", arrayOf(copy.id, record.id))
@@ -559,6 +565,16 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             arrayOf<Any?>(record.progress, record.opened, book))
     }
 
+    /** Puts [book] on the shelf named [shelf], made if there is none, and leaves it on its others. */
+    private fun SQLiteDatabase.putOnShelf(book: String, shelf: String) {
+        addShelfName(shelf)
+        execSQL("INSERT OR IGNORE INTO book_shelves (book, shelf) SELECT ?, id FROM shelves WHERE name_key = ?",
+            arrayOf(book, shelf.lowercase(Locale.ROOT)))
+    }
+
+    private fun SQLiteDatabase.addShelfName(name: String) =
+        execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
+
     private fun SQLiteDatabase.writeAttachment(book: String, attachment: BackupAttachment) {
         execSQL("INSERT OR REPLACE INTO reader_attachments VALUES (?, ?, ?, ?)",
             arrayOf(book, attachment.kind, attachment.slot, attachment.payload))
@@ -575,10 +591,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 byId[record.id]?.takeIf { it.format == record.key.format }?.let { record.id to it }
             }.toMap()
             val restored = exactMatches.values.mapTo(mutableSetOf()) { it.id }
-            val shelfNames = (backup.shelves + backup.books.mapNotNull { it.shelf }).distinct()
-            for (name in shelfNames) {
-                execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
-            }
+            val shelfNames = (backup.shelves + backup.books.flatMap { it.onShelves }).distinct()
+            for (name in shelfNames) addShelfName(name)
             val resolvedBookByDigest = mutableMapOf<String, Book>()
             for (record in backup.books) {
                 val book = exactMatches[record.id] ?: byKey[record.key.file]?.singleOrNull()?.takeIf {
@@ -586,11 +600,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 } ?: continue
                 resolvedBookByDigest[record.id] = book
                 matched++
-                val shelf = record.shelf
-                if (shelf != null && book.shelfId == null) {
-                    execSQL("UPDATE books SET shelf_id = (SELECT id FROM shelves WHERE name_key = ?) WHERE id = ?",
-                        arrayOf(shelf.lowercase(Locale.ROOT), book.id))
-                }
+                // A backup puts a book back on its shelves and takes it from none it has come to stand on since.
+                for (shelf in record.onShelves) putOnShelf(book.id, shelf)
                 if (readingPosition(book.id) == null && book.progress == null) {
                     if (record.location != null) {
                         execSQL("INSERT INTO reading_positions VALUES (?, ?)", arrayOf(book.id, record.location))
@@ -665,8 +676,15 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         val byId = books.associateBy { it.id.digest() }
         val byFile = copies.associate { it.key.file to byId.getValue(it.id) }
         fun bookFor(record: BackupBook) = taken.own[record.id]?.let(byId::get)
-        for (name in merged.shelves) {
-            execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
+        for (name in merged.shelves) addShelfName(name)
+        for (change in changes.putOnShelves) putOnShelf((bookFor(change.book) ?: continue).id, change.shelf)
+        for (change in changes.takeOffShelves) {
+            val book = bookFor(change.book) ?: continue
+            execSQL("DELETE FROM book_shelves WHERE book = ? AND shelf IN (SELECT id FROM shelves WHERE name_key = ?)",
+                arrayOf(book.id, change.shelf.lowercase(Locale.ROOT)))
+        }
+        for (name in changes.removeShelves) {
+            execSQL("DELETE FROM shelves WHERE name_key = ? AND id NOT IN (SELECT shelf FROM book_shelves)", arrayOf(name.lowercase(Locale.ROOT)))
         }
         for (record in changes.places) writePlace((bookFor(record) ?: continue).id, record)
         val touched = HashSet<String>()
@@ -815,15 +833,14 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
      * another way, and removes [from]. Where both hold the same record, [into] keeps its own.
      */
     fun mergeBook(from: String, into: String) = writableDatabase.transaction {
-        for (table in listOf("reading_positions", "reader_attachments", "reading_history", "reading_sessions", "reading_coverage")) {
+        for (table in listOf("reading_positions", "reader_attachments", "reading_history", "reading_sessions", "reading_coverage", "book_shelves")) {
             execSQL("UPDATE OR IGNORE $table SET book = ? WHERE book = ?", arrayOf(into, from))
         }
         execSQL(
             """UPDATE books SET
                 progress = COALESCE(progress, (SELECT progress FROM books WHERE id = ?1)),
                 opened = MAX(COALESCE(opened, 0), COALESCE((SELECT opened FROM books WHERE id = ?1), 0)),
-                favorite = MAX(favorite, (SELECT favorite FROM books WHERE id = ?1)),
-                shelf_id = COALESCE(shelf_id, (SELECT shelf_id FROM books WHERE id = ?1))
+                favorite = MAX(favorite, (SELECT favorite FROM books WHERE id = ?1))
             WHERE id = ?2""",
             arrayOf(from, into),
         )
@@ -840,17 +857,37 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         writableDatabase.delete("sources", "uri = ?", arrayOf(uri))
     }
 
-    fun saveShelf(id: Long?, name: String) {
+    fun saveShelf(id: Long?, name: String) = writableDatabase.transaction {
         val values = ContentValues().apply {
             put("name", name)
             put("name_key", name.lowercase(Locale.ROOT))
         }
-        if (id == null) writableDatabase.insertOrThrow("shelves", null, values)
-        else writableDatabase.update("shelves", values, "id = ?", arrayOf(id.toString()))
+        if (id == null) insertOrThrow("shelves", null, values)
+        else {
+            changeShelfElsewhere(id, name)
+            update("shelves", values, "id = ?", arrayOf(id.toString()))
+        }
     }
 
-    fun deleteShelf(id: Long) {
-        writableDatabase.delete("shelves", "id = ?", arrayOf(id.toString()))
+    /** Removes a shelf; the books on it stay in the library and on their other shelves. */
+    fun deleteShelf(id: Long) = writableDatabase.transaction {
+        changeShelfElsewhere(id, null)
+        delete("shelves", "id = ?", arrayOf(id.toString()))
+    }
+
+    /** The books of other devices follow a shelf that is renamed here, or removed; without that a sync would bring it back for them. */
+    private fun SQLiteDatabase.changeShelfElsewhere(id: Long, renamed: String?) {
+        val name = rows("SELECT name FROM shelves WHERE id = ?", arrayOf(id.toString())) { getString(0) }.firstOrNull() ?: return
+        for (record in elsewhereRecords()) record.withShelfChanged(name, renamed).let { if (it != record) putElsewhere(it) }
+    }
+
+    /** Puts [books] on the shelf [shelf] or takes them from it; what other shelves they stand on stays as it is. */
+    fun setOnShelf(books: Set<String>, shelf: Long, on: Boolean) = writableDatabase.transaction {
+        for (book in books) {
+            if (on) execSQL("INSERT OR IGNORE INTO book_shelves (book, shelf) SELECT b.id, s.id FROM books b, shelves s WHERE b.id = ? AND s.id = ?",
+                arrayOf<Any>(book, shelf))
+            else execSQL("DELETE FROM book_shelves WHERE book = ? AND shelf = ?", arrayOf<Any>(book, shelf))
+        }
     }
 
     fun updateBook(id: String, fields: ContentValues) {
@@ -1178,9 +1215,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
 
     private fun SQLiteDatabase.readStudyNotebooks(binned: Boolean = false): List<StudyNotebook> {
         val pageCounts = mutableMapOf<String, Int>()
+        val pages = mutableMapOf<String, Int>()
         rawQuery("SELECT notebook_id, payload FROM study_pages", null).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
+                pages[id] = (pages[id] ?: 0) + 1
                 pageCounts[id] = (pageCounts[id] ?: 0) + countScrapPageItems(cursor.getString(1))
             }
         }
@@ -1202,6 +1241,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 bookId = if (isNull(3)) null else getString(3),
                 updatedAt = getLong(4),
                 entryCount = pageCounts[id] ?: getInt(5),
+                pageCount = pages[id] ?: 0,
                 cover = getString(6),
                 deletedAt = getLong(7),
             )
@@ -1215,21 +1255,25 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         scrapPageItemCount(items, hasInk)
     }.getOrDefault(0)
 
-    private fun SQLiteDatabase.readBooks(where: String = "") = rows(
-        "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, shelf_id, series, series_index, tags FROM books $where",
-    ) {
+    private fun SQLiteDatabase.readBooks(where: String = ""): List<Book> {
+        val shelves = rows("SELECT book, shelf FROM book_shelves") { getString(0) to getLong(1) }.groupBy({ it.first }, { it.second })
+        return rows(
+            "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, series, series_index, tags FROM books $where",
+        ) { readBook(shelves[getString(0)].orEmpty().toSet()) }
+    }
+
+    private fun Cursor.readBook(shelves: Set<Long>) =
         Book(
             // Titles saved before PDF text decoding was fixed are repaired as they are read.
             getString(0), getString(1), BookFormat.valueOf(getString(2)),
             resolveBookTitle(getString(3).orEmpty(), getString(1).orEmpty()), cleanMetadataText(getString(4).orEmpty()),
             if (isNull(5)) null else getInt(5), getLong(6), getLong(7), getLong(8),
             if (isNull(9)) null else getLong(9), getInt(10) != 0,
-            if (isNull(11)) null else getInt(11), if (isNull(12)) null else getLong(12),
-            series = getString(13).orEmpty(),
-            seriesIndex = getInt(14),
-            tags = decodeTags(getString(15).orEmpty()),
+            if (isNull(11)) null else getInt(11), shelves,
+            series = getString(12).orEmpty(),
+            seriesIndex = getInt(13),
+            tags = decodeTags(getString(14).orEmpty()),
         )
-    }
 
     private fun encodeTags(tags: List<String>): String =
         if (tags.isEmpty()) "" else org.json.JSONArray(tags).toString()

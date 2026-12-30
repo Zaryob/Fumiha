@@ -286,7 +286,7 @@ internal fun PhoneNotebookHighlights(
         PhoneNotebookHead(stringResource(Res.string.scrap_highlights_add), close = close)
         val mark = rememberSlidingMark(allBooks)
         if (inReader) Row(Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(horizontal = 20.dp).slidingMarkRow(mark), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            listOf(false to Res.string.scrap_this_book, true to Res.string.scrap_all_books).forEach { (all, name) ->
+            listOf(false to Res.string.scrap_this_book, true to Res.string.scrap_every_book).forEach { (all, name) ->
                 val chosen = all == allBooks
                 Box(
                     Modifier.height(48.dp).semantics { selected = chosen }.slidingMark(mark, all, chosen) { footLine(accent, 4.dp) }.phoneTap { onAllBooks(all) },

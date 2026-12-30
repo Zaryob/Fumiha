@@ -660,6 +660,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     var onSelectionChange: ((String, Int32, CGFloat) -> Void)?
     /// How far down the page the selected words begin, in points; told before [onSelectionChange].
     private(set) var selectionTop: CGFloat = -1
+    /// The letters last picked and the ones after them, without furigana; told before [onSelectionChange].
+    private(set) var pickedLetters: PickedLetters?
     /// The finger is still on the words it picks: the tools about them wait until it is lifted.
     var onSelectionDrag: (() -> Void)?
     /// The screen of the chapter that is shown, counted from zero, and how many the chapter has.
@@ -1056,7 +1058,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         guard let data = try? JSONSerialization.data(withJSONObject: config),
               let json = String(data: data, encoding: .utf8) else { return }
         controller.addUserScript(WKUserScript(
-            source: "window.__fumihaConfig = \(json);\n" + EpubSweepScriptKt.EPUB_SWEEP_JS + EpubFrameScriptKt.EPUB_FRAME_JS + Self.bootstrapScript,
+            source: "window.__fumihaConfig = \(json);\nwindow.__fumihaPicked = function() { return \(EpubPickedScriptKt.EPUB_PICKED_SCRIPT) };\n" + EpubSweepScriptKt.EPUB_SWEEP_JS + EpubFrameScriptKt.EPUB_FRAME_JS + Self.bootstrapScript,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))
@@ -1288,6 +1290,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             let bottom = (dict["bottom"] as? NSNumber)?.doubleValue ?? -1
             selectionTop = CGFloat((dict["top"] as? NSNumber)?.doubleValue ?? -1)
             hasSelection = !text.isEmpty
+            if hasSelection {
+                let letters = dict["letters"] as? [String] ?? []
+                pickedLetters = letters.count == 2 && !letters[0].isEmpty
+                    ? PickedLetters(text: text, picked: letters[0], after: letters[1]) : nil
+            }
             if hasSelection, let point = touchWatch.point {
                 pickedUnderFinger = (text, offset, CGFloat(bottom))
                 fingerMoved(point)
@@ -1979,6 +1986,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fumihaSelection) {
                 window.webkit.messageHandlers.fumihaSelection.postMessage({
                     text: text,
+                    letters: window.__fumihaPicked ? window.__fumihaPicked() : null,
                     offset: offset,
                     top: selectionTop(range),
                     bottom: selectionBottom(range)

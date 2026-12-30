@@ -111,6 +111,8 @@
 "The source book was linked again." = "Kaynak kitap yeniden ilişkilendirildi.";
 "No match in your own dictionaries. The iOS Dictionary button below shows the system's definition." = "Yerel sözlükte eşleşme yok; aşağıdaki iOS Sözlük düğmesiyle sistem tanımını açabilirsin.";
 "No entry was found for “%@”." = "“%@” için eşleşen kayıt bulunamadı.";
+"Importing dictionary…" = "Sözlük içe aktarılıyor…";
+"Importing dictionary (%lld%%)…" = "Sözlük içe aktarılıyor (%%%lld)…";
 "Dictionary added: %@" = "Sözlük eklendi: %@";
 "Dictionary removed." = "Sözlük silindi.";
 "Compressed CBR archives need the proprietary UnRAR code, which GPLv3 does not allow here." = "Sıkıştırılmış CBR arşivleri özel UnRAR gerektirdiği için GPLv3 altında açılamaz.";
@@ -127,3 +129,5 @@
 "Highlight" = "Vurgu";
 "%@ cannot be translated on this device." = "%@ bu cihazda çevrilemiyor.";
 "%lld books added" = "%lld kitap eklendi";
+"Notebook quote" = "Defter alıntısı";
+"Quotes in a notebook that is open in another window were left there." = "Başka bir pencerede açık olan defterdeki alıntılar yerinde bırakıldı.";

@@ -41,6 +41,7 @@
     <string name="phone_icon_name">Icon and name</string>
     <string name="phone_dictionaries">Dictionaries</string>
     <string name="phone_dictionary_kinds">StarDict, GCIDE or TSV</string>
+    <string name="phone_dictionary_coming">Getting ready · %1$s</string>
     <string name="phone_dictionary_remove">Delete the dictionary %1$s</string>
     <string name="phone_highlights">Highlights</string>
     <string name="phone_day_highlight">A highlight for today</string>

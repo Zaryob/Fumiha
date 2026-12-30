@@ -34,7 +34,8 @@ data class Book(
     val opened: Long? = null,
     val favorite: Boolean = false,
     val progress: Int? = null,
-    val shelfId: Long? = null,
+    /** The shelves it stands on; none, one or several. */
+    val shelfIds: Set<Long> = emptySet(),
     val locations: List<BookLocation> = emptyList(),
     val series: String = "",
     val seriesIndex: Int = 0,
@@ -185,6 +186,8 @@ data class StudyNotebook(
     val cover: String = "",
     /** When it was deleted, while it can still be brought back; 0 for a notebook in use. */
     val deletedAt: Long = 0,
+    /** How many pages it has, or 0 where none was kept yet. */
+    val pageCount: Int = 0,
 )
 
 // PDFDocEncoding differs from Latin-1 only in 0x80–0xA0; 0x9A is the Turkish dotless ı.

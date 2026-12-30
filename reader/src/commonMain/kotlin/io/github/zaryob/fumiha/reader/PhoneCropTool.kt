@@ -181,7 +181,7 @@ internal fun PhoneCropSheet(state: UiState, modifier: Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
-                Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
+                if (LocalEInk.current) EInkSwitch(apart) else Canvas(Modifier.size(width = 50.dp, height = 30.dp)) {
                     drawRoundRect(fill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
                     drawCircle(Color.White, size.height / 2 - 4.dp.toPx(), Offset(if (apart) size.width - size.height / 2 else size.height / 2, size.height / 2))
                 }

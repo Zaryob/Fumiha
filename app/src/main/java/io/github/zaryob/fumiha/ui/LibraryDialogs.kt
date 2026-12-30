@@ -100,7 +100,7 @@ internal fun LibraryDialogs(
         }
         is LibraryDialog.ShelfName -> ShelfNameDialog(dialog.shelf, model, close)
         is LibraryDialog.DeleteShelf -> Confirm(
-            "Delete bookshelf?", "Books on “${dialog.shelf.name}” will return to the unfiled library.", "Delete bookshelf", close,
+            "Delete bookshelf?", "Books on “${dialog.shelf.name}” stay in your library and on their other shelves.", "Delete bookshelf", close,
         ) { model.deleteShelf(dialog.shelf.id); onDeleteShelf(dialog.shelf.id); close() }
         is LibraryDialog.BookMenu -> library.books.firstOrNull { it.id == dialog.id }?.let { book ->
             Sheet(book.title, close) {
@@ -116,7 +116,7 @@ internal fun LibraryDialogs(
                 MenuRow("Share file", BooxIcons.SHARE) { close(); onShare(book) }
                 MenuRow("Book information", BooxIcons.INFO) { setDialog(LibraryDialog.Info(book.id)) }
                 MenuRow(if (book.favorite) "Remove from favorites" else "Add to favorites", BooxIcons.STAR) { model.favorite(book); close() }
-                MenuRow("Move to bookshelf", BooxIcons.SHELVES) { setDialog(LibraryDialog.MoveBooks(setOf(book.id))) }
+                MenuRow("Add to bookshelf", BooxIcons.SHELVES) { setDialog(LibraryDialog.MoveBooks(setOf(book.id))) }
                 MenuRow("Set reading progress", BooxIcons.EDIT) { setDialog(LibraryDialog.SetProgress(book.id)) }
                 if (isRecent && book.opened != null) {
                     MenuRow("Remove from recent", BooxIcons.CLOCK) { setDialog(LibraryDialog.ClearHistory(book.id)) }
@@ -136,24 +136,18 @@ internal fun LibraryDialogs(
                 if (book.size > 0) InfoLine("Size", android.text.format.Formatter.formatFileSize(androidx.compose.ui.platform.LocalContext.current, book.size))
                 book.opened?.let { InfoLine("Last opened", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
                 book.progress?.let { InfoLine("Reading progress", percent(it)) }
-                library.shelves.firstOrNull { it.id == book.shelfId }?.let { InfoLine("Bookshelf", it.name) }
+                library.shelves.filter { it.id in book.shelfIds }.takeIf { it.isNotEmpty() }?.let { on ->
+                    InfoLine(if (on.size == 1) "Bookshelf" else "Bookshelves", on.joinToString(", ") { it.name })
+                }
             }
         }
         is LibraryDialog.MoveBooks -> {
             val books = library.books.filter { it.id in dialog.ids }
-            Sheet("Move to bookshelf", close) {
+            Sheet("Add to bookshelf", { onBookActionApplied(); close() }) {
                 if (library.shelves.isEmpty()) Text("Create a bookshelf in Shelves to file this book.", style = BooxTypography.Body)
-                MenuRow("Unfiled", selected = books.all { it.shelfId == null }) {
-                    model.move(dialog.ids, null)
-                    onBookActionApplied()
-                    close()
-                }
                 library.shelves.forEach { shelf ->
-                    MenuRow(shelf.name, BooxIcons.SHELVES, selected = books.all { it.shelfId == shelf.id }) {
-                        model.move(dialog.ids, shelf.id)
-                        onBookActionApplied()
-                        close()
-                    }
+                    val on = books.isNotEmpty() && books.all { shelf.id in it.shelfIds }
+                    MenuRow(shelf.name, BooxIcons.SHELVES, selected = on) { model.setOnShelf(dialog.ids, shelf.id, !on) }
                 }
             }
         }

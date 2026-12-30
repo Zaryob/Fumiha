@@ -116,6 +116,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.engine.SpokenNames
 import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.state.ADD_QUOTE_HERE
+import io.github.zaryob.fumiha.state.QUOTE_INTO_ASKED
+import io.github.zaryob.fumiha.state.QUOTE_OF_NOTE
+import io.github.zaryob.fumiha.state.QUOTE_TOO
 import io.github.zaryob.fumiha.state.NEW_NOTE
 import io.github.zaryob.fumiha.state.NOTE_KEPT
 import io.github.zaryob.fumiha.state.NOTE_LENGTH
@@ -126,6 +130,8 @@ import io.github.zaryob.fumiha.state.noteDraft
 import io.github.zaryob.fumiha.state.otherTarget
 import io.github.zaryob.fumiha.state.packStates
 import io.github.zaryob.fumiha.state.penMarkTools
+import io.github.zaryob.fumiha.state.screenPageOf
+import io.github.zaryob.fumiha.state.shownPageOf
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_marker_pen
 import io.github.zaryob.fumiha.reader.resources.reader_strike_pen
@@ -398,7 +404,10 @@ fun SharedReaderToolCard(
     CompositionLocalProvider(LocalDispatch provides dispatch, LocalCloth provides sheetCloth(state)) {
         // On a phone a note is written on a page of its own, not on a card over the book.
         if (selectionMenuIsSheet() && (tool == "selection" || tool == "annotation")) {
-            PhoneNotePage(state, tool, text, note, onNoteChange, dispatch, modifier)
+            Box {
+                PhoneNotePage(state, tool, text, note, onNoteChange, dispatch, modifier)
+                if (state.b(QUOTE_INTO_ASKED)) Box(Modifier.matchParentSize()) { PhoneQuoteIntoSheet(state) }
+            }
             return@CompositionLocalProvider
         }
         // A phone's sheet with no dictionary to look in says so, and offers the ways there are instead.
@@ -435,7 +444,7 @@ fun SharedReaderToolCard(
                         }, Modifier.weight(1f), color = Ink,
                         fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, fontSize = 20.sp,
                         lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote" && !where && !packShown) {
+                    if (text.isNotBlank() && tool != "licenses" && tool != "dictionary" && tool != "footnote" && !where && tool != "translate") {
                         T(stringResource(Res.string.tools_add_quote), if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
                             primary = true, horizontalPadding = 12.dp, fontSize = 14)
                     }
@@ -479,7 +488,7 @@ fun SharedReaderToolCard(
                 // A footnote is read as the book is: in its face, at its size, with nothing beside it.
                 Text(text, Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()), color = Ink,
                     fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 25.sp)
-            } else if (tool != "licenses" && !(sheet && tool == "dictionary") && !where && !packShown) {
+            } else if (tool != "licenses" && !(sheet && (tool == "dictionary" || tool == "translate")) && !where) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -693,22 +702,30 @@ fun SharedReaderToolCard(
 
             }
 
-            // Under a footnote on a phone's sheet: copy it, or take it into a note.
-            if (tool == "footnote" && text.isNotBlank() && selectionMenuIsSheet()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Under a footnote or a translation on a phone's sheet: copy it, or take it into a note.
+            val translated = tool == "translate" && !packShown
+            if ((tool == "footnote" || translated) && text.isNotBlank() && selectionMenuIsSheet()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 @Composable
-                fun way(icon: String?, label: String, tag: String, action: String) = Row(
-                    Modifier.weight(1f).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag(tag)
+                fun way(icon: String?, label: String, tag: String, action: String, main: Boolean = false) = Row(
+                    Modifier.weight(1f).height(52.dp).background(if (main) Ink else io.github.zaryob.fumiha.core.ui.PaperTint)
+                        .then(if (translated) Modifier.eInkAlone(main = main) else Modifier).testTag(tag)
                         .clickable(role = Role.Button) { dispatch(action) }.padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (icon != null) Icon(icon, Modifier.size(20.dp), Ink)
-                    Text(label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
+                    Text(label, color = if (main) Paper else Ink, fontSize = 16.sp, fontWeight = if (main) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = io.github.zaryob.fumiha.core.ui.UiFont, maxLines = 1)
                 }
-                way("copy", stringResource(Res.string.tools_copy_selection), "footnote-copy", "copySelection")
-                way(null, stringResource(Res.string.tools_add_quote), "footnote-note", "liveOpen:$text")
+                if (translated) {
+                    // There is something to copy once the translation has come.
+                    if (state.s("r.translate.selResult").isNotBlank()) way("copy", stringResource(Res.string.tools_copy_selection), "translate-copy", "copyTranslation")
+                    way(null, stringResource(Res.string.tools_add_quote), "translate-note", "liveOpen:$text", main = true)
+                } else {
+                    way("copy", stringResource(Res.string.tools_copy_selection), "footnote-copy", "copySelection")
+                    way(null, stringResource(Res.string.tools_add_quote), "footnote-note", "liveOpen:$text")
+                }
             }
             // On a phone's sheet the dictionary's other ways are rows of a list, as in the menus.
-            if (noDictionary || packShown || (where && selectionMenuIsSheet())) Unit
+            if (noDictionary || packShown || ((where || translated) && selectionMenuIsSheet())) Unit
             else if (tool == "dictionary" && selectionMenuIsSheet()) Column(Modifier.fillMaxWidth()) {
                 Box(
                     Modifier.padding(bottom = 8.dp).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag("dictionary-translate")
@@ -1358,7 +1375,9 @@ private fun PhoneSelectionSheet(
             add(Triple("trash", stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}"))
             add(Triple("dict", stringResource(Res.string.tools_dictionary), "dictionary"))
             add(Triple("translate", stringResource(Res.string.tools_translate), "translateSelection"))
-            if (state.b("r.searchSupported")) add(Triple("search", stringResource(Res.string.tools_search_selection), "findSelection"))
+            // Eight in two rows: where the mark can be read aloud from, that takes the place of the search.
+            if (state.b("r.ttsHere")) add(Triple("speak", stringResource(Res.string.tools_listen), "ttsHere"))
+            else if (state.b("r.searchSupported")) add(Triple("search", stringResource(Res.string.tools_search_selection), "findSelection"))
             add(Triple("share", stringResource(Res.string.tools_share_selection), "shareSelection"))
         } else buildList {
             add(Triple("dict", stringResource(Res.string.tools_dictionary), "dictionary"))
@@ -1524,13 +1543,18 @@ private fun PhoneNotePage(
             Box(
                 Modifier.height(48.dp).testTag("note-done").clickable(role = Role.Button) {
                     val mark = if (tool == "annotation") state.s("r.tool.id") else NEW_NOTE
+                    val quoteToo = state.b(QUOTE_TOO)
                     when {
                         tool == "annotation" -> dispatch("annotationEdit:$note")
                         written -> dispatch("saveMark:$note")
+                        // Nothing was written to the words: they go to the notebook alone.
+                        quoteToo -> dispatch(ADD_QUOTE_HERE)
                         else -> dispatch("dismissTool")
                     }
-                    // The page of the book says that the note was kept, and offers the way back into it.
-                    if (written) dispatch("set:$NOTE_KEPT:$mark")
+                    // The page of the book says that the note was kept, and offers the way back into it;
+                    // with the quote it says so once that has its place.
+                    if (quoteToo && (written || tool == "annotation")) dispatch("$QUOTE_OF_NOTE:$mark")
+                    else if (written) dispatch("set:$NOTE_KEPT:$mark")
                 }.padding(start = 12.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(Res.string.reader_note_done), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
@@ -1543,7 +1567,7 @@ private fun PhoneNotePage(
         if (tool == "annotation") Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             // Where in the book the words stand.
             val mark = state.list("r.annotations").filterIsInstance<io.github.zaryob.fumiha.state.ReaderResult>().firstOrNull { it.id == state.s("r.tool.id") }
-            val place = if (mark == null) "" else listOf(mark.chapter, stringResource(Res.string.reader_page_short, mark.page)).filter { it.isNotBlank() }.joinToString(" · ")
+            val place = if (mark == null) "" else listOf(mark.chapter, stringResource(Res.string.reader_page_short, state.screenPageOf(state.shownPageOf(mark, "marks")))).filter { it.isNotBlank() }.joinToString(" · ")
             Text(place, Modifier.weight(1f), color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = face, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(Modifier.height(44.dp).clickable(role = Role.Button) { dispatch("annotationGo:${state.s("r.tool.id")}") }, contentAlignment = Alignment.Center) {
                 Text(stringResource(Res.string.reader_note_show) + " ›", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = face)
@@ -1561,22 +1585,33 @@ private fun PhoneNotePage(
             way(stringResource(Res.string.reader_note_keyboard), !byHand, "note-by-keyboard") { byHand = false }
             way(stringResource(Res.string.reader_note_hand), byHand, "note-by-hand") { byHand = true }
         }
+        val ink = state.noteCardInk()
         if (byHand) {
-            NoteInkPad(state, "note", state.noteCardInk(), Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp))
-        } else Box(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
-            if (note.isEmpty()) Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face)
-            BasicTextField(
-                note,
-                { onNoteChange(it.take(NOTE_LENGTH)) },
-                Modifier.fillMaxSize().focusRequester(box).testTag("note-text"),
-                textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face),
-                cursorBrush = SolidColor(Ink),
-            )
+            NoteInkPad(state, "note", ink, Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp), fill = true)
+        } else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
+            // What was written by hand lies under the words, where the keyboard leaves room for both.
+            val glance = ink.isNotEmpty() && maxHeight >= 150.dp
+            Column {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    if (note.isEmpty()) Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face)
+                    BasicTextField(
+                        note,
+                        { onNoteChange(it.take(NOTE_LENGTH)) },
+                        Modifier.fillMaxSize().focusRequester(box).testTag("note-text"),
+                        textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 25.sp, fontFamily = face),
+                        cursorBrush = SolidColor(Ink),
+                    )
+                }
+                if (glance) NoteInkGlance(state, "note", ink,
+                    Modifier.padding(top = 8.dp).fillMaxWidth(0.56f).height(84.dp).testTag("note-ink-glance")
+                        .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.reader_note_hand)) { byHand = true })
+            }
         }
         if (tool == "annotation") Box(
             Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp).background(io.github.zaryob.fumiha.core.ui.PaperTint).testTag("selection-remove")
                 .clickable(role = Role.Button) { dispatch("annotationDelete:${state.s("r.tool.id")}") },
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(Res.string.tools_sel_remove), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
+        if (!byHand && text.isNotBlank()) PhoneNoteQuoteRow(state)
     }
 }

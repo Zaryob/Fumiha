@@ -939,6 +939,19 @@ class ReducerTest {
         assertEquals(listOf(other.id), left.stripBooks().map { it.id })
     }
 
+    @Test fun aFinishedBookIsNotOneToGoOnWith() {
+        val three = shelfOfThree().reduce("open:1").reduce("open:2").reduce("open:3").reduce("lib")
+        fun finished(vararg ids: Int): UiState {
+            val books = three.books.map { if (it.id in ids) it.copy(p = 100) else it }
+            return three.withCatalog(books, CatalogView(recent = books.filter { it.p < 100 }))
+        }
+        // It stays open, and leaves the strip to the others.
+        assertEquals(listOf(3, 2, 1), finished(3).openBooks().map { it.id })
+        assertEquals(listOf(2, 1), finished(3).stripBooks().map { it.id })
+        assertEquals(listOf(1), finished(2, 3).stripBooks().map { it.id })
+        assertEquals(emptyList(), finished(1, 2, 3).stripBooks().map { it.id })
+    }
+
     @Test fun closingABookInTheLibrarysListKeepsItInTheLibrary() {
         var state = shelfOfThree().reduce("open:1").reduce("open:2").reduce("lib").reduce("sheet:open")
         state = state.reduce("tabclose:2")

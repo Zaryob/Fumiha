@@ -542,17 +542,22 @@ internal class Reducer(private var state: UiState) {
                     save("r.tool.mode", if (marked) "annotationNote" else "selectionNote")
                     save(NOTE_DRAFT, if (marked) text("r.tool.note") else "")
                     save(NOTE_INK_BEFORE, list("r.tool.ink"))
+                    save(QUOTE_TOO, false)
+                    save(QUOTE_INTO_ASKED, false)
                 }
             }
             "noteText" -> save(NOTE_DRAFT, payload.take(NOTE_LENGTH))
             // The handwriting pads: "live" for the live note, "note" for a highlight's note card.
             "liveInk", "noteInk" -> {
+                // The shape of the pad, and of the 176 dp pad its card would have.
+                val pad = args.getOrNull(3)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+                val plain = args.getOrNull(4)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
                 val key = padInkKey(command)
                 val pts = args.getOrElse(2) { "" }
                 val activeTool = text("r.pen.tool").ifEmpty { "pen" }
                 val before = list(key)
                 if (flag("r.pen.scribbleErase") && activeTool in scribbleEraseTools && before.isNotEmpty()) {
-                    val erased = findScribbleErasedIndices(parseInkFieldsList(before), parseStrokePoints(pts))
+                    val erased = scribbledNoteInk(before, pts, pad, plain)
                     if (erased.isNotEmpty()) {
                         commitPadInkEdit(command, before.filterIndexed { index, _ -> index !in erased })
                         return state.copy(fields = fields)
@@ -562,9 +567,8 @@ internal class Reducer(private var state: UiState) {
                     put("w", first.toDoubleOrNull())
                     put("c", second)
                     put("pts", pts)
-                    args.getOrNull(3)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }?.let { put("paperAspect", it) }
                 }
-                commitPadInkEdit(command, before + stroke)
+                commitPadInkEdit(command, addNoteStroke(before, stroke, pad, plain))
             }
             "liveUndoInk", "noteUndoInk" -> {
                 val key = padInkKey(command)
@@ -579,10 +583,11 @@ internal class Reducer(private var state: UiState) {
                     save(key, current.dropLast(1))
                 }
             }
-            // A pad's eraser: "<mode>:<radius>:<points>", in the pad's ink units.
+            // A pad's eraser: "<mode>:<radius>:<points>", in the pad's ink units, and the two shapes as above.
             "liveErase", "noteErase" -> {
                 val key = padInkKey(command)
-                val (updated, changed) = applyEraseInkAtPayload(list(key), "live:$payload", first)
+                val (updated, changed) = eraseNoteInk(list(key), args.take(3).joinToString(":"), first,
+                    args.getOrNull(3)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }, args.getOrNull(4)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f })
                 if (changed) commitPadInkEdit(command, updated)
             }
             "liveClearInk", "noteClearInk" -> {
@@ -1430,7 +1435,7 @@ internal class Reducer(private var state: UiState) {
                 "bookTitle" to bookTitle,
                 "page" to entryPage,
                 "citation" to "S. $entryPage",
-                "ink" to inkStrokes,
+                "ink" to wholeNoteInk(inkStrokes),
             )
             save("notes.entries", listOf(entry) + list("notes.entries"))
             bumpNotebookCount(targetId)

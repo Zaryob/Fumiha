@@ -11,7 +11,7 @@
     <string name="phone_calibre_search">Search books</string>
     <string name="phone_calibre_change">Change server</string>
     <string name="phone_calibre_more_before">Previous page</string>
-    <string name="phone_calibre_more_next">Next page</string>
+    <string name="phone_calibre_more_next">Show more</string>
     <string name="phone_calibre_empty">There are no books here.</string>
     <string name="phone_calibre_download">Download</string>
     <string name="phone_calibre_downloading">Downloading…</string>

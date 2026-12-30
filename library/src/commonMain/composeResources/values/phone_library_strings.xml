@@ -20,6 +20,10 @@
     <string name="phone_lib_all_books">All books</string>
     <string name="phone_lib_folder_name">%1$s folder</string>
     <string name="phone_lib_choose_books">Select books</string>
+    <plurals name="phone_lib_chosen_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="phone_lib_sort_filter">Sort and filter</string>
     <string name="phone_lib_list_view">List instead of covers</string>
     <string name="phone_lib_elsewhere_too">Books on other devices too</string>
@@ -30,12 +34,17 @@
     <string name="phone_lib_calibre">Download from Calibre</string>
     <string name="phone_lib_calibre_note">The library on your computer</string>
     <string name="phone_lib_stats">Reading statistics</string>
+    <plurals name="phone_lib_read_today">
+        <item quantity="one">You read %1$d minute today</item>
+        <item quantity="other">You read %1$d minutes today</item>
+    </plurals>
     <string name="phone_lib_rescan">Rescan folders</string>
     <string name="phone_lib_book">Book</string>
     <string name="phone_lib_read_part">%1$s read</string>
     <string name="phone_lib_finished">Mark as finished</string>
     <string name="phone_lib_nearby">Send to a nearby device</string>
     <string name="phone_lib_open_with">Open in another app</string>
+    <string name="phone_lib_hand_over">Share or open in another app</string>
     <string name="phone_lib_share">Share</string>
     <string name="phone_lib_remove">Remove from library</string>
     <string name="phone_lib_delete">Delete book</string>
@@ -52,13 +61,21 @@
     <string name="phone_lib_rename_shelf">Rename</string>
     <string name="phone_lib_delete_shelf">Delete shelf</string>
     <string name="phone_lib_delete_shelf_ask">Delete the shelf “%1$s”?</string>
-    <string name="phone_lib_which_shelf">Which shelf is “%1$s” on?</string>
+    <string name="phone_lib_which_shelf">Which shelves is “%1$s” on?</string>
     <string name="phone_lib_no_favorites">No favorites yet.</string>
     <string name="phone_lib_no_favorites_hint">Tap “···” next to a book and turn on “Add to favorites”.</string>
     <string name="phone_lib_shelf_empty">This shelf is empty.</string>
     <string name="phone_lib_shelf_empty_hint">Tap “···” next to a book and choose “Add to shelf”.</string>
     <string name="phone_lib_back_home">Back to library</string>
     <string name="phone_lib_no_match">No book matches this filter.</string>
+    <string name="phone_lib_none_new">No unread books.</string>
+    <string name="phone_lib_none_new_of">No unread %1$s books.</string>
+    <string name="phone_lib_none_reading">You are not reading any book.</string>
+    <string name="phone_lib_none_reading_of">You are not reading any %1$s book.</string>
+    <string name="phone_lib_none_done">No finished books.</string>
+    <string name="phone_lib_none_done_of">No finished %1$s books.</string>
+    <string name="phone_lib_none_of">No %1$s books.</string>
+    <string name="phone_lib_and">%1$s and %2$s</string>
     <string name="phone_lib_filter_on">%1$s is on.</string>
     <string name="phone_lib_filter_off">Clear filter</string>
     <string name="phone_lib_first_title">Add your first book.</string>
@@ -101,6 +118,10 @@
     <plurals name="phone_lib_show_count">
         <item quantity="one">Show %1$d book</item>
         <item quantity="other">Show %1$d books</item>
+    </plurals>
+    <plurals name="phone_lib_shelf_count">
+        <item quantity="one">%1$d shelf</item>
+        <item quantity="other">%1$d shelves</item>
     </plurals>
     <plurals name="phone_lib_shelf_books_stay">
         <item quantity="one">The %1$d book on it stays in your library.</item>

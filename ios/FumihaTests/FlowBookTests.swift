@@ -765,6 +765,24 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    /// The words under a bookmark are told apart where the page tells them apart, and carry no readings.
+    func testABookmarksWordsAreNotRunTogether() async throws {
+        let rest = String(repeating: "<p>Sabahın ilk vapuru iskeleden ayrıldı, martılar peşinden geldi.</p>", count: 120)
+        let bridge = try await open(epub(language: "tr", chapters: [
+            "<h1>Mektup</h1><p>Defter <i>ondan</i> yaşlıydı.<br/>İlk sayfa <ruby>漢字<rt>かんじ</rt></ruby> doluydu.</p>" + rest,
+        ]))
+        let controller = bridge.controller
+        let key = try XCTUnwrap(try store.database().books().first).id
+        try await inWindow(bridge) { web in
+            try await self.awaitLaidOut(web)
+            controller.dispatch(action: "bm")
+            try await self.awaitState(controller) { !(($0.value(path: "r.bmWords") as? [String: Any]) ?? [:]).isEmpty }
+            let place = try XCTUnwrap(try self.store.database().readerAttachments(bookId: key, kind: "bookmark").values.first)
+            let words = BookmarkWordsKt.wordsOfBookmark(place: place)
+            XCTAssertTrue(words.hasPrefix("Mektup Defter ondan yaşlıydı. İlk sayfa 漢字 doluydu. Sabahın ilk"), words)
+        }
+    }
+
     func testABookmarkOpensTheScreenItWasPutOn() async throws {
         // Words that do not repeat, so that a chapter packed in the file still has several positions.
         func chapter(_ seed: UInt64) -> String {

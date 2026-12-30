@@ -179,7 +179,7 @@ internal fun PhoneSideShelf(state: UiState, supportedFormats: String) {
             }
             when {
                 shelf.loading -> PhoneLoading(4)
-                shelf.nothingLeft -> PhoneNoMatch(shelf.filtered, Modifier.fillMaxSize())
+                shelf.nothingLeft -> PhoneNoMatch(shelf, Modifier.fillMaxSize())
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     // Between an iPhone's camera and its round corners the row is a little shorter, and still has its four.
                     val across = sideCoversAcross(maxWidth.value, least = if (LocalScreenEdges.current.none) 100f else 97f)
@@ -263,7 +263,7 @@ internal fun PhoneSideNow(
 
 /** One book on a phone on its side: the book on its own cloth, and beside it everything that can be done with it. */
 @Composable
-internal fun PhoneSideBookPage(state: UiState, book: DemoBook) = MirroredRow(Modifier.fillMaxSize().background(Paper)) {
+internal fun PhoneSideBookPage(state: UiState, book: DemoBook) = PhoneHandOver(book) { handOver -> MirroredRow(Modifier.fillMaxSize().background(Paper)) {
     PhoneSideNow(book, state.color, phoneBookPlace(book), phoneBookOpen(book), 112, 157, 23, Modifier.width(290.dp).fillMaxHeight())
     Column(Modifier.weight(1f).fillMaxHeight()) {
         MirroredRow(Modifier.fillMaxWidth().height(48.dp).bottomRule(1.dp, Hairline).padding(start = 20.dp, end = 6.dp)) {
@@ -272,12 +272,12 @@ internal fun PhoneSideBookPage(state: UiState, book: DemoBook) = MirroredRow(Mod
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             state.notebookOfBook(book.id)?.let { PhoneNotebookRow(it, stringResource(Res.string.lib_book_notebook), "book-notebook", side = 20) }
-            PhoneBookDeeds(state, book, 52.dp)
+            PhoneBookDeeds(state, book, handOver, 52.dp)
             val about = phoneBookAbout(book)
             if (about.isNotEmpty()) PhoneLibText(about, 13, 18, FontWeight.Normal, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         }
     }
-}
+} }
 
 /** An empty library on a phone on its side: the picture down one side, the words and the ways to begin beside it. */
 @Composable

@@ -8,4 +8,9 @@ enum NotebookBin {
     nonisolated static func isOver(deletedAt: Int64, now: Int64) -> Bool {
         deletedAt > 0 && deletedAt < now - Int64(LibraryModelsKt.NOTEBOOK_BIN_DAYS) * 86_400_000
     }
+
+    /// The notebooks of [binned] that can still be brought back at [now].
+    static func kept(_ binned: [CatalogStudyNotebook], now: Int64) -> [CatalogStudyNotebook] {
+        binned.filter { !isOver(deletedAt: $0.deletedAt, now: now) }
+    }
 }

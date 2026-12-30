@@ -18,6 +18,9 @@
     <string name="phone_lib_all_books">すべての本</string>
     <string name="phone_lib_folder_name">「%1$s」フォルダ</string>
     <string name="phone_lib_choose_books">本を選ぶ</string>
+    <plurals name="phone_lib_chosen_count">
+        <item quantity="other">%1$d件選択中</item>
+    </plurals>
     <string name="phone_lib_sort_filter">並べ替えと絞り込み</string>
     <string name="phone_lib_list_view">表紙の代わりにリスト</string>
     <string name="phone_lib_elsewhere_too">ほかの端末の本も</string>
@@ -28,12 +31,16 @@
     <string name="phone_lib_calibre">Calibre からダウンロード</string>
     <string name="phone_lib_calibre_note">パソコンの本棚</string>
     <string name="phone_lib_stats">読書の統計</string>
+    <plurals name="phone_lib_read_today">
+        <item quantity="other">今日は%1$d分読みました</item>
+    </plurals>
     <string name="phone_lib_rescan">フォルダを再スキャン</string>
     <string name="phone_lib_book">本</string>
     <string name="phone_lib_read_part">%1$s 読了</string>
     <string name="phone_lib_finished">読了にする</string>
     <string name="phone_lib_nearby">近くの端末へ送る</string>
     <string name="phone_lib_open_with">ほかのアプリで開く</string>
+    <string name="phone_lib_hand_over">共有、またはほかのアプリで開く</string>
     <string name="phone_lib_share">共有</string>
     <string name="phone_lib_remove">ライブラリから外す</string>
     <string name="phone_lib_delete">本を削除</string>
@@ -48,13 +55,21 @@
     <string name="phone_lib_rename_shelf">名前を変更</string>
     <string name="phone_lib_delete_shelf">本棚を削除</string>
     <string name="phone_lib_delete_shelf_ask">本棚「%1$s」を削除しますか？</string>
-    <string name="phone_lib_which_shelf">「%1$s」はどの本棚？</string>
+    <string name="phone_lib_which_shelf">「%1$s」を置く本棚</string>
     <string name="phone_lib_no_favorites">お気に入りはまだありません。</string>
     <string name="phone_lib_no_favorites_hint">本の横の「···」を押し、「お気に入りに追加」をオンにします。</string>
     <string name="phone_lib_shelf_empty">この本棚は空です。</string>
     <string name="phone_lib_shelf_empty_hint">本の横の「···」を押し、「本棚に追加」を選びます。</string>
     <string name="phone_lib_back_home">ライブラリへ戻る</string>
     <string name="phone_lib_no_match">この条件に合う本はありません。</string>
+    <string name="phone_lib_none_new">未読の本はありません。</string>
+    <string name="phone_lib_none_new_of">未読の%1$sはありません。</string>
+    <string name="phone_lib_none_reading">読書中の本はありません。</string>
+    <string name="phone_lib_none_reading_of">読書中の%1$sはありません。</string>
+    <string name="phone_lib_none_done">読了の本はありません。</string>
+    <string name="phone_lib_none_done_of">読了の%1$sはありません。</string>
+    <string name="phone_lib_none_of">%1$sの本はありません。</string>
+    <string name="phone_lib_and">%1$sと%2$s</string>
     <string name="phone_lib_filter_on">%1$s で絞り込み中です。</string>
     <string name="phone_lib_filter_off">絞り込みを解除</string>
     <string name="phone_lib_first_title">最初の本を追加しましょう。</string>
@@ -93,6 +108,9 @@
     <string name="phone_lib_stop_choosing">選択をやめる</string>
     <plurals name="phone_lib_show_count">
         <item quantity="other">%1$d冊を表示</item>
+    </plurals>
+    <plurals name="phone_lib_shelf_count">
+        <item quantity="other">本棚%1$d個</item>
     </plurals>
     <plurals name="phone_lib_shelf_books_stay">
         <item quantity="other">中の%1$d冊はライブラリに残ります。</item>

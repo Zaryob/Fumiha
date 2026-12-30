@@ -89,16 +89,85 @@ internal fun PhoneCalibre(
     onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val feed = state.feed
+    val pages = remember { CalibrePages() }
+    LaunchedEffect(state.busy) { if (!state.busy) pages.rest() }
+    val held = pages.with(state.feed, state.canGoBack)
+    val feed = state.feed?.let { shownTogether(held) }
+    // A list that grew under the reader's hand is left in one step, however many pages came.
+    val back = {
+        if (!state.busy) pages.leave()
+        repeat(held.size.coerceAtLeast(1)) { onBack() }
+    }
+    val load = { url: String ->
+        pages.ask(url)
+        onLoad(url)
+    }
     Dialog(
-        onDismissRequest = if (feed == null) onClose else onBack,
+        onDismissRequest = if (feed == null) onClose else back,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        CompositionLocalProvider(LocalDispatch provides { action -> if (action == CLOSE) onClose() else if (action == BACK) onBack() }) {
+        CompositionLocalProvider(LocalDispatch provides { action -> if (action == CLOSE) onClose() else if (action == BACK) back() }) {
             if (feed == null) PhoneCalibreServer(state, onAddressChange, onUsernameChange, onPasswordChange, onConnect)
-            else PhoneCalibreFeed(state, feed, onSearch, onLoad, onDownload, onBack)
+            else PhoneCalibreFeed(state.copy(canGoBack = !pages.first), feed, onSearch, load, onDownload, back)
         }
     }
+}
+
+/**
+ * The pages of one list of the catalogue that are shown as one, in the order they came. The app
+ * holds one page at a time; the page asked for as the next of the last one goes under it here, and
+ * any other begins a list of its own. The lists left for that one are kept for the way back.
+ */
+internal class CalibrePages {
+    private class Open(val pages: List<CalibreUiFeed>, val first: Boolean)
+
+    private val lists = mutableListOf<Open>()
+    private var more = false
+    private var back = false
+
+    /** Whether the list shown is the one the library opened with. */
+    val first: Boolean get() = lists.lastOrNull()?.first ?: true
+
+    /** [url] is being asked for: it goes under the others only where it is what follows the last of them. */
+    fun ask(url: String) {
+        more = lists.lastOrNull()?.pages?.last()?.nextUrl == url
+        back = false
+    }
+
+    /** The list before this one is being gone back to. */
+    fun leave() {
+        more = false
+        back = true
+    }
+
+    /** Nothing is on its way any more, whether it came or not. */
+    fun rest() { more = false }
+
+    /** The pages to show now that the app holds [feed]; [canGoBack] says whether another was open before it. */
+    fun with(feed: CalibreUiFeed?, canGoBack: Boolean): List<CalibreUiFeed> {
+        val open = lists.lastOrNull()
+        when {
+            feed == null -> lists.clear()
+            feed == open?.pages?.last() -> Unit
+            more && open != null -> lists[lists.lastIndex] = Open(open.pages + feed, open.first)
+            back && lists.getOrNull(lists.lastIndex - 1)?.pages?.last() == feed -> lists.removeAt(lists.lastIndex)
+            else -> {
+                if (back) lists.clear()
+                lists += Open(listOf(feed), first = !canGoBack)
+            }
+        }
+        if (feed != open?.pages?.last()) {
+            more = false
+            back = false
+        }
+        return lists.lastOrNull()?.pages.orEmpty()
+    }
+}
+
+/** Several pages of one list as a single one: named as the first is, and going on where the last ends. */
+internal fun shownTogether(pages: List<CalibreUiFeed>): CalibreUiFeed? {
+    val first = pages.firstOrNull() ?: return null
+    return if (pages.size == 1) first else first.copy(entries = pages.flatMap { it.entries }, nextUrl = pages.last().nextUrl)
 }
 
 private const val CLOSE = "calibre:close"

@@ -16,6 +16,8 @@ data class StudyNotebookView(
     val cover: String = "",
     /** When it was deleted, for one waiting among the deleted notebooks; otherwise 0. */
     val deletedAt: Long = 0,
+    /** How many pages it has; 0 when not known. */
+    val pages: Int = 0,
 )
 
 data class StudyEntryView(

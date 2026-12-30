@@ -243,7 +243,7 @@ enum ReaderNotesExporter {
                 if !note.isEmpty {
                     out += "\(note)\n\n"
                 }
-                let cardStrokes = decodeStrokeDicts(mark.ink)
+                let cardStrokes = decodeStrokeDicts(mark.drawnInk)
                 if !cardStrokes.isEmpty {
                     out += svgInk(label: heading.isEmpty ? "Ink" : heading, strokes: cardStrokes)
                     out += "\n"
@@ -308,7 +308,7 @@ enum ReaderNotesExporter {
                 if !note.isEmpty {
                     out += "\(note)\n"
                 }
-                if !decodeStrokeDicts(mark.ink).isEmpty {
+                if !decodeStrokeDicts(mark.drawnInk).isEmpty {
                     out += "[\(String(localized: "Handwriting"))]\n"
                 }
                 out += "\n"
@@ -500,7 +500,7 @@ enum ReaderNotesExporter {
                     if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         drawText(mark.note, attrs: bodyAttrs, after: 4)
                     }
-                    let cardStrokes = decodeStrokeDicts(mark.ink)
+                    let cardStrokes = decodeStrokeDicts(mark.drawnInk)
                     drawInkBlock(cardStrokes, label: nil)
                     drawRule()
                 }
@@ -640,7 +640,7 @@ enum ReaderNotesExporter {
         chapters: [DocumentChapter],
         options: NotesExportOptions
     ) -> String {
-        let label = mark.style == "box" ? String(localized: "Frame") : mark.style == "underline" || mark.style == "strike" || mark.style == "wavy" ? String(localized: "Underlined") : String(localized: "Highlight")
+        let label = ChosenQuotesKt.quoteOfNoteId(id: mark.id) != nil ? String(localized: "Notebook quote") : mark.style == "box" ? String(localized: "Frame") : mark.style == "underline" || mark.style == "strike" || mark.style == "wavy" ? String(localized: "Underlined") : String(localized: "Highlight")
         let pageNum = Int(mark.page)
         var chapterName: String? = mark.chapter.trimmingCharacters(in: .whitespacesAndNewlines)
         if chapterName?.isEmpty != false, pageNum > 0 {

@@ -44,6 +44,8 @@ struct CatalogAnnotationRecord {
     }
     var boxes: [[Double]] { fields["boxes"] as? [[Double]] ?? [] }
     var ink: [[String: Any]] { fields["ink"] as? [[String: Any]] ?? [] }
+    /// The handwriting as it is drawn, all its strokes in one box.
+    var drawnInk: [[String: Any]] { NoteInkKt.wholeNoteInk(strokes: NoteInkKt.openedNoteInk(saved: ink)) as? [[String: Any]] ?? ink }
 }
 
 struct CatalogShelf: Identifiable, Equatable, Sendable {
@@ -93,9 +95,9 @@ struct CatalogStudyPage: Equatable, Sendable {
     let updatedAt: Int64
 }
 
-/// Native SQLite catalog matching Android's `LibraryDatabase` v10 schema and v2 JSON backup format.
+/// Native SQLite catalog matching Android's `LibraryDatabase` v11 schema and v2 JSON backup format.
 final class CatalogDatabase: @unchecked Sendable {
-    static let schemaVersionNumber = 10
+    static let schemaVersionNumber = 11
     static let localSourceURI = "local://books"
     static let localSourceName = "Fumiha"
 
@@ -160,7 +162,6 @@ final class CatalogDatabase: @unchecked Sendable {
         opened: Int64?,
         favorite: Bool = false,
         progress: Int? = nil,
-        shelfId: Int64? = nil,
         series: String = "",
         seriesIndex: Int = 0,
         tags: [String] = [],
@@ -196,8 +197,8 @@ final class CatalogDatabase: @unchecked Sendable {
                         """
                         INSERT INTO books (
                             id, filename, format, title, author, pages, size, modified, added, opened,
-                            favorite, progress, hidden, shelf_id, series, series_index, tags
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+                            favorite, progress, hidden, series, series_index, tags
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
                         """,
                         bindings: [
                             .text(id), .text(filename), .text(format.name), .text(title), .text(author),
@@ -206,7 +207,6 @@ final class CatalogDatabase: @unchecked Sendable {
                             opened.map { .int64($0) } ?? .null,
                             .int64(favorite ? 1 : 0),
                             progress.map { .int64(Int64($0)) } ?? .null,
-                            shelfId.map { .int64($0) } ?? .null,
                             .text(series), .int64(Int64(seriesIndex)), .text(tagsJson),
                         ]
                     )
@@ -277,13 +277,12 @@ final class CatalogDatabase: @unchecked Sendable {
                 try execute(
                     """
                     UPDATE books
-                    SET opened = ?, favorite = ?, shelf_id = ?, progress = ?
+                    SET opened = ?, favorite = ?, progress = ?
                     WHERE id = ?
                     """,
                     bindings: [
                         .int64(openedMs),
                         .int64(book.favorite ? 1 : 0),
-                        book.shelfId.map { .int64($0) } ?? .null,
                         .int64(Int64(computedProgress)),
                         .text(book.id),
                     ]
@@ -398,26 +397,65 @@ final class CatalogDatabase: @unchecked Sendable {
             throw CatalogDatabaseError.invalidShelfName
         }
         try queue.sync {
-            try execute(
-                "UPDATE shelves SET name = ?, name_key = ? WHERE id = ?",
-                bindings: [.text(trimmed), .text(trimmed.lowercased()), .int64(id)]
-            )
+            try transaction {
+                try changeShelfElsewhere(id: id, renamed: trimmed)
+                try execute(
+                    "UPDATE shelves SET name = ?, name_key = ? WHERE id = ?",
+                    bindings: [.text(trimmed), .text(trimmed.lowercased()), .int64(id)]
+                )
+            }
         }
     }
 
+    /// Removes a shelf; the books on it stay in the library and on their other shelves.
     func deleteShelf(id: Int64) throws {
         try queue.sync {
-            try execute("DELETE FROM shelves WHERE id = ?", bindings: [.int64(id)])
+            try transaction {
+                try changeShelfElsewhere(id: id, renamed: nil)
+                try execute("DELETE FROM shelves WHERE id = ?", bindings: [.int64(id)])
+            }
         }
     }
 
-    func assignShelf(bookId: String, shelfId: Int64?) throws {
-        try queue.sync {
-            try execute(
-                "UPDATE books SET shelf_id = ? WHERE id = ?",
-                bindings: [shelfId.map { .int64($0) } ?? .null, .text(bookId)]
-            )
+    /// The books of other devices follow a shelf that is renamed here, or removed; without that a sync would bring it back for them.
+    private func changeShelfElsewhere(id: Int64, renamed: String?) throws {
+        guard let name = try query("SELECT name FROM shelves WHERE id = ?", bindings: [.int64(id)], map: { columnText($0, 0) ?? "" }).first else { return }
+        for record in try elsewhereRecords() {
+            let changed = record.withShelfChanged(name: name, renamed: renamed)
+            if changed != record { try putElsewhere(changed) }
         }
+    }
+
+    /// Puts books on a shelf or takes them from it; what other shelves they stand on stays as it is.
+    func setOnShelf(bookIds: [String], shelfId: Int64, on: Bool) throws {
+        try queue.sync {
+            try transaction {
+                for book in bookIds {
+                    try execute(
+                        on ? "INSERT OR IGNORE INTO book_shelves (book, shelf) SELECT b.id, s.id FROM books b, shelves s WHERE b.id = ? AND s.id = ?"
+                            : "DELETE FROM book_shelves WHERE book = ? AND shelf = ?",
+                        bindings: [.text(book), .int64(shelfId)]
+                    )
+                }
+            }
+        }
+    }
+
+    /// The shelves of every book that stands on any.
+    private func shelvesByBook() throws -> [String: Set<Int64>] {
+        let pairs = try query("SELECT book, shelf FROM book_shelves") { (columnText($0, 0) ?? "", sqlite3_column_int64($0, 1)) }
+        return Dictionary(grouping: pairs, by: { $0.0 }).mapValues { Set($0.map(\.1)) }
+    }
+
+    private func addShelfName(_ name: String) throws {
+        try execute("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", bindings: [.text(name), .text(name.lowercased())])
+    }
+
+    /// Puts a book on the shelf named `shelf`, made if there is none, and leaves it on its others.
+    private func putOnShelf(_ shelf: String, bookId: String) throws {
+        try addShelfName(shelf)
+        try execute("INSERT OR IGNORE INTO book_shelves (book, shelf) SELECT ?, id FROM shelves WHERE name_key = ?",
+                    bindings: [.text(bookId), .text(shelf.lowercased())])
     }
 
     // MARK: - Positions, Attachments, Sessions & Coverage
@@ -743,6 +781,16 @@ final class CatalogDatabase: @unchecked Sendable {
                     deletedAt: sqlite3_column_int64(stmt, 6)
                 )
             }
+        }
+    }
+
+    /// How many pages each notebook has, by its id.
+    func studyPageCounts() throws -> [String: Int] {
+        try queue.sync {
+            let rows = try query("SELECT notebook_id, COUNT(*) FROM study_pages GROUP BY notebook_id") { stmt in
+                (columnText(stmt, 0) ?? "", Int(sqlite3_column_int64(stmt, 1)))
+            }
+            return Dictionary(rows, uniquingKeysWith: { first, _ in first })
         }
     }
 
@@ -1082,7 +1130,6 @@ final class CatalogDatabase: @unchecked Sendable {
             let shelfRows = try query("SELECT id, name FROM shelves ORDER BY id") { stmt in
                 (sqlite3_column_int64(stmt, 0), columnText(stmt, 1) ?? "")
             }
-            let shelvesById = Dictionary(shelfRows, uniquingKeysWith: { _, new in new })
 
             let posRows = try query("SELECT book, location FROM reading_positions") { stmt in
                 (columnText(stmt, 0) ?? "", columnText(stmt, 1) ?? "")
@@ -1118,21 +1165,22 @@ final class CatalogDatabase: @unchecked Sendable {
             let backupBooks: [BackupBook] = allBooks.compactMap { row in
                 let digest = Self.sha256Hex(row.id)
                 if without.contains(digest) { return nil }
-                let shelf = row.shelfId.flatMap { shelvesById[$0] }
+                let names = shelfRows.filter { row.shelfIds.contains($0.0) }.map(\.1)
                 let position = positions[row.id]
                 let notes = attachmentsByBook[row.id] ?? []
-                if shelf == nil && position == nil && row.progress == nil && notes.isEmpty && !always.contains(digest) {
+                if names.isEmpty && position == nil && row.progress == nil && notes.isEmpty && !always.contains(digest) {
                     return nil
                 }
                 return BackupBook(
                     id: digest,
                     key: row.backupKey(),
-                    shelf: shelf,
+                    shelf: names.first,
                     progress: row.progress.map { KotlinInt(value: Int32($0)) },
                     location: position,
                     opened: row.opened.map { KotlinLong(value: $0) },
                     attachments: notes,
-                    placedAt: position == nil ? nil : placedAt[row.id].map { KotlinLong(value: $0) }
+                    placedAt: position == nil ? nil : placedAt[row.id].map { KotlinLong(value: $0) },
+                    shelves: names
                 )
             }
 
@@ -1272,6 +1320,9 @@ final class CatalogDatabase: @unchecked Sendable {
              BackupAttachment(kind: columnText(stmt, 1) ?? "", slot: columnText(stmt, 2) ?? "", payload: columnText(stmt, 3) ?? ""))
         }
         let attachments = Dictionary(grouping: rows, by: { $0.0 }).mapValues { $0.map(\.1) }
+        let shelves = Dictionary(uniqueKeysWithValues: try query("SELECT book, names FROM elsewhere_shelves") { stmt in
+            (columnText(stmt, 0) ?? "", SyncBooksKt.readShelves(text: columnText(stmt, 1) ?? ""))
+        })
         return try query(
             "SELECT id, filename, format, size, title, author, shelf, progress, location, opened, placed_at FROM elsewhere_books ORDER BY id"
         ) { stmt in
@@ -1280,7 +1331,8 @@ final class CatalogDatabase: @unchecked Sendable {
                 id: id, key: elsewhereKey(stmt), shelf: columnText(stmt, 6),
                 progress: columnOptionalInt(stmt, 7).map { KotlinInt(value: Int32($0)) },
                 location: columnText(stmt, 8), opened: columnOptionalInt64(stmt, 9).map { KotlinLong(value: $0) },
-                attachments: attachments[id] ?? [], placedAt: columnOptionalInt64(stmt, 10).map { KotlinLong(value: $0) }
+                attachments: attachments[id] ?? [], placedAt: columnOptionalInt64(stmt, 10).map { KotlinLong(value: $0) },
+                shelves: shelves[id]
             )
         }
     }
@@ -1300,6 +1352,9 @@ final class CatalogDatabase: @unchecked Sendable {
                 removedAt.map { .int64($0) } ?? .null,
             ]
         )
+        if let shelves = record.shelves {
+            try execute("INSERT INTO elsewhere_shelves VALUES (?, ?)", bindings: [.text(record.id), .text(SyncBooksKt.writeShelves(names: shelves))])
+        }
         for attachment in record.attachments {
             try execute(
                 "INSERT OR REPLACE INTO elsewhere_attachments VALUES (?, ?, ?, ?)",
@@ -1309,7 +1364,7 @@ final class CatalogDatabase: @unchecked Sendable {
     }
 
     /// Gives every book here what was kept of it while its file was on other devices alone: the place,
-    /// the marks and the notes. It is done as the file comes, before the book can be opened at its
+    /// the shelves, the marks and the notes. It is done as the file comes, before the book can be opened at its
     /// first page and that taken for the place last reached.
     private func takeWaiting() throws {
         guard try queryInt("SELECT COUNT(*) FROM elsewhere_books") > 0 else { return }
@@ -1321,10 +1376,11 @@ final class CatalogDatabase: @unchecked Sendable {
         for record in waiting {
             guard let copy = copies[record.key.file], let book = ids[copy.id] else { continue }
             let own = library[copy.id] ?? BackupBook(
-                id: copy.id, key: copy.key, shelf: nil, progress: nil, location: nil, opened: copy.opened, attachments: [], placedAt: nil
+                id: copy.id, key: copy.key, shelf: nil, progress: nil, location: nil, opened: copy.opened, attachments: [], placedAt: nil, shelves: nil
             )
             let joined = SyncBooksKt.joinBooks(mine: own, theirs: record)
             try writePlace(joined, bookId: book)
+            for shelf in joined.onShelves { try putOnShelf(shelf, bookId: book) }
             for attachment in joined.attachments { try writeAttachment(attachment, bookId: book) }
             // What each cloud's last sync knew of the record, it now knows of the book.
             try execute("INSERT OR IGNORE INTO sync_held (place, book) SELECT place, ? FROM sync_held WHERE book = ?",
@@ -1385,18 +1441,7 @@ final class CatalogDatabase: @unchecked Sendable {
                 }
                 var restoredIds = Set(exactMatches.values.map(\.id))
 
-                var shelfNames = backup.shelves
-                for book in backup.books {
-                    if let shelf = book.shelf, !shelfNames.contains(shelf) {
-                        shelfNames.append(shelf)
-                    }
-                }
-                for name in shelfNames {
-                    try execute(
-                        "INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)",
-                        bindings: [.text(name), .text(name.lowercased())]
-                    )
-                }
+                for name in backup.shelves + backup.books.flatMap(\.onShelves) { try addShelfName(name) }
 
                 var resolvedBookByDigest: [String: RawBookRow] = [:]
                 for record in backup.books {
@@ -1419,12 +1464,8 @@ final class CatalogDatabase: @unchecked Sendable {
                     resolvedBookByDigest[record.id] = book
                     matched += 1
 
-                    if let shelf = record.shelf, book.shelfId == nil {
-                        try execute(
-                            "UPDATE books SET shelf_id = (SELECT id FROM shelves WHERE name_key = ?) WHERE id = ?",
-                            bindings: [.text(shelf.lowercased()), .text(book.id)]
-                        )
-                    }
+                    // A backup puts a book back on its shelves and takes it from none it has come to stand on since.
+                    for shelf in record.onShelves { try putOnShelf(shelf, bookId: book.id) }
 
                     let existingPos = try query(
                         "SELECT location FROM reading_positions WHERE book = ?",
@@ -1554,9 +1595,19 @@ final class CatalogDatabase: @unchecked Sendable {
                 let byDigest = Dictionary(uniqueKeysWithValues: try readRawBookRowsUnlocked().map { (Self.sha256Hex($0.id), $0) })
                 let byFile = Dictionary(uniqueKeysWithValues: copies.compactMap { copy in byDigest[copy.id].map { (copy.key.file, $0) } })
                 func bookFor(_ record: BackupBook) -> RawBookRow? { taken.own[record.id].flatMap { byDigest[$0] } }
-                for name in merged.shelves {
-                    try execute("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)",
-                                bindings: [.text(name), .text(name.lowercased())])
+                for name in merged.shelves { try addShelfName(name) }
+                for change in changes.putOnShelves {
+                    guard let book = bookFor(change.book) else { continue }
+                    try putOnShelf(change.shelf, bookId: book.id)
+                }
+                for change in changes.takeOffShelves {
+                    guard let book = bookFor(change.book) else { continue }
+                    try execute("DELETE FROM book_shelves WHERE book = ? AND shelf IN (SELECT id FROM shelves WHERE name_key = ?)",
+                                bindings: [.text(book.id), .text(change.shelf.lowercased())])
+                }
+                for name in changes.removeShelves {
+                    try execute("DELETE FROM shelves WHERE name_key = ? AND id NOT IN (SELECT shelf FROM book_shelves)",
+                                bindings: [.text(name.lowercased())])
                 }
                 for record in changes.places {
                     guard let book = bookFor(record) else { continue }
@@ -1689,7 +1740,7 @@ final class CatalogDatabase: @unchecked Sendable {
         let opened: Int64?
         let favorite: Bool
         let progress: Int?
-        let shelfId: Int64?
+        let shelfIds: Set<Int64>
         let series: String
         let seriesIndex: Int
         let tags: [String]
@@ -1720,6 +1771,7 @@ final class CatalogDatabase: @unchecked Sendable {
         try transaction {
             if current == 0 {
                 try createAllTablesV10()
+                for step in SyncBooksKt.BOOK_SHELVES { try execute(step) }
             } else if current < Self.schemaVersionNumber {
                 if current < 2 { try createReadingPositionsTable() }
                 if current < 3 { try createReaderAttachmentsTable() }
@@ -1750,6 +1802,7 @@ final class CatalogDatabase: @unchecked Sendable {
                         try execute("ALTER TABLE study_notebooks ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0")
                     }
                 }
+                if current < 11 { for step in SyncBooksKt.BOOK_SHELVES { try execute(step) } }
             }
             try execute("PRAGMA user_version = \(Self.schemaVersionNumber);")
         }
@@ -1944,10 +1997,11 @@ final class CatalogDatabase: @unchecked Sendable {
     }
 
     private func readRawBookRowsUnlocked(whereClause: String = "", bindings: [Binding] = []) throws -> [RawBookRow] {
-        try query(
+        let shelves = try shelvesByBook()
+        return try query(
             """
             SELECT id, filename, format, title, author, pages, size, modified, added, opened,
-                   favorite, progress, shelf_id, series, series_index, tags
+                   favorite, progress, series, series_index, tags
             FROM books \(whereClause)
             """,
             bindings: bindings
@@ -1970,10 +2024,10 @@ final class CatalogDatabase: @unchecked Sendable {
                 opened: columnOptionalInt64(stmt, 9),
                 favorite: sqlite3_column_int(stmt, 10) != 0,
                 progress: columnOptionalInt(stmt, 11),
-                shelfId: columnOptionalInt64(stmt, 12),
-                series: columnText(stmt, 13) ?? "",
-                seriesIndex: Int(sqlite3_column_int(stmt, 14)),
-                tags: decodeTags(columnText(stmt, 15) ?? "")
+                shelfIds: shelves[columnText(stmt, 0) ?? ""] ?? [],
+                series: columnText(stmt, 12) ?? "",
+                seriesIndex: Int(sqlite3_column_int(stmt, 13)),
+                tags: decodeTags(columnText(stmt, 14) ?? "")
             )
         }
     }
@@ -1993,7 +2047,8 @@ final class CatalogDatabase: @unchecked Sendable {
         for (bookId, page, place) in markRows {
             if let page, page > 0 {
                 marksByBook[bookId, default: []].insert(page)
-                if !place.isEmpty, Self.decodePdfPage(from: place) == nil { markPlaces[bookId, default: [:]][page] = place }
+                // A page's place says no more than its number, unless the page's first words are kept with it.
+                if !place.isEmpty, Self.decodePdfPage(from: place) == nil || !BookmarkWordsKt.wordsOfBookmark(place: place).isEmpty { markPlaces[bookId, default: [:]][page] = place }
             }
         }
 
@@ -2025,7 +2080,7 @@ final class CatalogDatabase: @unchecked Sendable {
                 bookmarkPlaces: markPlaces[row.id] ?? [:],
                 lastOpened: openedDate,
                 favorite: row.favorite,
-                shelfId: row.shelfId,
+                shelfIds: row.shelfIds,
                 series: row.series,
                 tags: row.tags
             )

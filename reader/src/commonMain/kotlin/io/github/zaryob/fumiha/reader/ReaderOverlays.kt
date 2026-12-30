@@ -54,6 +54,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
+import io.github.zaryob.fumiha.state.placeNoteInk
+import io.github.zaryob.fumiha.state.notePadWritten
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -73,6 +81,9 @@ import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.state.notebookInkColor
 import io.github.zaryob.fumiha.state.penToolWidth
 import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.ink.InkSample
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.penEraserRadius
 import io.github.zaryob.fumiha.core.ui.paperLook
@@ -443,14 +454,61 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
     }
 }
 
+/** Draws a note's writing on a pad of the size [pad], whose 176 dp form has the shape [plain]. */
+private fun DrawScope.drawNoteInk(saved: List<Pair<DemoStroke, List<InkSample>>>, written: Float?, colour: Boolean, dark: Boolean, plain: Float,
+    pad: Size = size) {
+    // A note keeps the proportions it was written in: it lies at the top of a pad of another shape.
+    val place = placeNoteInk(saved.map { (stroke, _) -> mapOf("paperAspect" to stroke.paperAspect, "pad" to written) },
+        pad.width / pad.height.coerceAtLeast(1f), plain)
+    val across = pad.width * place.share
+    val down = if (place.asPad) pad.height else across / place.aspect
+    saved.forEach { (stroke, samples) ->
+        val inkColor = notebookInkShown(stroke.c, colour, dark, highlightsInGrey)
+        val width = (stroke.w.takeIf { it > 0f }?.dp?.toPx() ?: LIVE_NOTE_INK_WIDTH.toPx()) * place.ink
+        val pts = samples.map { Offset(it.x / READER_INK_WIDTH * across, it.y / READER_INK_HEIGHT * down) }
+        if (pts.size == 1) drawCircle(inkColor, width / 2, pts.first())
+        if (pts.size < 2) return@forEach
+        if (samples.any { it.pressure != null }) {
+            drawPath(pressureOutline(pts.mapIndexed { i, p -> p to samples[i].pressure }, width), inkColor)
+            return@forEach
+        }
+        // Curves through the midpoints, so handwriting stays round instead of angular.
+        val path = Path().apply {
+            moveTo(pts[0].x, pts[0].y)
+            for (idx in 1 until pts.size) {
+                val prev = pts[idx - 1]
+                val cur = pts[idx]
+                quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+            }
+            lineTo(pts.last().x, pts.last().y)
+        }
+        drawPath(path, inkColor, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** The head of what was written by hand, small and only to look at, under a note that is being typed. */
+@Composable
+internal fun NoteInkGlance(state: UiState, prefix: String, strokes: List<DemoStroke>, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current.density
+    val written = state.notePadWritten(prefix)
+    PaperTemplateSurface(template = "dot", modifier = modifier.clipToBounds()) {
+        val dark = paperLook("dot").dark
+        val saved = remember(strokes) { strokes.map { it to parseInkSamples(it.pts) } }
+        // As wide as the pad was, at this width; what does not fit below the edge is cut.
+        Canvas(Modifier.fillMaxSize()) { drawNoteInk(saved, written, state.color, dark, notePadShape(size.width, density), Size(size.width, size.width * 4f)) }
+    }
+}
+
 /**
  * A handwriting pad with its pen bar, for the live note ("live") and the note card of a highlight
  * ("note"). Its ink is kept under that name; [active] says whether this pad is the one in front,
- * which the device's pen engine writes into.
+ * which the device's pen engine writes into. With [fill] the pad takes all the height it is given.
  */
 @Composable
-fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifier: Modifier = Modifier, active: Boolean = true) {
+fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifier: Modifier = Modifier, active: Boolean = true, fill: Boolean = false) {
     val dispatch = LocalDispatch.current
+    val density = LocalDensity.current.density
+    val written = state.notePadWritten(prefix)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // The pad writes with the reader's pen in hand; its bar picks the pen and the eraser.
         val penTool = state.notePenTool()
@@ -463,64 +521,57 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
         var padSize by remember { mutableStateOf(IntSize.Zero) }
         val livePad = LocalLiveNotePad.current
         var padBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        var padPlace by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
         // Only the pad in front hands its place to the device's pen engine.
-        LaunchedEffect(livePad, active, padBounds) {
+        LaunchedEffect(livePad, active, padBounds, padPlace) {
             if (livePad != null && active && padBounds != null) {
                 livePad.prefix = prefix
+                livePad.place = padPlace
                 livePad.bounds = padBounds
             }
         }
         androidx.compose.runtime.DisposableEffect(livePad, active) {
             onDispose { if (livePad?.prefix == prefix) livePad.bounds = null }
         }
-        PaperTemplateSurface(
-            template = "dot",
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(LIVE_NOTE_PAD_HEIGHT)
-                // A sheet of paper lying on the card.
-                .then(if (tabletLayout()) Modifier.softRaise() else Modifier.border(1.dp, Ink))
-                // The device's pen engine writes straight into the pad once it knows where it is.
-                .onGloballyPositioned { padBounds = it.boundsInWindow() },
-        ) {
-            val dark = paperLook("dot").dark
-            val saved = remember(strokes) { strokes.map { it to parseInkSamples(it.pts) } }
-            Canvas(Modifier.fillMaxSize().onSizeChanged { padSize = it }) {
-                saved.forEach { (stroke, samples) ->
-                    val inkColor = notebookInkShown(stroke.c, state.color, dark, highlightsInGrey)
-                    val width = stroke.w.takeIf { it > 0f }?.dp?.toPx() ?: LIVE_NOTE_INK_WIDTH.toPx()
-                    val pts = samples.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) }
-                    if (pts.size == 1) drawCircle(inkColor, width / 2, pts.first())
-                    if (pts.size < 2) return@forEach
-                    if (samples.any { it.pressure != null }) {
-                        drawPath(pressureOutline(pts.mapIndexed { i, p -> p to samples[i].pressure }, width), inkColor)
-                        return@forEach
-                    }
-                    // Curves through the midpoints, so handwriting stays round instead of angular.
-                    val path = Path().apply {
-                        moveTo(pts[0].x, pts[0].y)
-                        for (idx in 1 until pts.size) {
-                            val prev = pts[idx - 1]
-                            val cur = pts[idx]
-                            quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
-                        }
-                        lineTo(pts.last().x, pts.last().y)
-                    }
-                    drawPath(path, inkColor, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val paper: @Composable (Dp) -> Unit = { height ->
+            PaperTemplateSurface(
+                template = "dot",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    // A sheet of paper lying on the card.
+                    .then(if (tabletLayout()) Modifier.softRaise() else Modifier.border(1.dp, Ink))
+                    // The device's pen engine writes straight into the pad once it knows where it is.
+                    .onGloballyPositioned {
+                        padPlace = androidx.compose.ui.geometry.Rect(it.positionInWindow(), it.size.toSize())
+                        padBounds = it.boundsInWindow()
+                    },
+            ) {
+                val dark = paperLook("dot").dark
+                val saved = remember(strokes) { strokes.map { it to parseInkSamples(it.pts) } }
+                Canvas(Modifier.fillMaxSize().onSizeChanged { padSize = it }) {
+                    drawNoteInk(saved, written, state.color, dark, notePadShape(size.width, density))
                 }
-            }
-            if (active && livePad?.nativePen != true) androidx.compose.runtime.key(prefix) {
-                LiveNoteInkSurface(penTool, notebookLiveInk(penTool, penInkHex, state.color, dark, highlightsInGrey), penWidth, dark) { samples, erasing ->
-                    val pts = encodeInkSamples(samples)
-                    if (erasing) {
-                        val mode = state.eraseModeFor(penTool)
-                        dispatch("${prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
-                    } else {
+                if (active && livePad?.nativePen != true) androidx.compose.runtime.key(prefix) {
+                    LiveNoteInkSurface(penTool, notebookLiveInk(penTool, penInkHex, state.color, dark, highlightsInGrey), penWidth, dark) { samples, erasing ->
+                        val pts = encodeInkSamples(samples)
                         val aspect = padSize.width.toFloat() / padSize.height.coerceAtLeast(1)
-                        dispatch("${prefix}Ink:$penWidth:$penInkHex:$pts:$aspect")
+                        val shapes = "$aspect:${notePadShape(padSize.width.toFloat(), density)}"
+                        if (erasing) {
+                            val mode = state.eraseModeFor(penTool)
+                            dispatch("${prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts:$shapes")
+                        } else {
+                            dispatch("${prefix}Ink:$penWidth:$penInkHex:$pts:$shapes")
+                        }
                     }
                 }
             }
+        }
+        if (!fill) paper(LIVE_NOTE_PAD_HEIGHT) else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+            // An open panel of the pen's bar pushes the pad down and does not make it, and the writing, smaller.
+            val tallest = remember(constraints.maxWidth, androidx.compose.ui.platform.LocalWindowInfo.current.containerSize) { intArrayOf(0) }
+            tallest[0] = maxOf(tallest[0], constraints.maxHeight)
+            Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) { paper(with(LocalDensity.current) { tallest[0].toDp() }) }
         }
     }
 }
@@ -584,4 +635,8 @@ private fun QuickToolSet(label: String, tools: List<Tool>, columns: Int, disable
 
 /** Tall enough to write a line or two by hand without cramping. */
 private val LIVE_NOTE_PAD_HEIGHT = 176.dp
+
+/** The shape of that pad on a card [width] pixels wide: the box a note's ink is kept in while it finds room there. */
+fun notePadShape(width: Float, density: Float): Float = width / (LIVE_NOTE_PAD_HEIGHT.value * density).roundToInt()
+
 val LIVE_NOTE_INK_WIDTH = 2.4.dp

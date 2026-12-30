@@ -133,6 +133,8 @@ internal class PhonePageScroll {
     var limit by mutableFloatStateOf(0f)
     /** The page the place on screen already agrees with; another open page has to be brought in sight. */
     var known = -1
+    /** The quote that was placed last; it is brought in sight. */
+    var placed by mutableStateOf("")
     /** The width the offset was measured on; a turned phone shows the same lines on its new width. */
     var width = 0f
     /** Where the open page begins. */
@@ -206,10 +208,7 @@ internal fun PhonePageStack(
             }
         }
         // What is typed in, what was just placed and what the reader came for are never out of sight.
-        var placed by remember(book.notebookId) { mutableStateOf("") }
-        val waiting = book.pending?.id
-        SideEffect { if (waiting != null) placed = waiting }
-        val wanted = book.editing ?: book.lit?.id ?: placed.takeIf { waiting == null && it in book.selection }
+        val wanted = book.editing ?: book.lit?.id ?: scroll.placed.takeIf { it in book.selection }
         val item = wanted?.let { id -> book.pages.getOrNull(open)?.items?.firstOrNull { it.id == id } }
         var typedHeight by remember(book.editing) { mutableStateOf(0) }
         LaunchedEffect(wanted, item?.h, typedHeight, open, view, wide) {

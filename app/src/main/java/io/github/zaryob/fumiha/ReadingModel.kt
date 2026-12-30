@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.notebook.QuotePlace
+import io.github.zaryob.fumiha.state.japaneseTerms
 import io.github.zaryob.fumiha.state.splitTabAction
 import io.github.zaryob.fumiha.state.quoteJustAdded
 import io.github.zaryob.fumiha.state.quoteAddedFields
@@ -147,7 +148,6 @@ import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.LocalDictionary
 import io.github.zaryob.fumiha.data.MissingStarDictFiles
 import io.github.zaryob.fumiha.data.NotePaperTemplate
-import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.data.OPENED_BOOKS
 import io.github.zaryob.fumiha.data.SAMPLE_BOOK_ID
 import io.github.zaryob.fumiha.data.SampleBook
@@ -179,6 +179,8 @@ import io.github.zaryob.fumiha.state.CatalogSource
 import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.DemoShelf
+import io.github.zaryob.fumiha.state.shelfTickOf
+import io.github.zaryob.fumiha.state.ticked
 import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.state.DictionarySource
 import io.github.zaryob.fumiha.state.ReaderResult
@@ -190,12 +192,32 @@ import io.github.zaryob.fumiha.state.restoreReaderTabs
 import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.NEW_NOTE
 import io.github.zaryob.fumiha.state.NOTE_KEPT
+import io.github.zaryob.fumiha.state.NOTE_KEPT_ALONE
+import io.github.zaryob.fumiha.state.ChosenQuote
+import io.github.zaryob.fumiha.state.DELETE_NOTES_AND_QUOTES
+import io.github.zaryob.fumiha.state.quoteNoteId
+import io.github.zaryob.fumiha.state.quoteOfNoteId
+import io.github.zaryob.fumiha.state.visibleSelectedQuotes
+import io.github.zaryob.fumiha.state.withoutQuotes
+import io.github.zaryob.fumiha.notebook.TakenQuote
+import io.github.zaryob.fumiha.data.ReaderNotes
+import io.github.zaryob.fumiha.state.QUOTE_INTO
+import io.github.zaryob.fumiha.state.QUOTE_OF_NOTE
+import io.github.zaryob.fumiha.state.QUOTE_TOO
+import io.github.zaryob.fumiha.state.TELL_QUOTE_NOTEBOOK
+import io.github.zaryob.fumiha.state.quoteGoesWith
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.closesOnly
 import io.github.zaryob.fumiha.state.draftsLeftBy
 import io.github.zaryob.fumiha.state.draftsPutAway
 import io.github.zaryob.fumiha.state.noteLeftBy
+import io.github.zaryob.fumiha.state.BOOKMARK_WORDS
+import io.github.zaryob.fumiha.data.bookmarkWithWords
+import io.github.zaryob.fumiha.data.firstWords
+import io.github.zaryob.fumiha.data.wordsOfBookmark
+import io.github.zaryob.fumiha.state.textEncoding
 import io.github.zaryob.fumiha.state.storedDrafts
 import io.github.zaryob.fumiha.state.withStoredDrafts
 import io.github.zaryob.fumiha.state.toldAfter
@@ -1001,8 +1023,11 @@ internal class ReadingModel(
         if (duration > 0) repository.recordReadingSession(session.book, session.started, duration)
     }
 
-    private fun loadReadingStats() {
-        state = state.update("readingStats" to null, "readingStatsError" to false)
+    /** Reads the time spent reading; with [keep] what was known stays until then, where only a line of it is shown. */
+    private fun loadReadingStats(keep: Boolean = false) {
+        // A load still running would write its older numbers over the ones asked for now.
+        statsLoad?.cancel()
+        if (!keep) state = state.update("readingStats" to null, "readingStatsError" to false)
         statsLoad = viewModelScope.launch {
             try {
                 val zone = ZoneId.systemDefault()
@@ -1755,7 +1780,11 @@ internal class ReadingModel(
         if (command !in INK_WRITES && command != "undo" && command != "redo" && command != "messageOver") anchorWaitingInk()
         val payload = action.substringAfter(':', "")
         // However a note is left, what was written in it stays.
-        state.noteLeftBy(action)?.let { note -> keepOpenNote(tell = note.toldAfter(action)) }
+        state.noteLeftBy(action)?.let { note ->
+            val withQuote = state.quoteGoesWith(note, action)
+            keepOpenNote(tell = note.toldAfter(action))
+            if (withQuote) quoteOfNote(state.s("r.tool.id"))
+        }
         // What the columns were before the book was laid in two, to go back to when the second closes.
         if (action == "set:r.a.cols:2" && state.s("r.a.cols", "auto") != "2") columnsBeforeSpread = state.s("r.a.cols", "auto")
         when (command) {
@@ -1981,7 +2010,7 @@ internal class ReadingModel(
             "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openTarget(it.target) }
             "annotationEdit" -> editMark(payload)
             "annotationDelete" -> deleteMark(payload)
-            "annotationDeleteBatch" -> deleteMarkBatch()
+            "annotationDeleteBatch" -> deleteMarkBatch(withQuotes = action == DELETE_NOTES_AND_QUOTES)
             "removedRestore" -> restoreRemoved()
             "removedDismiss" -> forgetRemoved()
             "inkGo" -> openInk(payload)
@@ -2175,6 +2204,8 @@ internal class ReadingModel(
             }
             "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
             "scrapAdd" -> if (action == ADD_QUOTE_HERE) addQuoteHere() else addSelectionToNotebook(payload)
+            QUOTE_OF_NOTE -> quoteOfNote(payload)
+            TELL_QUOTE_NOTEBOOK -> tellQuoteNotebook(payload)
             MOVE_QUOTE -> moveAddedQuote(payload)
             CHOOSE_QUOTE_NOTEBOOK -> {
                 reduce(action)
@@ -2452,6 +2483,7 @@ internal class ReadingModel(
         displayedCoverage = (rendered.page - 1) until lastPage
         warmPageTextLayout(document, rendered.page)
         updateCoverage()
+        findBookmarkWords()
         return true
     }
 
@@ -2552,6 +2584,7 @@ internal class ReadingModel(
         if (state.s("r.split") == "translate") translateCurrentPage()
         displayedCoverage = (safePage - 1) until safePage
         updateCoverage()
+        findBookmarkWords()
     }
 
     private fun quickTool(tool: String) {
@@ -2621,6 +2654,7 @@ internal class ReadingModel(
             .coerceIn(0, EPUB_COVERAGE_SLOTS - 1)
         displayedCoverage = slot..slot
         updateCoverage()
+        findBookmarkWords()
     }
 
     /** The place an EPUB was opened at, until its page is turned. */
@@ -3229,6 +3263,8 @@ internal class ReadingModel(
                 "r.tool.importing" to true,
                 "dictionaryImportStatus" to app.getString(R.string.tools_dictionary_importing),
             )
+            val name = withContext(Dispatchers.IO) { io.github.zaryob.fumiha.data.dictionaryFileName(files.map { exportDisplayName(app, it, "") }) }
+            state = state.update("dictionaryImportName" to name)
             val progress = MutableStateFlow(0)
             val feedback = launch {
                 progress.collect { percent ->
@@ -3259,7 +3295,8 @@ internal class ReadingModel(
                 }
             } finally {
                 feedback.cancel()
-                state = state.update("r.tool.importing" to false, "dictionaryImportStatus" to null, "dictionaryImportPercent" to null)
+                state = state.update("r.tool.importing" to false, "dictionaryImportStatus" to null,
+                    "dictionaryImportPercent" to null, "dictionaryImportName" to null)
             }
         }
     }
@@ -3318,8 +3355,26 @@ internal class ReadingModel(
         }
     }
 
+    /** The notes chosen in the list that it shows: the marks by their ids, the quotes in notebooks by [quoteNoteId]. */
+    private fun chosenNotes(): Set<String> =
+        state.visibleSelectedNoteIds() + state.visibleSelectedQuotes().map { quoteNoteId(it.notebook, it.item) }
+
+    /** These notes with the notebooks' quotes among [selected], each as a mark without a note that is named for what it is. */
+    private suspend fun ReaderNotes.withQuotes(selected: Set<String>?): ReaderNotes {
+        val chosen = selected.orEmpty().mapNotNull(::quoteOfNoteId).toSet()
+        if (chosen.isEmpty()) return this
+        val quotes = repository.allStudyPages().filter { (notebook) -> chosen.any { it.notebook == notebook } }.flatMap { (notebook, _, payload) ->
+            decodeScrapPage(payload).items.filter { ChosenQuote(notebook, it.id) in chosen }.map { quote ->
+                val id = quoteNoteId(notebook, quote.id)
+                val target = decodeCitation(quote.location, quote.page) ?: TextTarget(quote.page, quote.text)
+                id to ReaderAnnotation(id, target.copy(text = quote.text), "", underline = false).encode()
+            }
+        }
+        return copy(annotations = annotations + quotes)
+    }
+
     private fun notesExportOptions(selectedOnly: Boolean): NotesExportOptions {
-        val selected = if (selectedOnly) state.visibleSelectedNoteIds().takeIf { it.isNotEmpty() } else null
+        val selected = if (selectedOnly) chosenNotes().takeIf { it.isNotEmpty() } else null
         return NotesExportOptions(
             includeChapter = state.b("opt.expChapter", true),
             includeTime = state.b("opt.expTime", true),
@@ -3376,7 +3431,7 @@ internal class ReadingModel(
         val chapters = state.document.chapters
         write {
             try {
-                val notes = repository.readerNotes(book.id)
+                val notes = repository.readerNotes(book.id).withQuotes(options.selectedIds)
                 writeExportedNotesToUri(app, targetUri, book, notes, format, options, chapters)
                 val displayName = exportDisplayName(app, targetUri, filename)
                 state = state.update("exportedFileUri" to targetUri.toString(), "exportedFileName" to displayName, "exportedFileMime" to mime)
@@ -3429,7 +3484,7 @@ internal class ReadingModel(
     }
 
     private fun hasNotesToExport(selectedIds: Set<String>?): Boolean {
-        if (selectedIds != null) return annotations.any { it.id in selectedIds }
+        if (selectedIds != null) return annotations.any { it.id in selectedIds } || selectedIds.any { quoteOfNoteId(it) != null }
         val ink = ownPageInk()
         val hasInk = state.ink(split = true).isNotEmpty() || ink.values.any { (it as? List<*>)?.isNotEmpty() == true }
         val hasText = state.s("r.splitText.${state.i("r.book")}").isNotBlank()
@@ -3474,7 +3529,7 @@ internal class ReadingModel(
         val book = readingBook ?: return null
         if (document == null || savedState.contains(NOTES_EXPORT_BOOK)) return null
         val app = getApplication<Application>()
-        val selected = if (selectedOnly) state.visibleSelectedNoteIds().toList().takeIf { it.isNotEmpty() } else null
+        val selected = if (selectedOnly) chosenNotes().toList().takeIf { it.isNotEmpty() } else null
         if (!hasNotesToExport(selected?.toSet())) {
             report(app.getString(R.string.tools_notes_export_empty))
             return null
@@ -3518,7 +3573,7 @@ internal class ReadingModel(
         val app = getApplication<Application>()
         write {
             try {
-                val notes = repository.readerNotes(book.id).withCurrentNotePages(textPages)
+                val notes = repository.readerNotes(book.id).withQuotes(selectedIds).withCurrentNotePages(textPages)
                 writeExportedNotesToUri(app, uri, book, notes, format, options, chapters)
                 val fallback = notesExportFilename(book, format)
                 val displayName = exportDisplayName(app, uri, fallback)
@@ -3720,6 +3775,10 @@ internal class ReadingModel(
         // A book opening beside another shares the pen that is already out.
         leader?.let(::takeShared)
         persistTabs()
+        // Each text file is read as was chosen for it; until something is, as was chosen for all of them.
+        if (book.format == BookFormat.TXT) state = state.update(TEXT_ENCODING_KEY to textEncoding(
+            preferences.getString(typographyPrefix(book) + TEXT_ENCODING_KEY, null), preferences.getString(TEXT_ENCODING_KEY, null),
+        ))
         val flowText = book.format.isReflowable
         val fixedFormat = book.format.isFixedLayout
         if (flowText) {
@@ -3729,7 +3788,8 @@ internal class ReadingModel(
             loadTypography(book.takeIf { custom })
         }
         bookmarks.clear()
-        state = state.update("r.bms" to emptyList<Int>(), "r.pos.page" to 0, "r.pos.lone" to false, "r.toc" to "toc", "r.tocPage" to 0)
+        wordlessBookmarks.clear()
+        state = state.update("r.bms" to emptyList<Int>(), BOOKMARK_WORDS to null, "r.pos.page" to 0, "r.pos.lone" to false, "r.toc" to "toc", "r.tocPage" to 0)
         opening = viewModelScope.launch {
             var created: ReadingDocument? = null
             try {
@@ -3759,7 +3819,7 @@ internal class ReadingModel(
                 val ink = repository.readerAttachments(book, "ink")
                 val notebook = repository.readerAttachments(book, "notebook")["text"].orEmpty()
                 val savedBookmarks = repository.readerAttachments(book, "bookmark")
-                val encoding = state.s("r.a.enc", "UTF-8")
+                val encoding = state.s(TEXT_ENCODING_KEY, "UTF-8")
                 withContext(Dispatchers.IO) {
                     created = engine.open(AndroidBookSource(uri, encoding), book.format)
                 }
@@ -5652,8 +5712,9 @@ internal class ReadingModel(
         if (note.mark == null) saveMark(note.text, "highlight") else editMark(note.text)
         val kept = note.mark ?: annotations.firstOrNull { it.id !in before }?.id ?: return
         if (annotations.none { it.id == kept }) return
+        val quoteToo = state.b(QUOTE_TOO)
         inspectMark(kept)
-        state = state.reduce("noteTool")
+        state = state.reduce("noteTool").update(QUOTE_TOO to quoteToo)
         if (tell) state = state.update(NOTE_KEPT to kept)
     }
 
@@ -5722,16 +5783,68 @@ internal class ReadingModel(
         write { repository.saveReaderAttachment(book, "annotation", id, null) }
     }
 
-    private fun rememberRemoved(marks: List<ReaderAnnotation> = emptyList(), bookmarks: Map<Int, String> = emptyMap()) {
-        if (marks.isEmpty() && bookmarks.isEmpty()) return
+    /** Quotes on their way out of the notebooks, by notebook, as each was taken. */
+    private class RemovedQuotes(var taken: List<Pair<String, List<TakenQuote>>> = emptyList()) {
+        val size get() = taken.sumOf { it.second.size }
+    }
+
+    private var removedQuotes: RemovedQuotes? = null
+
+    private fun rememberRemoved(
+        marks: List<ReaderAnnotation> = emptyList(), bookmarks: Map<Int, String> = emptyMap(), quotes: RemovedQuotes? = null, quoteCount: Int = 0,
+    ) {
+        if (marks.isEmpty() && bookmarks.isEmpty() && quoteCount == 0) return
         removedMarks = marks
         removedBookmarks = bookmarks
-        state = state.update("r.removed" to mapOf("marks" to marks.size, "bookmarks" to bookmarks.size))
+        removedQuotes = quotes
+        state = state.update("r.removed" to mapOf("marks" to marks.size, "bookmarks" to bookmarks.size, "quotes" to quoteCount))
+    }
+
+    /** Takes [quotes] off their notebooks' pages, and off nothing else, each kept in [removed] until the offer to put them back has gone. */
+    private fun takeQuotes(book: Book, quotes: List<ChosenQuote>, removed: RemovedQuotes) {
+        val pages = (leader ?: this).scrapbook
+        write {
+            try {
+                for ((notebook, items) in quotes.groupBy({ it.notebook }, { it.item })) {
+                    pages.takeQuotes(notebook, items.toSet()) { if (it.isNotEmpty()) removed.taken += notebook to it }
+                }
+            } finally {
+                withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    if (removedQuotes === removed && removed.size != quotes.size) {
+                        if (removed.size == 0 && removedMarks.isEmpty()) forgetRemoved()
+                        else state = state.update("r.removed.quotes" to removed.size)
+                    }
+                    if (readingBook?.id == book.id) refreshBookScrapQuotes()
+                }
+            }
+        }
+    }
+
+    private fun putQuotesBack(book: Book, removed: RemovedQuotes) {
+        val pages = (leader ?: this).scrapbook
+        write {
+            try {
+                while (removed.taken.isNotEmpty()) {
+                    val (notebook, taken) = removed.taken.first()
+                    pages.putQuotesBack(notebook, taken)
+                    removed.taken = removed.taken.drop(1)
+                }
+            } finally {
+                withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    if (readingBook?.id == book.id) {
+                        // What could not be put back can still be asked for.
+                        if (removed.size > 0 && state.value("r.removed") == null) rememberRemoved(quotes = removed, quoteCount = removed.size)
+                        refreshBookScrapQuotes()
+                    }
+                }
+            }
+        }
     }
 
     private fun forgetRemoved() {
         removedMarks = emptyList()
         removedBookmarks = emptyMap()
+        removedQuotes = null
         if (state.value("r.removed") != null) state = state.update("r.removed" to null)
     }
 
@@ -5740,7 +5853,9 @@ internal class ReadingModel(
         val book = readingBook ?: return forgetRemoved()
         val marks = removedMarks.filter { removed -> annotations.none { it.id == removed.id } }
         val pages = removedBookmarks.filterKeys { it !in bookmarks }
+        val quotes = removedQuotes
         forgetRemoved()
+        if (quotes != null) putQuotesBack(book, quotes)
         if (marks.isNotEmpty()) {
             updateAnnotations(annotations + marks)
             write { for (mark in marks) repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
@@ -5748,21 +5863,24 @@ internal class ReadingModel(
         if (pages.isNotEmpty()) {
             bookmarks.putAll(pages)
             write { for ((page, location) in pages) repository.saveReaderAttachment(book, "bookmark", page.toString(), location) }
-            state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
+            state = state.update(*bookmarksKept(), *epubBookmarksShown())
         }
     }
 
-    private fun deleteMarkBatch() {
+    private fun deleteMarkBatch(withQuotes: Boolean) {
         val book = readingBook ?: return
         val ids = state.visibleSelectedNoteIds()
-        if (ids.isEmpty()) return
+        val quotes = if (withQuotes) state.visibleSelectedQuotes() else emptyList()
+        if (ids.isEmpty() && quotes.isEmpty()) return
         if (state.s("r.tool.mode") in listOf("annotation", "annotationNote") && state.s("r.tool.id") in ids) dismissTool()
-        rememberRemoved(marks = annotations.filter { it.id in ids })
+        val removed = if (quotes.isEmpty()) null else RemovedQuotes()
+        rememberRemoved(marks = annotations.filter { it.id in ids }, quotes = removed, quoteCount = quotes.size)
         updateAnnotations(annotations.filterNot { it.id in ids })
-        state = state.update("r.notes.select" to false, "r.notes.selected" to emptyList<String>(), "r.notes.confirmDelete" to false)
+        state = state.withoutQuotes(quotes).update("r.notes.select" to false, "r.notes.selected" to emptyList<String>(), "r.notes.confirmDelete" to false)
         write {
             for (id in ids) repository.saveReaderAttachment(book, "annotation", id, null)
         }
+        if (removed != null) takeQuotes(book, quotes, removed)
     }
 
     private fun restyleMark(style: String) {
@@ -7675,6 +7793,12 @@ internal class ReadingModel(
             if (state.s("screen") == "stats" || state.s("screen") == "profile") loadReadingStats()
             else if (before.s("screen") == "stats" || before.s("screen") == "profile") statsLoad?.cancel()
         }
+        // A phone's page of everything else says how long was read today.
+        fun UiState.onMorePage() = s("screen") == "library" && s("sheet") == "home"
+        if (state.onMorePage() && !before.onMorePage()) {
+            statsLoad?.cancel()
+            loadReadingStats(keep = true)
+        }
         if (state.s("r.split") == "translate" && before.i("r.page") != state.i("r.page")) {
             translateCurrentPage()
         }
@@ -7709,8 +7833,11 @@ internal class ReadingModel(
             write { repository.load() }
         }
         updateCatalogNotes(before)
-        if (before.s("r.a.enc", "UTF-8") != state.s("r.a.enc", "UTF-8")) {
-            reloadTxtEncoding(state.s("r.a.enc", "UTF-8"))
+        if (before.s(TEXT_ENCODING_KEY, "UTF-8") != state.s(TEXT_ENCODING_KEY, "UTF-8")) {
+            val chosen = state.s(TEXT_ENCODING_KEY, "UTF-8")
+            val textBook = readingBook?.takeIf { it.format == BookFormat.TXT }
+            preferences.edit { putString(textBook?.let(::typographyPrefix).orEmpty() + TEXT_ENCODING_KEY, chosen) }
+            reloadTxtEncoding(chosen)
         }
         val flowBook = readingBook?.takeIf {
             it.format.isReflowable
@@ -7745,7 +7872,7 @@ internal class ReadingModel(
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
         val stored = listOf("hand", "zp", "zones", "ownZones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "opt.eink", "r.turnAnim",
-            "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "notes.opened", "notes.day", "opt.dayHighlight", "r.a.enc", "r.hlc",
+            "labels", "color", "r.status", "r.statusClock", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "lib.elsewhereHidden", "notes.sort", "notes.opened", "notes.day", "opt.dayHighlight", "r.hlc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y", io.github.zaryob.fumiha.reader.FLOW_SCREEN_DIRECTION,
             "r.splitRatio", "r.splitSwap", "r.splitStyle", io.github.zaryob.fumiha.state.SPLIT_FORM, "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) && (it != "notes.opened" || leader == null) }
@@ -8220,7 +8347,7 @@ internal class ReadingModel(
             "opt.expTime" to preferences.getBoolean("opt.expTime", true),
             "opt.expPage" to preferences.getBoolean("opt.expPage", true),
             "labels" to (preferences.getString("labels", "auto") ?: "auto"),
-            "r.a.enc" to (preferences.getString("r.a.enc", "UTF-8") ?: "UTF-8"),
+            TEXT_ENCODING_KEY to textEncoding(null, preferences.getString(TEXT_ENCODING_KEY, null)),
             "r.status" to preferences.getBoolean("r.status", true),
             "r.statusClock" to preferences.getBoolean("r.statusClock", false),
             "r.night" to (preferences.getBoolean("r.night", false) || preferences.getString("r.bg", "doc") == "night"),
@@ -8333,7 +8460,13 @@ internal class ReadingModel(
                 if (action.endsWith(":quiet")) write { repository.hide(books) } else removeBooks(all, books)
             }
             "putBack" -> putBooksBack()
-            "move" -> write { repository.move(selected, action.substringAfter(':').toLongOrNull()); closeSheet() }
+            // The list of shelves stays open: a book can stand on several.
+            "onShelf", "offShelf" -> {
+                val tick = shelfTickOf(action) ?: return
+                val books = tick.books.mapNotNull(::book).mapTo(mutableSetOf(), Book::id)
+                state = state.ticked(tick)
+                write { repository.setOnShelf(books, tick.shelf, tick.on) }
+            }
             "newShelf", "newShelfWith" -> {
                 val name = action.substringAfter(':').trim()
                 val duplicate = repository.library.value.shelves.any { it.name.equals(name, ignoreCase = true) }
@@ -8341,9 +8474,10 @@ internal class ReadingModel(
                 else write {
                     repository.saveShelf(null, name)
                     if (action.startsWith("newShelfWith:")) {
-                        repository.library.value.shelves.firstOrNull { it.name == name }?.let { repository.move(selected, it.id) }
-                    }
-                    closeSheet()
+                        repository.library.value.shelves.firstOrNull { it.name == name }?.let { repository.setOnShelf(selected, it.id, on = true) }
+                        // Back to the list it was made from, with the new shelf ticked.
+                        if (state.s("sheet") == "newShelfWith") state = state.update("sheet" to "shelfpick")
+                    } else closeSheet()
                 }
             }
             "renameShelf" -> {
@@ -8553,7 +8687,73 @@ internal class ReadingModel(
                 }
             }
         }
-        state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
+        state = state.update(*bookmarksKept(), *epubBookmarksShown())
+    }
+
+    /** The bookmarks as the state keeps them: their numbers, and the first words of the pages of those that have them. */
+    private fun bookmarksKept(): Array<Pair<String, Any?>> = arrayOf(
+        "r.bms" to bookmarks.keys.sorted(),
+        BOOKMARK_WORDS to bookmarks.entries.mapNotNull { (number, place) ->
+            wordsOfBookmark(place).takeIf(String::isNotEmpty)?.let { number.toString() to it }
+        }.toMap(),
+    )
+
+    /** Bookmarks whose page was asked for its words and has none, as a scanned page: they are not asked about again while the book is open. */
+    private val wordlessBookmarks = HashSet<Int>()
+    private var bookmarkWordsSearch: Job? = null
+
+    /**
+     * Keeps the first words of the page in view with a bookmark on it that has none: one just put
+     * [now], or one from before the words were kept, once its page has stood a moment. A page
+     * without a bookmark costs nothing.
+     */
+    private fun findBookmarkWords(now: Boolean = false) {
+        bookmarkWordsSearch?.cancel()
+        val book = readingBook ?: return
+        val active = document ?: return
+        fun lacking(): List<Int> {
+            val page = state.i("r.page")
+            val shown = if (active is FixedPageDocument) state.bookmarksHere else listOf(page)
+            return shown.filter { number ->
+                val place = bookmarks[number]
+                place != null && number !in wordlessBookmarks && wordsOfBookmark(place).isEmpty() &&
+                    // One a device put in its own cut of the book is known here by how it was written.
+                    (active as? EpubDocument)?.foreignPosition(place) == null
+            }
+        }
+        if (lacking().isEmpty()) return
+        bookmarkWordsSearch = viewModelScope.launch {
+            if (!now) delay(BOOKMARK_WORDS_WAIT_MS)
+            val page = state.i("r.page")
+            for (number in lacking()) {
+                val words = firstWords(bookmarkPageText(book, active, number))
+                if (document !== active || readingBook?.id != book.id || state.i("r.page") != page) return@launch
+                val place = bookmarks[number] ?: continue
+                if (words.isEmpty()) {
+                    wordlessBookmarks += number
+                    continue
+                }
+                val kept = bookmarkWithWords(place, words)
+                if (kept == place) continue
+                bookmarks[number] = kept
+                write { repository.saveReaderAttachment(book, "bookmark", number.toString(), kept) }
+                state = state.update(*bookmarksKept())
+            }
+        }
+    }
+
+    /** What stands on a bookmark's page. A scanned page is not read letter by letter for it. */
+    private suspend fun bookmarkPageText(book: Book, active: ReadingDocument, page: Int): String = when (active) {
+        is PdfDocument -> try {
+            pdfTextReader.readEmbeddedOrCached(book, active, page)?.text.orEmpty()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            ""
+        }
+        is DjvuDocument -> withContext(Dispatchers.IO) { active.pageText(page) }
+        is PagedTextDocument -> if (pagedVisualPages?.getOrNull(page - 1) == null) "" else extractCurrentPageText(book, active, page)
+        else -> extractCurrentPageText(book, active, page)
     }
 
     private fun toggleBookmark() {
@@ -8567,7 +8767,7 @@ internal class ReadingModel(
                 bookmarks.remove(marked)
                 write { repository.saveReaderAttachment(book, "bookmark", marked.toString(), null) }
             }
-            state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
+            state = state.update(*bookmarksKept(), *epubBookmarksShown())
             return
         }
         val location = when (document) {
@@ -8582,7 +8782,9 @@ internal class ReadingModel(
         }
         val saved = if (bookmarks.remove(page) == null) location.also { bookmarks[page] = it } else null
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), saved) }
-        state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
+        state = state.update(*bookmarksKept(), *epubBookmarksShown())
+        wordlessBookmarks -= page
+        if (saved != null) findBookmarkWords(now = true)
     }
 
     /** A tap on the page folds the open pen bars and panels into the pen button, and does nothing else. */
@@ -8597,7 +8799,7 @@ internal class ReadingModel(
         val location = bookmarks.remove(page) ?: return
         rememberRemoved(bookmarks = mapOf(page to location))
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), null) }
-        state = state.update("r.bms" to bookmarks.keys.sorted(), *epubBookmarksShown())
+        state = state.update(*bookmarksKept(), *epubBookmarksShown())
     }
 
     private fun scan(queueAfterActive: Boolean = false, action: suspend () -> Unit) {
@@ -8777,7 +8979,7 @@ internal class ReadingModel(
                 cursor = parentByKey[cursor]
             }
         }
-        val shelfBooks = books.entries.groupBy({ it.value.shelfId }, { it.key })
+        val shelfBooks = books.entries.flatMap { (id, book) -> book.shelfIds.map { it to id } }.groupBy({ it.first }, { it.second })
         // The sample book is of no folder the reader added.
         val sources = snapshot.sources.filter { it.uri != SAMPLE_BOOK_ID }
         val catalog = CatalogView(
@@ -8965,6 +9167,7 @@ internal class ReadingModel(
         if (state.s("r.split") == "text") rememberBookNotebook()
         removedMarks = emptyList()
         removedBookmarks = emptyMap()
+        removedQuotes = null
         epubLayout = null
         epubColumns = null
         epubBookmarkSpots.clear()
@@ -9060,6 +9263,7 @@ internal class ReadingModel(
                 "title" to nb.title,
                 "template" to nb.template.id,
                 "count" to nb.entryCount,
+                "pages" to nb.pageCount,
                 "book" to book,
                 "bookTitle" to titles[book].orEmpty(),
                 "updated" to nb.updatedAt,
@@ -9255,7 +9459,7 @@ internal class ReadingModel(
                 bookTitle = book?.title.orEmpty().ifEmpty { state.s("r.live.bookTitle") },
                 page = page,
                 location = capturedLocation,
-                inkPayload = ink.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
+                inkPayload = ink.takeIf { it.isNotEmpty() }?.let { JSONArray(io.github.zaryob.fumiha.state.wholeNoteInk(it)).toString() },
                 createdAt = System.currentTimeMillis(),
             )
         } else null
@@ -9368,20 +9572,67 @@ internal class ReadingModel(
         val quote = scrapQuote(book, target, pages.newId("q")) ?: return
         dismissTool()
         state = state.update("r.scrapToast" to null)
+        write { addQuote(book, quote, pages) }
+    }
+
+    /** Puts [quote] at the end of the notebook [book]'s quotes go to, and says so once it is stored. */
+    private suspend fun addQuote(book: Book, quote: ScrapItem, pages: ScrapbookController, withNote: Boolean = false) {
+        val chosen = preferences.getString(NOTEBOOK_OF_QUOTES + book.id, null)
+        val notebook = notebookForQuotes(chosen, repository.studyNotebooks().map { it.id }) ?: bookNotebook(book).id
+        sayQuoteAdded(book, notebook, quote.id, pages.storeQuote(notebook, quote), withNote)
+    }
+
+    /**
+     * Puts the words of the note just kept on [mark] into the notebook, where its page was asked to.
+     * The note is on its way to storage already and the quote waits in line behind it, so one that
+     * finds no place leaves the note kept, and the page says which of the two there is. The wish is
+     * taken back at once: a second touch finds nothing to add.
+     */
+    private fun quoteOfNote(mark: String) {
+        if (!state.b(QUOTE_TOO)) return
+        state = state.update(QUOTE_TOO to false)
+        val book = readingBook ?: return
+        val kept = (if (mark == NEW_NOTE) annotations.maxByOrNull { it.createdAt } else annotations.firstOrNull { it.id == mark }) ?: return
+        val pages = (leader ?: this).scrapbook
+        val quote = scrapQuote(book, kept.target, pages.newId("q")) ?: return
+        val noted = kept.note.isNotBlank() || kept.ink.isNotEmpty()
+        state = state.update(NOTE_KEPT to "", "r.scrapToast" to null)
         write {
-            val chosen = preferences.getString(NOTEBOOK_OF_QUOTES + book.id, null)
-            val notebook = notebookForQuotes(chosen, repository.studyNotebooks().map { it.id }) ?: bookNotebook(book).id
-            sayQuoteAdded(book, notebook, quote.id, pages.storeQuote(notebook, quote))
+            try {
+                addQuote(book, quote, pages, withNote = noted)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (!noted) throw error
+                withContext(Dispatchers.Main.immediate) {
+                    if (readingBook?.id == book.id) state = state.update(NOTE_KEPT to kept.id, NOTE_KEPT_ALONE to true)
+                }
+            }
         }
     }
 
-    private suspend fun sayQuoteAdded(book: Book, notebook: String, quoteId: String, place: QuotePlace) {
+    /** Tells which notebook the open book's quotes go to, or with [chosen] makes it that one. None is made for the asking. */
+    private fun tellQuoteNotebook(chosen: String) {
+        val book = readingBook ?: return
+        if (chosen.isNotEmpty()) preferences.edit { putString(NOTEBOOK_OF_QUOTES + book.id, chosen) }
+        viewModelScope.launch {
+            val notebooks = repository.studyNotebooks()
+            val id = notebookForQuotes(preferences.getString(NOTEBOOK_OF_QUOTES + book.id, null), notebooks.map { it.id })
+            val notebook = notebooks.firstOrNull { it.id == id } ?: notebookOf(book, notebooks)
+            if (readingBook?.id != book.id) return@launch
+            // One that is still to be made takes the book's name.
+            state = state.update(QUOTE_INTO to mapOf("id" to notebook?.id.orEmpty(), "title" to (notebook?.title ?: book.title.ifBlank { book.filename })))
+            if (state.studyNotebooks().isEmpty() && notebooks.isNotEmpty()) refreshStudyNotebooks()
+        }
+    }
+
+    private suspend fun sayQuoteAdded(book: Book, notebook: String, quoteId: String, place: QuotePlace, withNote: Boolean = false) {
         val title = repository.studyNotebooks().firstOrNull { it.id == notebook }?.title.orEmpty()
         withContext(Dispatchers.Main.immediate) {
             // The first notebook of all has just been made with its first quote.
             if (state.studyNotebooks().none { it.id == notebook }) refreshStudyNotebooks()
             if (readingBook?.id != book.id) return@withContext
-            state = state.update("r.scrapToast" to quoteAddedFields(notebook, title, place.page, quoteId, place.madePage))
+            state = state.update("r.scrapToast" to quoteAddedFields(notebook, title, place.page, quoteId, place.madePage, withNote))
             refreshBookScrapQuotes()
         }
     }
@@ -9514,11 +9765,7 @@ internal class ReadingModel(
      * in use. A book with none gets one of its own, as opening the notebook beside it does.
      */
     private suspend fun bookNotebook(book: Book): StudyNotebook = notebookChoice.withLock {
-        val notebooks = repository.studyNotebooks()
-        notebooks.firstOrNull { it.bookId == book.id }?.let { return@withLock it }
-        preferences.getString(NOTEBOOK_OF_BOOK + book.id, null)
-            ?.let { id -> notebooks.firstOrNull { it.id == id } }?.let { return@withLock it }
-        notebooks.firstOrNull { it.id == state.s("notes.active") }?.let { return@withLock it }
+        notebookOf(book, repository.studyNotebooks())?.let { return@withLock it }
         repository.createStudyNotebook(
             id = "nb-${System.currentTimeMillis()}",
             title = book.title.ifBlank { book.filename },
@@ -9526,6 +9773,12 @@ internal class ReadingModel(
             bookId = book.id,
         )
     }
+
+    /** The one of [notebooks] that [book] writes in, if there is one yet. */
+    private fun notebookOf(book: Book, notebooks: List<StudyNotebook>): StudyNotebook? =
+        notebooks.firstOrNull { it.bookId == book.id }
+            ?: preferences.getString(NOTEBOOK_OF_BOOK + book.id, null)?.let { id -> notebooks.firstOrNull { it.id == id } }
+            ?: notebooks.firstOrNull { it.id == state.s("notes.active") }
 
     /** Opens the book's notebook beside it, the one the drawing split used to stand for. */
     private fun openBookNotebookBeside() {
@@ -9959,6 +10212,12 @@ internal const val READING_IDLE_MILLIS = 5 * 60_000L
 /** How far from a pen mark on an EPUB page, in view pixels, a finger may tap and still open it. */
 private const val EPUB_MARK_SLOP_PX = 18f
 private const val EPUB_FLOW_KEY = "r.flow"
+
+/** How long a page stands before it is asked for the words of a bookmark on it. */
+private const val BOOKMARK_WORDS_WAIT_MS = 700L
+
+/** How a text file's letters are read: for one book under its prefix, for the others under this name alone. */
+private const val TEXT_ENCODING_KEY = "r.a.enc"
 /** Before a book's id: whether the offer to read that PDF as text has been answered. */
 private const val PDF_TEXT_OFFER_KEY = "pdf-text-offer:"
 private const val EPUB_FLOW_SETTLE_MS = 600L

@@ -173,6 +173,7 @@
     <string name="reader_menu_notebook">Defter</string>
     <string name="reader_menu_more">Diğer</string>
     <string name="reader_notebook_quote">Defter alıntısı · %1$s · Sayfa %2$d</string>
+    <string name="reader_notebook_quote_short">Defter alıntısı</string>
     <string name="reader_scrap_undone">Defter eklemesi geri alındı</string>
     <string name="reader_empty_toc_explanation">Bu PDF’te yerleşik içindekiler tablosu yok.</string>
     <string name="reader_browse_pages">Sayfalara bak</string>

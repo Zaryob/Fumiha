@@ -274,8 +274,14 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     if (live && stats == null) {
         Column(modifier.fillMaxSize()) {
             if (phone) PhoneHead(tr("Okuma istatistiği")) else LibraryHeader("Okuma istatistiği")
-            if (!phone && tabletLayout() && state.b("readingStatsError")) StatsNotRead()
-            else LibraryEmpty(stringResource(if (state.b("readingStatsError")) Res.string.lib_stats_error else Res.string.lib_stats_loading))
+            when {
+                !phone && tabletLayout() && state.b("readingStatsError") -> StatsNotRead()
+                // A phone keeps its line, with the way to read the statistics again under it.
+                phone && state.b("readingStatsError") -> PhoneSaying(
+                    stringResource(Res.string.lib_stats_error), "", Modifier.fillMaxSize(),
+                ) { PhoneBigButton(stringResource(Res.string.lib_stats_retry), "statsRetry", Modifier.padding(top = 10.dp).fillMaxWidth()) }
+                else -> LibraryEmpty(stringResource(if (state.b("readingStatsError")) Res.string.lib_stats_error else Res.string.lib_stats_loading))
+            }
         }
         return
     }

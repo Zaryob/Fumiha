@@ -32,4 +32,24 @@ class QuoteAddedTest {
         assertNull(notebookForQuotes("nb-9", listOf("nb-1", "nb-2")))
         assertNull(notebookForQuotes(null, listOf("nb-1")))
     }
+
+    @Test
+    fun theQuoteGoesWithTheNoteOnlyWhereItWasAskedFor() {
+        val words = initialCatalogState().update("r.tool.mode" to "selection", "r.tool.text" to "Gökyüzünü okumayı", QUOTE_TOO to true)
+        val page = words.reduce("noteTool")
+        assertFalse(page.b(QUOTE_TOO))
+        val note = page.reduce("noteText:Defterin ilk dersi.").unkeptNote()!!
+        assertFalse(page.quoteGoesWith(note, "back"))
+        val asked = page.reduce("set:$QUOTE_TOO:true")
+        assertTrue(asked.quoteGoesWith(note, "back"))
+        // Another book opened over it is no Done: the note is kept, and nothing more is done unseen.
+        assertFalse(asked.quoteGoesWith(note, "open:3"))
+        assertFalse(asked.quoteGoesWith(note.copy(blank = true), "back"))
+    }
+
+    @Test
+    fun theLineSaysWhetherANoteWasKeptWithTheQuote() {
+        assertFalse(added.b("r.scrapToast.withNote"))
+        assertTrue(reading.update("r.scrapToast" to quoteAddedFields("nb-1", "Gezi", 2, "q-1", false, withNote = true)).b("r.scrapToast.withNote"))
+    }
 }

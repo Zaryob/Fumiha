@@ -271,6 +271,7 @@
     <string name="reader_menu_notebook_full">Full-screen notebook</string>
     <string name="reader_menu_more">More</string>
     <string name="reader_notebook_quote">Notebook quote · %1$s · p. %2$d</string>
+    <string name="reader_notebook_quote_short">Notebook quote</string>
     <string name="reader_scrap_undone">Removed from notebook</string>
     <string name="reader_empty_toc_explanation">This PDF has no embedded table of contents.</string>
     <string name="reader_browse_pages">Browse pages</string>
@@ -329,11 +330,21 @@
         <item quantity="one">%1$d mark deleted</item>
         <item quantity="other">%1$d marks deleted</item>
     </plurals>
+    <plurals name="reader_removed_notes">
+        <item quantity="one">%1$d note deleted</item>
+        <item quantity="other">%1$d notes deleted</item>
+    </plurals>
+    <plurals name="reader_removed_quotes">
+        <item quantity="one">Quote deleted from the notebook</item>
+        <item quantity="other">%1$d quotes deleted from the notebooks</item>
+    </plurals>
     <string name="reader_removed_bookmark">Bookmark deleted</string>
+    <string name="reader_removed_bookmark_of">Bookmark in “%1$s” deleted</string>
     <string name="reader_menu_light">Light</string>
     <string name="reader_menu_refresh">Screen refresh</string>
     <string name="reader_trail_back">Back</string>
     <string name="reader_trail_back_page">Back to page %1$d</string>
+    <string name="reader_trail_back_short">Back to p. %1$d</string>
     <string name="reader_were_here">You were here</string>
     <string name="reader_chapter_head">Go to chapter start</string>
     <string name="reader_trail_forward">Forward</string>
@@ -691,4 +702,7 @@
     <string name="reader_phone_pen_ballpoint_short">Ballpoint</string>
     <string name="reader_phone_pen_charcoal_short">Charcoal</string>
     <string name="reader_note_kept">Note kept</string>
+    <string name="reader_note_quote_too">Add it there too</string>
+    <string name="reader_note_kept_added">Note kept, added to %1$s</string>
+    <string name="reader_note_kept_alone">Note kept; the quote could not be added to the notebook</string>
 </resources>

@@ -9,7 +9,19 @@ after the last tag stands under Unreleased.
 - In a flowing book shown in two columns on Android, the bookmark ribbon hangs on the page the bookmark belongs to. The bookmark button takes off the bookmarks of both pages, as on an iPad.
 - Where a chapter's last column stands alone in the middle, the ribbon hangs at the screen's corner, clear of the words.
 - The selection, dictionary, translation and note cards, the read-aloud bar and "go to page" go down as they close.
+- A finished book is no longer offered under "Continue", also while it is still among the open books.
+- On an iPhone or iPad the app could close as a book was left, when the system read the screen for a tool such as VoiceOver at that moment.
 - On an e-ink tablet the pen's panels and the text box have the square, ruled buttons of the rest of the app.
+- A book can stand on more than one shelf. "Add to shelf" shows every shelf with a tick, and shelves taken away or renamed follow to your other devices.
+- On a phone a note's handwriting has the whole page to write on. Notes written before keep their shape, and version 1.4.5 shows a long note smaller.
+- On a phone the note page can also put the marked words into your notebook as the note is kept, and shows the handwriting while you type.
+- Words sent to a notebook on a phone find their own place on the page, as on a tablet.
+- A bookmark's row on a phone shows the first words of its page.
+- Quotes that stand in a notebook can be chosen, deleted and exported from the book's list of notes on a phone, and put back.
+- The text encoding is chosen for one book at a time.
+- On a folding phone that lies open, a book's cover turns on the fold.
+- On an iPhone and iPad an inflected Japanese word is found in the dictionary by its plain form, as on Android.
+- While a dictionary is added on an iPhone or iPad, the message says how far it is.
 
 ## v1.4.5 — 2026-12-29
 

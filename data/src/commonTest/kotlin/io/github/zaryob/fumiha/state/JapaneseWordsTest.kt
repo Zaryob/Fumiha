@@ -1,15 +1,15 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.state
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class JapaneseWordsTest {
     private fun assertBefore(terms: List<String>, wanted: String, other: String) {
-        assertTrue("$wanted is missing from $terms", wanted in terms)
+        assertTrue(wanted in terms, "$wanted is missing from $terms")
         val at = terms.indexOf(other)
-        assertTrue("$wanted comes after $other in $terms", at < 0 || terms.indexOf(wanted) < at)
+        assertTrue(at < 0 || terms.indexOf(wanted) < at, "$wanted comes after $other in $terms")
     }
 
     @Test

@@ -270,6 +270,7 @@
     <string name="reader_menu_notebook_full">Tam ekran defter</string>
     <string name="reader_menu_more">Diğer</string>
     <string name="reader_notebook_quote">Defter alıntısı · %1$s · Sayfa %2$d</string>
+    <string name="reader_notebook_quote_short">Defter alıntısı</string>
     <string name="reader_scrap_undone">Defter eklemesi geri alındı</string>
     <string name="reader_empty_toc_explanation">Bu PDF’te yerleşik içindekiler tablosu yok.</string>
     <string name="reader_browse_pages">Sayfalara bak</string>
@@ -328,11 +329,21 @@
         <item quantity="one">%1$d işaret silindi</item>
         <item quantity="other">%1$d işaret silindi</item>
     </plurals>
+    <plurals name="reader_removed_notes">
+        <item quantity="one">%1$d not silindi</item>
+        <item quantity="other">%1$d not silindi</item>
+    </plurals>
+    <plurals name="reader_removed_quotes">
+        <item quantity="one">Alıntı defterden silindi</item>
+        <item quantity="other">%1$d alıntı defterden silindi</item>
+    </plurals>
     <string name="reader_removed_bookmark">Yer imi silindi</string>
+    <string name="reader_removed_bookmark_of">“%1$s” bölümündeki yer imi silindi</string>
     <string name="reader_menu_light">Işık</string>
     <string name="reader_menu_refresh">Ekran yenileme</string>
     <string name="reader_trail_back">Geri dön</string>
     <string name="reader_trail_back_page">%1$d. sayfaya dön</string>
+    <string name="reader_trail_back_short">s. %1$d’%2$s dön</string>
     <string name="reader_were_here">Buradaydın</string>
     <string name="reader_chapter_head">Bölüm başına dön</string>
     <string name="reader_trail_forward">İleri git</string>
@@ -690,4 +701,7 @@
     <string name="reader_phone_pen_ballpoint_short">Tükenmez</string>
     <string name="reader_phone_pen_charcoal_short">Kömür</string>
     <string name="reader_note_kept">Not saklandı</string>
+    <string name="reader_note_quote_too">Oraya da ekle</string>
+    <string name="reader_note_kept_added">Not saklandı, eklendi: %1$s</string>
+    <string name="reader_note_kept_alone">Not saklandı, alıntı deftere eklenemedi</string>
 </resources>

@@ -153,7 +153,7 @@ private fun PhoneFoldBooks(state: UiState, shelf: PhoneShelfContents) {
         }
         when {
             shelf.loading -> PhoneLoading()
-            shelf.nothingLeft -> PhoneNoMatch(shelf.filtered, Modifier.fillMaxSize())
+            shelf.nothingLeft -> PhoneNoMatch(shelf, Modifier.fillMaxSize())
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = foldCoversAcross(maxWidth.value)
                 Shelf(state, shown, if (shelf.covers) across else 1, { if (shelf.covers) PhoneCoverCell(it, state.color, Modifier, low = true) else PhoneBookRow(it, state.color) }) {

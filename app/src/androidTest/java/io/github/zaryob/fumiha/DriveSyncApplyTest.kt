@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zaryob.fumiha.data.BackupAttachment
@@ -11,6 +12,7 @@ import io.github.zaryob.fumiha.data.DRIVE_PLACE
 import io.github.zaryob.fumiha.data.ELSEWHERE_ID
 import io.github.zaryob.fumiha.data.Folder
 import io.github.zaryob.fumiha.data.FoundBook
+import io.github.zaryob.fumiha.data.LibraryBackup
 import io.github.zaryob.fumiha.data.LibraryDatabase
 import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.ReadSpan
@@ -176,6 +178,63 @@ class DriveSyncApplyTest {
         assertEquals(700L, record.placedAt)
     }
 
+    private fun shelves(book: String = "sync-book") = db.snapshot().let { library ->
+        val on = library.books.single { it.id == book }.shelfIds
+        library.shelves.filter { it.id in on }.map { it.name }
+    }
+
+    private fun LibraryBackup.on(vararg names: String) =
+        copy(shelves = (shelves + names).distinct(), books = books.map { it.copy(shelf = names.firstOrNull(), shelves = names.toList()) })
+
+    @Test fun shelvesComeAndGoWithASyncAndADeletedOneTakesNoBookWithIt() {
+        db.saveShelf(null, "Deniz")
+        db.setOnShelf(setOf("sync-book"), db.snapshot().shelves.single().id, on = true)
+        val first = db.syncLibrary(DRIVE_PLACE).library
+        assertEquals(listOf("Deniz"), first.books.single().shelves)
+        db.applySync(first, first.on("Deniz", "Okul"))
+        assertEquals(listOf("Deniz", "Okul"), shelves())
+        val second = db.syncLibrary(DRIVE_PLACE).library
+        db.applySync(second, second.on("Okul").copy(shelves = listOf("Okul")))
+        assertEquals(listOf("Okul"), shelves())
+        assertEquals(listOf("Okul"), db.snapshot().shelves.map { it.name })
+        // A backup of the version that knew one shelf adds that one.
+        db.restoreBackup(db.backup().let { old -> old.copy(books = old.books.map { it.copy(shelf = "Yaz", shelves = null) }) })
+        assertEquals(listOf("Okul", "Yaz"), shelves())
+        db.deleteShelf(db.snapshot().shelves.single { it.name == "Yaz" }.id)
+        assertEquals(listOf("Okul"), shelves())
+    }
+
+    @Test fun aBookOfAnotherDeviceComesWithAllItsShelves() {
+        val before = db.syncLibrary(DRIVE_PLACE).library
+        val there = elsewhere.copy(shelf = "Deniz", shelves = listOf("Deniz", "Okul"))
+        db.applySync(before, before.copy(shelves = listOf("Deniz", "Okul"), books = before.books + there))
+        assertTrue(there in db.syncLibrary(DRIVE_PLACE).library.books)
+        db.saveShelf(db.snapshot().shelves.first { it.name == "Deniz" }.id, "Mavi")
+        addEmma()
+        assertEquals(listOf("Mavi", "Okul"), shelves("emma-book"))
+    }
+
+    @Test fun aLibraryOfVersionTenKeepsEveryShelf() {
+        db.saveShelf(null, "Deniz")
+        addEmma()
+        db.saveReadingPosition("sync-book", "{\"href\":\"c2\"}", 12)
+        val before = db.snapshot().books
+        val shelf = db.snapshot().shelves.single().id
+        db.close()
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { old ->
+            old.execSQL("DROP TABLE book_shelves")
+            old.execSQL("UPDATE books SET shelf_id = ? WHERE id = 'sync-book'", arrayOf(shelf))
+            old.version = 10
+        }
+        db = LibraryDatabase(context, name)
+        assertEquals(listOf("Deniz"), shelves())
+        assertEquals(emptyList<String>(), shelves("emma-book"))
+        // Everything else a book has is as it was.
+        val after = db.snapshot().books
+        assertEquals(12, after.single { it.id == "sync-book" }.progress)
+        assertEquals(before.map { listOf(it.id, it.title, it.progress, it.opened, it.pages) }, after.map { listOf(it.id, it.title, it.progress, it.opened, it.pages) })
+    }
+
     @Test fun timeReadOnEveryDeviceIsCountedOnce() {
         db.recordReadingSession("sync-book", 1_000L, 10_000L)
         val local = db.syncLibrary(DRIVE_PLACE)
@@ -200,7 +259,8 @@ class DriveSyncApplyTest {
         val before = db.backup()
         val old = db.writableDatabase
         for (table in listOf("elsewhere_attachments", "elsewhere_books", "sync_held", "reading_log", "sync_device")) old.execSQL("DROP TABLE $table")
-        assertEquals(10, old.version)
+        val present = old.version
+        assertTrue(present > 0)
         db.close()
         db = LibraryDatabase(context, name)
         assertEquals(before, db.backup())

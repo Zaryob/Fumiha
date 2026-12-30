@@ -291,6 +291,14 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
     }
 }
 
+/** What a dictionary is called while it is being added: its file without the ending, of several files the one that describes the rest. */
+internal fun dictionaryFileName(files: List<String>): String {
+    val named = files.filter { it.isNotBlank() }
+    val file = named.firstOrNull { it.endsWith(".ifo", ignoreCase = true) } ?: named.firstOrNull() ?: return ""
+    val ending = Regex("(\\.(tar|ifo|idx|dict|syn|tsv|txt|zip|gz|dz|xz|bz2|tgz))+$", RegexOption.IGNORE_CASE)
+    return file.replace(ending, "").ifBlank { file }
+}
+
 internal fun InputStream.limited(limit: Long): InputStream = object : FilterInputStream(this) {
     private var scanned = 0L
 

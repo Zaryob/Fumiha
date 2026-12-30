@@ -131,7 +131,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     suspend fun saveShelf(id: Long?, name: String) = repository.saveShelf(id, name)
     fun deleteShelf(id: Long) = write { repository.deleteShelf(id) }
     fun favorite(book: Book) = write { repository.favorite(book) }
-    fun move(books: Set<String>, shelf: Long?) = write { repository.move(books, shelf) }
+    fun setOnShelf(books: Set<String>, shelf: Long, on: Boolean) = write { repository.setOnShelf(books, shelf, on) }
     fun progress(book: Book, percent: Int?) = write { repository.progress(book, percent) }
     fun hide(books: Set<String>) = write { repository.hide(books) }
     fun opened(book: Book) = write { repository.markOpened(book.id) }

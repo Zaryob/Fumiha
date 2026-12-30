@@ -1250,6 +1250,16 @@ class ScrapbookController(
         return place
     }
 
+    /**
+     * Takes the quotes [items] off the pages of notebook [id], and nothing else. [taken] is told of
+     * them before that is stored, so a store that fails halfway leaves nothing without its way back.
+     */
+    suspend fun takeQuotes(id: String, items: Set<String>, taken: (List<TakenQuote>) -> Unit) =
+        changeStored(id) { pages -> pages.takingQuotes(items).also { taken(it.second) }.first }
+
+    /** Puts quotes taken by [takeQuotes] back on their pages of notebook [id]. */
+    suspend fun putQuotesBack(id: String, taken: List<TakenQuote>) = changeStored(id) { it.withQuotesBack(taken) }
+
     /** Changes the pages of notebook [id] and waits until they are stored; an open notebook is changed as one step that can be undone. */
     private suspend fun changeStored(id: String, change: (List<ScrapPage>) -> List<ScrapPage>) {
         if (id == notebookId) loading?.join()

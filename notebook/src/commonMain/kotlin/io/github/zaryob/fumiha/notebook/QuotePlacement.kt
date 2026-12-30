@@ -48,3 +48,31 @@ fun List<ScrapPage>.withoutQuote(id: String, madePage: Boolean): List<ScrapPage>
     if (madePage && at > 0 && at == lastIndex && !left.written) return withoutPage(at)
     return toMutableList().also { it[at] = left }
 }
+
+/** A quote taken off its [page], with where it lay among the page's things and the page's bare [paper], to be put back as it was. */
+data class TakenQuote(val page: Int, val index: Int, val item: ScrapItem, val paper: ScrapPage)
+
+/** These pages without the quotes named in [ids], and those quotes. Nothing else changes: a page left bare stays. */
+fun List<ScrapPage>.takingQuotes(ids: Set<String>): Pair<List<ScrapPage>, List<TakenQuote>> {
+    val taken = flatMapIndexed { at, page ->
+        page.items.mapIndexedNotNull { index, item ->
+            if (item.id in ids && item.isQuote) TakenQuote(at, index, item, page.copy(items = emptyList(), strokes = emptyList())) else null
+        }
+    }
+    if (taken.isEmpty()) return this to taken
+    val gone = taken.map { it.item.id }.toSet()
+    return map { page -> if (page.items.any { it.id in gone }) page.copy(items = page.items.filterNot { it.id in gone }) else page } to taken
+}
+
+/** These pages with the [taken] quotes where they were. One that is there already is not put there twice; a page gone since comes back. */
+fun List<ScrapPage>.withQuotesBack(taken: List<TakenQuote>): List<ScrapPage> {
+    val pages = toMutableList()
+    for (quote in taken) {
+        if (pages.any { page -> page.items.any { it.id == quote.item.id } }) continue
+        while (pages.lastIndex < quote.page) pages += quote.paper
+        val page = pages[quote.page]
+        val items = page.items.toMutableList().also { it.add(quote.index.coerceAtMost(it.size), quote.item) }
+        pages[quote.page] = page.copy(items = items)
+    }
+    return pages
+}

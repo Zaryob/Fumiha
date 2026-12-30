@@ -20,11 +20,11 @@ struct Book: Identifiable, Equatable, Sendable {
     var bookmarks: Set<Int>
     /// Where the reader is, in the form both apps keep, when [page] alone does not say it.
     var location: String?
-    /// The places of the bookmarks that are more than a page, by their numbers in [bookmarks].
+    /// The places of the bookmarks that are more than a page, or have its first words, by their numbers in [bookmarks].
     var bookmarkPlaces: [Int: String]
     var lastOpened: Date
     var favorite: Bool
-    var shelfId: Int64?
+    var shelfIds: Set<Int64>
     var series: String
     var tags: [String]
 
@@ -45,7 +45,7 @@ struct Book: Identifiable, Equatable, Sendable {
         bookmarkPlaces: [Int: String] = [:],
         lastOpened: Date = Date(),
         favorite: Bool = false,
-        shelfId: Int64? = nil,
+        shelfIds: Set<Int64> = [],
         series: String = "",
         tags: [String] = []
     ) {
@@ -65,7 +65,7 @@ struct Book: Identifiable, Equatable, Sendable {
         self.bookmarkPlaces = bookmarkPlaces
         self.lastOpened = lastOpened
         self.favorite = favorite
-        self.shelfId = shelfId
+        self.shelfIds = shelfIds
         self.series = series
         self.tags = tags
     }
@@ -86,7 +86,7 @@ struct Book: Identifiable, Equatable, Sendable {
             opened: KotlinLong(value: openedMs),
             favorite: favorite,
             progress: progress.map { KotlinInt(value: Int32($0)) },
-            shelfId: shelfId.map { KotlinLong(value: $0) },
+            shelfIds: Set(shelfIds.map { KotlinLong(value: $0) }),
             locations: [],
             series: series,
             seriesIndex: 0,
@@ -133,7 +133,7 @@ struct BookFolder: Codable, Sendable {
 }
 
 /// Each book's PDF and cover live under its own SHA-256 directory, while catalog metadata,
-/// reading positions, shelves, bookmarks, and study notebooks live in the v10 SQLite catalog.
+/// reading positions, shelves, bookmarks, and study notebooks live in the v11 SQLite catalog.
 final class BookStore: @unchecked Sendable {
     let root: URL
     private let lock = NSLock()
@@ -271,8 +271,8 @@ final class BookStore: @unchecked Sendable {
         try database().deleteShelf(id: id)
     }
 
-    func assignShelf(bookId: String, shelfId: Int64?) throws {
-        try database().assignShelf(bookId: bookId, shelfId: shelfId)
+    func setOnShelf(bookIds: [String], shelfId: Int64, on: Bool) throws {
+        try database().setOnShelf(bookIds: bookIds, shelfId: shelfId, on: on)
     }
 
     func exportBackupJSON() throws -> String {

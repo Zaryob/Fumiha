@@ -54,7 +54,8 @@ class SplitPanesComposeTest {
         }
 
         assertEquals(400f, onNodeWithTag("split-book").widthDp(), 0.5f)
-        assertEquals(400f, onNodeWithTag("split-notebook").widthDp(), 0.5f)
+        // The cloth band the two are bound in lies along the fold and takes its width from the second page.
+        assertEquals(400f - PhoneBindingUpright.value, onNodeWithTag("split-notebook").widthDp(), 0.5f)
         // A fold that pins the divider leaves no draggable handle on the hinge.
         onNodeWithTag("split-divider").assertDoesNotExist()
     }
@@ -85,7 +86,7 @@ class SplitPanesComposeTest {
         }
 
         assertEquals(500f, onNodeWithTag("split-book").widthDp(), 0.5f)
-        assertEquals(300f, onNodeWithTag("split-notebook").widthDp(), 0.5f)
+        assertEquals(300f - PhoneBindingUpright.value, onNodeWithTag("split-notebook").widthDp(), 0.5f)
         onNodeWithTag("split-divider").assertDoesNotExist()
     }
 

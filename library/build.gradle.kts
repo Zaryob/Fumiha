@@ -28,6 +28,9 @@ kotlin {
             implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")
             implementation("org.jetbrains.compose.components:components-resources:1.12.2")
         }
+        androidMain.dependencies {
+            implementation("androidx.activity:activity-compose:1.11.0")
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }

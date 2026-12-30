@@ -41,6 +41,7 @@
     <string name="phone_icon_name">アイコンと名前</string>
     <string name="phone_dictionaries">辞書</string>
     <string name="phone_dictionary_kinds">StarDict、GCIDE、TSV</string>
+    <string name="phone_dictionary_coming">準備中 · %1$s</string>
     <string name="phone_dictionary_remove">辞書「%1$s」を削除</string>
     <string name="phone_highlights">ハイライト</string>
     <string name="phone_day_highlight">今日のハイライト</string>

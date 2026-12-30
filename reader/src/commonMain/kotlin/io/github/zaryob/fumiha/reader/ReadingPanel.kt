@@ -70,6 +70,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
+import io.github.zaryob.fumiha.data.wordsUnderTitle
+import io.github.zaryob.fumiha.state.bookmarkWords
+import io.github.zaryob.fumiha.state.quoteNoteId
+import io.github.zaryob.fumiha.state.quotePasses
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.chapterHeading
 import io.github.zaryob.fumiha.state.readerTabs
@@ -1339,8 +1343,12 @@ internal data class Entry(
     val annotationId: String? = null, val noteType: String = "", val colorIndex: Int = -1, val chapter: String = "",
     /** Where the note stands in the book's list of chapters, and whether words were written to it: what its list is narrowed by. */
     val chapterIndex: Int = -1, val hasNote: Boolean = false,
-    /** For the phone's own rows: the place's bare name, the words written to a mark, and the page as it is shown. */
-    val title: String = "", val note: String = "", val pageText: String = "",
+    /** For the phone's own rows: the place's bare name, the words written to a mark or first on a bookmark's page, and the page as it is shown. */
+    val title: String = "", val note: String = "",
+    /** The marked words alone, for a note whose own words stand beside them. */
+    val quote: String = "", val pageText: String = "",
+    /** Whether the narrowed list shows it, where that is not told by what stands above. */
+    val passes: Boolean? = null,
 )
 
 /** What the lists of a book's places hold now: the one that is open, and what the notes are narrowed to. */
@@ -1360,7 +1368,11 @@ internal class IndexLists(
  * number stands on the notes' tab. Every form of the contents is drawn from this one list.
  */
 @Composable
-internal fun indexLists(state: UiState, book: DemoBook, toc: String): IndexLists {
+internal fun indexLists(
+    state: UiState, book: DemoBook, toc: String,
+    /** On a phone a quote in a notebook names that notebook where a note stands, and can be chosen with the notes. */
+    phone: Boolean = false,
+): IndexLists {
     val p = state.i("r.page")
     val chapters = state.document.chapters
     val bookmarks = state.ints("r.bms")
@@ -1403,6 +1415,7 @@ internal fun indexLists(state: UiState, book: DemoBook, toc: String): IndexLists
                 chapterIndex = state.noteChapter(item.page),
                 hasNote = item.note.isNotBlank(),
                 note = item.note.trim(),
+                quote = if (item.note.isBlank()) "" else item.quote.trim(),
                 title = chapterHeading(chapters, item.page)?.title.orEmpty(),
             ))
         }
@@ -1459,7 +1472,23 @@ internal fun indexLists(state: UiState, book: DemoBook, toc: String): IndexLists
             val itemId = map["itemId"]?.toString().orEmpty()
             val quoteText = map["text"]?.toString().orEmpty()
             val bookPage = (map["page"] as? Number)?.toInt() ?: 1
-            if (noteId.isNotEmpty() && quoteText.isNotEmpty()) {
+            if (phone && noteId.isNotEmpty() && quoteText.isNotEmpty()) {
+                val id = quoteNoteId(noteId, itemId)
+                add(Entry(
+                    page = bookPage,
+                    label = quoteText,
+                    detail = stringResource(Res.string.reader_notebook_quote_short),
+                    icon = "notes",
+                    selected = id in rawNotesSelectedIds,
+                    action = if (notesSelectMode) "notesSelectItem:$id" else "scrapToastOpen:$noteId:$scrapPage:$itemId",
+                    annotationId = id,
+                    noteType = "highlight",
+                    chapter = chapterLabel(state, bookPage),
+                    chapterIndex = state.noteChapter(bookPage),
+                    note = stringResource(Res.string.reader_quote_added, noteTitle),
+                    passes = state.quotePasses(filter, map),
+                ))
+            } else if (noteId.isNotEmpty() && quoteText.isNotEmpty()) {
                 add(Entry(
                     page = bookPage,
                     label = quoteText,
@@ -1474,7 +1503,7 @@ internal fun indexLists(state: UiState, book: DemoBook, toc: String): IndexLists
         }
     }.sortedBy(Entry::page) else emptyList()
     val filteredNoteEntries = if (toc == "notes" && live) allNoteEntries.filter { entry ->
-        filter.passes(entry.label, entry.detail, entry.noteType, entry.colorIndex, entry.chapterIndex, entry.hasNote)
+        entry.passes ?: filter.passes(entry.label, entry.detail, entry.noteType, entry.colorIndex, entry.chapterIndex, entry.hasNote)
     } else emptyList()
     val selectableIds = remember(filteredNoteEntries) { filteredNoteEntries.mapNotNull(Entry::annotationId) }
     val notesSelectedIds = remember(rawNotesSelectedIds, selectableIds) {
@@ -1491,9 +1520,10 @@ internal fun indexLists(state: UiState, book: DemoBook, toc: String): IndexLists
         // A bookmark is kept by the number shown for its place.
         "bm" -> bookmarks.map { number ->
             val label = stringResource(Res.string.reader_page_short, state.screenPageOf(number))
+            val title = chapterHeading(chapters, state.pageAtShown(number))?.title.orEmpty()
             Entry(number, chapterLabel(state, state.pageAtShown(number)).ifEmpty { label },
                 label, "bookmark", deleteAction = "bmdel:$number".takeIf { live },
-                title = chapterHeading(chapters, state.pageAtShown(number))?.title.orEmpty(), pageText = label)
+                title = title, note = wordsUnderTitle(state.bookmarkWords(number), title), pageText = label)
         }
         "notes" -> if (!live) notes else filteredNoteEntries
         "find" -> stringArrayResource(Res.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
@@ -2697,12 +2727,15 @@ private fun RowScope.ContentsTab(icon: String, label: String, key: String, curre
     }
 }
 
-/** What was deleted last from the open book's marks and bookmarks, in words; null when nothing is waiting. */
+/** What was deleted last from the open book's marks, bookmarks and quotes, in words; null when nothing is waiting. */
 @Composable
 internal fun removedSummary(state: UiState): String? {
     val marks = state.i("r.removed.marks")
     val bookmarks = state.i("r.removed.bookmarks")
+    val quotes = state.i("r.removed.quotes")
     return when {
+        marks > 0 && quotes > 0 -> pluralStringResource(Res.plurals.reader_removed_notes, marks + quotes, marks + quotes)
+        quotes > 0 -> pluralStringResource(Res.plurals.reader_removed_quotes, quotes, quotes)
         marks > 0 -> pluralStringResource(Res.plurals.reader_removed_marks, marks, marks)
         bookmarks > 0 -> stringResource(Res.string.reader_removed_bookmark)
         else -> null

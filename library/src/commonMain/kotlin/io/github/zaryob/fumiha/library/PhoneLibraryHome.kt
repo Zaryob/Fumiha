@@ -222,6 +222,10 @@ internal class PhoneShelfContents(
     val filtered: String,
     /** The same without the names of the groups, as it is said on the strip over the books that are left. */
     val only: String,
+    /** Every value that is set, by its group: what a filter that leaves no book is told by. */
+    val set: List<Pair<String, String>> = emptyList(),
+    /** Those with the names of their groups, as [filtered] has them. */
+    val named: List<String> = emptyList(),
 ) {
     val nothingLeft: Boolean get() = books.isEmpty() && filtered.isNotEmpty()
 }
@@ -237,8 +241,38 @@ internal fun phoneShelf(state: UiState): PhoneShelfContents {
     val first = catalog != null && !catalog.hasSources && !held && !loading
     val covers = state.s("lib.view", "cover") == "cover"
     val books = remember(state) { state.filteredBooks() }
-    return PhoneShelfContents(books, covers, loading, first, filtered, named.joinToString(", ") { it.second })
+    return PhoneShelfContents(books, covers, loading, first, filtered, named.joinToString(", ") { it.second },
+        filters.map { (group, _, value) -> group to value }, named.map { (label, value) -> "$label: $value" })
 }
+
+/** What a filter looks for, where that can be said in a few words: books at one [status], of one [format], or both. */
+internal data class SoughtBooks(val status: String?, val format: String?)
+
+/** The few words for a filter with these values [set]; null where it holds more than one of either, or anything else. */
+internal fun soughtBooks(set: List<Pair<String, String>>): SoughtBooks? {
+    val status = set.filter { it.first == "status" }
+    val format = set.filter { it.first == "fmt" }
+    if (set.isEmpty() || status.size > 1 || format.size > 1 || status.size + format.size != set.size) return null
+    return SoughtBooks(status.singleOrNull()?.second, format.singleOrNull()?.second)
+}
+
+/** That there are no such books, in the words of the filter where it is a simple one. */
+@Composable
+private fun nothingFound(sought: SoughtBooks?): String {
+    val format = sought?.format
+    val (all, some) = when (sought?.status) {
+        "new" -> Res.string.phone_lib_none_new to Res.string.phone_lib_none_new_of
+        "reading" -> Res.string.phone_lib_none_reading to Res.string.phone_lib_none_reading_of
+        "done" -> Res.string.phone_lib_none_done to Res.string.phone_lib_none_done_of
+        else -> Res.string.phone_lib_no_match to Res.string.phone_lib_none_of
+    }
+    return if (format == null) stringResource(all) else stringResource(some, format)
+}
+
+/** [parts] in one sentence: commas between them, and a word before the last. */
+@Composable
+private fun inOneSentence(parts: List<String>): String =
+    if (parts.size < 2) parts.joinToString() else stringResource(Res.string.phone_lib_and, parts.dropLast(1).joinToString(", "), parts.last())
 
 /** The library's first page: the book being read, the last notebook, and all the other books. */
 @Composable
@@ -281,7 +315,7 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
         when {
             shelf.loading -> PhoneLoading()
             shelf.first -> PhoneFirstBook(supportedFormats)
-            shelf.nothingLeft -> PhoneNoMatch(filtered, Modifier.fillMaxSize())
+            shelf.nothingLeft -> PhoneNoMatch(shelf, Modifier.fillMaxSize())
             sample != null -> PhoneSampleShelf(state, sample)
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val across = coversAcross(maxWidth.value)
@@ -336,8 +370,8 @@ private fun PhoneShelf(state: UiState, supportedFormats: String) {
 
 /** The filter lets no book through: what it is, and the way to be rid of it. */
 @Composable
-internal fun PhoneNoMatch(filtered: String, modifier: Modifier) = PhoneSaying(
-    stringResource(Res.string.phone_lib_no_match), stringResource(Res.string.phone_lib_filter_on, filtered), modifier,
+internal fun PhoneNoMatch(shelf: PhoneShelfContents, modifier: Modifier) = PhoneSaying(
+    nothingFound(soughtBooks(shelf.set)), stringResource(Res.string.phone_lib_filter_on, inOneSentence(shelf.named)), modifier,
 ) { PhoneButton(stringResource(Res.string.phone_lib_filter_off), "clearf", Modifier.fillMaxWidth().padding(top = 10.dp), filled = true) }
 
 /** Three covers across a phone; one a little wider, such as an unfolded cover screen, takes four. */
@@ -669,7 +703,7 @@ private fun PhoneChoosing(state: UiState) {
     Column(Modifier.fillMaxSize()) {
         MirroredRow(Modifier.fillMaxWidth().height(60.dp).padding(start = 18.dp, end = 6.dp)) {
             PhoneHeadTitle(
-                if (chosen.isEmpty()) stringResource(Res.string.lib_select_first) else pluralStringResource(Res.plurals.lib_selected_count, chosen.size, chosen.size),
+                if (chosen.isEmpty()) stringResource(Res.string.lib_select_first) else pluralStringResource(Res.plurals.phone_lib_chosen_count, chosen.size, chosen.size),
                 if (chosen.isEmpty()) 18 else 24, 30, FontWeight.ExtraBold, Modifier.weight(1f),
             )
             PhoneLibHeadWord(tr("Tümünü seç"), "selall")

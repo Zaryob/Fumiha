@@ -62,11 +62,18 @@ import io.github.zaryob.fumiha.core.ui.eInkAlone
 import io.github.zaryob.fumiha.core.ui.buttonWeight
 import io.github.zaryob.fumiha.core.ui.eInkTouchSize
 import io.github.zaryob.fumiha.library.resources.*
+import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.holds
+import io.github.zaryob.fumiha.state.touched
 import io.github.zaryob.fumiha.state.notebookOfBook
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+
+/** The whole minutes read today; null while they are not known, and before the first of them. */
+internal fun minutesReadToday(stats: CatalogReadingStats?): Int? =
+    stats?.let { (it.todayMillis / 60_000L).toInt() }?.takeIf { it > 0 }
 
 /** Everything used less often: the reader, the statistics, the folders, sync and the settings. */
 @Composable
@@ -79,7 +86,9 @@ internal fun PhoneMorePage(state: UiState) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             PhoneLibRow(
                 state.s("profile.name").ifBlank { stringResource(Res.string.lib_profile_reader) }, "go:profile", Modifier.testTag("more-profile"),
-                note = stringResource(Res.string.lib_profile_settings_help), height = 76.dp,
+                // Before anything was read today the line says what the page holds.
+                note = minutesReadToday(state.value("readingStats") as? CatalogReadingStats)?.let { pluralStringResource(Res.plurals.phone_lib_read_today, it, it) }
+                    ?: stringResource(Res.string.lib_profile_settings_help), height = 76.dp,
             ) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ProfileAvatarButton(state) } }
             PhoneLibRow(stringResource(Res.string.phone_lib_stats), "go:stats", icon = "stats", height = 58.dp)
             if (state.catalog != null) PhoneLibRow(stringResource(Res.string.phone_lib_rescan), "", icon = "refresh", height = 58.dp, leads = false, onClick = {
@@ -105,21 +114,49 @@ internal fun PhoneMorePage(state: UiState) {
 @Composable
 internal fun PhoneBookPage(state: UiState, book: DemoBook) {
     if (phoneLibraryOnSide()) return PhoneSideBookPage(state, book)
-    PhonePage {
+    PhoneHandOver(book) { handOver -> PhonePage {
         PhoneCloseHead(stringResource(Res.string.phone_lib_book), "sheet:book")
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             PhoneNow(book, state.color, phoneBookPlace(book), phoneBookOpen(book))
             // The notebook kept with this book, a tap away from the book itself.
             state.notebookOfBook(book.id)?.let { PhoneNotebookRow(it, stringResource(Res.string.lib_book_notebook), "book-notebook", side = 20) }
-            PhoneBookDeeds(state, book)
+            PhoneBookDeeds(state, book, handOver)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PhoneLibText(stringResource(Res.string.lib_file_row, book.filename), 13, 18, FontWeight.Normal)
                 val about = phoneBookAbout(book)
                 if (about.isNotEmpty()) PhoneLibText(about, 13, 18, FontWeight.Normal)
             }
         }
+    } }
+}
+
+/**
+ * A book's [page] with the two ways to give the book out of the app: one row of the page leads to
+ * both, on a sheet over its foot. An iPhone has one sheet of its own for the two, so there the row
+ * goes straight to it.
+ */
+@Composable
+internal fun PhoneHandOver(book: DemoBook, page: @Composable (handOver: () -> Unit) -> Unit) {
+    val dispatch = LocalDispatch.current
+    var open by remember(book.id) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        page { if (libraryOnIos) dispatch("catalog:share:${book.id}") else open = true }
+        if (open) SheetBack { open = false }
+        FootSheet(open) {
+            Box(Modifier.fillMaxSize().outsideTap { open = false }.testTag("book-hand-over"), contentAlignment = Alignment.BottomCenter) {
+                // Whatever is chosen, and the cross too, puts the sheet away first.
+                CompositionLocalProvider(LocalDispatch provides { action -> open = false; if (action != HAND_OVER_SHUT) dispatch(action) }) {
+                    PhoneSheet(book.t, HAND_OVER_SHUT, Modifier.risesFromFoot().consumeBackgroundTaps()) {
+                        PhoneLibRow(stringResource(Res.string.phone_lib_share), "catalog:share:${book.id}", icon = "share", height = 58.dp)
+                        PhoneLibRow(stringResource(Res.string.phone_lib_open_with), "catalog:external:${book.id}", icon = "open", height = 58.dp, last = true)
+                    }
+                }
+            }
+        }
     }
 }
+
+private const val HAND_OVER_SHUT = "handOver:shut"
 
 /** How far a book is read, what kind of file it is and how large. */
 @Composable
@@ -142,15 +179,21 @@ internal fun phoneBookAbout(book: DemoBook): String = buildList {
 
 /** Everything that can be done with one book, a row each. */
 @Composable
-internal fun PhoneBookDeeds(state: UiState, book: DemoBook, height: Dp = 54.dp) {
+internal fun PhoneBookDeeds(state: UiState, book: DemoBook, handOver: () -> Unit, height: Dp = 54.dp) {
     val kept = state.catalog?.removeDeletesBook != true
     PhoneLibRow(stringResource(Res.string.catalog_favorite), "catalog:favorite:${book.id}", icon = "bookmark", height = height, on = book.favorite)
     PhoneLibRow(stringResource(Res.string.phone_lib_finished), "finish:${book.id}", icon = "done", height = height, on = book.p == 100)
-    PhoneLibRow(tr("Rafa ekle"), "sheet:shelfpick", icon = "shelf", height = height, value = state.shelves.firstOrNull { book.id in it.ids }?.n.orEmpty())
+    PhoneLibRow(tr("Rafa ekle"), "sheet:shelfpick", icon = "shelf", height = height, value = shelvesOf(state, book.id))
     PhoneLibRow(stringResource(Res.string.phone_lib_nearby), "catalog:nearby:${book.id}", icon = "share", height = height)
-    PhoneLibRow(stringResource(Res.string.phone_lib_open_with), "catalog:external:${book.id}", icon = "open", height = height)
-    PhoneLibRow(stringResource(Res.string.phone_lib_share), "catalog:share:${book.id}", icon = "share", height = height)
+    PhoneLibRow(stringResource(Res.string.phone_lib_hand_over), "", Modifier.testTag("book-hand-over-row"), icon = "open", height = height, onClick = handOver)
     PhoneLibRow(stringResource(if (kept) Res.string.phone_lib_remove else Res.string.phone_lib_delete), removeAction(state), icon = "trash", height = height, leads = false)
+}
+
+/** The shelf a book stands on, or how many where it stands on several. */
+@Composable
+private fun shelvesOf(state: UiState, book: Int): String {
+    val on = state.shelves.filter { book in it.ids }
+    return if (on.size < 2) on.firstOrNull()?.n.orEmpty() else pluralStringResource(Res.plurals.phone_lib_shelf_count, on.size, on.size)
 }
 
 /** One part of the filter: its name, and the choices under it. */
@@ -366,21 +409,20 @@ internal fun PhoneSheetBody(state: UiState, modifier: Modifier) {
         }
         "shelfpick" -> {
             val chosen = if (state.b("lib.select")) state.ints("lib.sel") else listOfNotNull(book?.id)
-            // A book stands on one shelf: another one chosen here takes it from the one it is on.
-            val on = state.shelves.firstOrNull { shelf -> chosen.isNotEmpty() && chosen.all { it in shelf.ids } }?.catalogId
-            var wanted by remember(on) { mutableStateOf(on) }
+            // A book can stand on several shelves: each is ticked by itself, at once, and the list stays until it is put away.
+            val before = remember { state.shelves.associate { it.catalogId to it.ids.toSet() } }
             val name = state.books.firstOrNull { it.id == chosen.singleOrNull() }?.t
             PhoneSheet(if (name != null) stringResource(Res.string.phone_lib_which_shelf, name) else tr("Rafa ekle"), close, modifier, foot = {
                 PhoneButtonRow {
                     PhoneButton(tr("Bitti"), "", Modifier.weight(1f).testTag("shelfpick-done"), filled = true, onClick = {
-                        dispatch(if (wanted == on) close else "catalog:move:${wanted ?: ""}")
+                        dispatch(close)
+                        if (state.b("lib.select")) dispatch("select")
                     })
                 }
             }) {
                 state.shelves.forEach { shelf ->
-                    val lit = shelf.catalogId == wanted && wanted != null
-                    PhoneLibRow(shelf.n, "", height = 58.dp, value = bookCount(shelf.ids.size), chosen = lit, leads = false, onClick = {
-                        wanted = if (lit) null else shelf.catalogId
+                    PhoneLibRow(shelf.n, "", height = 58.dp, value = bookCount(shelf.ids.size), chosen = shelf.holds(chosen), leads = false, onClick = {
+                        shelf.touched(chosen, before[shelf.catalogId].orEmpty())?.let { dispatch(it.action) }
                     })
                 }
                 PhoneLibRow(tr("Yeni raf"), "sheet:newShelfWith", icon = "plus", height = 58.dp, last = true)

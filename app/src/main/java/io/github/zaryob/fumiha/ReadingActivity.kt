@@ -4,6 +4,7 @@ import io.github.zaryob.fumiha.core.ui.litStrength
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.PageSweeps
 import io.github.zaryob.fumiha.core.ui.linePieces
+import io.github.zaryob.fumiha.state.EPUB_PICKED_SCRIPT
 import io.github.zaryob.fumiha.state.MARK_SWEEP_MS
 import io.github.zaryob.fumiha.core.ui.LIT_STILL_MS
 import io.github.zaryob.fumiha.core.ui.LIT_SETTLE_MS
@@ -796,7 +797,7 @@ class ReadingActivity : FragmentActivity() {
                             state.liveNoteOpen() && state.s("r.tool.mode").isEmpty()
                         }
                         if (booxDisplay != null && livePadBounds != null && penSheet == null && padInFront && !state.b("r.pen.on")) {
-                            LiveNotePenHost(booxDisplay!!, livePadBounds, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
+                            LiveNotePenHost(booxDisplay!!, livePadBounds, liveNotePad.place ?: livePadBounds, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
                         } else if (liveNotePad.nativePen) {
                             androidx.compose.runtime.SideEffect { liveNotePad.nativePen = false }
                         }
@@ -2048,26 +2049,31 @@ class ReadingActivity : FragmentActivity() {
      * app alone could only follow the pen a few times a second on E Ink.
      */
     @Composable
-    private fun LiveNotePenHost(boox: BooxDisplay, pad: androidx.compose.ui.geometry.Rect, overlays: List<BooxRect>) {
-        val bounds = BooxRect(pad.left.roundToInt(), pad.top.roundToInt(), pad.right.roundToInt(), pad.bottom.roundToInt())
+    private fun LiveNotePenHost(
+        boox: BooxDisplay, seen: androidx.compose.ui.geometry.Rect,
+        /** The whole pad, of which [seen] is what can be written on. */
+        pad: androidx.compose.ui.geometry.Rect, overlays: List<BooxRect>,
+    ) {
+        val bounds = BooxRect(seen.left.roundToInt(), seen.top.roundToInt(), seen.right.roundToInt(), seen.bottom.roundToInt())
         val pen = notePen(model.state, pad, LocalDensity.current.density, io.github.zaryob.fumiha.core.ui.currentLook.dark)
         val target = OnyxPenTarget(-2, 0, InkProjection(pad.left, pad.top, pad.width, pad.height), bounds,
             pen.tool, pen.mode, pen.color, pen.argb, pen.widthDp, pen.widthPx, false)
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         val host = surface ?: return
-        val aspect = pad.width / pad.height.coerceAtLeast(1f)
+        val shapes by androidx.compose.runtime.rememberUpdatedState(
+            "${pad.width / pad.height.coerceAtLeast(1f)}:${io.github.zaryob.fumiha.reader.notePadShape(pad.width, LocalDensity.current.density)}")
         val session = remember(host, boox) {
             OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
                 val current = notePen(model.state, pad, 1f)
                 val pts = samples.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
                 if (erasing) {
                     val mode = model.state.eraseModeFor(current.tool)
-                    if (samples.isNotEmpty()) dispatch("${liveNotePad.prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
+                    if (samples.isNotEmpty()) dispatch("${liveNotePad.prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts:$shapes")
                 } else if (samples.size > 1) {
                     val padKey = if (liveNotePad.prefix == "note") "r.tool.ink" else "r.live.ink"
                     val beforeCount = model.state.list(padKey).size
-                    dispatch("${liveNotePad.prefix}Ink:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$aspect")
+                    dispatch("${liveNotePad.prefix}Ink:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$shapes")
                     if (model.state.list(padKey).size < beforeCount) livePadPenSession?.requestQuickFlush()
                 }
             }, onAvailabilityChanged = { liveNotePad.nativePen = it }, hardwarePreview = true)

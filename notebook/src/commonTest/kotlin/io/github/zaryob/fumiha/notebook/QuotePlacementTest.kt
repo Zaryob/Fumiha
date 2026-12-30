@@ -114,4 +114,46 @@ class QuotePlacementTest {
         assertEquals(1, store.quotes("a"))
         assertFalse(store.quotes("b") > 0)
     }
+
+    @Test fun aQuoteIsTakenOffItsPageAloneAndPutBackAsItWas() {
+        val pen = ScrapStroke("s", 3f, "#1E1D1B", listOf(80f to 500f, 90f to 700f))
+        val pages = listOf(
+            ScrapPage(items = listOf(text("a", 60f, 100f), quote.copy(y = 300f), text("b", 600f, 100f)), strokes = listOf(pen)),
+            ScrapPage(items = listOf(quote.copy(id = "q-2")), template = "grid"),
+        )
+        val (left, taken) = pages.takingQuotes(setOf(quote.id, "q-2", "a"))
+        // The words written by hand and in a box stay, and so does the page left bare.
+        assertEquals(listOf("a", "b"), left[0].items.map { it.id })
+        assertEquals(listOf(pen), left[0].strokes)
+        assertEquals(2, left.size)
+        assertEquals(2, taken.size)
+        assertEquals(pages, left.withQuotesBack(taken))
+        assertEquals(pages, pages.withQuotesBack(taken))
+        assertEquals(pages, left.dropLast(1).withQuotesBack(taken))
+        assertEquals(left, left.takingQuotes(setOf(quote.id)).first)
+    }
+
+    @Test fun quotesAreTakenFromAnOpenNotebookAndAClosedOneAndPutBack() {
+        val with = listOf(ScrapPage(items = listOf(quote)))
+        val store = Store("open" to with, "closed" to with)
+        store.controller.open("open")
+        for (id in listOf("open", "closed")) {
+            var taken = emptyList<TakenQuote>()
+            now { store.controller.takeQuotes(id, setOf(quote.id)) { taken = it } }
+            assertEquals(0, store.quotes(id))
+            now { store.controller.putQuotesBack(id, taken) }
+            assertEquals(1, store.quotes(id))
+        }
+    }
+
+    @Test fun aQuoteThatCouldNotBeTakenOutIsStillThere() {
+        val store = Store("closed" to listOf(ScrapPage(items = listOf(quote))))
+        store.broken = true
+        var taken = emptyList<TakenQuote>()
+        assertFailsWith<IllegalStateException> { now { store.controller.takeQuotes("closed", setOf(quote.id)) { taken = it } } }
+        store.broken = false
+        assertEquals(1, store.quotes("closed"))
+        now { store.controller.putQuotesBack("closed", taken) }
+        assertEquals(1, store.quotes("closed"))
+    }
 }

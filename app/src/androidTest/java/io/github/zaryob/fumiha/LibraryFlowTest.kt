@@ -155,10 +155,10 @@ class LibraryFlowTest {
         waitFor(pdfTitle)
         capture("14-favorites")
         bookMenu(pdfTitle)
-        click("Move to bookshelf")
+        click("Add to bookshelf")
         capture("15-move-to-shelf")
         click("Research")
-        waitForState { books.first { it.title == pdfTitle }.shelfId == shelves.single().id }
+        waitForState { books.first { it.title == pdfTitle }.shelfIds == setOf(shelves.single().id) }
 
         tab("Library")
         click("Select books")
@@ -166,9 +166,9 @@ class LibraryFlowTest {
         click("Coastal Notes")
         waitFor("2 selected")
         capture("29-selection")
-        click("Move to bookshelf")
+        click("Add to bookshelf")
         click("Research")
-        waitForState { books.count { it.shelfId == shelves.single().id } == 3 }
+        waitForState { books.count { it.shelfIds == setOf(shelves.single().id) } == 3 }
         click("Shelves")
         waitFor("Research")
         click("Research")
@@ -185,7 +185,7 @@ class LibraryFlowTest {
         capture("18-delete-shelf")
         click("Delete bookshelf")
         waitFor("No bookshelves")
-        waitForState { shelves.isEmpty() && books.first { it.title == pdfTitle }.shelfId == null }
+        waitForState { shelves.isEmpty() && books.first { it.title == pdfTitle }.shelfIds.isEmpty() }
 
         tab("Library")
         bookMenu(pdfTitle)

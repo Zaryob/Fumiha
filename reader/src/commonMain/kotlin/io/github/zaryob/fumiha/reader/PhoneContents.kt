@@ -95,6 +95,7 @@ import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.ReaderResult
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.DELETE_NOTES_AND_QUOTES
 import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.screenPageOf
 import io.github.zaryob.fumiha.state.shownPageOf
@@ -121,6 +122,15 @@ private const val PHONE_MATCH_LEAD = 28
 /** The face a book's own words are shown in on these pages. */
 private val BookWords = FontFamily.Serif
 
+/**
+ * The bookmark taken out of the list last: the chapter it stood in and the bookmarks that were
+ * [left]. Its name is said only while those are still the ones there are, so that the name is never
+ * put to another bookmark that was deleted from the page itself.
+ */
+internal class RemovedPlace(val chapter: String, val left: List<Int>) {
+    fun chapterFor(bookmarks: List<Int>): String? = chapter.takeIf { it.isNotBlank() && bookmarks == left }
+}
+
 /** The kinds of mark the notes are narrowed to: none of them is every kind. */
 internal fun noteKinds(type: String): List<String> = type.split(',').filter { it.isNotEmpty() && it != "all" }
 
@@ -142,7 +152,7 @@ internal fun ColumnScope.PhoneIndexPage(
         PhoneSearch(state, book, close = if (standing) "set:r.toc:toc" else "panel:toc")
         return
     }
-    val lists = indexLists(state, book, toc)
+    val lists = indexLists(state, book, toc, phone = true)
     val lying = phoneOnSide()
     if (toc == "notes" && state.s("r.more") == NOTE_FILTER_PAGE) {
         PhoneNoteFilter(state, lists)
@@ -183,7 +193,14 @@ internal fun ColumnScope.PhoneIndexPage(
         return
     }
     Column(Modifier.fillMaxWidth()) { if (toc == "notes" && !lists.selectMode) PhoneNotesBar(state, lists) }
-    val removed = if (toc == "notes" || toc == "bm") removedSummary(state) else null
+    var place by remember(book.id) { mutableStateOf<RemovedPlace?>(null) }
+    // One bookmark alone is named by its chapter; notes that wait as well are what is told of first.
+    val chapter = place?.chapterFor(state.ints("r.bms"))?.takeIf { state.i("r.removed.bookmarks") == 1 && state.i("r.removed.marks") == 0 }
+    val removed = when {
+        toc != "notes" && toc != "bm" -> null
+        chapter != null -> stringResource(Res.string.reader_removed_bookmark_of, chapter)
+        else -> removedSummary(state)
+    }
     val scroll = key(toc) { rememberScrollState() }
     if (toc !in listOf("bm", "notes")) {
         // The list of chapters opens on the one being read, with the one before it still in sight.
@@ -198,7 +215,7 @@ internal fun ColumnScope.PhoneIndexPage(
             if (lying && toc !in listOf("bm", "notes")) PhoneSideChapters(lists.entries)
             else lists.entries.forEach { entry ->
                 when {
-                    toc == "bm" -> PhoneBookmarkRow(entry)
+                    toc == "bm" -> PhoneBookmarkRow(entry) { place = RemovedPlace(entry.title, lists.bookmarks - entry.page) }
                     toc == "notes" && entry.snippet != null -> EntryRow(entry.label, entry.detail, entry.action ?: "jump:${entry.page}", entry.icon,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp), handwriting = entry.snippet)
                     toc == "notes" -> PhoneNoteRow(state, entry, lists.selectMode)
@@ -366,24 +383,32 @@ private fun PhoneChapterRow(
     }
 }
 
-/** A bookmark: the chapter it stands in, its page, and the bin that takes it away without asking. */
+/** A bookmark: the chapter it stands in with the first words of its page, the page's number, and the bin that takes it away without asking. */
 @Composable
-private fun PhoneBookmarkRow(entry: Entry) {
+private fun PhoneBookmarkRow(entry: Entry, onRemove: () -> Unit) {
     val remove = tr("Yer imini sil")
+    val dispatch = LocalDispatch.current
     MirroredRow(Modifier.fillMaxWidth().heightIn(min = 58.dp).bottomRule(1.dp, Hairline).padding(end = 8.dp)) {
         MirroredRow(
             Modifier.weight(1f).heightIn(min = 58.dp).action(entry.action ?: "bookmarkGo:${entry.page}").padding(start = 20.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Icon("bookmark", Modifier.size(22.dp), Ink)
-            Text(entry.title.ifBlank { entry.label }, Modifier.weight(1f), color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
-                fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, letterSpacing = (-0.2).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(entry.title.ifBlank { entry.label }, color = Ink, fontSize = 16.sp, lineHeight = 21.sp,
+                    fontWeight = FontWeight.ExtraBold, fontFamily = UiFont, letterSpacing = (-0.2).sp,
+                    maxLines = if (entry.note.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
+                if (entry.note.isNotEmpty()) Text(entry.note, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = UiFont,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(entry.pageText.ifEmpty { entry.detail }, color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontFamily = UiFont, maxLines = 1, softWrap = false)
         }
-        if (entry.deleteAction != null) Box(
-            Modifier.size(44.dp, 48.dp).semantics { contentDescription = remove }.action(entry.deleteAction, role = Role.Button),
-            contentAlignment = Alignment.Center,
-        ) { Icon("trash", Modifier.size(22.dp), Ink) }
+        if (entry.deleteAction != null) CompositionLocalProvider(LocalDispatch provides { action -> onRemove(); dispatch(action) }) {
+            Box(
+                Modifier.size(44.dp, 48.dp).semantics { contentDescription = remove }.action(entry.deleteAction, role = Role.Button),
+                contentAlignment = Alignment.Center,
+            ) { Icon("trash", Modifier.size(22.dp), Ink) }
+        }
     }
 }
 
@@ -393,7 +418,8 @@ private fun PhoneBookmarkRow(entry: Entry) {
  */
 @Composable
 private fun PhoneNoteRow(state: UiState, entry: Entry, choosing: Boolean) {
-    val marked = remember(entry.label) { entry.label.replace(Regex("\\s+"), " ").trim() }
+    // What was written stands on a line of its own, so the marked words are not led by it here.
+    val marked = remember(entry.label, entry.quote) { entry.quote.ifBlank { entry.label }.replace(Regex("\\s+"), " ").trim() }
     val fill = if (entry.noteType != "highlight" || entry.icon == "notes") Color.Transparent else highlightBehindWords(entry.colorIndex, state.color)
     val words = buildAnnotatedString {
         append(marked)
@@ -429,11 +455,13 @@ private fun PhoneNoteRow(state: UiState, entry: Entry, choosing: Boolean) {
     }
 }
 
-/** What was deleted, on a card that lies over the foot of the list, with the way to put it back. */
+/**
+ * What was deleted, on a card that lies over the foot of the list, with the way to put it back. The
+ * list ends above it, so it covers no row and stays for as long as the list is open.
+ */
 @Composable
 private fun PhoneRemovedCard(text: String) {
     val line = Accent
-    val shut = tr("Kapat")
     MirroredRow(
         Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 12.dp).risenEdge().background(Paper).border(1.dp, Hairline)
             .heightIn(min = 56.dp).drawBehind { drawRect(line, Offset.Zero, Size(6.dp.toPx(), size.height)) }
@@ -446,8 +474,6 @@ private fun PhoneRemovedCard(text: String) {
             Text(tr("Geri al"), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont,
                 textDecoration = TextDecoration.Underline, maxLines = 1)
         }
-        Box(Modifier.size(44.dp, 48.dp).semantics { contentDescription = shut }.eInkAlone().action("removedDismiss", role = Role.Button),
-            contentAlignment = Alignment.Center) { Icon("close", Modifier.size(18.dp), Ink) }
     }
 }
 
@@ -593,13 +619,13 @@ private fun PhoneIndexFoot(state: UiState, book: DemoBook, toc: String, lists: I
         toc == "notes" && lists.selectMode -> PhoneFootRow {
             val chosen = lists.selectedIds.size
             // What is deleted can be put back from the card over the list, so nothing is asked first.
-            PhoneFootButton(stringResource(Res.string.reader_notes_delete_selected, chosen), "annotationDeleteBatch",
-                Modifier.weight(1f).testTag("notes-delete"), disabled = chosen == 0)
-            PhoneFootButton(stringResource(Res.string.reader_notes_export_selected, chosen), "exportSelectedNotes", Modifier.weight(1f),
+            // How many they are stands at the head of the page.
+            PhoneFootButton(tr("Sil"), DELETE_NOTES_AND_QUOTES, Modifier.weight(1f).testTag("notes-delete"), icon = "trash", disabled = chosen == 0)
+            PhoneFootButton(stringResource(Res.string.reader_export_short), "exportSelectedNotes", Modifier.weight(1f),
                 filled = true, disabled = chosen == 0)
         }
         toc == "notes" && (lists.marks > 0 || lists.allNotes.isNotEmpty() || book.fixed) -> PhoneFootRow {
-            if (lists.marks > 0) PhoneFootButton(stringResource(Res.string.reader_notes_select_short), "notesSelectToggle",
+            if (lists.marks > 0 || lists.selectableIds.isNotEmpty()) PhoneFootButton(stringResource(Res.string.reader_notes_select_short), "notesSelectToggle",
                 Modifier.weight(1f).testTag("notes-select"))
             PhoneFootButton(stringResource(Res.string.reader_export_short), "exportNotes", Modifier.weight(1f))
             if (book.fixed) PhoneFootButton(stringResource(Res.string.reader_pen_marks), "inkMarks", Modifier.weight(1f))
@@ -728,6 +754,19 @@ private fun PhoneFilterChapter(label: String, count: String, action: String, cho
     }
 }
 
+/** How many places the words of [query] were found in, in the book's [text] and in the reader's [marks]; null where they were not looked up yet. */
+internal data class SearchCounts(val query: String = "", val text: Int? = null, val marks: Int? = null) {
+    /** With what a finished search of one of the two has [found]; other words begin anew. */
+    fun with(query: String, marks: Boolean, found: Int?): SearchCounts {
+        val same = if (query == this.query) this else SearchCounts(query)
+        return when {
+            found == null -> same
+            marks -> same.copy(marks = found)
+            else -> same.copy(text = found)
+        }
+    }
+}
+
 /**
  * The search through the book: a box that is ready to be typed in, and under it what was found,
  * looked up again a moment after each letter. Two plain tabs choose between the book's words and
@@ -769,11 +808,15 @@ private fun ColumnScope.PhoneSearch(state: UiState, book: DemoBook, close: Strin
         dispatch(action)
         if (action.startsWith("set:r.search.scope:")) dispatch("searchBook")
     }) {
-        val found = if (status == "ready" && !lying) " ${items.size}" else ""
+        // A tab keeps its number while the other one is open, as long as the same words are looked for.
+        var seen by remember { mutableStateOf(SearchCounts()) }
+        val counts = seen.with(state.s("r.search.query"), marks, items.size.takeIf { status == "ready" })
+        SideEffect { seen = counts }
+        val number = { count: Int? -> if (count == null || lying) "" else " $count" }
         val mark = rememberSlidingMark(if (marks) "search-tab-marks" else "search-tab-text")
         val tabs: @Composable () -> Unit = {
-            PhoneIndexTab(stringResource(Res.string.reader_search_in_text) + if (marks) "" else found, "set:r.search.scope:content", !marks, "search-tab-text", mark)
-            PhoneIndexTab(stringResource(Res.string.reader_search_in_notes) + if (marks) found else "", "set:r.search.scope:marks", marks, "search-tab-marks", mark)
+            PhoneIndexTab(stringResource(Res.string.reader_search_in_text) + number(counts.text), "set:r.search.scope:content", !marks, "search-tab-text", mark)
+            PhoneIndexTab(stringResource(Res.string.reader_search_in_notes) + number(counts.marks), "set:r.search.scope:marks", marks, "search-tab-marks", mark)
         }
         if (lying) PhoneSideFound(items.size.takeIf { status == "ready" }, mark) { tabs() }
         else PhoneIndexTabs(gap = 18, height = 56, mark) { tabs() }
