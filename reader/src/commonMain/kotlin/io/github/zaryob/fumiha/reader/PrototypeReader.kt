@@ -116,6 +116,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.wereHere
+import io.github.zaryob.fumiha.state.bookmarksHere
 import io.github.zaryob.fumiha.state.notebookInTab
 import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.CHOOSE_QUOTE_NOTEBOOK
@@ -1665,15 +1666,38 @@ private fun ReaderTitleRow(state: UiState, title: String, detail: String, open: 
             overflow = TextOverflow.Ellipsis,
         )
         // Two titles need the room on a phone; the icons keep their place and their size without words.
-        ReaderBookActions(state, labelled = open.isEmpty() || !LocalWindowLayout.current.isPhoneWidth)
+        // A tablet also puts the bookmark here, so it is not looked for inside the menu; a phone's
+        // own bar keeps its buttons where they are.
+        ReaderBookActions(
+            state,
+            labelled = open.isEmpty() || !LocalWindowLayout.current.isPhoneWidth,
+            bookmark = !LocalWindowLayout.current.isPhoneWidth,
+        )
     }
 }
 
-/** Listening and the book's notebook: each done with one touch, from the top bar or the side bar. */
+/**
+ * The actions a bar carries beside the book's name, in the order they stand: reading aloud, the
+ * book's notebook, and, where [bookmark] is set, the bookmark that the top bar offers so it need
+ * not be looked for inside the menu. Reading aloud is the book's and is left out where the menu
+ * belongs to the page beside it.
+ */
+internal fun readerBookActions(state: UiState, bookmark: Boolean): List<String> = buildList {
+    if ((state.b("r.ttsSupported") || state.b("r.tts")) && !state.menuOnSide()) add("tts")
+    if (state.catalog != null) add("notebookOpen")
+    if (bookmark && state.catalog != null) add("bm")
+}
+
+/** The bookmark's sign: solid once the page has one, so the bar says which way the button goes. */
+internal fun readerBookmarkIcon(marked: Boolean): String =
+    if (marked) "bookmarkFilled" else "bookmark"
+
+/** Listening, the book's notebook and its bookmark: each done with one touch, from the bar. */
 @Composable
-private fun ReaderBookActions(state: UiState, labelled: Boolean, tight: Boolean = false) {
+private fun ReaderBookActions(state: UiState, labelled: Boolean, tight: Boolean = false, bookmark: Boolean = false) {
+    val actions = readerBookActions(state, bookmark)
     // Reading aloud is the book's; on the page beside it there is nothing it could read.
-    if ((state.b("r.ttsSupported") || state.b("r.tts")) && !state.menuOnSide()) {
+    if ("tts" in actions) {
         val reading = state.b("r.tts")
         ReaderLabelledAction(
             icon = if (reading) "stop" else "speak",
@@ -1681,8 +1705,18 @@ private fun ReaderBookActions(state: UiState, labelled: Boolean, tight: Boolean 
             action = "tts", tag = "reader-listen", labelled = labelled, tight = tight,
         )
     }
-    if (state.catalog != null) {
+    if ("notebookOpen" in actions) {
         ReaderLabelledAction("notes", stringResource(Res.string.reader_menu_notebook), "notebookOpen", "reader-notebook", labelled, tight)
+    }
+    if ("bm" in actions) {
+        val marked = state.bookmarksHere.isNotEmpty()
+        ReaderLabelledAction(
+            icon = readerBookmarkIcon(marked),
+            label = tr("Yer imi"),
+            action = "bm", tag = "reader-bookmark", labelled = labelled, tight = tight,
+            chosen = marked,
+            said = stringResource(if (marked) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add),
+        )
     }
 }
 
@@ -1691,6 +1725,10 @@ private fun ReaderLabelledAction(
     icon: String, label: String, action: String, tag: String, labelled: Boolean,
     /** Down the side bar: seven of them share the height of a phone on its side. */
     tight: Boolean = false,
+    /** The page already has what this button sets: the sign stands filled and the cell marked. */
+    chosen: Boolean = false,
+    /** What a reader hears when the word under the sign does not say the button's state. */
+    said: String = label,
 ) {
     val cell = LocalEInk.current && !tight
     Column(
@@ -1699,8 +1737,11 @@ private fun ReaderLabelledAction(
             .then(if (tight) Modifier.fillMaxWidth() else Modifier.widthIn(min = 52.dp))
             .testTag(tag)
             // The word under the icon names the button; without it the name is kept for reading out.
-            .then(if (labelled) Modifier else Modifier.semantics { contentDescription = label })
-            .then(if (cell) Modifier.fillMaxHeight().widthIn(min = 64.dp).eInkCell() else Modifier)
+            .semantics {
+                if (chosen) selected = true
+                if (!labelled || said != label) contentDescription = said
+            }
+            .then(if (cell) Modifier.fillMaxHeight().widthIn(min = 64.dp).eInkCell(chosen) else Modifier)
             .action(action, role = Role.Button)
             .padding(horizontal = if (tight) 1.dp else if (cell) 10.dp else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
