@@ -328,6 +328,8 @@ class ReadingActivity : FragmentActivity() {
     private var onyxNotificationOpen = false
     private var onyxFloatMenuOpen = false
     private var readerResumed = false
+    /** Keeps asking for a quiet sync while the app is on the screen, so a book kept open hears of the other devices. */
+    private var syncTicker: Job? = null
     private var frontLightReadback: Job? = null
     /** The page's own text selection in an EPUB, kept while its strip is open. */
     private var epubSelectionMode: ActionMode? = null
@@ -1039,10 +1041,12 @@ class ReadingActivity : FragmentActivity() {
         primary.pagePicture = ::pictureOfEpubPage
         io.github.zaryob.fumiha.core.ui.LeftPage.picturing = ::pictureLeftEpubPages
         io.github.zaryob.fumiha.core.ui.LeftPage.clearing = ::clearLeftEpubPages
+        startSyncTicker()
     }
 
     override fun onStop() {
         wakeTimer.left()
+        stopSyncTicker()
         if (booxDisplay != null) {
             onyxReceiver.unregister(this)
             contentResolver.unregisterContentObserver(lightWatch)
@@ -1099,6 +1103,22 @@ class ReadingActivity : FragmentActivity() {
         updateNativePenFocus()
         updateStandbyLock()
         updateDeviceSleep()
+    }
+
+    /** Asks for a quiet sync at once and then while the app stays on the screen; the model's own gap keeps it rare. */
+    private fun startSyncTicker() {
+        if (syncTicker?.isActive == true) return
+        syncTicker = lifecycleScope.launch {
+            while (true) {
+                primary.syncDrive(quiet = true)
+                delay(SYNC_TICK_MS)
+            }
+        }
+    }
+
+    private fun stopSyncTicker() {
+        syncTicker?.cancel()
+        syncTicker = null
     }
 
     /**
@@ -3320,6 +3340,9 @@ private val PAGE_PICTURES = Dispatchers.IO.limitedParallelism(1)
 
 private val LONE_COLUMN_ASKS_MS = longArrayOf(0L, 300L, 900L)
 private const val LONE_COLUMN_WAIT_MS = 1_500L
+
+/** How often the app on the screen asks for a quiet sync; the model's own gap decides whether one is made. */
+private const val SYNC_TICK_MS = 60_000L
 
 private const val EPUB_SELECTION_SETTLE_MS = 450L
 

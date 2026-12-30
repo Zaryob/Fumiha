@@ -5,6 +5,7 @@ import io.github.zaryob.fumiha.engine.speechSegments
 
 import io.github.zaryob.fumiha.engine.looksLikeTurkishOcrPage
 import io.github.zaryob.fumiha.engine.restoreTurkishOcrText
+import io.github.zaryob.fumiha.ink.middleInside
 import android.graphics.Point
 import android.graphics.RectF
 import java.util.Locale
@@ -288,6 +289,18 @@ fun PdfPageText.selectText(page: Int, from: Point, to: Point): TextTarget? {
     else lines
     if (selection.isEmpty()) return null
     return TextTarget(page, selection.joinToString(" ") { it.first }, boxes = selection.map { it.second })
+}
+
+/** The recognised words whose middle stands in the box [from]..[to], for a lasso drawn round them. */
+fun PdfPageText.selectInside(page: Int, from: Point, to: Point): TextTarget? {
+    val box = PageBox(
+        minOf(from.x, to.x).toFloat(), minOf(from.y, to.y).toFloat(),
+        maxOf(from.x, to.x).toFloat(), maxOf(from.y, to.y).toFloat(),
+    )
+    val words = blocks.asSequence().filter { it.figure == null }
+        .flatMap { it.lines.asSequence() }.flatMap { it.words.asSequence() }.toList().middleInside(box)
+    if (words.isEmpty()) return null
+    return TextTarget(page, words.joinToString(" ") { it.text }, boxes = words.map { it.bounds.rect() })
 }
 
 private val whitespace = Regex("\\s+")

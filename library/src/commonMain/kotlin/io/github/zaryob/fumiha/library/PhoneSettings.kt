@@ -592,6 +592,10 @@ private fun phoneSyncSettings(state: UiState): List<PhoneSetting> {
     val cut = stringResource(Res.string.phone_disconnect)
     if (icloud) return phoneCloudSettings(state, drive, driveOn, icloudOn)
     return listOfNotNull(
+        // A sync that ran without a word on the page leaves what it ran into here.
+        PhoneSetting {
+            PhoneText(state.s("sync.lastError"), 14f, 20f, Modifier.padding(horizontal = PhoneSide, vertical = 12.dp), color = Accent)
+        }.takeIf { state.s("sync.lastError").isNotEmpty() },
         PhoneSetting { PhoneSyncOn(stringResource(Res.string.phone_connected_drive), state.s("sync.last"), "sync:drive") }.takeIf { driveOn },
         // The copy cannot be brought back, so it is asked first: on the page here, and by the platform on an iPhone.
         row(cut, stringResource(Res.string.phone_disconnect_drive_note), if (libraryOnIos) "sync:driveForget" else "${ASK}driveForget", high = true).takeIf { driveOn },
@@ -615,6 +619,9 @@ private fun phoneCloudSettings(state: UiState, drive: Boolean, driveOn: Boolean,
     @Composable
     fun last(time: String) = if (time.isEmpty()) stringResource(Res.string.catalog_sync_never) else stringResource(Res.string.phone_cloud_last, time)
     return listOfNotNull(
+        PhoneSetting {
+            PhoneText(state.s("sync.lastError"), 14f, 20f, Modifier.padding(horizontal = PhoneSide, vertical = 12.dp), color = Accent)
+        }.takeIf { state.s("sync.lastError").isNotEmpty() },
         PhoneSetting {
             PhoneText(stringResource(Res.string.phone_cloud_about), 15f, 22f,
                 Modifier.fillMaxWidth().bottomRule(1.dp, Hairline).padding(start = PhoneSide, end = PhoneSide, top = 6.dp, bottom = 14.dp))

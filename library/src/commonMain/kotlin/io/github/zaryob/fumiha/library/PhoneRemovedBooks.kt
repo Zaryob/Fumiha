@@ -34,6 +34,7 @@ import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.library.resources.*
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.removedBooks
+import io.github.zaryob.fumiha.state.shelfUndo
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -47,6 +48,30 @@ internal fun removeAction(live: Boolean, phone: Boolean, eInk: Boolean): String 
 /** Says which books have just left the library and offers to put them back. It goes away by itself. */
 @Composable
 internal fun PhoneRemovedNotice(state: UiState, modifier: Modifier = Modifier) {
+    // Books taken off a shelf stay in the library and on their other shelves; only the shelf is asked back.
+    val shelf = state.shelfUndo()
+    if (shelf != null) {
+        val text = if (shelf.books.size == 1) tr("\"${shelf.name}\" rafından çıkarıldı")
+        else tr("\"${shelf.name}\" rafından ${shelf.books.size} kitap çıkarıldı")
+        val line = Accent
+        val dispatch = LocalDispatch.current
+        MirroredRow(
+            modifier.comesUpFromFoot().fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 56.dp).softRaise().background(Paper)
+                .drawBehind { drawRect(line, size = Size(6.dp.toPx(), size.height)) }
+                .consumeBackgroundTaps().padding(start = 16.dp, end = 4.dp).testTag("shelf-removed"),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PhoneLibText(text, 15, 20, FontWeight.Medium, Modifier.weight(1f).padding(vertical = 8.dp), maxLines = 4)
+            Box(
+                Modifier.heightIn(min = 48.dp).testTag("shelf-put-back").clickable(role = Role.Button) { dispatch("catalog:shelfUndo") }.padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(tr("Geri al"), color = Ink, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = UiFont,
+                    textDecoration = TextDecoration.Underline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     val removed = state.removedBooks() ?: return
     val count = removed.ids.size
     // Where removing deletes the app's own copy, it must not say that the file stays.

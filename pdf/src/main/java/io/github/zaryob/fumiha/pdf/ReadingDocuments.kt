@@ -15,6 +15,7 @@ import android.util.LruCache
 import androidx.annotation.RequiresApi
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
+import io.github.zaryob.fumiha.ink.middleInside
 import java.io.Closeable
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
@@ -359,6 +360,23 @@ public class PdfDocument private constructor(
         if (pdfium == null) return if (Build.VERSION.SDK_INT >= 35) selectNative(index, from, to) else null
         val words = pdfium.layout(index)?.takeIf { it.hasReadableText() }
             ?.passage(from.x.toFloat() to from.y.toFloat(), to.x.toFloat() to to.y.toFloat()) ?: return null
+        return TextTarget(index, words.joinToString(" ") { it.text }, boxes = words.map { it.bounds.rect() })
+    }
+
+    /**
+     * The words whose middle stands in the box [from]..[to], for a region drawn round them with the
+     * lasso: a line a corner of the box only reaches stays out, where text flowing from one corner
+     * to the other would take it in. Where the page gives no word places the box is read as before.
+     */
+    suspend fun selectWithin(index: Int, from: Point, to: Point): TextTarget? {
+        val box = PageBox(
+            minOf(from.x, to.x).toFloat(), minOf(from.y, to.y).toFloat(),
+            maxOf(from.x, to.x).toFloat(), maxOf(from.y, to.y).toFloat(),
+        )
+        val all = wordsAt(index) { true }
+        if (all.isEmpty()) return select(index, from, to)
+        val words = all.middleInside(box)
+        if (words.isEmpty()) return null
         return TextTarget(index, words.joinToString(" ") { it.text }, boxes = words.map { it.bounds.rect() })
     }
 

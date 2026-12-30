@@ -20,6 +20,16 @@ fun shelfTickOf(action: String): ShelfTick? {
 fun DemoShelf.holds(chosen: List<Int>): Boolean = chosen.isNotEmpty() && chosen.all { it in ids }
 
 /**
+ * The books just taken off a shelf by hand, while they can still be put back: the shelf by its
+ * catalogue id, what it is called, and the books as the library numbers them. The books themselves
+ * are not removed from the library, and stay on their other shelves.
+ */
+data class ShelfUndo(val shelf: Long, val name: String, val books: List<Int>)
+
+/** What the shelf offers to put back; null when nothing was taken off it a moment ago. */
+fun UiState.shelfUndo(): ShelfUndo? = value("lib.shelfUndo") as? ShelfUndo
+
+/**
  * A touch on this shelf with [chosen] books picked. Not ticked, it takes those that are not on it yet.
  * Ticked, it lets go of those put on it since the list was opened, so that a touch taken back leaves the
  * shelf as it was; where there are none, of all. [before] are the books it held when the list was opened.

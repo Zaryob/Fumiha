@@ -89,6 +89,7 @@ import io.github.zaryob.fumiha.state.continueMinutesLeft
 import io.github.zaryob.fumiha.state.openBooks
 import io.github.zaryob.fumiha.state.CatalogFolder
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.shelfUndo
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.CardShape
@@ -552,6 +553,8 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
         val footerHeight = if (measuredFooterHeight > 0) with(LocalDensity.current) { measuredFooterHeight.toDp() } else 56.dp
         val folder = state.s("lib.dir")
         val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
+        // The shelf the library stands on, when it can be written to: chosen books come off it by one action.
+        val openShelf = shelf?.takeIf { it.catalogId != null }
         val selection = state.b("lib.select")
         val covers = state.s("lib.view", "cover") == "cover"
         val selected = state.ints("lib.sel")
@@ -672,6 +675,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                         T("Vazgeç", "select", outlined = false)
                     }
                     Row(Modifier.fillMaxWidth()) {
+                        if (openShelf != null) B("close", "Raftan çıkar", "catalog:offShelf:${openShelf.catalogId}:${selected.joinToString(",")}", Modifier.weight(1f), disabled = selected.isEmpty())
                         B("shelf", "Rafa ekle", "sheet:shelfpick", Modifier.weight(1f), disabled = selected.isEmpty())
                         B("trash", "Kaldır", "sheet:del", Modifier.weight(1f), disabled = selected.isEmpty())
                         B("select", "Tümünü seç", "selall", Modifier.weight(1f))
@@ -683,6 +687,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LibraryText(selectedCount, Modifier.weight(1f), size = 15, bold = true)
+                    if (openShelf != null) B("close", "Raftan çıkar", "catalog:offShelf:${openShelf.catalogId}:${selected.joinToString(",")}", disabled = selected.isEmpty())
                     B("shelf", "Rafa ekle", "sheet:shelfpick", disabled = selected.isEmpty())
                     if (!live) B("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır", disabled = selected.isEmpty())
                     B("trash", "Kaldır", "sheet:del", disabled = selected.isEmpty())
@@ -864,7 +869,10 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
         val said: @Composable () -> Unit = { LibraryMessage(state.s("msg")) }
         val open = state.librarySheetOpen()
         FootSheet(open) { LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter), above = said) }
-        if (!open) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (firstRun || selection) 0.dp else footerHeight)) { said() }
+        if (!open) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (firstRun || selection) 0.dp else footerHeight)) {
+            // A shelf that has just let books go says so, with the way to put them back, over the message.
+            if (state.shelfUndo() != null) PhoneRemovedNotice(state) else said()
+        }
     }
 }
 

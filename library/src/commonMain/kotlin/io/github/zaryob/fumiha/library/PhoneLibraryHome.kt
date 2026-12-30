@@ -736,6 +736,12 @@ private fun PhoneChoosing(state: UiState) {
         }
         MirroredRow(Modifier.fillMaxWidth().risenEdge().background(Paper).clearOfHomeBar().height(60.dp)) {
             val any = picked.isNotEmpty()
+            // On a shelf, chosen books come off it by one action; they stay in the library and on other shelves.
+            val openShelf = state.shelves.getOrNull(state.i("lib.shelf", -1))?.takeIf { it.catalogId != null }
+            if (openShelf != null) PhoneDeed("close", tr("Raftan çıkar"), any) {
+                dispatch("catalog:offShelf:${openShelf.catalogId}:${picked.map { it.id }.joinToString(",")}")
+                dispatch("select")
+            }
             PhoneDeed("shelf", tr("Rafa ekle"), any) { dispatch("sheet:shelfpick") }
             PhoneDeed("bookmark", stringResource(Res.string.phone_lib_favorite), any) {
                 // Those that are favourites already stay so, unless every one of them is.

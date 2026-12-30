@@ -12,9 +12,15 @@ data class PageBox(val left: Float, val top: Float, val right: Float, val bottom
     val centerY get() = (top + bottom) / 2
 
     fun union(other: PageBox) = PageBox(min(left, other.left), min(top, other.top), max(right, other.right), max(bottom, other.bottom))
+
+    /** True when the middle of this box lies in [other], so a box reached only by a corner is left out. */
+    fun middleIn(other: PageBox): Boolean = (left + right) / 2f in other.left..other.right && centerY in other.top..other.bottom
 }
 
 data class PdfTextWord(val text: String, val bounds: PageBox)
+
+/** The words whose middle lies in [box], in the order they are given. */
+fun List<PdfTextWord>.middleInside(box: PageBox): List<PdfTextWord> = filter { it.bounds.middleIn(box) }
 
 data class PdfTextLine(
     val text: String,

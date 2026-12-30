@@ -887,6 +887,8 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
         ?.let { stringResource(Res.string.catalog_sync_drive_last, it) } ?: never
     return listOf(SettingsCategory(stringResource(Res.string.catalog_sync_category), buildList {
         add(SettingEntry(stringResource(syncIntro(drive, icloud)), intro = true))
+        // A sync that ran without a word on the page leaves what it ran into here.
+        if (state.s("sync.lastError").isNotEmpty()) add(SettingEntry(state.s("sync.lastError")))
         // One sync tells of every copy at once, so its news stands under the first that is on.
         val newsAtDrive = drive && (state.b("sync.connected") || !icloud || !state.b("sync.icloud.on"))
         if (drive) {

@@ -45,6 +45,9 @@ internal object ScrapMeasures {
     const val TEXT = 30f
     const val TEXT_LINE = 42f
     const val SOURCE = 22f
+    // A book's name can take two lines; its lines are spaced with the card, not with the theme, so a
+    // card drawn larger than a phone never lays the second line over the first.
+    const val SOURCE_LINE = 31f
     const val CARD_CORNER = 14f
     const val CARD_PADDING = 18f
     const val CARD_COLUMN_GAP = 12f
@@ -158,7 +161,8 @@ private fun DrawScope.drawQuoteCard(item: ScrapItem, scale: Float, printer: Note
         color = look.ink, fontFamily = FontFamily.Serif,
         fontSize = (ScrapMeasures.TEXT * scale).toSp(), lineHeight = (ScrapMeasures.TEXT_LINE * scale).toSp(),
     ), textWidth)
-    val sourceStyle = base.copy(color = look.secondary, fontSize = (ScrapMeasures.SOURCE * scale).toSp())
+    val sourceStyle = base.copy(color = look.secondary, fontSize = (ScrapMeasures.SOURCE * scale).toSp(),
+        lineHeight = (ScrapMeasures.SOURCE_LINE * scale).toSp())
     val sourceGap = unit(ScrapMeasures.SOURCE_GAP)
     val arrow = measured(printer, "↗", sourceStyle, textWidth, maxLines = 1, wrap = false)
     val badge = printer.badge(item).takeIf { it.isNotEmpty() }?.let { measured(printer, it, sourceStyle, textWidth, maxLines = 1, wrap = false) }

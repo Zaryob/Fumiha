@@ -42,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.DemoShelf
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.holds
 import io.github.zaryob.fumiha.state.touched
@@ -178,7 +179,8 @@ private fun SheetBody(state: UiState, itemCount: Int, modifier: Modifier) {
         }
         "filter" -> FilterSheet(state, itemCount, close, modifier)
         "authors" -> AuthorsSheet(state, modifier)
-        "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live, state.notebookOfBook(book.id))
+        "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live, state.notebookOfBook(book.id),
+            openShelf = state.shelves.getOrNull(state.i("lib.shelf", -1))?.takeIf { it.catalogId != null && book.id in it.ids })
         "elsewhere" -> state.elsewhere.firstOrNull { it.id == state.i("lib.book") }?.let { away ->
             Sheet(away.t, close, modifier) {
                 if (away.a.isNotBlank()) LibraryText(away.a)
@@ -473,6 +475,8 @@ private fun AuthorRow(author: String, chosen: Boolean, last: Boolean) {
 @Composable
 private fun BookInfoSheet(
     book: DemoBook, colored: Boolean, close: String, modifier: Modifier, live: Boolean, notebook: StudyNotebookView? = null,
+    /** The shelf the library stands on, when the book is on it: it can come off it from here. */
+    openShelf: DemoShelf? = null,
 ) {
     Sheet("", close, modifier) {
         MirroredRow(
@@ -531,8 +535,11 @@ private fun BookInfoSheet(
                 LibraryText("›", size = 18, color = Ink)
             }
         }
-        // Each thing a book can have done to it has a sign of its own.
-        val actions = if (live) listOf(
+        // Each thing a book can have done to it has a sign of its own. Off the shelf it stands on first,
+        // so it is the first thing offered while that shelf is open.
+        val actions = listOfNotNull(
+            openShelf?.let { InfoAction("close", tr("Bu raftan çıkar"), "catalog:offShelf:${it.catalogId}:${book.id}") },
+        ) + if (live) listOf(
             InfoAction("books", "Aç", "open:${book.id}"),
             InfoAction("open", "Birlikte aç", "catalog:external:${book.id}"),
             InfoAction("shelf", "Rafa ekle", "sheet:shelfpick"),

@@ -6,6 +6,9 @@ import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
+/// How long the offer to put books back on a shelf stands: as long as the way back to a book taken out.
+private let REMOVED_BOOKS_NOTICE_MS: Int64 = 10_000
+
 /// The sentence before the one being read, found by where each sentence stands rather than by its
 /// words: the same sentence can appear twice in a book, and a chapter change starts afresh.
 struct SpokenSentenceHistory {
@@ -219,6 +222,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var anyTextSource: (any BookTextReading)?
     private var textTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
+    /// Takes back the offer to put books on a shelf once it has stood long enough.
+    private var shelfUndoTask: Task<Void, Never>?
     let translator = IosTranslator()
     private var translateTask: Task<Void, Never>?
     /// The words whose translation waits for a language pack, to be opened once it is here.
@@ -3936,12 +3941,48 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if let tick = ShelvesKt.shelfTickOf(action: "\(sub):\(arg)") {
                 do {
                     try store.setOnShelf(bookIds: tick.books.compactMap { bookById[$0.int32Value]?.id }, shelfId: tick.shelf, on: tick.on)
-                    controller.replaceState(next: controller.currentState().ticked(tick: tick))
+                    var next = controller.currentState().ticked(tick: tick)
+                    // Books taken off a shelf stay in the library; the shelf is offered back for a while.
+                    shelfUndoTask?.cancel()
+                    if tick.on {
+                        next = FumihaIosRootKt.updateFieldsInState(state: next, updates: ["lib.shelfUndo": NSNull()])
+                    } else {
+                        let name = next.shelves.first { $0.catalogId?.int64Value == tick.shelf }?.n ?? ""
+                        next = FumihaIosRootKt.updateFieldsInState(state: next, updates: [
+                            "lib.shelfUndo": ShelfUndo(shelf: tick.shelf, name: name, books: tick.books),
+                        ])
+                        shelfUndoTask = Task { @MainActor [weak self] in
+                            try? await Task.sleep(for: .milliseconds(REMOVED_BOOKS_NOTICE_MS))
+                            guard let self, !Task.isCancelled else { return }
+                            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                                state: self.controller.currentState(), updates: ["lib.shelfUndo": NSNull()]))
+                        }
+                    }
+                    controller.replaceState(next: next)
+                    // Taken off from a book's own menu, the menu gives the page back so the offer can be seen.
+                    if !tick.on, controller.currentState().s(path: "sheet", default: "") == "book" {
+                        controller.reduceAction(action: "sheet:")
+                    }
                 } catch {
                     showMessage(error.localizedDescription)
                 }
                 refreshCatalog()
             }
+            return true
+
+        case "shelfUndo":
+            // The books a shelf let go of a moment ago are put back on it, each where it stood.
+            guard let undo = state.shelfUndo() else { return true }
+            shelfUndoTask?.cancel()
+            do {
+                try store.setOnShelf(bookIds: undo.books.compactMap { bookById[$0.int32Value]?.id }, shelfId: undo.shelf, on: true)
+                let back = controller.currentState()
+                    .ticked(tick: ShelfTick(shelf: undo.shelf, books: undo.books, on: true))
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: back, updates: ["lib.shelfUndo": NSNull()]))
+            } catch {
+                showMessage(error.localizedDescription)
+            }
+            refreshCatalog()
             return true
 
         case "delete":
@@ -8232,7 +8273,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             selectionTask?.cancel()
             selectionTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                let extracted = await self.extractPdfText(normalizedTopRect: normRect, page: page, forceOcr: false)
+                let extracted = await self.extractPdfText(normalizedTopRect: normRect, page: page, forceOcr: false, inside: true)
                 let cleaned = extracted.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 self.openLiveNote(
                     mode: cleaned.isEmpty ? "ink" : "text",
@@ -8285,7 +8326,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.replaceState(next: next)
     }
 
-    private func extractPdfText(normalizedTopRect norm: CGRect, page pageNumber: Int, forceOcr: Bool) async -> (text: String, usedOcr: Bool) {
+    private func extractPdfText(normalizedTopRect norm: CGRect, page pageNumber: Int, forceOcr: Bool, inside: Bool = false) async -> (text: String, usedOcr: Bool) {
         guard let pdfDoc = activePdfDocument, let pdfPage = pdfDoc.page(at: pageNumber - 1) else {
             return ("", false)
         }
@@ -8312,8 +8353,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let fragments = words.fragments(on: pdfPage)
         let nsText = words.text as NSString
         let hitWords = fragments.compactMap { fragment -> String? in
-            guard fragment.rect.intersects(targetRect),
-                  NSMaxRange(fragment.range) <= nsText.length else { return nil }
+            let taken = inside
+                ? targetRect.contains(CGPoint(x: fragment.rect.midX, y: fragment.rect.midY))
+                : fragment.rect.intersects(targetRect)
+            guard taken, NSMaxRange(fragment.range) <= nsText.length else { return nil }
             let word = nsText.substring(with: fragment.range).trimmingCharacters(in: .whitespacesAndNewlines)
             return word.isEmpty ? nil : word
         }

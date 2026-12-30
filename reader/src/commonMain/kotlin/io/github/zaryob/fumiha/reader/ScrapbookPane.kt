@@ -1474,7 +1474,7 @@ internal fun ScrapSheet(
                             item.page.takeIf { it > 0 }?.let { stringResource(Res.string.scrap_page_short, it) },
                         ).joinToString(" · ")
                         if (meta.isNotEmpty()) {
-                            Text(meta, color = InkSecondary, fontSize = font(22f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(meta, color = InkSecondary, fontSize = font(22f), lineHeight = font(31f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -1530,7 +1530,8 @@ internal fun QuoteCard(
                 horizontalArrangement = Arrangement.spacedBy(unit(ScrapMeasures.SOURCE_GAP)),
             ) {
                 Text(item.bookTitle.ifBlank { stringResource(Res.string.scrap_source) }, Modifier.weight(1f),
-                    color = InkSecondary, fontSize = font(ScrapMeasures.SOURCE), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    color = InkSecondary, fontSize = font(ScrapMeasures.SOURCE), lineHeight = font(ScrapMeasures.SOURCE_LINE),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val pageBadge = item.pageLabel.ifBlank { if (item.page > 0) stringResource(Res.string.scrap_page_short, item.page) else "" }
                 if (pageBadge.isNotEmpty()) {
                     Text(pageBadge, color = InkSecondary, fontSize = font(ScrapMeasures.SOURCE), maxLines = 1, softWrap = false)

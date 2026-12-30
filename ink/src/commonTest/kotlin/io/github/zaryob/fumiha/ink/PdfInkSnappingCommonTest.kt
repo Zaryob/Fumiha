@@ -50,4 +50,14 @@ class PdfInkSnappingCommonTest {
         assertEquals(2, snappedStrike.size)
         assertTrue(snappedStrike[0].first().y < snappedStrike[1].first().y)
     }
+
+    @Test
+    fun aLassoBoxOnlyTakesTheWordsItsMiddleHolds() {
+        val above = PdfTextWord("above", PageBox(100f, 80f, 300f, 110f))
+        val circled = PdfTextWord("circled", PageBox(120f, 120f, 240f, 150f))
+        val below = PdfTextWord("below", PageBox(100f, 152f, 260f, 182f))
+        // A tight box round "circled": the lines above and below come near it but not inside it.
+        val box = PageBox(115f, 116f, 245f, 150f)
+        assertEquals(listOf(circled), listOf(above, circled, below).middleInside(box))
+    }
 }

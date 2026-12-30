@@ -181,6 +181,10 @@ internal fun phoneBookAbout(book: DemoBook): String = buildList {
 @Composable
 internal fun PhoneBookDeeds(state: UiState, book: DemoBook, handOver: () -> Unit, height: Dp = 54.dp) {
     val kept = state.catalog?.removeDeletesBook != true
+    // Off the shelf it stands on first, while that shelf is the one the library shows.
+    state.shelves.getOrNull(state.i("lib.shelf", -1))?.takeIf { it.catalogId != null && book.id in it.ids }?.let { shelf ->
+        PhoneLibRow(tr("Bu raftan çıkar"), "catalog:offShelf:${shelf.catalogId}:${book.id}", icon = "close", height = height)
+    }
     PhoneLibRow(stringResource(Res.string.catalog_favorite), "catalog:favorite:${book.id}", icon = "bookmark", height = height, on = book.favorite)
     PhoneLibRow(stringResource(Res.string.phone_lib_finished), "finish:${book.id}", icon = "done", height = height, on = book.p == 100)
     PhoneLibRow(tr("Rafa ekle"), "sheet:shelfpick", icon = "shelf", height = height, value = shelvesOf(state, book.id))

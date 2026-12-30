@@ -51,6 +51,7 @@ import io.github.zaryob.fumiha.pdf.findText
 import io.github.zaryob.fumiha.pdf.pdfViewport
 import io.github.zaryob.fumiha.pdf.rect
 import io.github.zaryob.fumiha.pdf.selectText
+import io.github.zaryob.fumiha.pdf.selectInside
 import io.github.zaryob.fumiha.pdf.wordsUnder
 import io.github.zaryob.fumiha.pdf.FixedPageDocument
 import io.github.zaryob.fumiha.pdf.PdfAppearance
@@ -180,6 +181,9 @@ import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.DemoShelf
 import io.github.zaryob.fumiha.state.shelfTickOf
+import io.github.zaryob.fumiha.state.shelfUndo
+import io.github.zaryob.fumiha.state.ShelfTick
+import io.github.zaryob.fumiha.state.ShelfUndo
 import io.github.zaryob.fumiha.state.ticked
 import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.state.DictionarySource
@@ -2025,8 +2029,8 @@ internal class ReadingModel(
                 }
             }
             "dictionary" -> lookupDefinition()
-            "elsewhere" -> showTextApps(payload)
-            "elsewhereTranslate" -> showTextApps(payload, toTranslate = true)
+            "wordElsewhere" -> showTextApps(payload)
+            "wordElsewhereTranslate" -> showTextApps(payload, toTranslate = true)
             "translateSelection" -> translateSelection()
             "translatePage" -> translateCurrentPage()
             "translateDownload" -> translateCurrentPage(allowDownload = true, wifiOnly = payload != "any")
@@ -8096,13 +8100,20 @@ internal class ReadingModel(
                 // The time read on the other devices has come with it.
                 if (state.s("screen") == "stats" || state.s("screen") == "profile") loadReadingStats()
                 if (!quiet) report(app.getString(R.string.sync_drive_done))
+                // A sync that has just worked has nothing left to say in the settings.
+                if (state.s("sync.lastError").isNotEmpty()) state = state.update("sync.lastError" to "")
             } catch (error: CancellationException) {
                 throw error
             } catch (_: SyncUnreadableException) {
                 // Said even on the quiet syncs: this one cannot sync until it is updated.
-                report(app.getString(R.string.sync_drive_unreadable), failed = true)
+                val message = app.getString(R.string.sync_drive_unreadable)
+                state = state.update("sync.lastError" to message)
+                report(message, failed = true)
             } catch (_: Exception) {
-                if (!quiet) report(app.getString(R.string.sync_drive_failed), failed = true)
+                // A quiet sync says nothing on the page, but what it ran into waits in the settings.
+                val message = app.getString(R.string.sync_drive_failed)
+                state = state.update("sync.lastError" to message)
+                if (!quiet) report(message, failed = true)
             }
             showDriveState()
         }
@@ -8465,7 +8476,20 @@ internal class ReadingModel(
                 val tick = shelfTickOf(action) ?: return
                 val books = tick.books.mapNotNull(::book).mapTo(mutableSetOf(), Book::id)
                 state = state.ticked(tick)
+                if (tick.on) state = state.update("lib.shelfUndo" to null) else {
+                    offerShelfUndo(tick)
+                    // Taken off from a book's own menu, the menu gives the page back so the offer can be seen.
+                    if (state.s("sheet") == "book") closeSheet()
+                }
                 write { repository.setOnShelf(books, tick.shelf, tick.on) }
+            }
+            // The books a shelf let go of a moment ago are put back on it, each where it stood.
+            "shelfUndo" -> {
+                val undo = state.shelfUndo() ?: return
+                shelfUndoTimer?.cancel()
+                val books = undo.books.mapNotNull(::book).mapTo(mutableSetOf(), Book::id)
+                state = state.ticked(ShelfTick(undo.shelf, undo.books, on = true)).update("lib.shelfUndo" to null)
+                write { repository.setOnShelf(books, undo.shelf, on = true) }
             }
             "newShelf", "newShelfWith" -> {
                 val name = action.substringAfter(':').trim()
@@ -8507,6 +8531,18 @@ internal class ReadingModel(
 
     private var removedBookIds: Set<String> = emptySet()
     private var removedBooksTimer: Job? = null
+    private var shelfUndoTimer: Job? = null
+
+    /** Offers for a while to put the books a shelf just let go of back on it; they are not deleted. */
+    private fun offerShelfUndo(tick: ShelfTick) {
+        val name = state.shelves.firstOrNull { it.catalogId == tick.shelf }?.n.orEmpty()
+        shelfUndoTimer?.cancel()
+        state = state.update("lib.shelfUndo" to ShelfUndo(tick.shelf, name, tick.books))
+        shelfUndoTimer = viewModelScope.launch {
+            delay(REMOVED_BOOKS_MS)
+            state = state.update("lib.shelfUndo" to null)
+        }
+    }
 
     /** Takes [books] out of the library without a question, and offers for a while to put them back. */
     private fun removeBooks(chosen: List<Int>, books: Set<String>) {
@@ -9386,8 +9422,10 @@ internal class ReadingModel(
         pdfSelectionJob?.cancel()
         pdfSelectionJob = viewModelScope.launch {
             val extracted = withContext(Dispatchers.IO) {
-                val native = runCatching { pdf.select(page, from, to) }.getOrNull()
-                native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
+                // Only the words inside the loop: reading from its top-left corner to its bottom-right
+                // would take the tail of the line above and the head of the line below as well.
+                val native = runCatching { pdf.selectWithin(page, from, to) }.getOrNull()
+                native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectInside(page, from, to)
             }
             if (document !== pdf || state.i("r.page") != page) return@launch
             val quote = extracted?.text?.trim().orEmpty()

@@ -418,7 +418,7 @@ fun SharedReaderToolCard(
         // Outside the app a word is looked up in the system's own dictionary, or in another app that takes it.
         val outside = when {
             state.b("r.tool.sysDictAvailable") -> stringResource(Res.string.tools_system_dictionary) to "systemDictionary:$text"
-            state.b("r.tool.elsewhere") -> stringResource(Res.string.reader_word_elsewhere) to "elsewhere:$text"
+            state.b("r.tool.elsewhere") -> stringResource(Res.string.reader_word_elsewhere) to "wordElsewhere:$text"
             else -> null
         }
         // Where to look it up is asked with the word itself; a passage is cut to its beginning.
@@ -581,7 +581,7 @@ fun SharedReaderToolCard(
                         onAgain = { dispatch("translateSelection") }, onBack = { dispatch("dismissTool") },
                         onGiveUp = { dispatch("translatePackStop:"); dispatch("dismissTool") },
                         other = other, onOther = { dispatch("translateLang:dst:$other") },
-                        onElsewhere = if (state.b("r.tool.elsewhere")) ({ dispatch("elsewhereTranslate:$text") }) else null)
+                        onElsewhere = if (state.b("r.tool.elsewhere")) ({ dispatch("wordElsewhereTranslate:$text") }) else null)
                 }
                 val statusText = if (packShown) "" else when (selStatus) {
                     "need_model" -> stringResource(Res.string.tools_translate_need_model, missingModels.ifBlank { "${src.uppercase()} / ${dst.uppercase()}" })
