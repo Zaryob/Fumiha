@@ -208,6 +208,8 @@ internal val SideBarWidth = 72.dp
 internal val SideStatusHeight = 24.dp
 private const val SELECTION_DRAG_INTERVAL_MS = 120L
 private const val FILL_HINT_DURATION_MS = 3000L
+/** How long the way back to a note stands over the page it opened, before it makes way for the words. */
+private const val RETURN_PILL_MS = 5000L
 
 @Composable
 fun PrototypeReader(
@@ -1096,6 +1098,12 @@ private fun ReadingScreen(
                 // and no room kept above them for one.
                 val returnNoteId = state.s("r.returnNote.noteId").takeIf { !state.notebookInTab() }.orEmpty()
                 if (returnNoteId.isNotEmpty() && !state.liveNoteOpen()) {
+                    // The way back is a hint for the moment the quote's book opens: it goes by
+                    // itself after a few seconds, and a turn or leaving the book puts it away sooner.
+                    LaunchedEffect(returnNoteId) {
+                        delay(RETURN_PILL_MS)
+                        dispatch("set:r.returnNote:null")
+                    }
                     val noteTitle = state.s("r.returnNote.noteTitle")
                     val label = if (noteTitle.isNotEmpty()) {
                         stringResource(Res.string.reader_return_to_note, noteTitle)

@@ -1122,6 +1122,9 @@ internal class Reducer(private var state: UiState) {
         val step = if (text("r.pdf.theme") == "two" && !flow) 2 else 1
         save("r.page", (page + delta * step).coerceIn(1, state.document.pages))
         resetPan()
+        // The way back to a note is a hint for the page it opened: a turn puts it away. Where the
+        // notebook has a tab of its own at the foot, that tab is the way back and the hint stays.
+        if (value("r.returnNote.noteId") != null && !state.copy(fields = fields).notebookInTab()) save("r.returnNote", null)
     }
 
     private fun chapter(delta: Int) {

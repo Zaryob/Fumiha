@@ -917,6 +917,27 @@ class ReducerTest {
         assertNull(marked.reduce("tabclose:3").value("r.returnNote"))
     }
 
+    @Test fun theWayBackToANoteGoesWhenThePageTurns() {
+        val marked = initialCatalogState().reduce("open:3")
+            .update("r.returnNote" to mapOf("noteId" to "nb-1", "noteTitle" to "Notlar", "page" to 4))
+        assertNull(marked.reduce("turn:1").value("r.returnNote"))
+        assertNull(marked.reduce("zact:prev").value("r.returnNote"))
+        // With the notebook in a tab of its own that tab is the way back, so a turn keeps the hint.
+        val tabbed = marked.update("r.split" to "text", "r.splitTabbed" to true, "r.scrap.full" to false)
+        assertTrue(tabbed.notebookInTab())
+        assertEquals("nb-1", tabbed.reduce("turn:1").s("r.returnNote.noteId"))
+    }
+
+    @Test fun theWayBackToANoteGoesWhenTheReaderIsLeft() {
+        val marked = initialCatalogState().reduce("open:3")
+            .update("r.returnNote" to mapOf("noteId" to "nb-1", "noteTitle" to "Notlar", "page" to 4))
+        val left = marked.reduce("libDirect")
+        assertEquals("library", left.s("screen"))
+        assertNull(left.value("r.returnNote"))
+        // And the book comes back with nothing hanging over its first line.
+        assertNull(left.reduce("open:3").value("r.returnNote"))
+    }
+
     @Test fun closingABackgroundTabKeepsTheOpenBook() {
         val state = initialCatalogState().reduce("open:1").reduce("open:2").update("r.menu" to true).reduce("tabclose:1")
         assertEquals(listOf(2), state.readerTabs())

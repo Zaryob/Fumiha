@@ -31,9 +31,15 @@ val UiState.saysWereHere: Boolean get() = b(WERE_HERE)
 /** A page let go of too early has fallen back: nothing was turned, and what was [said] before the pull stands. */
 fun UiState.turnTakenBack(said: Boolean): UiState = if (said) update(WERE_HERE to true) else this
 
-/** This state, come from [before] by an action: leaving the reader ends the line as a turned page does. */
-internal fun UiState.leavingReaderOf(before: UiState): UiState =
-    if (before.s("screen") == "reader" && s("screen") != "reader") movedOn() else this
+/**
+ * This state, come from [before] by an action: leaving the reader ends the line as a turned page
+ * does, and the way back to a note goes with the page it was opened from.
+ */
+internal fun UiState.leavingReaderOf(before: UiState): UiState {
+    if (before.s("screen") != "reader" || s("screen") == "reader") return this
+    val left = movedOn()
+    return if (left.value("r.returnNote") != null) left.update("r.returnNote" to null) else left
+}
 
 /** What the foot line says after a long break. [chapterPage] is where the chapter begins; null in a book that names no chapter there. */
 data class WereHere(val chapterPage: Int?)
