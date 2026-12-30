@@ -2518,7 +2518,8 @@ private fun decodeCoverBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
 }.getOrNull()
 
 fun initialIosState(): UiState = initialCatalogState()
-    .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0", removeDeletesBook = true, supportsVolumeKeys = false))
+    // Until the library is read nothing says that it is empty.
+    .withCatalog(emptyList(), CatalogView(loading = true, appVersion = "1.0", removeDeletesBook = true, supportsVolumeKeys = false))
     // Each of two notebooks side by side has a reader of its own here, so they are offered.
     .update("screen" to "library", "lib.view" to "cover", "r.quick" to false, "notes.pairs" to true)
 

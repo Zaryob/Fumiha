@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import io.github.zaryob.fumiha.core.ui.intoEdges
 import io.github.zaryob.fumiha.core.ui.ClothBrick
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LeftPage
@@ -196,7 +197,7 @@ internal fun BookFinishingOverlay(state: UiState) {
             Modifier.fillMaxSize().registerOverlayBounds("bookFinished").testTag("book-finished")
                 // A touch ends the movement; one more way out than the button's where the book was being left anyway.
                 .outsideTap { if (leaving) dispatch("back") else scope.launch { ms.snapTo(BOOK_FINISHING_MS.toFloat()) } }
-                .background(ground).then(if (castsShadow) Modifier.clothWaves(cloth, 0.22f) else Modifier),
+                .intoEdges(ground).background(ground).then(if (castsShadow) Modifier.clothWaves(cloth, 0.22f) else Modifier),
         )
         Canvas(Modifier.fillMaxSize()) {
             val now = place()

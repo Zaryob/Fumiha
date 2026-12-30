@@ -112,7 +112,7 @@ fun OpeningScreen(state: UiState, modifier: Modifier = Modifier) {
         return
     }
     val tablet = tabletLayout()
-    BoxWithConstraints(modifier.fillMaxSize().background(cloth.color).then(if (tablet) Modifier.clothWaves(cloth.words) else Modifier).testTag("reader-opening")) {
+    BoxWithConstraints(modifier.fillMaxSize().intoEdges(cloth.color).background(cloth.color).then(if (tablet) Modifier.clothWaves(cloth.words) else Modifier).testTag("reader-opening")) {
         if (tablet && maxHeight >= OpeningDrawnFrom * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
             TabletOpening(title, author, opening, giveUp, cover, openingCoverHeight(maxHeight), cloth)
             return@BoxWithConstraints

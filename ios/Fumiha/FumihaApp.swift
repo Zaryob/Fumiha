@@ -266,7 +266,6 @@ struct FumihaApp: App {
         // notebook and nothing else. Which is which is decided in SceneRoleRegistry, per scene.
         WindowGroup {
             FumihaSceneRoot(bridge: bridge)
-                .onOpenURL { url in bridge.handleIncomingURL(url) }
                 .ignoresSafeArea()
         }
     }

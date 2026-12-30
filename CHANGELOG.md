@@ -22,6 +22,8 @@ after the last tag stands under Unreleased.
 - On a folding phone that lies open, a book's cover turns on the fold.
 - On an iPhone and iPad an inflected Japanese word is found in the dictionary by its plain form, as on Android.
 - While a dictionary is added on an iPhone or iPad, the message says how far it is.
+- On an iPhone a note says the right page also while the keyboard is up, and the waves behind "Opening…" reach the camera's side of the screen.
+- On an iPad a book opened from the Files app opens in the library's window, also when a notebook has a window of its own. A notebook whose window was closed can be opened in the library's window again.
 
 ## v1.4.5 — 2026-12-29
 

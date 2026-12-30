@@ -765,6 +765,38 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    /// A keyboard lays the page out in more screens for a while; the pages are not counted by those.
+    func testPagesAreNotCountedByWhatTheKeyboardLeaves() async throws {
+        let line = "<p>Sabahın ilk vapuru iskeleden ayrıldı, martılar peşinden geldi, kaptan düdüğü iki kez çaldı.</p>"
+        let chapter = String(repeating: line, count: 90)
+        let bridge = try await open(epub(language: "tr", chapters: [chapter, chapter, chapter]))
+        let controller = bridge.controller
+        try await inWindow(bridge) { web in
+            controller.dispatch(action: "jump:2")
+            try await self.awaitLaidOut(web)
+            let window = try XCTUnwrap(web.window)
+            let whole = window.frame
+            let layout = web.layoutSignature
+            let page = controller.currentState().screenPage
+            let pages = controller.currentState().screenPages
+            let laid = web.pageCount
+            NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+            window.frame.size.height = whole.height * 0.55
+            for _ in 0..<120 where web.pageCount <= laid { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertGreaterThan(web.pageCount, laid)
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(controller.currentState().screenPages, pages)
+            XCTAssertEqual(controller.currentState().screenPage, page)
+            window.frame = whole
+            for _ in 0..<120 where web.pageCount != laid || web.layoutSignature != layout { try await Task.sleep(for: .milliseconds(25)) }
+            NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(controller.currentState().screenPages, pages)
+            controller.dispatch(action: "turn:1")
+            try await self.awaitState(controller) { $0.screenPage == page + 1 }
+        }
+    }
+
     /// The words under a bookmark are told apart where the page tells them apart, and carry no readings.
     func testABookmarksWordsAreNotRunTogether() async throws {
         let rest = String(repeating: "<p>Sabahın ilk vapuru iskeleden ayrıldı, martılar peşinden geldi.</p>", count: 120)

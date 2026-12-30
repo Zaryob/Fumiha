@@ -251,6 +251,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
     nonisolated(unsafe) private var foregroundObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var keyboardObservers: [NSObjectProtocol] = []
     private let icloud: ICloudSync
     private let drive: DriveSync
     private var nearbySender: NearbyShare.Sender?
@@ -370,6 +371,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
             }
         }
+        let center = NotificationCenter.default
+        keyboardObservers = [
+            center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.pageBeforeKeyboard == nil else { return }
+                    self.pageBeforeKeyboard = self.activeHostView?.flowWebView.bounds.size
+                }
+            },
+            center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.pageBeforeKeyboard = nil }
+            },
+        ]
         if let besideOf {
             // The library is one: the second reader knows the books by the same numbers.
             idByBookKey = besideOf.idByBookKey
@@ -402,6 +415,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if let foregroundObserver {
             NotificationCenter.default.removeObserver(foregroundObserver)
         }
+        keyboardObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
     func makeViewController() -> UIViewController {
@@ -545,6 +559,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 let loadedShelves = try store.shelves()
                 applyCatalog(books: loadedBooks, shelves: loadedShelves)
             } catch {
+                // A library that cannot be read is not still being read.
+                if controller.currentState().catalog?.loading == true { applyCatalog(books: [], shelves: []) }
                 showMessage(error.localizedDescription)
             }
         }
@@ -6121,11 +6137,29 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     /// The screens of the open EPUB in the layout it has now, for the pages that are shown.
     private var bookScreens: (book: Int32, layout: String, screens: BookScreens)?
 
+    /// How large the flowing page was when the keyboard came up; nil while there is none.
+    private var pageBeforeKeyboard: CGSize?
+
+    /// Whether the keyboard has left the page only a part of its height. The chapter is then laid out
+    /// in more screens for as long as something is typed, and no page is counted by those.
+    private var keyboardCrowdsPage: Bool {
+        guard let before = pageBeforeKeyboard, let now = activeHostView?.flowWebView.bounds.size else { return false }
+        return now.width == before.width && now.height < before.height
+    }
+
     /// What the pages shown are counted from, now that the chapter at [position] is known to hold its screens.
     private func bookScreensNow(_ position: ReadingPosition) -> [String: Any] {
         // Until the page has laid the chapter out its screens are a fine grid that stands for its length.
         guard let positions = position.positions, position.screens < Self.openingGrid,
               let web = activeHostView?.flowWebView, let book = bookById[activeBookUiId] else { return [:] }
+        if keyboardCrowdsPage {
+            guard let kept = bookScreens, kept.book == activeBookUiId else { return [:] }
+            return [
+                "r.scr.starts": positions.starts.map { Int32($0) },
+                "r.scr.counts": kept.screens.counts(file: Int32(position.page - 1)),
+                "r.scr.file": Int32(position.page - 1),
+            ]
+        }
         let layout = web.layoutSignature
         let key = "fumiha.screens.\(book.id)"
         let screens: BookScreens
@@ -6159,8 +6193,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.progress": Int32(position.percent),
         ]
         if position.isFlowing {
-            updates["r.part"] = Int32(position.screen + 1)
-            updates["r.parts"] = Int32(position.screens)
+            // The same page under the keyboard keeps its number.
+            if !keyboardCrowdsPage || Int(state.i(path: "r.page", default: 1)) != position.page {
+                updates["r.part"] = Int32(position.screen + 1)
+                updates["r.parts"] = Int32(position.screens)
+            }
             if position.positions != nil {
                 updates["r.pos.at"] = Int32(position.shownNumber)
                 if let book = bookById[activeBookUiId] {

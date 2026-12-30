@@ -250,6 +250,11 @@ final class NotebookWindowCoordinator {
         }
     }
 
+    /// Whether the window of this scene shows a notebook, and not the list to choose one from.
+    func holdsNotebook(sceneSessionID: String) -> Bool {
+        uniqueSessions().contains { $0.sceneSessionID == sceneSessionID && $0.notebookId != nil }
+    }
+
     /// A window's scene went away: save, give the notebook up and stop counting it.
     func sceneDisconnected(_ sessionID: String) async {
         for session in uniqueSessions() where session.sceneSessionID == sessionID {

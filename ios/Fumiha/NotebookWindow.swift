@@ -29,8 +29,9 @@ final class SceneRoleRegistry {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            guard let session = note.object as? UISceneSession else { return }
-            let id = session.persistentIdentifier
+            // The scene itself is told of here, not its session.
+            guard let scene = note.object as? UIScene else { return }
+            let id = scene.session.persistentIdentifier
             Task { @MainActor in
                 self?.disconnect(id)
             }
@@ -67,6 +68,13 @@ final class SceneRoleRegistry {
         Task { @MainActor in
             await NotebookWindowCoordinator.shared.sceneDisconnected(sessionID)
         }
+    }
+
+    /// Brings the library's window forward, or makes one where none is left.
+    func showMainScene() {
+        let scene = mainScene()
+        guard scene != nil || UIApplication.shared.supportsMultipleScenes else { return }
+        UIApplication.shared.requestSceneSessionActivation(scene?.session, userActivity: nil, options: nil, errorHandler: nil)
     }
 
     func mainScene() -> UIWindowScene? {
@@ -107,6 +115,7 @@ private struct SceneSessionReader: UIViewControllerRepresentable {
 struct FumihaSceneRoot: View {
     let bridge: FumihaIosBridge
     @State private var role: FumihaSceneRole?
+    @State private weak var own: UIWindowScene?
     /// Whether what lies under the clock is dark. The scene is dark then, which is what turns the
     /// clock and the signs beside it white; what the app draws stays light.
     @State private var lightStatusText = false
@@ -117,13 +126,18 @@ struct FumihaSceneRoot: View {
             switch role {
             case .main:
                 FumihaComposeView(bridge: bridge)
+                    // Without this the system makes a new window for every file opened from outside.
+                    .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                     .background { DeviceTranslationHost(translator: bridge.translator) }
             case .notebook:
                 NotebookWindowSceneView(store: bridge.store, customTemplates: bridge.customTemplateStore)
+                    // A file or a link opened from outside belongs to the library's window, not to this one.
+                    .handlesExternalEvents(preferring: [], allowing: [])
             case nil:
                 EmptyView()
             }
             SceneSessionReader { scene in
+                own = scene
                 if role == nil {
                     role = SceneRoleRegistry.shared.role(for: scene)
                 }
@@ -131,6 +145,20 @@ struct FumihaSceneRoot: View {
             .frame(width: 0, height: 0)
         }
         .ignoresSafeArea()
+        .onOpenURL { url in
+            bridge.handleIncomingURL(url)
+            // The system may still hand it to a notebook's window it had put away; the book opens in the library's.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard role == .notebook else { return }
+                SceneRoleRegistry.shared.showMainScene()
+                // A window made only for that file holds no notebook, and none is left behind.
+                if let session = own?.session, SceneRoleRegistry.shared.mainScene() != nil,
+                   !NotebookWindowCoordinator.shared.holdsNotebook(sceneSessionID: session.persistentIdentifier) {
+                    UIApplication.shared.requestSceneSessionDestruction(session, options: nil, errorHandler: nil)
+                }
+            }
+        }
         .preferredColorScheme(lightStatusText ? .dark : .light)
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("FumihaStatusText"))) { note in
             if role == .main { lightStatusText = note.userInfo?["light"] as? Bool ?? false }
