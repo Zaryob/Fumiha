@@ -949,12 +949,10 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(NearbyShare.Link(url: try XCTUnwrap(URL(string: plain)))).device, "")
     }
 
-    func testSpokenSentenceIsRuledUnderItsLine() {
-        let rule = ReaderPageHostView.spokenRule(under: CGRect(x: 40, y: 100, width: 200, height: 15))
-        XCTAssertEqual(rule, CGRect(x: 40, y: 115, width: 200, height: 1.5))
-        // Never thicker than two points, never thinner than one.
-        XCTAssertEqual(ReaderPageHostView.spokenRule(under: CGRect(x: 0, y: 0, width: 10, height: 60)).height, 2)
-        XCTAssertEqual(ReaderPageHostView.spokenRule(under: CGRect(x: 0, y: 0, width: 10, height: 6)).height, 1)
+    func testSpokenSentenceIsWashedBehindItsWords() {
+        // A light ground on a light page, and the same amber kept dark where the words are light.
+        XCTAssertEqual(SpokenMarkKt.spokenWashHex(night: false), "#FFF1C98C")
+        XCTAssertEqual(SpokenMarkKt.spokenWashHex(night: true), "#4A3D1F8C")
     }
 
     func testNotebookLeavesTheBinAfterItsDays() {

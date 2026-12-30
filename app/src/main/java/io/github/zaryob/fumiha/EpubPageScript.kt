@@ -7,6 +7,9 @@ import io.github.zaryob.fumiha.state.EpubInkAnchor
 import io.github.zaryob.fumiha.state.InkNoteBox
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.core.ui.SpokenMark
+import io.github.zaryob.fumiha.core.ui.spokenMarkNow
+import io.github.zaryob.fumiha.core.ui.spokenWashHex
 import org.json.JSONObject
 
 /**
@@ -136,11 +139,9 @@ internal val EPUB_PAGE_SCRIPT = EPUB_SWEEP_JS + """
     range.setEnd(nodes[last],offsets[last]+1);
     var lines=window.CSS&&CSS.highlights&&window.Highlight;
     if(lines){
-      if(!document.getElementById('fumiha-speech-style')){
-        var style=document.createElement('style');style.id='fumiha-speech-style';
-        style.textContent='::highlight(fumiha-speech){text-decoration:underline 3px;text-underline-offset:0.22em;}';
-        document.head.appendChild(style);
-      }
+      var style=document.getElementById('fumiha-speech-style');
+      if(!style){style=document.createElement('style');style.id='fumiha-speech-style';document.head.appendChild(style);}
+      style.textContent=__FUMIHA_SPEECH_CSS__;
       if(!flows)window.__fumihaSweep.line(range,false);
     }
     function rect(i){
@@ -214,9 +215,19 @@ private fun epubSelectionSaid(answer: String?): Pair<Long, Boolean>? {
 
 internal const val EPUB_SPEECH_QUIET = "window.__fumiha&&window.__fumiha.quiet();"
 
+/**
+ * The page's own style for the sentence being read aloud: a light ground behind its words wherever
+ * colours are shown, and a line under them on black-and-white e-ink.
+ */
+internal fun epubSpeechCss(night: Boolean, mark: SpokenMark = spokenMarkNow): String = when (mark) {
+    SpokenMark.Line -> "::highlight(fumiha-speech){text-decoration:underline 3px;text-underline-offset:0.22em;}"
+    SpokenMark.Wash -> "::highlight(fumiha-speech){background-color:${spokenWashHex(night)};}"
+}
+
 /** Highlight the full sentence while following the character currently being spoken. */
-internal fun epubSpeakScript(selector: String?, sentence: String, hint: Int, offset: Int, flows: Boolean): String =
-    EPUB_PAGE_SCRIPT + "\nwindow.__fumiha.speak(${selector?.let(JSONObject::quote) ?: "null"},${JSONObject.quote(sentence)},$hint,$offset,$flows);"
+internal fun epubSpeakScript(selector: String?, sentence: String, hint: Int, offset: Int, flows: Boolean, speechCss: String): String =
+    "var __FUMIHA_SPEECH_CSS__=${JSONObject.quote(speechCss)};\n" +
+        EPUB_PAGE_SCRIPT + "\nwindow.__fumiha.speak(${selector?.let(JSONObject::quote) ?: "null"},${JSONObject.quote(sentence)},$hint,$offset,$flows);"
 
 /** How far into the element at [selector] the page in view begins, in letters. */
 internal fun epubFirstSeenScript(selector: String?): String =

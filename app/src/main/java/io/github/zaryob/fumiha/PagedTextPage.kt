@@ -2,6 +2,9 @@ package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.boxMarkColour
 import io.github.zaryob.fumiha.core.ui.highlightGrey
+import io.github.zaryob.fumiha.core.ui.SpokenMark
+import io.github.zaryob.fumiha.core.ui.spokenMarkNow
+import io.github.zaryob.fumiha.core.ui.spokenWash
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.zaryob.fumiha.core.ui.litStrength
@@ -253,7 +256,7 @@ internal fun PagedTextPage(
         val lit = litPlace?.takeIf { it.fresh }
         // In a few steps: each one sets the page's text anew.
         val litNow = (litStrength(lit) { lit?.let(onLitOver) } * 5).roundToInt() / 5f
-        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, lit, litNow, state.color, highlightsInGrey, night, speaking) {
+        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, lit, litNow, state.color, highlightsInGrey, spokenMarkNow, night, speaking) {
             buildPagedAnnotatedString(
                 document = document,
                 slice = slice,
@@ -541,8 +544,11 @@ private fun buildPagedAnnotatedString(
     val needle = focus?.text?.trim().orEmpty()
     if (needle.isNotEmpty() && (speaking || needle.length <= 200)) {
         val reach = focusRange(slice, needle, speaking)
-        // Read aloud, a sentence is underlined as in every other book; a place just found is washed as well.
-        val style = if (speaking) SpanStyle(textDecoration = TextDecoration.Underline)
+        // Read aloud, the sentence is washed behind its words where colours show, and underlined on black-and-white e-ink.
+        val style = if (speaking) {
+            if (spokenMarkNow == SpokenMark.Line) SpanStyle(textDecoration = TextDecoration.Underline)
+            else SpanStyle(background = spokenWash(night))
+        }
         else SpanStyle(background = Color(0xFFCBC6BC), color = if (night) NIGHT_MARK_INK else Color.Unspecified, textDecoration = TextDecoration.Underline)
         if (reach != null) addStyle(style, reach.first, reach.last + 1)
     }

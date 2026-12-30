@@ -6660,7 +6660,8 @@ internal class ReadingModel(
                     if (turned && pageMoves) withTimeoutOrNull(SPEECH_TURN_MS) { while (pageTurning()) delay(16) }
                     val here = navigator.place.inFileOf(target)
                     val flows = pageMoves && speechLined
-                    val script = epubSpeakScript(selector, printed, segment.start, offset, flows)
+                    val script = epubSpeakScript(selector, printed, segment.start, offset, flows,
+                        epubSpeechCss(night = state.readingBackground() == "night"))
                     val answer = if (here) runCatching { navigator.evaluateJavascript(script) }.getOrNull()?.trim('"') else null
                     if (answer == "shown" || answer?.startsWith("next:") == true) {
                         speechLined = true

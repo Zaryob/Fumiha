@@ -72,6 +72,9 @@ import io.github.zaryob.fumiha.core.ui.Look
 import io.github.zaryob.fumiha.core.ui.currentLook
 import io.github.zaryob.fumiha.core.ui.highlightsInGrey
 import io.github.zaryob.fumiha.core.ui.highlightGrey
+import io.github.zaryob.fumiha.core.ui.SpokenMark
+import io.github.zaryob.fumiha.core.ui.spokenMarkNow
+import io.github.zaryob.fumiha.core.ui.spokenWash
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.parsePaperInkColor
 import kotlin.math.roundToInt
@@ -229,7 +232,7 @@ internal fun FlowPage(
                             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                     part.forEach { p ->
-                        if (p == 1) CalloutParagraph(state, body[p], style, preview, onMarks)
+                        if (p == 1) CalloutParagraph(state, body[p], style, preview, onMarks, night = bgMode == "night")
                         else Text(body[p], style = style)
                         Spacer(Modifier.height(state.i("r.a.para").dp))
                     }
@@ -246,9 +249,13 @@ private fun CalloutParagraph(
     style: TextStyle,
     preview: Boolean,
     onMarks: (MarkBounds) -> Unit,
+    night: Boolean,
 ) {
     val (before, callout, after) = paragraph.split('|')
     val hl = state.s("r.hl")
+    val speaking = state.b("r.tts")
+    // Read aloud, the sentence takes a light ground wherever colours show, and a line under it on black-and-white e-ink.
+    val wash = if (speaking && spokenMarkNow == SpokenMark.Wash) spokenWash(night) else null
     val selected = !preview && state.s("r.sel").isNotEmpty()
     val fill = if (highlightsInGrey) highlightGrey(state.i("r.hlc")) else if (state.color) state.highlightColors().second else paperHighlight
     val outline = if (state.color && !highlightsInGrey) state.highlightColors().third else Color.Black
@@ -275,9 +282,19 @@ private fun CalloutParagraph(
     Text(
         annotated,
         Modifier.drawWithContent {
+            val result = paragraphLayout.result
+            if (result != null && wash != null) {
+                for (line in result.getLineForOffset(selectedStart)..result.getLineForOffset(selectedEnd - 1)) {
+                    val first = result.getBoundingBox(maxOf(selectedStart, result.getLineStart(line)))
+                    val last = result.getBoundingBox(minOf(selectedEnd, result.getLineEnd(line)) - 1)
+                    val l = minOf(first.left, last.left)
+                    val r = maxOf(first.right, last.right)
+                    drawRect(wash, Offset(l, first.top), Size(r - l, last.height))
+                }
+            }
             drawContent()
-            val result = paragraphLayout.result ?: return@drawWithContent
-            if (hl.isEmpty() && !state.b("r.tts")) return@drawWithContent
+            if (result == null) return@drawWithContent
+            if (hl.isEmpty() && !speaking) return@drawWithContent
             for (line in result.getLineForOffset(selectedStart)..result.getLineForOffset(selectedEnd - 1)) {
                 val first = result.getBoundingBox(maxOf(selectedStart, result.getLineStart(line)))
                 val last = result.getBoundingBox(minOf(selectedEnd, result.getLineEnd(line)) - 1)
@@ -300,8 +317,10 @@ private fun CalloutParagraph(
                         }
                         drawPath(wave, outline, style = Stroke(2.dp.toPx()))
                     }
-                    hl == "line" || state.b("r.tts") ->
-                        drawLine(outline, Offset(l, y), Offset(r, y), if (state.b("r.tts")) 3.dp.toPx() else 2.dp.toPx())
+                    speaking && spokenMarkNow == SpokenMark.Line ->
+                        drawLine(outline, Offset(l, y), Offset(r, y), 3.dp.toPx())
+                    hl == "line" ->
+                        drawLine(outline, Offset(l, y), Offset(r, y), 2.dp.toPx())
                 }
             }
         }.layout { measurable, constraints ->

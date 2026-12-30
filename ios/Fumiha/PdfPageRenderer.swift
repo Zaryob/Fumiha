@@ -1118,27 +1118,24 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     }
 
     private func drawSpeech() {
-        // The sentence read aloud is underlined in the page's ink, as in a flowing book; a place found keeps its ground.
+        // The sentence read aloud is washed behind its words, as in a flowing book; a place found keeps its ground.
+        // The wash is kept dark on a night page, where the words are light.
         var white: CGFloat = 1
         backgroundColor?.getWhite(&white, alpha: nil)
-        speechLayer.fillColor = speechSpoken ? (white < 0.5 ? UIColor.white : UIColor.black).cgColor : Self.foundGround
-        func drawn(_ lines: [CGRect]) -> [CGRect] { speechSpoken ? lines.map(Self.spokenRule) : lines }
+        speechLayer.fillColor = speechSpoken
+            ? (UIColor(hexString: SpokenMarkKt.spokenWashHex(night: white < 0.5)) ?? .black).cgColor
+            : Self.foundGround
         let now = speechShown.map(project) ?? []
-        guard speechAt < 1, !now.isEmpty else { return update(speechLayer, drawn(now)) }
+        guard speechAt < 1, !now.isEmpty else { return update(speechLayer, now) }
         let before = speechBefore.map(project) ?? []
         let shares = FumihaIosRootKt.spokenLineShares(at: speechAt, both: !before.isEmpty, ahead: SweepClock.comesAfter(before, now: now))
             .map(\.doubleValue)
-        update(speechLayer, drawn(SweepClock.pieces(of: before, from: shares[0], to: shares[1])
-            + SweepClock.pieces(of: now, from: shares[2], to: shares[3])))
+        update(speechLayer, SweepClock.pieces(of: before, from: shares[0], to: shares[1])
+            + SweepClock.pieces(of: now, from: shares[2], to: shares[3]))
     }
 
     /// The ground under words a search has led to.
     private static let foundGround = UIColor.systemYellow.withAlphaComponent(0.38).cgColor
-
-    /// The rule under a line of words read aloud: just under the letters' tails, and no thicker than small print can bear.
-    nonisolated static func spokenRule(under line: CGRect) -> CGRect {
-        CGRect(x: line.minX, y: line.maxY, width: line.width, height: min(2, max(1, line.height * 0.1)))
-    }
 
     /// The page the system's PDF view shows, drawn anew where it lies in [area] of this view.
     private func pagePicture(of number: Int, in area: CGRect) -> CGImage? {

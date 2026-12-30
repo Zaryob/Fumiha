@@ -520,6 +520,8 @@ struct FlowTypographyStyle: Equatable {
 
     func buildCssText() -> String {
         let palette = colors
+        // A dark page's words are light, so the ground behind the sentence read aloud is kept dark there.
+        let speechNight = night || ["night", "dark", "oled", "black", "ink", "slate"].contains(background.lowercased())
         let customCss = CustomFontStore.fontFaceCss(faces: customFaces)
         let imp = ignorePublisher ? " !important" : ""
         let textAlign: String = {
@@ -624,7 +626,7 @@ struct FlowTypographyStyle: Equatable {
         ::highlight(fumiha-strike) { text-decoration: line-through; }
         ::highlight(fumiha-wavy) { text-decoration: underline wavy; }
         ::highlight(fumiha-focus) { text-decoration: underline 2px; text-underline-offset: 0.2em; }
-        ::highlight(fumiha-speech) { text-decoration: underline 3px; text-underline-offset: 0.22em; }
+        ::highlight(fumiha-speech) { background-color: \(SpokenMarkKt.spokenWashHex(night: speechNight)); }
         """
     }
 }
@@ -2077,16 +2079,18 @@ final class EdgeDwell {
     }
 }
 
-private extension UIColor {
+extension UIColor {
     convenience init?(hexString: String) {
         var hex = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
         if hex.hasPrefix("#") { hex.removeFirst() }
-        guard hex.count == 6, let value = UInt64(hex, radix: 16) else { return nil }
+        guard hex.count == 6 || hex.count == 8, let value = UInt64(hex, radix: 16) else { return nil }
+        let alpha = hex.count == 8 ? CGFloat(value & 0xFF) / 255.0 : 1.0
+        let rgb = hex.count == 8 ? value >> 8 : value
         self.init(
-            red: CGFloat((value >> 16) & 0xFF) / 255.0,
-            green: CGFloat((value >> 8) & 0xFF) / 255.0,
-            blue: CGFloat(value & 0xFF) / 255.0,
-            alpha: 1.0
+            red: CGFloat((rgb >> 16) & 0xFF) / 255.0,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(rgb & 0xFF) / 255.0,
+            alpha: alpha
         )
     }
 }

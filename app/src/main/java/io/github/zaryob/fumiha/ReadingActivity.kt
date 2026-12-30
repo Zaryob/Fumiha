@@ -4,6 +4,9 @@ import io.github.zaryob.fumiha.core.ui.litStrength
 import io.github.zaryob.fumiha.core.ui.LocalMotion
 import io.github.zaryob.fumiha.core.ui.PageSweeps
 import io.github.zaryob.fumiha.core.ui.linePieces
+import io.github.zaryob.fumiha.core.ui.SpokenMark
+import io.github.zaryob.fumiha.core.ui.spokenMarkNow
+import io.github.zaryob.fumiha.core.ui.spokenWash
 import io.github.zaryob.fumiha.state.EPUB_PICKED_SCRIPT
 import io.github.zaryob.fumiha.state.MARK_SWEEP_MS
 import io.github.zaryob.fumiha.core.ui.LIT_STILL_MS
@@ -2664,14 +2667,19 @@ class ReadingActivity : FragmentActivity() {
                     drawMark(mark.target, mark.style, markColor, 0f..(made?.takeIf { it.id == mark.id }?.share ?: 1f))
                 }
                 lit?.let { drawMark(it.target, "highlight", Color.Gray.copy(alpha = .5f * litNow)) }
-                // The sentence being read aloud is underlined, as in an EPUB; a place just found is washed grey.
+                // The sentence being read aloud is washed where colours show, and underlined on black-and-white e-ink;
+                // a place just found is washed grey.
+                val speechMark = spokenMarkNow
+                val speechTint = if (speechMark == SpokenMark.Line) line else spokenWash(night)
+                fun drawSpoken(target: TextTarget, share: ClosedFloatingPointRange<Float> = 0f..1f) =
+                    drawMark(target, if (speechMark == SpokenMark.Line) "underline" else "highlight", speechTint, share)
                 focus?.let {
                     val passing = spoken?.takeIf { line -> line.now == it }
                     if (state.b("r.tts") && passing != null) {
                         val parts = passing.parts(ahead = passing.before == null || comesAfter(passing.before.boxes, it.boxes))
-                        passing.before?.let { before -> drawMark(before, "underline", line, parts.old) }
-                        drawMark(it, "underline", line, parts.now)
-                    } else if (state.b("r.tts")) drawMark(it, "underline", line) else drawMark(it, "highlight", line.copy(alpha = if (night) .32f else .26f)) }
+                        passing.before?.let { before -> drawSpoken(before, parts.old) }
+                        drawSpoken(it, parts.now)
+                    } else if (state.b("r.tts")) drawSpoken(it) else drawMark(it, "highlight", line.copy(alpha = if (night) .32f else .26f)) }
             }
             val tool = state.s("r.tool.mode")
             val shown = focus?.boxes.orEmpty().mapNotNull { box ->
