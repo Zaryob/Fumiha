@@ -530,10 +530,15 @@ enum PdfPageRenderer {
         }
 
         if options.background == "sepia" {
-            let sepia = CIFilter.sepiaTone()
-            sepia.inputImage = output
-            sepia.intensity = 0.36
-            if let filtered = sepia.outputImage { output = filtered }
+            // The page is washed to the app's own sepia paper (#F6EFE2), as the phone of the other kind
+            // washes it, so that the white of a scanned page no longer shows through on the sheet.
+            let matrix = CIFilter(name: "CIColorMatrix")
+            matrix?.setValue(output, forKey: "inputImage")
+            matrix?.setValue(CIVector(x: 0.965, y: 0, z: 0, w: 0), forKey: "inputRVector")
+            matrix?.setValue(CIVector(x: 0, y: 0.937, z: 0, w: 0), forKey: "inputGVector")
+            matrix?.setValue(CIVector(x: 0, y: 0, z: 0.886, w: 0), forKey: "inputBVector")
+            matrix?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+            if let filtered = matrix?.outputImage { output = filtered }
         } else if options.background == "night" {
             let invert = CIFilter.colorInvert()
             invert.inputImage = output

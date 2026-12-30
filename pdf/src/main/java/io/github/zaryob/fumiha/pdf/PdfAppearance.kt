@@ -116,9 +116,11 @@ fun buildPdfToneMatrix(
     val baseOffset = (((cOff * eScale + eOff) * bScale) + bOff) * wScale
     val scale = if (invert) -baseScale else baseScale
     val offset = if (invert) 255f - baseOffset else baseOffset
-    val rMul = if (!invert && sepia) 1.0f else 1.0f
-    val gMul = if (!invert && sepia) 0.96f else 1.0f
-    val bMul = if (!invert && sepia) 0.86f else 1.0f
+    // The page is washed to the app's own sepia paper (#F6EFE2), so that it stands on the sheet as if
+    // printed there and the white of a scanned page no longer shows through.
+    val rMul = if (!invert && sepia) 0.965f else 1.0f
+    val gMul = if (!invert && sepia) 0.937f else 1.0f
+    val bMul = if (!invert && sepia) 0.886f else 1.0f
     return floatArrayOf(
         scale * rMul, 0f, 0f, 0f, offset * rMul,
         0f, scale * gMul, 0f, 0f, offset * gMul,
