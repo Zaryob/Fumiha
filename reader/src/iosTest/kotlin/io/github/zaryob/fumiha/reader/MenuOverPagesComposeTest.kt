@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,11 +26,18 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.core.ui.CurlPageView
+import io.github.zaryob.fumiha.core.ui.CurlPart
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.core.ui.LocalOverlayBounds
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.PageCurl
+import io.github.zaryob.fumiha.core.ui.PageCurlHost
 import io.github.zaryob.fumiha.core.ui.WindowLayout
+import io.github.zaryob.fumiha.core.ui.curlDrags
+import io.github.zaryob.fumiha.core.ui.curlPart
+import io.github.zaryob.fumiha.core.ui.rememberPageCurl
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.notebook.CustomPaperTemplate
@@ -404,5 +412,289 @@ class MenuOverPagesComposeTest {
         waitForIdle()
         assertEquals(listOf(1, 1), written())
         assertTrue(checkNotNull(book.sheetBounds).top < second)
+    }
+
+    @Test
+    fun thePhoneMenuTrailBackButtonStandsLevelWithThePageNumber() =
+        screen(reading("r.menu" to true, "r.canReturn" to true), phone) { s ->
+            with(s) { showReader() }
+            waitForIdle()
+            val chip = onNodeWithTag("reader-trail-back-chip", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val positionText = onNodeWithTag("reader-position", useUnmergedTree = true).fetchSemanticsNode().children.single().boundsInRoot
+            assertTrue(kotlin.math.abs(chip.center.y - positionText.center.y) <= 1.5f,
+                "Expected trail back chip center (${chip.center.y}) to align with page position center (${positionText.center.y})")
+            onNodeWithTag("reader-trail-back").performClick()
+            waitForIdle()
+            assertTrue("backpos" in s.sent)
+        }
+
+    @Test
+    fun tappingSecondPenShortcutWhileSettingsOpenSwitchesSlotAndUpdatesTip() =
+        screen(reading("r.pen.on" to true, "r.pen.sub" to "style", "r.pen.slot" to 0, "r.pen.tool" to "pen"), phone) { s ->
+            with(s) { showReader() }
+            waitForIdle()
+            assertEquals("marker", s.state.penPreset(1).tool)
+            val beforeDesc = onNodeWithTag("phone-pen-marker", useUnmergedTree = true)
+                .fetchSemanticsNode().config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }
+                .joinToString()
+            onNodeWithTag("phone-pen-marker").performClick()
+            waitForIdle()
+            assertTrue(shown("reader-pen-panel-style"))
+            assertEquals(1, s.state.i("r.pen.slot"))
+            onNodeWithTag("pen-tip-pencil").performClick()
+            waitForIdle()
+            assertEquals("pencil", s.state.penPreset(1).tool)
+            val afterDesc = onNodeWithTag("phone-pen-marker", useUnmergedTree = true)
+                .fetchSemanticsNode().config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }
+                .joinToString()
+            assertNotEquals(beforeDesc, afterDesc)
+        }
+
+    @Test
+    fun penStripTextSizeStaysConstantAcrossAllNibChanges() =
+        screen(reading("r.pen.on" to true, "r.pen.sub" to "style", "r.pen.slot" to 1, "r.pen.tool" to "pen"), phone) { s ->
+            with(s) { showReader() }
+            waitForIdle()
+            fun eraserTextBounds() = onNodeWithTag("phone-pen-eraser", useUnmergedTree = true)
+                .fetchSemanticsNode().children.first { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) }
+                .boundsInRoot
+            val before = eraserTextBounds()
+            for (tip in listOf("marker", "calligraphy", "calligraphyLeft", "brush", "pen")) {
+                onNodeWithTag("pen-tip-$tip").performClick()
+                waitForIdle()
+                val after = eraserTextBounds()
+                assertTrue(
+                    kotlin.math.abs(after.width - before.width) <= 0.5f &&
+                        kotlin.math.abs(after.height - before.height) <= 0.5f,
+                    "Expected strip label size to stay ${before.width}x${before.height} for $tip, got ${after.width}x${after.height}",
+                )
+            }
+        }
+
+    @Test
+    fun curlDragsStartsAtTenDpAndKeepsTrackingAcrossPageTurn() = runComposeUiTest {
+        var page by mutableStateOf(1)
+        val turns = mutableListOf<Int>()
+        val undos = mutableListOf<Pair<Int, Int>>()
+        var captures = 0
+        var curlRef: PageCurl? = null
+        setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val snapshot = androidx.compose.runtime.remember(density) {
+                with(density) { ImageBitmap(400.dp.roundToPx(), 600.dp.roundToPx()) }
+            }
+            val host = androidx.compose.runtime.remember {
+                PageCurlHost(
+                    mayTake = { true },
+                    turn = { delta ->
+                        turns += delta
+                        page += delta
+                    },
+                    undo = { to, delta ->
+                        undos += to to delta
+                        page = to
+                    },
+                    drawn = { true },
+                )
+            }
+            val curl = rememberPageCurl(book = 1, page = page, on = true, rightToLeft = false, host = host)
+            androidx.compose.runtime.SideEffect {
+                curlRef = curl
+                curl?.pageView = CurlPageView(
+                    picture = {
+                        captures++
+                        snapshot
+                    },
+                    drawn = {},
+                    keepsForBack = { false },
+                )
+            }
+            Box(
+                Modifier
+                    .size(400.dp, 600.dp)
+                    .curlPart(curl, CurlPart.PAGE)
+                    .testTag("curl-zone")
+                    .then(if (curl != null) Modifier.curlDrags(curl) else Modifier),
+            )
+        }
+        waitForIdle()
+        // Pre-warm cached picture so grab() can start immediately without stalling on take().
+        curlRef?.prepareNativeTurn { null }
+        waitForIdle()
+        val beforeCaptures = captures
+        val zone = onNodeWithTag("curl-zone")
+        zone.performTouchInput {
+            down(Offset(width * .8f, height * .5f))
+            // 12dp is above EPUB's 10pt threshold and below Compose's default 18dp touchSlop.
+            moveBy(Offset(-12.dp.toPx(), 0f))
+        }
+        waitForIdle()
+        assertEquals(listOf(1), turns, "Drag should grab at 10dp and turn while finger is still down")
+        assertEquals(beforeCaptures, captures, "Cached valid picture must be reused without stalling on capture")
+        assertTrue(curlRef?.turning == true, "Sheet should stay in turning state while finger is held")
+        zone.performTouchInput { up() }
+        waitForIdle()
+        assertEquals(listOf(1 to 1), undos, "Releasing before halfway should fall back to page 1")
+        assertEquals(1, page)
+    }
+
+    @Test
+    fun curlDragsBeforeTapSuppressesTapOnDragsAndAllowsGenuineTap() = runComposeUiTest {
+        var page by mutableStateOf(1)
+        val turns = mutableListOf<Int>()
+        val taps = mutableListOf<Offset>()
+        var curlRef: PageCurl? = null
+        setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val snapshot = androidx.compose.runtime.remember(density) {
+                with(density) { ImageBitmap(400.dp.roundToPx(), 600.dp.roundToPx()) }
+            }
+            val host = androidx.compose.runtime.remember {
+                PageCurlHost(
+                    mayTake = { true },
+                    turn = { delta ->
+                        turns += delta
+                        page += delta
+                    },
+                    undo = { to, _ -> page = to },
+                    drawn = { true },
+                )
+            }
+            val curl = rememberPageCurl(book = 1, page = page, on = true, rightToLeft = false, host = host)
+            androidx.compose.runtime.SideEffect {
+                curlRef = curl
+                curl?.pageView = CurlPageView(
+                    picture = { snapshot },
+                    drawn = {},
+                    keepsForBack = { false },
+                )
+            }
+            Box(
+                Modifier
+                    .size(400.dp, 600.dp)
+                    .curlPart(curl, CurlPart.PAGE)
+                    .testTag("curl-tap-zone")
+                    .then(if (curl != null) Modifier.curlDrags(curl) else Modifier)
+                    .pointerInput(Unit) {
+                        var downAt = Offset.Zero
+                        detectTapGestures(
+                            onPress = { downAt = it },
+                            onTap = { at ->
+                                if ((at - downAt).getDistance() <= viewConfiguration.touchSlop) {
+                                    taps += at
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGesturesAfterLongPress(onDragStart = {}) { change, _ -> change.consume() }
+                    },
+            )
+        }
+        waitForIdle()
+        curlRef?.prepareNativeTurn { null }
+        waitForIdle()
+        val zone = onNodeWithTag("curl-tap-zone")
+
+        // 1. Horizontal drag >= 10dp grabs, turns while held, and does NOT trigger onTap.
+        zone.performTouchInput {
+            down(Offset(width * .8f, height * .5f))
+            moveBy(Offset(-12.dp.toPx(), 0f))
+        }
+        waitForIdle()
+        assertEquals(listOf(1), turns, "Horizontal drag should turn immediately while held")
+        assertTrue(curlRef?.turning == true)
+        zone.performTouchInput { up() }
+        waitForIdle()
+        assertTrue(taps.isEmpty(), "Horizontal drag must not trigger onTap on release")
+
+        // 2. Diagonal/vertical drag (> touchSlop, |dy| >= |dx|) does NOT trigger onTap.
+        zone.performTouchInput {
+            down(Offset(width * .5f, height * .5f))
+            moveBy(Offset(10.dp.toPx(), 30.dp.toPx()))
+            up()
+        }
+        waitForIdle()
+        assertTrue(taps.isEmpty(), "Diagonal/vertical drag must not trigger onTap on release")
+
+        // 3. Genuine tap (< touchSlop) DOES trigger onTap.
+        zone.performTouchInput {
+            click(Offset(width * .5f, height * .5f))
+        }
+        waitForIdle()
+        assertEquals(1, taps.size, "Genuine tap must trigger onTap")
+    }
+
+    @Test
+    fun curlDragsScrollsVerticallyLiveDuringDragWithoutTurningOrTapping() = runComposeUiTest {
+        var page by mutableStateOf(1)
+        val turns = mutableListOf<Int>()
+        val taps = mutableListOf<Offset>()
+        val pans = mutableListOf<Float>()
+        var curlRef: PageCurl? = null
+        setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val snapshot = androidx.compose.runtime.remember(density) {
+                with(density) { ImageBitmap(400.dp.roundToPx(), 600.dp.roundToPx()) }
+            }
+            val host = androidx.compose.runtime.remember {
+                PageCurlHost(
+                    mayTake = { true },
+                    turn = { delta ->
+                        turns += delta
+                        page += delta
+                    },
+                    undo = { to, _ -> page = to },
+                    drawn = { true },
+                )
+            }
+            val curl = rememberPageCurl(book = 1, page = page, on = true, rightToLeft = false, host = host)
+            androidx.compose.runtime.SideEffect {
+                curlRef = curl
+                curl?.pageView = CurlPageView(
+                    picture = { snapshot },
+                    drawn = {},
+                    keepsForBack = { false },
+                )
+            }
+            Box(
+                Modifier
+                    .size(400.dp, 600.dp)
+                    .curlPart(curl, CurlPart.PAGE)
+                    .testTag("curl-scroll-zone")
+                    .then(if (curl != null) Modifier.curlDrags(curl, panVertically = { pans += it }) else Modifier)
+                    .pointerInput(Unit) {
+                        var downAt = Offset.Zero
+                        detectTapGestures(
+                            onPress = { downAt = it },
+                            onTap = { at ->
+                                if ((at - downAt).getDistance() <= viewConfiguration.touchSlop) {
+                                    taps += at
+                                }
+                            },
+                        )
+                    },
+            )
+        }
+        waitForIdle()
+        val zone = onNodeWithTag("curl-scroll-zone")
+        zone.performTouchInput {
+            down(Offset(width * .5f, height * .6f))
+            moveBy(Offset(0f, -24.dp.toPx()))
+        }
+        waitForIdle()
+        assertTrue(pans.isNotEmpty() && pans.first() < 0f, "Vertical drag must pan immediately while finger is down (pans=$pans)")
+        assertTrue(turns.isEmpty(), "Vertical drag must not turn the page")
+        assertFalse(curlRef?.turning == true, "Vertical drag must not start a curl")
+        val firstCount = pans.size
+        zone.performTouchInput {
+            moveBy(Offset(0f, -20.dp.toPx()))
+        }
+        waitForIdle()
+        assertTrue(pans.size > firstCount, "Vertical drag must keep panning incrementally while finger moves (pans=$pans)")
+        zone.performTouchInput { up() }
+        waitForIdle()
+        assertTrue(taps.isEmpty(), "Vertical drag must not trigger onTap on release")
+        assertTrue(turns.isEmpty(), "Vertical drag must not turn on release")
     }
 }

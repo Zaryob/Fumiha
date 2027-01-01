@@ -57,13 +57,22 @@ object PageInkPicture {
     /** Where the writing lies in the window, in pixels: left, top, width, height. */
     fun frame(): List<Double> = listOf(origin.x.toDouble(), origin.y.toDouble(), size.width.toDouble(), size.height.toDouble())
 
+    /** The curl can need the current strokes before Compose has drawn its next frame. */
+    fun currentBitmap(): ImageBitmap? {
+        val strokes = draw ?: return null
+        if (size.width <= 0 || size.height <= 0) return null
+        return runCatching {
+            val bitmap = ImageBitmap(size.width, size.height)
+            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bitmap), size.toSize()) { strokes() }
+            bitmap
+        }.getOrNull()
+    }
+
     /** The writing as a picture with nothing behind it, or null where the page has none. Holds the writing back until [release]. */
     @OptIn(ExperimentalForeignApi::class)
     fun take(): NSData? {
-        val strokes = draw
-        val picture = if (strokes == null || size.width <= 0 || size.height <= 0) null else runCatching {
-            val bitmap = ImageBitmap(size.width, size.height)
-            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bitmap), size.toSize()) { strokes() }
+        val picture = runCatching {
+            val bitmap = currentBitmap() ?: return@runCatching null
             val bytes = org.jetbrains.skia.Image.makeFromBitmap(bitmap.asSkiaBitmap()).encodeToData()?.bytes
             bytes?.takeIf { it.isNotEmpty() }?.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
         }.getOrNull()

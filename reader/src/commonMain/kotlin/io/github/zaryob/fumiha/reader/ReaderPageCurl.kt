@@ -34,24 +34,28 @@ internal fun UiState.fingerPullsPage(penOut: Boolean): Boolean =
     readerTouchEnabled() && !penOut && !b("r.pen.on") && !b("r.menu") && !b("r.tts") &&
         s("r.sel").isEmpty() && s("r.tool.mode").isEmpty() && !liveNoteOpen()
 
-/** Whether a sideways drag turns a page of fixed size: one that is zoomed or read by its columns is moved about instead. */
-internal fun UiState.dragTurnsFixedPage(): Boolean =
-    !b("r.pdf.select") && !b("r.pdf.cropSelect") && !b("r.pdf.regionSelect") && zoom() <= 1f && s("r.pdf.zoom") != "width" &&
+/** A PDF fitted to the width of its native view can scroll vertically but has no horizontal overflow. */
+internal fun UiState.dragTurnsFixedPage(nativePdf: Boolean = false): Boolean =
+    !b("r.pdf.select") && !b("r.pdf.cropSelect") && !b("r.pdf.regionSelect") &&
+        (zoom() <= 1f || (nativePdf && s("r.pdf.zoom") == "width")) &&
         s("r.pdf.layout") !in listOf("columns", "comic", "custom", "split", "reflow") && i("r.pdf.grid") <= 1
 
 /** The page of [state]'s book as a sheet of paper, where the reader chose that turn and it can be drawn from here. */
 @Composable
-internal fun rememberReaderCurl(state: UiState, fixed: Boolean, penOut: Boolean): PageCurl? {
+internal fun rememberReaderCurl(state: UiState, fixed: Boolean, penOut: Boolean, dragTurnsPage: Boolean): PageCurl? {
     val now by rememberUpdatedState(state)
     val pen by rememberUpdatedState(penOut)
+    val canDrag by rememberUpdatedState(dragTurnsPage)
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val host = remember(fixed) {
         PageCurlHost(
-            mayTake = { now.fingerPullsPage(pen) && (!fixed || now.dragTurnsFixedPage()) },
+            mayTake = { now.fingerPullsPage(pen) && canDrag },
             turn = { delta -> dispatch("turn:$delta") },
             undo = { page, delta -> dispatch("unturn:${page - now.i("r.turns")}:$delta") },
             drawn = { pageDrawn(fixed) { now } },
-            ends = { delta -> delta > 0 && now.onLastPage() },
+            ends = { delta ->
+                if (delta > 0) now.onLastPage() else fixed && now.i("r.page") <= 1
+            },
         )
     }
     // Where the page is a view of the system's, a grid of small pages is not one, and changes at once.

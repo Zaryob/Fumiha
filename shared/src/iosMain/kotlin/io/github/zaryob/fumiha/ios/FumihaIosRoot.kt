@@ -234,6 +234,7 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
 import platform.Foundation.NSData
 import platform.Foundation.dataWithContentsOfFile
+import platform.UIKit.UIImage
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
 import platform.posix.memcpy
@@ -258,6 +259,8 @@ interface FumihaIosPlatform {
     fun whenPageStands(view: UIView, done: () -> Unit)
     /** Calls [done] once the page the book was just turned to is drawn on [view]. */
     fun readerPageDrawn(view: UIView, done: () -> Unit)
+    /** Renders a PDF sheet off screen without changing the page being read. */
+    fun pdfPreview(view: UIView, page: Int, done: (UIImage?) -> Unit)
     fun createComparisonPageView(): UIView
     fun updateComparisonPageView(view: UIView, bookId: Int, page: Int, background: String)
     fun loadCoverBytes(bookId: Int): ByteArray?
@@ -523,6 +526,13 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     private fun pagesLinked(): Boolean =
         state.s("r.split") == "doc" && state.b("r.compare.linked") && !state.b("r.compare.reader") &&
             state.i("r.compare.book") == state.i("r.book") && state.i("r.compare.total") > 0
+
+    /** Both the fold preview and the committed turn must start on the same pair of pages. */
+    internal fun linkedPageTarget(delta: Int): Int? {
+        if (!pagesLinked()) return null
+        return (state.i("r.page") + 2 * delta).coerceIn(1, (state.document.pages - 1).coerceAtLeast(1))
+    }
+
     var coverRevision: Long by mutableLongStateOf(0L)
     /**
      * Whether the notebook's More menu offers a window of its own. Set by the iOS host from the
@@ -1427,14 +1437,14 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
                 performAction("turn:${action.substringAfter(':').toIntOrNull() ?: 0}")
                 return
             }
-            "turn" -> if (pagesLinked()) {
+            "turn" -> {
                 val delta = action.substringAfter(':').toIntOrNull() ?: 0
-                val page = state.i("r.page")
-                val target = (page + 2 * delta).coerceIn(1, (state.document.pages - 1).coerceAtLeast(1))
-                if (target != page) performAction("jump:$target")
-                // Past the last two pages the platform is asked, which keeps the books.
-                else if (delta > 0) platform.handleAction("pastLastPage", state)
-                return
+                linkedPageTarget(delta)?.let { target ->
+                    if (target != state.i("r.page")) performAction("jump:$target")
+                    // Past the last two pages the platform is asked, which keeps the books.
+                    else if (delta > 0) platform.handleAction("pastLastPage", state)
+                    return
+                }
             }
         }
         if (voices != null && (action == "dismissTool" || action == "back")) {
@@ -1545,19 +1555,6 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         }
         if (!platform.handleAction(action, state)) {
             state = state.reduce(action)
-        }
-        if (action == "compare:same" && state.s("r.split") == "doc" && state.i("r.compare.book") == state.i("r.book") &&
-            !state.b("r.compare.reader")) {
-            // Asked for on the last page, the last two pages are shown, never the last one twice.
-            val total = state.i("r.compare.total")
-            if (total > 1 && state.i("r.page") >= total) performAction("jump:${total - 1}")
-            // The second page of this book opens on the page after, and the two turn together.
-            state = state.update(
-                "r.compare.linked" to true,
-                // The two pages open in the order they are read in, and stay so if they are later turned apart.
-                "r.splitSwap" to false,
-                "r.compare.page" to (state.i("r.page") + 1).coerceAtMost(state.i("r.compare.total").coerceAtLeast(1)),
-            )
         }
     }
 
@@ -2110,7 +2107,8 @@ private fun IosBookPage(reader: FumihaIosController, mod: Modifier) {
         val bookId = state.i("r.book")
         val page = state.i("r.page", 1)
         val shown = remember { arrayOfNulls<UIView>(1) }
-        PageFollowsFinger(reader) { shown[0] }
+        val pdf = remember(bookId, state.books) { state.books.firstOrNull { it.id == bookId }?.f.equals("PDF", ignoreCase = true) }
+        PageFollowsFinger(reader, pdf && state.s("r.pdf.layout") != "reflow") { shown[0] }
         PicturedPageView(
             factory = { platform.createReaderPageView(bookId, page).also { shown[0] = it } },
             update = { view -> platform.updateReaderPageView(view, state) },

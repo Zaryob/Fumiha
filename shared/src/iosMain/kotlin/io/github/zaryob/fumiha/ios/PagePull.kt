@@ -11,8 +11,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.CurlPageView
 import io.github.zaryob.fumiha.reader.LocalPageCurl
+import io.github.zaryob.fumiha.reader.PageInkPicture
+import io.github.zaryob.fumiha.state.pdfSpread
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import platform.CoreGraphics.CGPointMake
+import platform.CoreGraphics.CGRectMake
+import platform.UIKit.UIImage
+import platform.UIKit.UIRectFill
 import platform.UIKit.UIView
 import kotlin.coroutines.resume
 
@@ -31,10 +39,10 @@ private const val PAGE_COMES_MS = 4000L
  * view's picture, and [reader] the sheet, for the touches that reach the view and not Compose.
  */
 @Composable
-internal fun PageFollowsFinger(reader: FumihaIosController, view: () -> UIView?) {
+internal fun PageFollowsFinger(reader: FumihaIosController, pdf: Boolean, view: () -> UIView?) {
     val curl = LocalPageCurl.current
     val density = LocalDensity.current
-    DisposableEffect(curl, reader, density) {
+    DisposableEffect(curl, reader, density, pdf) {
         reader.pageCurl = curl
         curl?.pageView = CurlPageView(
             picture = { over -> view()?.let { pagePicture(it, density.density, over) } },
@@ -48,14 +56,41 @@ internal fun PageFollowsFinger(reader: FumihaIosController, view: () -> UIView?)
                 }
             },
             keepsForBack = { at -> reader.pageOrigin.x + at.x < with(density) { BACK_EDGE.toPx() } },
+            preview = if (!pdf) null else { delta ->
+                view()?.let { reader.pdfPreview(it, delta, density.density.toDouble()) }
+            },
         )
         onDispose { if (reader.pageCurl === curl) reader.pageCurl = null }
     }
 }
 
+@OptIn(ExperimentalForeignApi::class)
+private suspend fun FumihaIosController.pdfPreview(view: UIView, delta: Int, scale: Double): ImageBitmap? {
+    val step = if (state.pdfSpread()) 2 else 1
+    val page = linkedPageTarget(delta) ?: (state.i("r.page", 1) + delta * step)
+    val image = suspendCancellableCoroutine<UIImage?> { waiting ->
+        platform.pdfPreview(view, page.coerceAtLeast(1)) { if (waiting.isActive) waiting.resume(it) }
+    } ?: return null
+    // Use the same centred viewport as the live page, including the margins around a cropped sheet.
+    return pageBitmap(view, scale) {
+        val frame = view.bounds.useContents { CGRectMake(0.0, 0.0, size.width, size.height) }
+        view.backgroundColor?.setFill()
+        UIRectFill(frame)
+        val x = view.bounds.useContents { size.width } - image.size.useContents { width }
+        // The live scroll view opens a sheet taller than the viewport at its top.
+        val y = (view.bounds.useContents { size.height } - image.size.useContents { height }).coerceAtLeast(0.0)
+        image.drawAtPoint(CGPointMake(x / 2, y / 2))
+        true
+    }?.also { it.asSkiaBitmap().setImmutable() }
+}
+
 /** A finger has come down on the page's view. */
 fun FumihaIosController.pageTouched() {
     pageCurl?.touched()
+}
+
+fun FumihaIosController.preparePdfTurn() {
+    pageCurl?.prepareNativeTurn { PageInkPicture.currentBitmap() }
 }
 
 /** Whether a finger that came down at [fromX], [fromY] and is at [x], [y], in pixels of the page, would take it. */

@@ -41,6 +41,17 @@ class ReaderPageCurlTest {
     }
 
     @Test
+    fun fittingANativePdfToWidthLeavesHorizontalDragsForThePage() {
+        val width = reading.update("r.pdf.zoom" to "width")
+        assertTrue(width.dragTurnsFixedPage(nativePdf = true))
+        assertTrue(width.update("r.pdf.layout" to "crop").dragTurnsFixedPage(nativePdf = true))
+        assertFalse(width.update("r.pdf.layout" to "columns").dragTurnsFixedPage(nativePdf = true))
+        assertFalse(width.update("r.pdf.select" to true).dragTurnsFixedPage(nativePdf = true))
+        assertFalse(width.update("r.pdf.cropSelect" to true).dragTurnsFixedPage(nativePdf = true))
+        assertFalse(width.update("r.pdf.zoom" to "manual", "r.pdf.manual" to 140).dragTurnsFixedPage(nativePdf = true))
+    }
+
+    @Test
     fun theTurnsOfABookAreCountedAsItCountsThem() {
         assertEquals(12, reading.update("r.page" to 10, "r.turns" to 2, "r.turned" to null).turnKey())
         assertEquals(-1, reading.update("r.page" to 10, "r.turned" to -1).turnKey())

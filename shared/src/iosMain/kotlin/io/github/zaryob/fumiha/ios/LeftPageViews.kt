@@ -29,6 +29,7 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import platform.CoreGraphics.CGBitmapContextCreate
+import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGColorSpaceCreateDeviceRGB
 import platform.CoreGraphics.CGColorSpaceRelease
 import platform.CoreGraphics.CGContextRelease
@@ -36,6 +37,7 @@ import platform.CoreGraphics.CGContextScaleCTM
 import platform.CoreGraphics.CGContextTranslateCTM
 import platform.CoreGraphics.CGImageAlphaInfo
 import platform.CoreGraphics.kCGBitmapByteOrder32Little
+import platform.UIKit.UIGraphicsGetCurrentContext
 import platform.UIKit.UIGraphicsPopContext
 import platform.UIKit.UIGraphicsPushContext
 import platform.UIKit.UIView
@@ -127,8 +129,23 @@ private const val PICTURE_SCALE = 2.0
 @OptIn(ExperimentalForeignApi::class)
 internal fun pictureOf(view: UIView, scale: Double): ImageBitmap? {
     if (view.window == null) return null
-    val width = view.bounds.useContents { (size.width * scale).toInt() }
-    val height = view.bounds.useContents { (size.height * scale).toInt() }
+    return pageBitmap(view, scale) {
+        // The bitmap starts at zero. A scroll view's bounds already include its content offset.
+        val target = view.bounds.useContents { CGRectMake(0.0, 0.0, size.width, size.height) }
+        if (!view.drawViewHierarchyInRect(target, afterScreenUpdates = false)) {
+            // PDFKit can report an incomplete hierarchy while a tile is being replaced.
+            // The composited layer still holds the sheet the finger touched.
+            val context = UIGraphicsGetCurrentContext() ?: return@pageBitmap false
+            view.layer.renderInContext(context)
+        }
+        true
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+internal fun pageBitmap(view: UIView, scale: Double, draw: () -> Boolean): ImageBitmap? {
+    val width = view.bounds.useContents { kotlin.math.round(size.width * scale).toInt() }
+    val height = view.bounds.useContents { kotlin.math.round(size.height * scale).toInt() }
     if (width <= 0 || height <= 0) return null
     val pixels = ByteArray(width * height * 4)
     val drawn = pixels.usePinned { pinned ->
@@ -142,10 +159,12 @@ internal fun pictureOf(view: UIView, scale: Double): ImageBitmap? {
         CGContextTranslateCTM(context, 0.0, height.toDouble())
         CGContextScaleCTM(context, scale, -scale)
         UIGraphicsPushContext(context)
-        val done = view.drawViewHierarchyInRect(view.bounds, afterScreenUpdates = false)
-        UIGraphicsPopContext()
-        CGContextRelease(context)
-        done
+        try {
+            draw()
+        } finally {
+            UIGraphicsPopContext()
+            CGContextRelease(context)
+        }
     }
     if (!drawn) return null
     return Image.makeRaster(ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL), pixels, width * 4).toComposeImageBitmap()

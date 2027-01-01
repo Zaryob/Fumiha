@@ -321,7 +321,9 @@ internal fun ReaderBookPane(
     val documentSurface = if (live) {
         pageSurface.padding(bottom = pageFooter + if (cropping) CROP_SHEET_ROOM else 0.dp)
     } else pageSurface
-    val curl = rememberReaderCurl(state, book.fixed, penOut || sharedPenOut)
+    val nativePdf = LocalPageTurnsItself.current && book.f.equals("PDF", ignoreCase = true)
+    val dragTurnsPage = !book.fixed || state.dragTurnsFixedPage(nativePdf)
+    val curl = rememberReaderCurl(state, book.fixed, penOut || sharedPenOut, dragTurnsPage)
     val paper = remember { PagePaper() }
     if (pageContent != null) CompositionLocalProvider(LocalPageCurl provides curl, LocalPagePaper provides paper) {
         pageContent(
@@ -372,9 +374,21 @@ internal fun ReaderBookPane(
                 }
             }
         } else Modifier
-        val zones = (if (live) documentSurface else Modifier.fillMaxSize()).then(penTouches).pointerInput(flow, menu, touch, spread) {
+        val curlHandlesFixedDrag = curl != null && !menu && dragTurnsPage
+        val panVertically: ((Float) -> Unit)? = if (curlHandlesFixedDrag && nativePdf && state.s("r.pdf.zoom") == "width") {
+            { dy -> dispatch("reader:pan:0:$dy") }
+        } else null
+        val zones = (if (live) documentSurface else Modifier.fillMaxSize()).then(penTouches)
+            .then(if (curl != null && !menu) Modifier.curlDrags(curl, panVertically) else Modifier)
+            .pointerInput(flow, menu, touch, spread) {
+            var downAt = Offset.Zero
             detectTapGestures(
-                onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
+                onPress = { downAt = it },
+                onTap = { at ->
+                    if ((at - downAt).getDistance() <= viewConfiguration.touchSlop) {
+                        currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height))
+                    }
+                },
                 onLongPress = if (!menu && live && !state.b("r.epub") && !book.fixed) {
                     { at -> dispatch("reader:selectText:${at.x}:${at.y}") }
                 } else if (!live && flow && !menu) ({ onLongPress() }) else null,
@@ -388,7 +402,7 @@ internal fun ReaderBookPane(
                 val next = livePan + delta / density.density
                 livePan = Offset(next.x.coerceIn(-dx, 0f), next.y.coerceIn(-dy, 0f))
             }
-        } else if (live && !menu && book.fixed) Modifier.pointerInput(
+        } else if (live && !menu && book.fixed && !curlHandlesFixedDrag) Modifier.pointerInput(
             page,
             state.s("r.pdf.zoom"),
             state.s("r.pdf.layout"),
@@ -400,6 +414,8 @@ internal fun ReaderBookPane(
             var start = Offset.Zero
             var end = Offset.Zero
             val drawingBox = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect")
+            val panLive = nativePdf && !drawingBox && !state.b("r.pdf.select") &&
+                (state.s("r.pdf.zoom") == "width" || state.zoom() > 1f)
             detectDragGestures(
                 onDragStart = {
                     delta = Offset.Zero
@@ -425,6 +441,7 @@ internal fun ReaderBookPane(
                             dispatch("reader:$cmd:$l:$t:$r:$b")
                         }
                         state.b("r.pdf.select") -> dispatch("reader:select:${start.x}:${start.y}:${end.x}:${end.y}")
+                        panLive -> Unit
                         state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") in listOf("columns", "comic", "custom", "split") ->
                             dispatch("reader:pan:${delta.x}:${delta.y}")
                         kotlin.math.abs(delta.x) > size.width * .12f -> {
@@ -444,10 +461,11 @@ internal fun ReaderBookPane(
             ) { change, amount ->
                 change.consume()
                 delta += amount
+                if (panLive) dispatch("reader:pan:${amount.x}:${amount.y}")
                 end = change.position
                 if (drawingBox) drawBoxEnd = change.position
             }
-        } else Modifier).then(if (live && !menu && book.fixed && !spread) Modifier.pointerInput(page) {
+        } else Modifier).then(if (live && !menu && book.fixed && !spread) Modifier.pointerInput(Unit) {
             // Hold on a word to select it, then keep dragging to extend the selection.
             var start = Offset.Zero
             var sent = Offset.Zero
@@ -468,7 +486,7 @@ internal fun ReaderBookPane(
                     dispatch("reader:select:${start.x}:${start.y}:${at.x}:${at.y}")
                 }
             }
-        } else Modifier).then(if (curl != null && !menu) Modifier.curlDrags(curl) else Modifier)
+        } else Modifier)
         ZoneSemantics(state, zones)
     }
     val activeBoxStart = drawBoxStart
@@ -717,9 +735,10 @@ private fun ReadingScreen(
                 state.quickToolsShown(penSupported).isNotEmpty()
             val quickAtSide = phoneQuickAtSide(state.s("r.qbStyle"))
             val quickFoot = if (phoneQuick && !quickAtSide) phoneQuickHeight(state.i("r.qbSize", 100)) else 0.dp
-            // Flowing words end above the bar. The room stays while the menu, the pen or a selection has the
-            // bar's place, so the page is not laid out again each time one of them comes and goes.
-            val quickRoom = if (phoneMenu && !sidePhone && !book.fixed && !quickAtSide && state.b("r.quick") && state.quickToolsShown(penSupported).isNotEmpty())
+            // Center cropped pages in the visible reading area. Keep that area stable when the
+            // menu, a selection or the pen temporarily replaces the quick bar.
+            val aboveQuickBar = !book.fixed || (state.s("r.pdf.layout") == "crop" && state.i("r.pdf.grid") <= 1)
+            val quickRoom = if (phoneMenu && !sidePhone && aboveQuickBar && !quickAtSide && state.b("r.quick") && state.quickToolsShown(penSupported).isNotEmpty())
                 phoneQuickHeight(state.i("r.qbSize", 100)) else 0.dp
             val bookPen = pen && !notebookInView
             val sharedPen = notebookInView && LocalNotebookPen.current?.penPicked == true
@@ -1061,14 +1080,18 @@ private fun ReadingScreen(
                 // Beside a notebook the three-panel layout already stands the index in its left panel,
                 // so the menu never draws a second list over the page.
             } else if (menuStands) {
-                val measured = menuPlace.onSizeChanged { menuHeight = it.height }.risesFromFoot(menuRise)
+                // A page of the menu held by its head comes down with the finger; the sheet reads the pull.
+                val sheetPull = remember { SheetPull() }
+                // The pull is laid outside the panel's own picture: what leaves is drawn as it stood,
+                // with nothing of the finger left in it.
+                val measured = menuPlace.followsPull().onSizeChanged { menuHeight = it.height }.risesFromFoot(menuRise)
                 // The pen is a touch away here too. Over the list a second book is chosen from it would hide a row.
                 val penNear = live && split != "other" && !sideBar && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty() &&
                     state.i("r.pdf.grid") <= 1 && (notebookInView || penSupported)
                 // A phone's menu has the pen as one of its words; beside a notebook it takes the notebook's, which writes on both.
                 val notebookPen = LocalNotebookPen.current?.takePen
                 val penWord = penNear && phoneMenu && (!notebookInView || notebookPen != null)
-                CompositionLocalProvider(LocalFootPanel provides menuRise) { if (notebookMenu) notebook?.invoke(measured, "menu")
+                CompositionLocalProvider(LocalFootPanel provides menuRise, LocalSheetPull provides sheetPull) { if (notebookMenu) notebook?.invoke(measured, "menu")
                 else if (phoneMenu) {
                     val asked = LocalDispatch.current
                     val ask: (String) -> Unit = if (notebookInView && notebookPen != null) remember(asked, notebookPen) {
@@ -2044,8 +2067,15 @@ private fun ReadingStatus(
             }
             if (state.b("r.statusClock") && !(clockLine && (penHere || state.returnOfferPage == null))) Text(deviceStatusText(), color = statusInk, fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
-        // After a jump the middle is the way back to the page left, until three pages are turned.
+        // After a jump the middle is the way back to the page left, until three pages are turned or
+        // the offer has stood long enough; the way back itself stays in the menu.
         val back = state.returnOfferPage.takeIf { phoneLine && !hint }
+        val offerDispatch = LocalDispatch.current
+        LaunchedEffect(back) {
+            if (back == null) return@LaunchedEffect
+            delay(RETURN_PILL_MS)
+            offerDispatch("set:r.returnOffer:0")
+        }
         if (back != null) {
             val label = if (back > 0) stringResource(Res.string.reader_trail_back_page, back) else stringResource(Res.string.reader_trail_back)
             Row(

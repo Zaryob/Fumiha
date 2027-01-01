@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -73,6 +74,8 @@ class CurlPageView(
     val drawn: suspend () -> Unit,
     /** Whether a finger that came down at this place of the page belongs to the system's way back. */
     val keepsForBack: (Offset) -> Boolean,
+    /** Where available, picture the adjacent sheet without moving the reader or writing its position. */
+    val preview: (suspend (delta: Int) -> ImageBitmap?)? = null,
 )
 
 /**
@@ -83,17 +86,17 @@ class CurlPageView(
 internal fun curlsTo(before: Int, now: Int): Boolean = abs(now - before) in 1..2
 
 /**
- * A book's page as a sheet of paper. The book itself is turned at once, underneath a picture of the
- * page that was read, and what curls is that picture: the next page is there, laid out, before
- * any of it is uncovered. A turn made by a tap plays by itself; a finger that drags the page moves
- * the sheet with it, and a page let go of early falls back over the one the book is then returned to.
+ * A tap plays a turn by itself. A drag moves a picture of the page under the finger. Readers with
+ * a preview keep their place until release. The others lay out the next page behind the sheet
+ * and return to the original page if the reader lets it fall back.
  */
 class PageCurl internal constructor(private val scope: CoroutineScope, private val density: Density, page: Int) {
     internal lateinit var host: PageCurlHost
     /** Set where the page is a view of the system's. */
     var pageView: CurlPageView? = null
     internal var rightToLeft = false
-    internal var width = 0f
+    internal var viewport = Size.Zero
+    private val width get() = viewport.width
     internal val layers = mutableMapOf<CurlPart, GraphicsLayer>()
     /** The page in view is being pictured: its parts draw themselves through their layers meanwhile. */
     internal var wanted by mutableStateOf(false)
@@ -119,7 +122,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
     private val lag = Animatable(0f)
     private val settling = Animatable(0f)
 
-    private enum class Stage { HELD, FOLLOWS, SETTLES }
+    private enum class Stage { HELD, FOLLOWS, PREVIEW, SETTLES }
 
     /** A finger on the page. */
     private class Grip(val from: Offset, val delta: Int, val toLeft: Boolean, val fromTop: Boolean, val page: Int) {
@@ -132,20 +135,32 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
         var asked = false
         /** The book has turned to it. */
         var turned = false
+        var previewing = false
         val released = CompletableDeferred<Boolean>()
     }
 
     /** A finger has come down on the page: a picture is taken now, so that it is there if the page turns. */
     fun touched() {
-        if (leaving != null || grip != null) return
+        if (leaving != null || grip != null || pictureFits()) return
         // Picturing a view of the system's takes a moment of its own, so it is not done for a finger that means something else.
         if (pageView == null || host.mayTake()) take()
+    }
+
+    /** After a scroll the next pull must capture the visible portion of the page again. */
+    internal fun beginScroll() {
+        taking?.cancel()
+        picture = null
     }
 
     /** Whether a finger that came down at [from] and is at [to] would take the page. */
     fun mayGrab(from: Offset, to: Offset): Boolean =
         curlDelta(to.x - from.x, rightToLeft) != 0 && grip == null && leaving == null && width > 0f &&
             pageView?.keepsForBack(from) != true && host.mayTake()
+
+    private fun PagePicture.fits(area: Size) =
+        abs(size.width - area.width) <= 4f && abs(size.height - area.height) <= 4f
+
+    private fun pictureFits(): Boolean = picture?.fits(viewport) == true
 
     /**
      * A finger that came down at [from] has begun to pull the page sideways and is at [to]. False when
@@ -157,12 +172,22 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
         val held = Grip(from, delta, toLeft = to.x < from.x, fromTop = from.y < height / 2, page = page).also { it.at = atMs }
         grip = held
         move(to, atMs)
-        scope.launch {
-            if (picture == null || taking?.isActive == true) withTimeoutOrNull(TAKE_MS) { take().join() }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (!pictureFits()) withTimeoutOrNull(TAKE_MS) { take().join() }
             if (grip !== held) return@launch
+            // On a native page view, never drop back to a frozen turn-on-release auto-curl if the async
+            // capture timed out: take a synchronous snapshot of the view right here so the sheet follows the finger.
+            if (!pictureFits() && pageView != null && width > 0f) {
+                pageView?.picture(emptyList())?.let { image ->
+                    picture = PagePicture(listOf(image), paperOf(image))
+                }
+            }
+            if (grip !== held) return@launch
+            val preview = pageView?.preview
+            val old = picture?.takeIf { it.fits(viewport) }
             when {
                 // Nothing can be shown of it moving: the book turns when the finger lifts.
-                picture == null || host.ends(delta) -> {
+                old == null || host.ends(delta) -> {
                     if (held.released.await()) {
                         if (grip === held) grip = null
                         host.turn(delta)
@@ -170,6 +195,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
                 }
                 // Let go of before anything moved.
                 held.released.isCompleted && !held.released.await() -> grip = null
+                preview != null -> pullPreview(held, old, preview)
                 else -> {
                     held.asked = true
                     host.turn(delta)
@@ -180,6 +206,42 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
             }
         }
         return true
+    }
+
+    /** A PDF can supply the page underneath independently. Keep its rendering off the drag path. */
+    private fun pullPreview(held: Grip, old: PagePicture, preview: suspend (Int) -> ImageBitmap?) {
+        play?.cancel()
+        held.previewing = true
+        back = held.delta < 0
+        stage = Stage.PREVIEW
+        leaving = old
+        coming = PagePicture(emptyList(), old.paper)
+        play = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val loading = launch {
+                val image = preview(held.delta)
+                if (image != null && grip === held) coming = PagePicture(listOf(image), old.paper)
+            }
+            val over = held.released.await()
+            val from = held.gone
+            // Nothing has changed in the book if the reader lets the sheet fall back.
+            val drawn = if (over) {
+                held.asked = true
+                host.turn(held.delta)
+                launch {
+                    pageThere()
+                    // A fast flick can reach the real page before its preview finishes.
+                    if (coming?.layers?.isEmpty() == true) {
+                        loading.cancel()
+                        coming = if (back) pictureNow() else null
+                    }
+                }
+            } else null
+            settle(from, if (over) 1f else 0f, curlSettleMs(from, over), Motion.Enter)
+            drawn?.join()
+            loading.cancel()
+            clear()
+            rest()
+        }
     }
 
     /** The finger that took the page is at [to]. */
@@ -214,9 +276,16 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
         page = now
         if (now == undoTo) return
         undoTo = null
+        val held = grip
+        // A released preview is already settling. The reader catching up must not start another curl.
+        if (held != null && held.previewing && held.asked && !held.turned && curlsTo(before, now) &&
+            (now < before) == back) {
+            held.turned = true
+            picture = null
+            return
+        }
         play?.cancel()
         play = null
-        val held = grip
         // A turn no finger here asked for takes the page away from the one that holds it.
         if (held != null && held.asked && !held.turned) held.turned = true else loseGrip()
         back = now < before
@@ -323,22 +392,40 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
         take()
     }
 
+    /** A fast tap can turn a native page before the two frames for the overlay capture have run. */
+    fun prepareNativeTurn(ink: () -> ImageBitmap?) {
+        if (grip != null || pictureFits()) return
+        val image = pageView?.picture(listOfNotNull(ink())) ?: return
+        picture = PagePicture(listOf(image), paperOf(image))
+    }
+
     private fun take(): Job = taking?.takeIf { it.isActive } ?: scope.launch(start = CoroutineStart.UNDISPATCHED) {
         val of = page
         val taken = pictureNow()
-        if (of == page && leaving == null) picture = taken
+        if (taken != null && of == page && leaving == null) picture = taken
     }.also { taking = it }
 
     /** A picture of the page as it is now under whatever lies over it; null when it cannot be taken. */
     private suspend fun pictureNow(): PagePicture? {
         PageSweeps.finish()
+        val view = pageView
+        val parts = if (view == null) CurlPart.entries else CurlPart.entries - CurlPart.PAGE
+        if (view != null && parts.none { layers[it] != null }) {
+            return try {
+                val image = view.picture(emptyList()) ?: return null
+                if (CurlPart.PAGE !in layers) return null
+                PagePicture(listOf(image), paperOf(image))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
         wanted = true
         try {
             // The next frame draws the page into the layers.
             withFrameNanos { }
             withFrameNanos { }
-            val view = pageView
-            val parts = if (view == null) CurlPart.entries else CurlPart.entries - CurlPart.PAGE
             val drawn = parts.mapNotNull { part ->
                 layers[part]?.takeIf { it.size.width > 0 && it.size.height > 0 }?.toImageBitmap()
             }
@@ -358,6 +445,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
     private fun shown(held: Grip?): Float = when (stage) {
         // Lifted no further than the margin while the page below is drawn, so no line of it is seen come.
         Stage.HELD -> if (back || held == null) 0f else min(held.gone, HELD_LIFT * density.density / width.coerceAtLeast(1f))
+        Stage.PREVIEW -> held?.gone ?: 0f
         Stage.FOLLOWS -> ((held?.gone ?: 0f) - lag.value).coerceIn(0f, 1f)
         Stage.SETTLES -> settling.value
     }
@@ -365,7 +453,7 @@ class PageCurl internal constructor(private val scope: CoroutineScope, private v
     internal fun DrawScope.drawCurl() {
         val old = leaving ?: return
         // The view was given another size meanwhile: a picture of the old one fits nothing.
-        if (abs(old.size.width - size.width) > 1f || abs(old.size.height - size.height) > 1f) return
+        if (!old.fits(size)) return
         val held = grip
         val gone = shown(held)
         val still = if (stage == Stage.SETTLES && held != null) 1f - settledShare() else 1f
@@ -436,7 +524,7 @@ fun Modifier.curlPart(curl: PageCurl?, part: CurlPart): Modifier {
         onDispose { if (curl.layers[part] === layer) curl.layers.remove(part) }
     }
     return drawWithContent {
-        if (part == CurlPart.PAGE) curl.width = size.width
+        if (part == CurlPart.PAGE) curl.viewport = size
         // A view of the system's is shown through a hole in what is drawn here, and a layer would close it.
         if (curl.wanted && (part != CurlPart.PAGE || curl.pageView == null)) {
             layer.record { this@drawWithContent.drawContent() }
@@ -453,27 +541,37 @@ fun PageCurlSheet(curl: PageCurl, modifier: Modifier) {
 
 /**
  * Lets a finger pull the page over. A drag is the page's when it sets out sideways, with one finger
- * and before a long press is due; every other touch is left alone, unconsumed, to what else listens on
- * the page. A stylus never pulls.
+ * and before a long press is due. A page fitted to the width can also take a vertical drag to scroll.
+ * The first movement decides which gesture owns the finger. A stylus never pulls.
  */
-fun Modifier.curlDrags(curl: PageCurl): Modifier = pointerInput(curl) {
+fun Modifier.curlDrags(curl: PageCurl, panVertically: ((Float) -> Unit)? = null): Modifier = pointerInput(curl, panVertically != null) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) return@awaitEachGesture
         curl.touched()
-        pull(curl, down.id, down.position, down.uptimeMillis)
+        pull(curl, down.id, down.position, down.uptimeMillis, panVertically)
     }
 }
 
 private suspend fun AwaitPointerEventScope.pull(
-    curl: PageCurl, finger: PointerId, from: Offset, downAt: Long,
+    curl: PageCurl, finger: PointerId, from: Offset, downAt: Long, panVertically: ((Float) -> Unit)?,
 ) {
     var pulling = false
+    var scrolling = false
+    var lastY = from.y
     try {
         while (true) {
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull { it.id == finger } ?: return
-            if (event.changes.size > 1 || (change.isConsumed && !pulling)) return
+            if (event.changes.size > 1 || (change.isConsumed && !pulling && !scrolling)) return
+            if (scrolling) {
+                val dy = change.position.y - lastY
+                lastY = change.position.y
+                change.consume()
+                if (dy != 0f) panVertically?.invoke(dy)
+                if (!change.pressed) return
+                continue
+            }
             if (!change.pressed) {
                 if (pulling) {
                     change.consume()
@@ -484,8 +582,19 @@ private suspend fun AwaitPointerEventScope.pull(
             }
             if (!pulling) {
                 val way = change.position - from
-                if (way.getDistance() < viewConfiguration.touchSlop) continue
-                if (abs(way.x) <= abs(way.y) || change.uptimeMillis - downAt >= viewConfiguration.longPressTimeoutMillis) return
+                val slop = min(viewConfiguration.touchSlop, 10.dp.toPx())
+                val maxHold = maxOf(viewConfiguration.longPressTimeoutMillis, 500L)
+                if (way.getDistance() < slop) continue
+                if (change.uptimeMillis - downAt >= maxHold) return
+                if (abs(way.x) <= abs(way.y)) {
+                    if (panVertically == null || curl.turning) return
+                    scrolling = true
+                    curl.beginScroll()
+                    lastY = change.position.y
+                    change.consume()
+                    panVertically(way.y)
+                    continue
+                }
                 if (!curl.grab(from, change.position, change.uptimeMillis, size.height.toFloat())) return
                 pulling = true
             } else curl.move(change.position, change.uptimeMillis)

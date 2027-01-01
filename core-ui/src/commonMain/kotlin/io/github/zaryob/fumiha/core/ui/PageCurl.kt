@@ -110,10 +110,12 @@ internal class PageFold(
 
 /** The picture of a page: the page itself and what lies on it, each as large as the page, lowest first. */
 internal class PagePicture(val layers: List<ImageBitmap>, val paper: Color) {
-    val size: Size = layers.first().let { Size(it.width.toFloat(), it.height.toFloat()) }
+    val size: Size = layers.firstOrNull()?.let { Size(it.width.toFloat(), it.height.toFloat()) } ?: Size.Zero
 }
 
 internal fun DrawScope.drawPicture(picture: PagePicture, alpha: Float = 1f) {
+    // A page being rendered already has paper, so its fold can move from the first frame.
+    if (picture.layers.isEmpty()) drawRect(picture.paper, alpha = alpha)
     for (layer in picture.layers) drawImage(layer, alpha = alpha)
 }
 
