@@ -4,6 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.9 — 2027-01-01
+
+- PDF pages now follow your finger live while curling—including in width-fitted and cropped layouts—without changing the reading position until release, while vertical drags scroll continuously during the gesture.
+- Fixed the faint horizontal grey hairline at the bottom of odd-height cropped PDF pages on 3× iPhone displays and kept cropped pages centered above the phone quick bar.
+- Opening another page of the same book side-by-side now keeps the two positions independent by default ("Turn together" remains opt-in), and "Two pages in landscape" is now a separate Appearance setting.
+- Phone pen shortcuts stay bound to their saved slots with refined tool sheets and stroke width preview; reader Back/Forward trail buttons are styled as clear pills and the foot-line return offer clears after 5 seconds.
+- Book closing cover animation now mirrors the opening curve, and phone menu/contents sheets follow the finger when pulled down.
+- Added missing English and Japanese translations for shelf removal and mark labels.
+
 ## v1.4.8 — 2027-01-01
 
 - Split-pane resizing follows the finger live while dragging the divider, with a single binding line drawn at the divider's position.
