@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -63,11 +66,9 @@ import io.github.zaryob.fumiha.core.ui.slidingMarkRow
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.reader.resources.*
-import io.github.zaryob.fumiha.state.PEN_SLOT_MAX
 import io.github.zaryob.fumiha.state.PEN_SLOT_MIN
 import io.github.zaryob.fumiha.state.PEN_WIDTH_MAX
 import io.github.zaryob.fumiha.state.PEN_WIDTH_MIN
-import io.github.zaryob.fumiha.state.fountainPenNibs
 import io.github.zaryob.fumiha.state.penEraseMode
 import io.github.zaryob.fumiha.state.penShapes
 import io.github.zaryob.fumiha.state.shapeLineStyles
@@ -225,21 +226,35 @@ internal fun EvenRow(modifier: Modifier, content: @Composable () -> Unit) = Layo
 
 /** What the fill or the shapes are doing, the colour they draw in, and the way to lay them down. */
 @Composable
-internal fun PhoneToolRow(pen: PhonePen, modifier: Modifier) {
+internal fun PhoneToolRow(pen: PhonePen, modifier: Modifier, upright: Boolean = false) {
     val state = pen.state
     val dispatch = LocalDispatch.current
     val filling = pen.tool == "fill"
     val choose = stringResource(Res.string.reader_phone_pen_colour_choose)
     val leave = stringResource(Res.string.reader_phone_pen_tool_leave)
     val colour = state.writtenInk(state.s("r.pen.color", "#1E1D1B"))
-    Row(modifier.height(52.dp).padding(start = 20.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!filling) PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
-        Text(if (filling) stringResource(Res.string.reader_phone_pen_fill_touch) else penShapeLabel(state.penShape()), Modifier.weight(1f), color = Ink,
-            fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont, maxLines = 2)
+    val name = if (filling) stringResource(Res.string.reader_phone_pen_fill_touch) else penShapeLabel(state.penShape())
+    @Composable
+    fun controls() {
         Box(Modifier.size(48.dp).testTag("phone-tool-colour").semantics { contentDescription = choose }.pressed(true) { dispatch("penTool:${pen.tool}") },
             contentAlignment = Alignment.Center) { ColourDot(colour, 30.dp) }
         Box(Modifier.size(48.dp).semantics { contentDescription = leave }.pressed(true) { dispatch("penPreset:${state.i("r.pen.slot")}") },
             contentAlignment = Alignment.Center) { Icon("close", Modifier.size(20.dp), Ink) }
+    }
+    if (upright) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(48.dp).semantics { contentDescription = name }.pressed(true) { dispatch("penSub:more") },
+                contentAlignment = Alignment.Center) {
+                if (filling) Icon("fill", Modifier.size(24.dp), Ink)
+                else PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
+            }
+            controls()
+        }
+    } else Row(modifier.height(52.dp).padding(start = 20.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!filling) PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
+        Text(name, Modifier.weight(1f), color = Ink,
+            fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont, maxLines = 2)
+        controls()
     }
 }
 
@@ -257,104 +272,68 @@ internal fun PhoneToolInk(pen: PhonePen) = Column(Modifier.fillMaxWidth().bottom
     Colours(pen)
 }
 
-/** The settings of the pen in hand: which saved one it is, its tip, its width and its colour. The highlighter shows a sample in place of the tips. */
+// Each stored tip has exactly one button, including the three fountain nibs.
+internal val phoneTipRows = listOf(
+    listOf("pen", "ballpoint", "pencil"),
+    listOf("brush", "charcoal", "marker"),
+    listOf("calligraphy", "calligraphyLeft"),
+)
+
 @Composable
 internal fun PhonePenStyle(pen: PhonePen) {
     val state = pen.state
     val slot = state.i("r.pen.slot")
-    val rule = Hairline
-    val removable = state.penSlotCount() > PEN_SLOT_MIN
-    if (pen.marking) Box(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(stringResource(Res.string.reader_pen_sample), Modifier.background(penMarkColour(pen.tool, state.s("r.pen.color"), state.writtenInk(state.s("r.pen.color"))).copy(alpha = .45f))
-            .padding(horizontal = 22.dp, vertical = 4.dp), color = Ink, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
-        if (removable) RemovePen(slot, Modifier.align(Alignment.CenterEnd))
-    } else {
-        SavedPenFrames(pen, removable)
-        val tips = listOf(
-            "pen" to stringResource(Res.string.reader_phone_pen_fountain_short), "ballpoint" to stringResource(Res.string.reader_phone_pen_ballpoint_short),
-            "pencil" to penTipLabel("pencil"), "brush" to penTipLabel("brush"), "charcoal" to stringResource(Res.string.reader_phone_pen_charcoal_short),
-        )
-        // The square nibs are the fountain pen's own, chosen in the row under it.
-        TipRow(tips) { pen.tool == it || (it == "pen" && pen.tool in fountainPenNibs) }
-        if (pen.tool in fountainPenNibs) TipRow(
-            fountainPenNibs.map { it to if (it == "pen") stringResource(Res.string.reader_phone_pen_nib_round) else penTipLabel(it) },
-        ) { pen.tool == it }
-    }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(rule))
-    WidthRow(pen)
-    Colours(pen)
-}
-
-@Composable
-private fun SavedPenFrames(pen: PhonePen, removable: Boolean) = Row(
-    Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    val state = pen.state
-    val line = Accent
-    val slot = state.i("r.pen.slot")
-    val count = state.penSlotCount()
-    for (index in 0 until count) {
-        val preset = state.penPreset(index)
-        val label = stringResource(Res.string.reader_pen_preset, index + 1)
-        Column(
-            Modifier.weight(1f).height(48.dp).then(if (index == slot) Modifier.border(2.5.dp, line) else Modifier)
-                .semantics { contentDescription = label; selected = index == slot }
-                // The one framed is open already: a touch on it would shut its settings.
-                .pressed(index != slot) { pen.openPen(index) },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-        ) {
-            Icon(if (preset.tool == "marker") "highlighter" else penTipIcon(preset.tool), Modifier.size(24.dp), Ink)
-            InkLine(penMarkColour(preset.tool, preset.color, state.writtenInk(preset.color)), 26.dp)
-        }
-    }
-    if (count < PEN_SLOT_MAX) {
-        val add = stringResource(Res.string.reader_pen_add_slot)
-        Box(Modifier.weight(1f).height(48.dp).semantics { contentDescription = add }.action("penPresetAdd", role = Role.Button), contentAlignment = Alignment.Center) {
-            Icon("plus", Modifier.size(22.dp), Ink)
-        }
-    }
-    if (removable) RemovePen(slot, Modifier)
-}
-
-@Composable
-private fun RemovePen(slot: Int, modifier: Modifier) {
-    val label = stringResource(Res.string.reader_pen_slot_remove)
-    Box(
-        modifier.heightIn(min = 48.dp).semantics { contentDescription = label }.action("penPresetRemove:$slot", role = Role.Button).padding(start = 4.dp),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        Text(label, color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = UiFont)
-    }
-}
-
-@Composable
-private fun TipRow(tips: List<Pair<String, String>>, chosen: (String) -> Boolean) {
+    val mark = rememberSlidingMark(slot)
     val line = Accent
     val rule = Hairline
+    val pale = paleCloth(line)
     val dispatch = LocalDispatch.current
-    val mark = rememberSlidingMark(tips.firstOrNull { chosen(it.first) }?.first, of = tips.map { it.first })
-    Row(Modifier.fillMaxWidth().height(66.dp).drawBehind { drawRect(rule, size = Size(size.width, 1.dp.toPx())) }.slidingMarkRow(mark)) {
-        tips.forEach { (tip, label) ->
-            val on = chosen(tip)
-            CellFrame(Modifier.weight(1f).fillMaxHeight().slidingMark(mark, tip, on) { footLine(line, 4.dp, inset = 4.dp) }.testTag("pen-tip-$tip").semantics { selected = on; contentDescription = label },
-                gap = 5.dp, onTouch = { dispatch("penPresetTip:$tip") }) {
-                Icon(penTipIcon(tip), Modifier.size(24.dp), Ink)
-                CellWord(label, Ink, 12, on, light = true)
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).height(52.dp).horizontalScroll(rememberScrollState()).slidingMarkRow(mark)) {
+            SavedPens(pen, mark, upright = false, editing = true)
+        }
+        if (state.penSlotCount() > PEN_SLOT_MIN) {
+            val remove = stringResource(Res.string.reader_pen_slot_remove)
+            Box(Modifier.size(48.dp).drawBehind { drawRect(rule, size = Size(1.dp.toPx(), size.height)) }
+                .semantics { contentDescription = remove }.action("penPresetRemove:$slot", role = Role.Button),
+                contentAlignment = Alignment.Center) { Icon("trash", Modifier.size(20.dp), Ink) }
+        }
+    }
+    for (row in phoneTipRows) {
+        Row(Modifier.fillMaxWidth().height(58.dp).drawBehind { drawRect(rule, size = Size(size.width, 1.dp.toPx())) }) {
+            for (tip in row) {
+                val on = pen.tool == tip
+                val label = phoneTipLabel(tip)
+                CellFrame(Modifier.weight(1f).fillMaxHeight().then(if (on) Modifier.background(pale) else Modifier)
+                    .chosenLine(on, line, inset = 4.dp).testTag("pen-tip-$tip")
+                    .semantics { selected = on; contentDescription = label },
+                    gap = 2.dp, onTouch = { dispatch("penPresetTip:$tip") }) {
+                    Icon(phoneTipIcon(tip), Modifier.size(22.dp), Ink)
+                    Text(label, Modifier.padding(horizontal = 3.dp), color = Ink, fontFamily = UiFont,
+                        fontSize = stripTextSize(12), lineHeight = stripTextSize(14), maxLines = 2,
+                        textAlign = TextAlign.Center, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                }
             }
         }
     }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(rule))
+    WidthRow(pen, preview = true)
+    Colours(pen)
 }
 
 /** The width of the line: its name, a slider, and the number it stands at. */
 @Composable
-private fun WidthRow(pen: PhonePen) {
+private fun WidthRow(pen: PhonePen, preview: Boolean = false) {
     val state = pen.state
     val dispatch = LocalDispatch.current
     val committed = state.i("r.pen.w", 3).coerceIn(PEN_WIDTH_MIN, PEN_WIDTH_MAX)
     // What is dragged to is held here until the finger lifts, so only this row is drawn meanwhile.
     var draft by remember(state.i("r.pen.slot")) { mutableStateOf<Int?>(null) }
     val shown = draft ?: committed
+    if (preview) {
+        val hex = state.penPreset(state.i("r.pen.slot")).color
+        PenSampleStroke(pen.tool, shown, penMarkColour(pen.tool, hex, state.writtenInk(hex)), Modifier.height(42.dp))
+    }
     Row(
         Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,

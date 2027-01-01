@@ -2000,12 +2000,12 @@ private fun PenColorRow(state: UiState) {
 }
 
 @Composable
-private fun PenSampleStroke(tool: String, width: Int, color: Color) {
+internal fun PenSampleStroke(tool: String, width: Int, color: Color, modifier: Modifier = Modifier.height(60.dp)) {
     val label = stringResource(Res.string.reader_pen_sample)
     val marker = inkMultipliesOntoPage(tool)
     // Without a device pen engine the sample is drawn as the app draws the pen on the page.
     val software = usesSoftwareSampleStroke(tool)
-    Box(Modifier.fillMaxWidth().height(60.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         // A marker is judged by the words under it; a pen by its own line.
         if (marker) Text(label, color = Ink, fontFamily = FontFamily.Serif, fontSize = 20.sp)
         Canvas(Modifier.matchParentSize()) {
