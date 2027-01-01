@@ -116,7 +116,7 @@ class BesideReaderTest {
 
     @Test fun aBookKeptAsFacingPagesShowsThemLyingAcrossAsItAlwaysDid() {
         val base = initialCatalogState()
-        // "r.pdf.spread" is the value the old facing-pages setting saved; "This book" now sets it.
+        // The landscape layout stays saved when the reader opens a second location.
         val kept = base.withCatalog(library, checkNotNull(base.catalog))
             .withDocument(DocumentTimeline(pages = 6, chapters = emptyList(), passages = emptyList()))
             .update("r.book" to 2, "r.page" to 1, "r.pdf.spread" to true, "r.pdf.zoom" to "fit", "r.landscape" to true)

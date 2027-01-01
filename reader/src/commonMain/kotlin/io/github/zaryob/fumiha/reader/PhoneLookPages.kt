@@ -341,6 +341,7 @@ internal fun PhoneLookFixed(state: UiState, isPdf: Boolean): Boolean {
             "manual" to "${tr("Elle")} ${percent(state.n("r.pdf.manual").coerceIn(100.0, 250.0).toInt())}",
             modifier = Modifier.fillMaxWidth())
         if (state.s("r.pdf.zoom") == "manual") PhoneStepRow(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, lastRow = true)
+        if (isPdf) PdfLandscapeSpread(state)
         PhoneGroundTiles(state, fixed = true)
     }
     // Which way the screen is held, on the page that says how the page is laid out.

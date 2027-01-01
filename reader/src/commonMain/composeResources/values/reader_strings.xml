@@ -536,6 +536,7 @@
     <string name="reader_search_in_marks">In your marks</string>
     <string name="reader_search_none">“%1$s” is not in this book.</string>
     <string name="reader_search_none_hint">Try a shorter word.</string>
+    <string name="reader_pdf_landscape_spread">Two pages in landscape</string>
     <string name="reader_pdf_look_page">Page</string>
     <string name="reader_pdf_look_cropped">No margins</string>
     <string name="reader_pdf_look_text">Text</string>

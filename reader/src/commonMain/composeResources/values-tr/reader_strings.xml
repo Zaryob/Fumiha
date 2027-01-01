@@ -535,6 +535,7 @@
     <string name="reader_search_in_marks">İşaretlerde</string>
     <string name="reader_search_none">“%1$s” bu kitapta geçmiyor.</string>
     <string name="reader_search_none_hint">Daha kısa bir sözcük dene.</string>
+    <string name="reader_pdf_landscape_spread">Yatayda çift sayfa</string>
     <string name="reader_pdf_look_page">Sayfa</string>
     <string name="reader_pdf_look_cropped">Kenarsız</string>
     <string name="reader_pdf_look_text">Metin</string>

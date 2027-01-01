@@ -9146,13 +9146,13 @@ internal class ReadingModel(
     private fun showSameDocument() {
         val active = document as? FixedPageDocument ?: return
         val book = readingBook ?: return
-        // Asked for on the last page, the last two pages are shown, never the last one twice.
-        val pages = active.timeline.pages
-        if (pages > 1 && state.i("r.page") >= pages) navigate("jump:${pages - 1}")
+        val pages = active.timeline.pages.coerceAtLeast(1)
         val page = state.i("r.page").coerceIn(1, pages)
+        // Open a separate reference without moving the reader, even at the end of the book.
+        val reference = if (page < pages) page + 1 else (pages - 1).coerceAtLeast(1)
         val menu = sidePageMenuStays()
         closeComparison()
-        setComparison(active, book.title, (page + 1).coerceAtMost(active.timeline.pages), state.i("r.book"), menu, linked = true)
+        setComparison(active, book.title, reference, state.i("r.book"), menu, linked = false)
         // The two pages open in the order they are read in, and stay so if they are later turned apart.
         if (state.b("r.splitSwap")) state = state.update("r.splitSwap" to false)
     }

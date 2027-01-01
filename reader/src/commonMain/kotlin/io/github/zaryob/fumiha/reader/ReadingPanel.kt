@@ -770,26 +770,15 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
     // The choice already in force is not asked for again: taking it twice would close it.
     val stackOnly = pagesStackOnly()
     val choose: (String) -> Unit = { action ->
-        if (action == FACING_ON) {
-            // Whatever stands beside the book makes way for its own second page.
-            if (kind.isNotEmpty()) dispatch(sideCloseAction(state))
-            dispatch("set:r.pdf.spread:true")
-        } else if (action.isNotEmpty()) dispatch(action)
+        if (action.isNotEmpty()) dispatch(action)
         // One above the other, the menu covers the page the books are listed on: it makes way for the list.
         if (action == "compare:choose" && stackOnly) dispatch("set:r.menu:false")
     }
     fun pick(wanted: String, action: String) = if (kind == wanted || (wanted == "other" && kind == "doc" && !state.sideSameBook())) "" else action
     // A book whose text is laid out for the page shows its second page as the second column of
     // the same layout: the two are one setting, here and in the look page.
-    // A book of fixed pages lying across shows its two pages as one spread, kept with the book in
-    // "r.pdf.spread": the value the old "facing pages in landscape" setting saved, so a book set that
-    // way opens as it always did. This choice is the one place that turns it on and off. Upright, or
-    // where the page is not shown whole, the second page stands beside the first as a side page does.
-    val canFace = state.catalog != null && book.fixed && state.b("r.landscape") && state.s("r.pdf.layout", "page") == "page" &&
-        state.s("r.pdf.zoom") == "fit" && state.i("r.pdf.grid", 1) == 1
-    val facing = kind.isEmpty() && canFace && state.b("r.pdf.spread")
     val twoPagesFit = flowTwoPagesFit(LocalWindowLayout.current)
-    val spread = (state.flowSpread(book) && twoPagesFit) || facing
+    val spread = state.flowSpread(book) && twoPagesFit
     val same = (kind == "doc" && state.sideSameBook()) || spread
     val other = kind == "other" || (kind == "doc" && !state.sideSameBook())
     CompositionLocalProvider(LocalDispatch provides choose) {
@@ -799,7 +788,7 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
                 // Two columns want a window wide enough for two pages, lying or upright; a narrow one cannot show them.
                 if (book.fixed || (state.flowTakesSpread() && twoPagesFit)) {
                     add(Choice(stringResource(Res.string.reader_side_same),
-                        if (same) "" else if (canFace) FACING_ON else "compare:same", same))
+                        if (same) "" else "compare:same", same))
                 }
                 // With a book already beside, the same choice opens the list again to put another in its place.
                 add(Choice(stringResource(Res.string.reader_side_other), if (kind == "other") "" else "compare:choose", other))
@@ -809,13 +798,13 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
     }
     // On an upright phone the pages can only stand one above the other, so the question is not put;
     // nor for the two pages of one book lying across, which are always side by side.
-    if (!pagesStackOnly() && !facing && !(state.sideAcross() && state.b("r.landscape"))) {
+    if (!pagesStackOnly() && !(state.sideAcross() && state.b("r.landscape"))) {
         LabeledSegment(state, stringResource(Res.string.reader_side_direction), "r.splitStyle",
             "h" to stringResource(Res.string.reader_split_side_by_side), "v" to stringResource(Res.string.reader_split_stacked))
     }
     if (spread) {
         MenuListRow(label = stringResource(Res.string.reader_side_close),
-            action = if (facing) "set:r.pdf.spread:false" else "compare:close", trailing = "✕",
+            action = "compare:close", trailing = "✕",
             lastRow = true, modifier = Modifier.testTag("reader-side-close"))
         return
     }
@@ -840,9 +829,6 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
             lastRow = true, modifier = Modifier.testTag("reader-side-close"))
     }
 }
-
-/** Asks for the two facing pages of a book of fixed pages; not an action of the reader's own. */
-private const val FACING_ON = "facing:on"
 
 private const val FRONT_LIGHT_DRAG_INTERVAL_MS = 200L
 private const val RAIL_FOLLOW_DELAY_MS = 350L
@@ -1061,8 +1047,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                 )
             }
             // The way back from a jump, and forward again, stands beside the rail only once there is one.
-            if (state.b("r.canReturn")) T(stringResource(Res.string.reader_trail_back), "backpos", horizontalPadding = 12.dp)
-            if (state.b("r.canForward")) T(stringResource(Res.string.reader_trail_forward), "forwardpos", horizontalPadding = 12.dp)
+            if (state.b("r.canReturn")) T(stringResource(Res.string.reader_trail_back), "backpos", horizontalPadding = 12.dp, outlined = false)
+            if (state.b("r.canForward")) T(stringResource(Res.string.reader_trail_forward), "forwardpos", horizontalPadding = 12.dp, outlined = false)
         }
         return
     }
@@ -2387,6 +2373,25 @@ internal fun PdfLayoutChoices(mode: String, includeReflow: Boolean) {
     }
 }
 
+/** A spread belongs to the layout of one book. A second pane keeps its own position. */
+@Composable
+internal fun PdfLandscapeSpread(state: UiState) {
+    if (state.s("r.split").isNotEmpty() || state.s("r.pdf.layout", "page") != "page" || state.i("r.pdf.grid", 1) > 1) return
+    val dispatch = LocalDispatch.current
+    val fit = state.s("r.pdf.zoom", "fit") == "fit"
+    val on = fit && state.b("r.pdf.spread")
+    val label = stringResource(Res.string.reader_pdf_landscape_spread)
+    val tag = Modifier.testTag("pdf-landscape-spread")
+    CompositionLocalProvider(LocalDispatch provides { action ->
+        if (!on && !fit) dispatch("set:r.pdf.zoom:fit")
+        dispatch(action)
+    }) {
+        val action = "set:r.pdf.spread:${!on}"
+        if (phoneMenuForm()) PhoneSheetSwitch(label, "", on, action, tag)
+        else MenuListRow(label, action, tag, trailing = tr(if (on) "Açık" else "Kapalı"))
+    }
+}
+
 /** Draws the look of a book of fixed pages; says whether it drew the whole page rather than a sub-page. */
 @Composable
 private fun LookFixed(state: UiState, isPdf: Boolean = true): Boolean {
@@ -2418,6 +2423,7 @@ private fun LookFixed(state: UiState, isPdf: Boolean = true): Boolean {
         if (state.s("r.pdf.zoom") == "manual") {
             ReaderControl(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, "%")
         }
+        if (isPdf) PdfLandscapeSpread(state)
         BackgroundColorRow(state)
         FixedPageTone(state)
         MenuListRow(label = stringResource(Res.string.reader_layout_options), action = "panel:layout", lastRow = true)

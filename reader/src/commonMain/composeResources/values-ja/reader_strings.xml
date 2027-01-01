@@ -527,6 +527,7 @@
     <string name="reader_search_in_marks">しおりとメモ</string>
     <string name="reader_search_none">「%1$s」はこの本にありません。</string>
     <string name="reader_search_none_hint">もっと短い言葉で試してください。</string>
+    <string name="reader_pdf_landscape_spread">横向きで見開き表示</string>
     <string name="reader_pdf_look_page">ページ</string>
     <string name="reader_pdf_look_cropped">余白なし</string>
     <string name="reader_pdf_look_text">テキスト</string>
