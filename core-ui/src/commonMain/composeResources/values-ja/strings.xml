@@ -509,4 +509,7 @@
     <string name="p_yari_kalin">やや太い</string>
     <string name="p_kalin">太い</string>
     <string name="p_cok_kalin">極太</string>
+    <string name="p_bu_raftan_cikar">この棚から外す</string>
+    <string name="p_raftan_cikar">棚から外す</string>
+    <string name="p_isaret">印</string>
 </resources>

@@ -509,4 +509,7 @@
     <string name="p_yari_kalin">Semi-bold</string>
     <string name="p_kalin">Bold</string>
     <string name="p_cok_kalin">Extra bold</string>
+    <string name="p_bu_raftan_cikar">Remove from this shelf</string>
+    <string name="p_raftan_cikar">Remove from shelf</string>
+    <string name="p_isaret">Mark</string>
 </resources>

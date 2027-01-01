@@ -509,4 +509,7 @@
     <string name="p_yari_kalin">Yarı kalın</string>
     <string name="p_kalin">Kalın</string>
     <string name="p_cok_kalin">Çok kalın</string>
+    <string name="p_bu_raftan_cikar">Bu raftan çıkar</string>
+    <string name="p_raftan_cikar">Raftan çıkar</string>
+    <string name="p_isaret">İşaret</string>
 </resources>

@@ -516,6 +516,9 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Yarı kalın" to Res.string.p_yari_kalin,
     "Kalın" to Res.string.p_kalin,
     "Çok kalın" to Res.string.p_cok_kalin,
+    "Bu raftan çıkar" to Res.string.p_bu_raftan_cikar,
+    "Raftan çıkar" to Res.string.p_raftan_cikar,
+    "İşaret" to Res.string.p_isaret,
 )
 
 @Composable
