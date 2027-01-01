@@ -184,7 +184,7 @@ internal const val TURN_FROM_MS = OPENING_MS * 22 / 100
 internal const val TURN_MS = OPENING_MS - TURN_FROM_MS
 
 /** On a wide screen the cover is down by this part of the turn; its inside fades off the left page in the rest. */
-private const val LAID_DOWN = 0.82f
+internal const val LAID_DOWN = 0.82f
 
 /** Upright the cover turns until it is out of sight past the edge; on a wide screen it lies down on the other half. */
 private const val TURN_AWAY = 104f

@@ -250,7 +250,10 @@ private fun FumihaRailShell(
         // The bar rises by the keyboard's own height, measured here: an insets node in this place threw in
         // Compose. The room is taken above the bar, so that the bar itself sits at the foot, over the keys.
         val keyboard = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
-        if (tab != null && !beside) PhoneHomeBar(tab, Modifier.padding(top = keyboard))
+        // While a search is being typed the keys take the foot: the ways along it stand aside rather
+        // than ride over them, and the page keeps their room for what is found.
+        val typingSearch = screen == "search" && keyboard > 0.dp
+        if (tab != null && !beside && !typingSearch) PhoneHomeBar(tab, Modifier.padding(top = keyboard))
     }
 }
 

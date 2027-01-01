@@ -53,28 +53,38 @@ private val SHELVES = setOf("library", "search", "stats", "profile")
 internal fun bookCloses(was: BookSpot, now: BookSpot): Boolean =
     was.book != null && now.book == null && now.screen in SHELVES && !now.overBook
 
-internal const val BOOK_CLOSING_MS = 600
+/** The opening's own length: the cover shuts and goes back to its place in the time it took to come. */
+internal const val BOOK_CLOSING_MS = OPENING_MS
 
-// What each part does, as shares of the whole. On a wide screen the inside of the cover comes back on
+// The opening's own shares, played the other way: the cover turns back over the turn it made, and
+// reaches its place after the grow it made. On a wide screen the inside of the cover comes back on
 // the left page before it lifts from there.
-private const val FLY_FROM = 0.1f
-private const val SHUT_BY = 0.75f
+// TURN_FROM_MS / OPENING_MS, TURN_MS / OPENING_MS and GROW_MS / OPENING_MS of the opening.
+private const val TURN_FROM_SHARE = 0.22f
+private const val TURN_SHARE = 0.78f
+private const val GROW_SHARE = 0.8f
+/** How far into the closing the cover's place in the library is taken, before it begins to shrink into it. */
+private const val PLACE_FROM = 0.1f
 
 /** A closing cover at one moment: how much of the window it still fills ([grown]), how far it is [turned], and how much of it is [shown]. */
 internal class BookCoverMoment(val grown: Float, val turned: Float, val lining: Float, val down: Boolean, val shown: Float)
 
 /**
- * The cover of a closing book that has [gone] so much of its way. Where no cover on the screen waits for it ([lands] is
- * false) it shuts where it is and fades.
+ * The cover of a closing book that has [gone] so much of its way. The opening, played the other way:
+ * at each moment the cover stands where it stood when the book opened at the same distance from the
+ * end. Where no cover on the screen waits for it ([lands] is false) it shuts where it is and fades.
  */
 internal fun bookClosingAt(gone: Float, wide: Boolean, lands: Boolean): BookCoverMoment {
-    val shut = Motion.Standard.transform(part(gone, if (wide) FLY_FROM else 0f, SHUT_BY))
+    // The moment of the opening this one undoes.
+    val opening = 1f - gone
+    val turning = ((opening - TURN_FROM_SHARE) / TURN_SHARE).coerceIn(0f, 1f)
+    val down = wide && turning >= LAID_DOWN
     return BookCoverMoment(
-        grown = if (lands) 1f - Motion.Standard.transform(part(gone, FLY_FROM, 1f)) else 1f,
-        turned = 1f - shut,
-        lining = if (wide) part(gone, 0f, FLY_FROM) else 1f,
-        down = wide && gone < FLY_FROM,
-        shown = if (lands) 1f else 1f - part(gone, SHUT_BY, 1f),
+        grown = if (lands) Motion.Standard.transform((opening / GROW_SHARE).coerceAtMost(1f)) else 1f,
+        turned = Motion.Standard.transform(if (wide) (turning / LAID_DOWN).coerceAtMost(1f) else turning),
+        lining = if (down) ((1f - turning) / (1f - LAID_DOWN)).coerceIn(0f, 1f) else 1f,
+        down = down,
+        shown = if (lands) 1f else 1f - part(gone, TURN_SHARE, 1f),
     )
 }
 
@@ -87,7 +97,8 @@ internal object BookClosing {
     class Flight(val book: DemoBook, val boundRight: Boolean) {
         private val place = CoverLanding { BookOpening.places.at(book.id)?.bounds }
 
-        fun landing(gone: Float): Rect? = place.at(chosen = gone > FLY_FROM)
+        // The place is taken as the cover sets out, before it shrinks into it.
+        fun landing(gone: Float): Rect? = place.at(chosen = gone > PLACE_FROM)
 
         /** The cover lies in its place. It stays there while the band under it takes the book's colour. */
         var landed by mutableStateOf(false)
