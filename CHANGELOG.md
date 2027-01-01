@@ -4,6 +4,22 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.4.8 — 2027-01-01
+
+- Split-pane resizing follows the finger live while dragging the divider, with a single binding line drawn at the divider's position.
+- The reader's paper ground now applies across the whole app (library, notebooks, and menus) and defaults to following the device's light/dark appearance.
+- On phones, the bottom bar stays above the keyboard, menu and contents sheets can be pulled down by their header to dismiss, and top safe-area padding applies only to full-height sheets.
+- Improved small touch targets, e-ink grey contrast, note quote attachment, and cleared the return-to-note trail when leaving the opened page.
+
+## v1.4.7 — 2026-12-30
+
+- Phones have dedicated views for notes, quotes, bookmarks, search and dictionaries.
+- Saved notes can be read before editing and sent to a notebook with their handwriting. Tablet users can choose what to do with a lasso selection.
+- The reader shows the chapter under the page and highlights the sentence being read aloud on colour screens.
+- Fixed-layout pages follow the sepia reading theme. Page layout accounts for screen insets and the space beside a notebook.
+- On iPad, books can open in separate windows. On iPhone, the quick bar, tabs and navigation back to notes have been updated.
+- E-ink screens use greys for black-and-white content, and the front light stays on while the reader sleeps.
+
 ## v1.4.6 — 2026-12-29
 
 - In a flowing book shown in two columns on Android, the bookmark ribbon hangs on the page the bookmark belongs to. The bookmark button takes off the bookmarks of both pages, as on an iPad.
