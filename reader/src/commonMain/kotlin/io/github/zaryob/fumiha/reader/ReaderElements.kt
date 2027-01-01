@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.core.ui.drawRisenLine
 import io.github.zaryob.fumiha.core.ui.castsShadow
+import io.github.zaryob.fumiha.core.ui.motionSpec
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.drawIntoEdges
 import io.github.zaryob.fumiha.core.ui.drawRisen
@@ -22,13 +23,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.animate
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +44,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +81,7 @@ import io.github.zaryob.fumiha.core.ui.plane
 import io.github.zaryob.fumiha.core.ui.ruleColour
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.uppercaseLocalized
+import kotlinx.coroutines.launch
 
 internal const val PageCount = 312
 @Composable
@@ -83,17 +92,50 @@ internal fun chapterLabel(state: UiState, page: Int): String {
 }
 
 /**
- * A page of a phone's menu put away by its head: held and pulled down past a finger's reach, the
- * page is shut, as a sheet is. The list under it keeps its own scrolling.
+ * How far a sheet has been pulled down by its head, in pixels. A sheet that stands where this is
+ * given follows the finger; one that is not given it keeps the pull to its head alone.
+ */
+@Stable
+internal class SheetPull {
+    var pulled by mutableFloatStateOf(0f)
+        internal set
+}
+
+internal val LocalSheetPull = compositionLocalOf<SheetPull?> { null }
+
+/** The sheet itself, moving down as its head is pulled; see [pulledDownTo]. */
+internal fun Modifier.followsPull(): Modifier = composed {
+    val pull = LocalSheetPull.current
+    graphicsLayer { translationY = pull?.pulled ?: 0f }
+}
+
+/**
+ * A page of a phone's menu put away by its head: held and pulled down, the page follows the finger,
+ * and past a finger's reach it is shut, as a sheet is. Pulled less than that, it goes back up. The
+ * list under it keeps its own scrolling.
  */
 internal fun Modifier.pulledDownTo(close: String?): Modifier = if (close == null) this else composed {
     val dispatch = LocalDispatch.current
-    var pulled by remember { mutableStateOf(0f) }
+    val pull = LocalSheetPull.current
+    val scope = rememberCoroutineScope()
+    val spec = motionSpec<Float>()
+    var local by remember { mutableStateOf(0f) }
+    val reach = with(LocalDensity.current) { 96.dp.toPx() }
+    fun offset() = pull?.pulled ?: local
+    fun put(value: Float) {
+        local = value
+        if (pull != null) pull.pulled = value
+    }
+    fun backUp() {
+        if (offset() <= 0f) return
+        scope.launch { animate(offset(), 0f, animationSpec = spec) { value, _ -> put(value) } }
+    }
     pointerInput(close) {
         detectVerticalDragGestures(
-            onDragStart = { pulled = 0f },
-            onDragEnd = { if (pulled > 96.dp.toPx()) dispatch(close) },
-        ) { change, by -> change.consume(); pulled += by }
+            onDragStart = { put(0f) },
+            onDragEnd = { if (offset() > reach) dispatch(close) else backUp() },
+            onDragCancel = { backUp() },
+        ) { change, by -> change.consume(); put((offset() + by).coerceAtLeast(0f)) }
     }
 }
 internal data class Tool(val key: String, val icon: String, val label: String)

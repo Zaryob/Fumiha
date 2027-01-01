@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -82,7 +83,7 @@ import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperTint
-import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.TitleFont
 import io.github.zaryob.fumiha.core.ui.UiFont
 import io.github.zaryob.fumiha.core.ui.action
@@ -121,6 +122,8 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalCloth
 import io.github.zaryob.fumiha.core.ui.ThinRule
 import io.github.zaryob.fumiha.core.ui.coverPileWidth
+import io.github.zaryob.fumiha.core.ui.paleCloth
+import io.github.zaryob.fumiha.core.ui.signColour
 import io.github.zaryob.fumiha.core.ui.thinWays
 import io.github.zaryob.fumiha.core.ui.wayColour
 import io.github.zaryob.fumiha.core.ui.waysStack
@@ -471,9 +474,32 @@ private fun PhoneMenuPlace(
                     plain = true,
                 )
             }
-            // The way back from a jump, and forward again, stands beside the rail only once there is one.
-            if (state.b("r.canReturn")) T(stringResource(Res.string.reader_trail_back), "backpos", horizontalPadding = 10.dp, fontSize = 13)
-            if (state.b("r.canForward")) T(stringResource(Res.string.reader_trail_forward), "forwardpos", horizontalPadding = 10.dp, fontSize = 13)
+            val night = state.isNightMode()
+            val trailGround = if (night) state.pagePaper() else Paper
+            // The way back from a jump, and forward again, stands beside the rail only once there is
+            // one, level with the rail and the page number and clearly marked as a button.
+            if (state.b("r.canReturn")) PhoneTrailButton(
+                label = stringResource(Res.string.reader_trail_back),
+                icon = "undo",
+                action = "backpos",
+                tag = "reader-trail-back",
+                ink = ink,
+                ground = trailGround,
+                night = night,
+                lying = lying,
+                lowered = lowered,
+            )
+            if (state.b("r.canForward")) PhoneTrailButton(
+                label = stringResource(Res.string.reader_trail_forward),
+                icon = "redo",
+                action = "forwardpos",
+                tag = "reader-trail-forward",
+                ink = ink,
+                ground = trailGround,
+                night = night,
+                lying = lying,
+                lowered = lowered,
+            )
             // The place is also the way to a page by its number: a touch turns the row into a box to type in.
             Box(
                 Modifier
@@ -511,6 +537,55 @@ private fun PhoneMenuPlace(
         },
         second = { placeRow() },
     )
+}
+
+/**
+ * The way back from a jump (or forward again) beside the phone's progress rail: a compact pill
+ * with a return arrow in the book's readable cloth colour, centred on the same baseline as the
+ * rail and the page number inside a full touch target.
+ */
+@Composable
+private fun PhoneTrailButton(
+    label: String, icon: String, action: String, tag: String,
+    ink: Color, ground: Color, night: Boolean, lying: Boolean, lowered: Dp,
+) {
+    val eInk = LocalEInk.current
+    val foreground = if (eInk) ink else signColour(LocalCloth.current, ground, ink)
+    val shape = if (eInk) RectangleShape else PillShape
+    val fill = if (eInk) Color.Transparent else if (night) foreground.copy(alpha = 0.18f) else paleCloth(Accent)
+    val borderColor = if (eInk) ink else foreground.copy(alpha = if (night) 0.48f else 0.36f)
+    Box(
+        Modifier
+            .heightIn(min = if (lying) 46.dp else 48.dp)
+            .testTag(tag)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .action(action, role = Role.Button)
+            .padding(top = lowered * 2),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .testTag("$tag-chip")
+                .heightIn(min = 28.dp)
+                .background(fill, shape)
+                .border(if (eInk) 1.5.dp else 1.dp, borderColor, shape)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, Modifier.size(14.dp), foreground)
+            Text(
+                label,
+                color = foreground,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = UiFont,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }
 
 /** The second shade of words on the menu's ground: the look's own on paper, a paler [ink] on a night page. */
