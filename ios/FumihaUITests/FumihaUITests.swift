@@ -451,4 +451,420 @@ final class FumihaUITests: XCTestCase {
             close: "Close", addBook: "Add your first book",
         )
     }
+
+    func testCroppedPagePositionDuringTurn() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Phone quick bar")
+        let app = XCUIApplication()
+        app.launchArguments = ["-readerUITest", "-croppedTurns", "-quickCrop", "-AppleLanguages", "(en)"]
+        app.launch()
+        let status = app.buttons["reader-page-indicator"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        sleep(2)
+        // The fixture has a solid heading and full text rows with no marks in the margins.
+        // Measure the block in screen points, ignoring the status and shortcut bars.
+        func midpoint(_ shot: XCUIScreenshot) throws -> CGFloat {
+            let cg = try XCTUnwrap(shot.image.cgImage)
+            let width = Int(app.frame.width), height = Int(app.frame.height)
+            var pixels = [UInt8](repeating: 255, count: width * height)
+            let context = try XCTUnwrap(CGContext(data: &pixels, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            context.draw(cg, in: app.frame)
+            let rows = (Int(height * 8 / 100)..<Int(height * 82 / 100)).filter { y in
+                pixels[(y * width)..<(y * width + width * 9 / 10)].filter { $0 < 145 }.count > 12
+            }
+            return CGFloat(try XCTUnwrap(rows.first) + XCTUnwrap(rows.last)) / 2
+        }
+        let center = try midpoint(app.screenshot())
+        XCTAssertEqual(center, app.frame.height * 0.45, accuracy: 14)
+        var current = 1
+        for page in [2, 3, 4, 5, 4, 3] {
+            let forward = page > current
+            current = page
+            app.coordinate(withNormalizedOffset: CGVector(dx: forward ? 0.88 : 0.12, dy: 0.5)).tap()
+            let early = app.screenshot()
+            usleep(750_000)
+            XCTAssertEqual(status.label, "\(page) / 8")
+            let settled = app.screenshot()
+            for (stage, frame) in [("early", early), ("settled", settled)] {
+                XCTAssertEqual(try midpoint(frame), center, accuracy: 6, "\(stage) on page \(page)")
+                let a = XCTAttachment(screenshot: frame)
+                a.name = "\(stage)-\(page)-\(forward)"
+                a.lifetime = .keepAlways
+                add(a)
+            }
+        }
+    }
+
+    func testBottomPenPresets() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Phone bottom toolbar")
+        let app = XCUIApplication()
+        app.launchArguments = ["-readerUITest", "-croppedTurns", "-bottomPen", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
+        app.launch()
+        XCTAssertTrue(app.buttons["reader-page-indicator"].waitForExistence(timeout: 20))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let entry = app.buttons["reader-menu-pen"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 4))
+        entry.tap()
+        let first = app.buttons["phone-pen-pen"]
+        XCTAssertTrue(first.waitForExistence(timeout: 4))
+        first.tap()
+        let left = app.buttons["pen-tip-calligraphyLeft"]
+        XCTAssertTrue(left.waitForExistence(timeout: 4))
+        left.tap()
+        XCTAssertTrue(left.isSelected)
+        XCTAssertGreaterThan(first.frame.minY, app.frame.height * 0.75)
+        for n in 3...4 {
+            app.buttons["phone-preset-add"].tap()
+            XCTAssertTrue(app.buttons["phone-preset-\(n)"].isSelected)
+        }
+        XCTAssertFalse(app.buttons["phone-preset-add"].exists)
+        app.buttons["phone-preset-0"].tap()
+        XCTAssertTrue(left.isSelected)
+        sleep(1)
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = "bottom"
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    func testCroppedTurnsAndPenShortcuts() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Phone side toolbar")
+        let app = XCUIApplication()
+        app.launchArguments = ["-readerUITest", "-croppedTurns", "-AppleLanguages", "(en)"]
+        app.launch()
+        let status = app.buttons["reader-page-indicator"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        func shot(_ name: String) {
+            let a = XCTAttachment(screenshot: app.screenshot())
+            a.name = name
+            a.lifetime = .keepAlways
+            add(a)
+        }
+        sleep(2)
+        XCTAssertEqual(status.label, "1 / 8")
+        shot("first")
+        for n in 2...6 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+            usleep(530_000)
+            XCTAssertEqual(status.label, "\(n) / 8")
+            shot("page-\(n)")
+        }
+        // Consecutive taps leave less time than the idle snapshot delay.
+        for x in [0.88, 0.88, 0.12, 0.12] {
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap()
+            usleep(180_000)
+        }
+        sleep(1)
+        XCTAssertEqual(status.label, "6 / 8")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(1)
+        app.buttons["reader-menu-pen"].tap()
+        sleep(1)
+        shot("pen")
+        func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+        let first = button("phone-pen-pen")
+        let second = button("phone-pen-marker")
+        XCTAssertTrue(first.waitForExistence(timeout: 4))
+        first.tap()
+        let brush = button("pen-tip-brush")
+        XCTAssertTrue(brush.waitForExistence(timeout: 3))
+        func checkTip(_ tip: String, slot: Int) {
+            let tips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pen-tip-"))
+            XCTAssertEqual(tips.count, 8)
+            XCTAssertEqual(tips.matching(NSPredicate(format: "selected == true")).count, 1)
+            XCTAssertTrue(button("pen-tip-\(tip)").isSelected)
+            XCTAssertTrue(button("phone-preset-\(slot)").isSelected)
+            // Accessibility state can lead the rendered frame during the selection transition.
+            usleep(360_000)
+        }
+        checkTip("pen", slot: 0)
+        shot("settings")
+        button("pen-tip-calligraphyLeft").tap()
+        checkTip("calligraphyLeft", slot: 0)
+        shot("calligraphy")
+        button("phone-preset-1").tap()
+        checkTip("marker", slot: 1)
+        shot("marker")
+        button("phone-preset-0").tap()
+        checkTip("calligraphyLeft", slot: 0)
+        brush.tap()
+        XCTAssertTrue(first.label.contains("Brush"))
+        checkTip("brush", slot: 0)
+        second.tap()
+        button("pen-tip-pencil").tap()
+        checkTip("pencil", slot: 1)
+        shot("pencil")
+        XCTAssertTrue(second.label.contains("Pencil"))
+        // Tapping the first shortcut while settings are open switches settings to slot 0; a second tap closes settings.
+        first.tap()
+        checkTip("brush", slot: 0)
+        first.tap()
+        sleep(1)
+        XCTAssertTrue(first.isSelected)
+        shot("brush")
+        func draw(_ y: CGFloat) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: y)).press(forDuration: 0.15,
+                thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.79, dy: y + 0.09)))
+        }
+        draw(0.28)
+        second.tap()
+        XCTAssertTrue(second.isSelected)
+        draw(0.44)
+        XCTAssertTrue(button("phone-pen-undo").isEnabled)
+        shot("strokes")
+        let tools = button("phone-pen-tools")
+        tools.tap()
+        shot("tools")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Trapezoid")).firstMatch.tap()
+        let colour = button("phone-tool-colour")
+        XCTAssertTrue(colour.waitForExistence(timeout: 3))
+        sleep(1)
+        XCTAssertLessThan(colour.frame.maxX, app.frame.width * 0.4)
+        draw(0.59)
+        shot("shape")
+        let area = CGRect(x: app.frame.width * 0.48, y: app.frame.height * 0.61,
+                          width: app.frame.width * 0.20, height: app.frame.height * 0.05)
+        let empty = darkPixels(in: app.screenshot().image, rect: area, below: 0.94)
+        tools.tap()
+        button("phone-tool-fill").tap()
+        sleep(1)
+        XCTAssertLessThan(colour.frame.maxX, app.frame.width * 0.4)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.635)).tap()
+        usleep(350_000)
+        XCTAssertGreaterThan(darkPixels(in: app.screenshot().image, rect: area, below: 0.94), empty)
+        shot("fill")
+        first.tap()
+        XCTAssertTrue(first.isSelected)
+        XCTAssertTrue(first.label.contains("Brush"))
+        XCTAssertTrue(second.label.contains("Pencil"))
+        XCTAssertFalse(colour.exists)
+        shot("return")
+    }
+
+    private func screenshots(at delays: [TimeInterval], during gesture: () -> Void) -> [XCUIScreenshot] {
+        var frames: [XCUIScreenshot] = []
+        for delay in delays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                frames.append(XCUIScreen.main.screenshot())
+            }
+        }
+        gesture()
+        XCTAssertEqual(frames.count, delays.count)
+        return frames
+    }
+
+    func testCroppedPdfStaysUnderFingerUntilRelease() throws {
+        try checkHeldPdfPage("-croppedTurns")
+    }
+
+    func testPlainPdfStaysUnderFingerUntilRelease() throws {
+        try checkHeldPdfPage("-plainTurns")
+    }
+
+    func testWidthFittedPdfCurlsHorizontallyAndScrollsVertically() throws {
+        try checkHeldPdfPage("-widthTurns")
+    }
+
+    private func checkHeldPdfPage(_ layout: String) throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Phone reader")
+        let app = XCUIApplication()
+        app.launchArguments = ["-readerUITest", layout, "-quickCrop", "-AppleLanguages", "(en)"]
+        app.launch()
+        let status = app.buttons["reader-page-indicator"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        sleep(1)
+        let frame = app.frame
+        let counter = status.frame
+        func pixels(_ shot: XCUIScreenshot, _ area: CGRect) throws -> [UInt8] {
+            let cg = try XCTUnwrap(shot.image.cgImage)
+            let scale = CGFloat(cg.width) / frame.width
+            let crop = try XCTUnwrap(cg.cropping(to: area.applying(.init(scaleX: scale, y: scale))))
+            let w = Int(area.width), h = Int(area.height)
+            var gray = [UInt8](repeating: 255, count: w * h)
+            let context = try XCTUnwrap(CGContext(data: &gray, width: w, height: h, bitsPerComponent: 8,
+                bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return gray
+        }
+        func held(from: CGFloat, to: CGFloat, page: Int, bandY: CGFloat = 0.10) throws -> CGFloat {
+            let before = try pixels(app.screenshot(), counter)
+            let start = app.coordinate(withNormalizedOffset: .init(dx: from, dy: 0.45))
+            let end = app.coordinate(withNormalizedOffset: .init(dx: to, dy: 0.45))
+            // XCTest interpolates the touch through the hold. Sample twice, farther apart than
+            // an automatic turn, and check that the fold tracks the direction of the gesture.
+            let frames = screenshots(at: [0.70, 1.25]) {
+                start.press(forDuration: 0, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 1.5)
+            }
+            var folds: [CGFloat] = []
+            for shot in frames {
+                let attachment = XCTAttachment(screenshot: shot)
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                // A blank margin band where only the fold shadow darkens the sheet.
+                let band = CGRect(x: 0, y: frame.height * bandY, width: frame.width, height: 5)
+                let gray = try pixels(shot, band)
+                let dark = try XCTUnwrap(gray.min())
+                XCTAssertLessThan(dark, 222, "The page must still be folded while held")
+                let x = try XCTUnwrap(gray.firstIndex(of: dark)) % Int(frame.width)
+                folds.append(CGFloat(x) / frame.width)
+                let during = try pixels(shot, counter)
+                XCTAssertTrue(before == during, "The book must stay on the original page until release")
+            }
+            let first = try XCTUnwrap(folds.first), last = try XCTUnwrap(folds.last)
+            XCTAssertGreaterThan((last - first) * (to > from ? 1 : -1), 0.06)
+            usleep(500_000)
+            XCTAssertEqual(status.label, "\(page) / 8")
+            return last
+        }
+        let short = try held(from: 0.85, to: 0.58, page: 1)
+        let long = try held(from: 0.85, to: 0.25, page: 2)
+        XCTAssertGreaterThan(short - long, 0.18, "The fold must follow the distance dragged")
+        _ = try held(from: 0.15, to: 0.75, page: 1)
+        if layout == "-widthTurns" {
+            // The bottom lines of this tall sheet move up out of the band while the finger is still down.
+            let band = CGRect(x: 20, y: frame.height * 0.40, width: frame.width - 40, height: 60)
+            let before = try pixels(app.screenshot(), band).filter { $0 < 150 }.count
+            XCTAssertGreaterThan(before, 150)
+            let midFrames = screenshots(at: [0.55]) {
+                app.coordinate(withNormalizedOffset: .init(dx: 0.75, dy: 0.70)).press(
+                    forDuration: 0,
+                    thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.70, dy: 0.36)),
+                    withVelocity: .fast,
+                    thenHoldForDuration: 0.8
+                )
+            }
+            let midShot = try XCTUnwrap(midFrames.first)
+            let midAtt = XCTAttachment(screenshot: midShot)
+            midAtt.name = "width-vertical-scroll-mid-drag"
+            midAtt.lifetime = .keepAlways
+            add(midAtt)
+            XCTAssertLessThan(try pixels(midShot, band).filter { $0 < 150 }.count, before / 4,
+                              "Vertical drag must scroll live while the finger is still held")
+            usleep(400_000)
+            XCTAssertEqual(status.label, "1 / 8")
+            XCTAssertLessThan(try pixels(app.screenshot(), band).filter { $0 < 150 }.count, before / 4)
+            _ = try held(from: 0.85, to: 0.25, page: 2, bandY: 0.72)
+        }
+    }
+
+    func testCroppedPdfDragFollowsFingerAndFallsBack() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Phone reader")
+        let app = XCUIApplication()
+        app.launchArguments = ["-readerUITest", "-croppedTurns", "-quickCrop", "-AppleLanguages", "(en)"]
+        app.launch()
+        let status = app.buttons["reader-page-indicator"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20))
+        sleep(2)
+        func shot(_ name: String) {
+            let a = XCTAttachment(screenshot: app.screenshot())
+            a.name = name
+            a.lifetime = .keepAlways
+            add(a)
+        }
+        XCTAssertEqual(status.label, "1 / 8")
+
+        // 0. Cropped PAGE 1 must have no horizontal gray hairline below the text block.
+        let initialShot = app.screenshot()
+        shot("pdf-initial-page1")
+        do {
+            let cg = try XCTUnwrap(initialShot.image.cgImage)
+            let w = Int(app.frame.width), h = Int(app.frame.height)
+            var gray = [UInt8](repeating: 255, count: w * h)
+            let ctx = try XCTUnwrap(CGContext(data: &gray, width: w, height: h,
+                bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let xStart = w / 10, xEnd = w * 9 / 10
+            let spanWidth = xEnd - xStart
+            let textRows = (Int(h * 10 / 100)..<Int(h * 80 / 100)).filter { y in
+                gray[(y * w + xStart)..<(y * w + xEnd)].filter { $0 < 100 }.count > 10
+            }
+            let lastTextRow = try XCTUnwrap(textRows.last, "Expected text rows on cropped PAGE 1")
+            for y in (lastTextRow + 2)..<Int(h * 80 / 100) {
+                let rowDark = gray[(y * w + xStart)..<(y * w + xEnd)].filter { $0 < 245 }.count
+                XCTAssertLessThan(Double(rowDark) / Double(spanWidth), 0.6,
+                                  "Unexpected horizontal gray hairline at y=\(y)pt on cropped PAGE 1 (lastTextRow=\(lastTextRow))")
+            }
+        }
+
+        // 1. Short drag (< 40%): falls back to 1 / 8 and does not pollute Back trail.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.50))
+        let shortEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.50))
+        start.press(forDuration: 0.05, thenDragTo: shortEnd, withVelocity: .slow, thenHoldForDuration: 0.4)
+        usleep(450_000)
+        XCTAssertEqual(status.label, "1 / 8")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        sleep(1)
+        XCTAssertFalse(app.buttons["reader-trail-back"].exists, "Cancelled drag must not create a Back trail")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.25)).tap()
+        sleep(1)
+
+        // 2. Slow forward drag (> 55%): capture mid-curl while finger is down, then settle on 2 / 8.
+        let longEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.50))
+        let midShot = screenshots(at: [0.6]) {
+            start.press(forDuration: 0.05, thenDragTo: longEnd, withVelocity: .slow, thenHoldForDuration: 0.8)
+        }.first
+        if let midShot {
+            let a = XCTAttachment(screenshot: midShot)
+            a.name = "pdf-mid-drag-forward"
+            a.lifetime = .keepAlways
+            add(a)
+        }
+        usleep(450_000)
+        XCTAssertEqual(status.label, "2 / 8")
+        shot("pdf-after-forward")
+
+        // 3. Immediate drag right after turn (< 350ms, before rest() completes).
+        start.press(forDuration: 0.02, thenDragTo: longEnd, withVelocity: .slow, thenHoldForDuration: 0.6)
+        usleep(450_000)
+        XCTAssertEqual(status.label, "3 / 8")
+
+        // 4. Zero-hold drag (duration 0.0, default velocity): must visibly curl while finger is still held!
+        let beforeZeroHold = app.screenshot()
+        let zeroHoldMidShot = screenshots(at: [0.6]) {
+            start.press(forDuration: 0.0, thenDragTo: longEnd, withVelocity: .default, thenHoldForDuration: 0.7)
+        }.first
+        let unwrappedZeroMid = try XCTUnwrap(zeroHoldMidShot, "Expected mid-drag screenshot for zero-hold drag")
+        let zeroAtt = XCTAttachment(screenshot: unwrappedZeroMid)
+        zeroAtt.name = "pdf-mid-drag-zero-hold"
+        zeroAtt.lifetime = .keepAlways
+        add(zeroAtt)
+        do {
+            let cgBefore = try XCTUnwrap(beforeZeroHold.image.cgImage)
+            let cgMid = try XCTUnwrap(unwrappedZeroMid.image.cgImage)
+            let w = Int(app.frame.width), h = Int(app.frame.height)
+            var p0 = [UInt8](repeating: 255, count: w * h)
+            var p1 = [UInt8](repeating: 255, count: w * h)
+            let space = CGColorSpaceCreateDeviceGray()
+            let c0 = try XCTUnwrap(CGContext(data: &p0, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: space, bitmapInfo: 0))
+            let c1 = try XCTUnwrap(CGContext(data: &p1, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: space, bitmapInfo: 0))
+            c0.draw(cgBefore, in: CGRect(x: 0, y: 0, width: w, height: h))
+            c1.draw(cgMid, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var changed = 0
+            for y in Int(h * 15 / 100)..<Int(h * 75 / 100) {
+                for x in Int(w * 20 / 100)..<Int(w * 80 / 100) {
+                    if abs(Int(p0[y * w + x]) - Int(p1[y * w + x])) > 20 { changed += 1 }
+                }
+            }
+            XCTAssertGreaterThan(changed, 1500, "Zero-hold drag must visibly curl the page while finger is still held (changed=\(changed))")
+        }
+        usleep(450_000)
+        XCTAssertEqual(status.label, "4 / 8")
+        shot("pdf-after-zero-hold")
+
+        // 5. Backward drag (left -> right) curls back to 3 / 8.
+        let backStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.50))
+        let backEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.50))
+        let backMidShot = screenshots(at: [0.6]) {
+            backStart.press(forDuration: 0.05, thenDragTo: backEnd, withVelocity: .slow, thenHoldForDuration: 0.8)
+        }.first
+        if let backMidShot {
+            let a = XCTAttachment(screenshot: backMidShot)
+            a.name = "pdf-mid-drag-back"
+            a.lifetime = .keepAlways
+            add(a)
+        }
+        usleep(450_000)
+        XCTAssertEqual(status.label, "3 / 8")
+        shot("pdf-after-back")
+    }
 }

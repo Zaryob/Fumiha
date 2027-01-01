@@ -80,11 +80,11 @@ struct PdfRenderOptions: Equatable {
         self.watermark = watermark
     }
 
-    init(state: UiState) {
+    init(state: UiState, page: Int32? = nil) {
         self.layout = state.s(path: "r.pdf.layout", default: "page")
         self.zoom = state.s(path: "r.pdf.zoom", default: "fit")
         self.manualZoom = state.i(path: "r.pdf.manual", default: 100)
-        self.spread = state.pdfSpread() && state.i(path: "r.page", default: 1) < state.document.pages
+        self.spread = state.pdfSpread() && (page ?? state.i(path: "r.page", default: 1)) < state.document.pages
             && !state.b(path: "r.pdf.cropSelect", default: false) && !state.b(path: "r.pdf.regionSelect", default: false)
         self.direction = state.rightToLeft ? "rtl" : "ltr"
         self.splitRtl = state.b(path: "r.pdf.splitRtl", default: false)
@@ -193,7 +193,12 @@ struct PDFTextTarget {
 enum PdfPageRenderer {
     private nonisolated(unsafe) static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private static let cropLock = NSLock()
-    private nonisolated(unsafe) static var autoCropCache: [Int: CGRect] = [:]
+    // A preview can still be finishing after the reader has opened another document.
+    private struct CropKey: Hashable {
+        let url: URL?
+        let number: Int
+    }
+    private nonisolated(unsafe) static var autoCropCache: [CropKey: CGRect] = [:]
 
     static func parseNormalizedRect(_ raw: String) -> CGRect? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -209,9 +214,10 @@ enum PdfPageRenderer {
     }
 
     static func autoCropRect(for page: PDFPage, cacheKey: Int? = nil) -> CGRect {
-        if let cacheKey {
+        let key = cacheKey.map { CropKey(url: page.document?.documentURL, number: $0) }
+        if let key {
             cropLock.lock()
-            let hit = autoCropCache[cacheKey]
+            let hit = autoCropCache[key]
             cropLock.unlock()
             if let hit { return hit }
         }
@@ -277,9 +283,9 @@ enum PdfPageRenderer {
             result = full
         }
 
-        if let cacheKey {
+        if let key {
             cropLock.lock()
-            autoCropCache[cacheKey] = result
+            autoCropCache[key] = result
             cropLock.unlock()
         }
         return result
@@ -364,7 +370,7 @@ enum PdfPageRenderer {
             let base = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
                 let context = renderer.cgContext
                 context.setFillColor(UIColor.white.cgColor)
-                context.fill(CGRect(origin: .zero, size: size))
+                context.fill(CGRect(origin: .zero, size: size).insetBy(dx: -1, dy: -1))
                 for placement in placements {
                     context.saveGState()
                     context.clip(to: placement.frame)
@@ -483,10 +489,17 @@ enum PdfPageRenderer {
         let format = UIGraphicsImageRendererFormat()
         format.scale = min(scale, 2.5)
         format.opaque = true
+        let fullRect = CGRect(
+            origin: .zero,
+            size: CGSize(
+                width: ceil(outSize.width * format.scale) / format.scale,
+                height: ceil(outSize.height * format.scale) / format.scale
+            )
+        )
         let scaled = UIGraphicsImageRenderer(size: outSize, format: format).image { ctx in
             UIColor.white.setFill()
-            ctx.fill(CGRect(origin: .zero, size: outSize))
-            UIImage(cgImage: croppedCg).draw(in: CGRect(origin: .zero, size: outSize))
+            ctx.fill(CGRect(origin: .zero, size: outSize).insetBy(dx: -1, dy: -1))
+            UIImage(cgImage: croppedCg).draw(in: fullRect)
         }
         return applyFilters(to: scaled, options: options)
     }
@@ -640,7 +653,7 @@ final class SweepClock: NSObject {
 
 final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     let pdfView = ReaderPDFView()
-    private let scrollView = UIScrollView()
+    let scrollView = UIScrollView()
     private let imageView = UIImageView()
     private let selectionLayer = CAShapeLayer()
     private let speechLayer = CAShapeLayer()
@@ -688,7 +701,17 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     private var currentOptions: PdfRenderOptions = .standard
     private var currentFlowStyle: FlowTypographyStyle = .default
     private var currentOpenedDocument: OpenedBookDocument?
-    private weak var currentPdfDocument: PDFDocument?
+    private weak var currentPdfDocument: PDFDocument? {
+        didSet {
+            if oldValue !== currentPdfDocument {
+                previewTask?.cancel()
+                previewTask = nil
+                preview = nil
+            }
+        }
+    }
+    private var preview: (page: Int32, size: CGSize, options: PdfRenderOptions, image: UIImage)?
+    private var previewTask: Task<UIImage?, Never>?
     private var lastRenderSignature: String = ""
     private(set) var pdfLayout: PdfPageRenderer.Layout?
     private var fullPageFrame: CGRect = .zero
@@ -714,6 +737,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         addSubview(pdfView)
 
         scrollView.delegate = self
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.minimumZoomScale = 1.0
         scrollView.maximumZoomScale = 4.0
         scrollView.showsVerticalScrollIndicator = true
@@ -774,7 +798,12 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
                 scrollView.isHidden = false
             }
         }
-        if !scrollView.isHidden { renderCustomIfNeeded(document: opened) }
+        if !scrollView.isHidden {
+            renderCustomIfNeeded(document: opened)
+            // Recheck each axis independently. Rounding can leave a width-fitted page
+            // a fraction wider than the viewport while its height still needs centering.
+            if scrollView.zoomScale == 1 { positionImage(reset: false) }
+        }
     }
 
     func update(
@@ -792,6 +821,8 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             covering?.finish()
         }
         currentOpenedDocument = openedDocument
+        if case let .pdf(document) = openedDocument { currentPdfDocument = document }
+        else { currentPdfDocument = nil }
         currentBookId = bookId
         currentPage = page
         currentRegion = regionIndex
@@ -799,7 +830,6 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         currentFlowStyle = flowStyle
 
         if case let .flow(flowBook) = openedDocument {
-            currentPdfDocument = nil
             pdfView.isHidden = true
             scrollView.isHidden = true
             flowWebView.isHidden = false
@@ -833,7 +863,6 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
 
         switch openedDocument {
         case let .pdf(pdfDoc):
-            currentPdfDocument = pdfDoc
             let useCustom = options.needsCustomRender
             pdfView.isHidden = useCustom
             scrollView.isHidden = !useCustom
@@ -859,12 +888,42 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
                 }
             }
         case .cbz, .cbr, .djvu:
-            currentPdfDocument = nil
             pdfView.isHidden = true
             scrollView.isHidden = false
             renderCustomIfNeeded(document: openedDocument)
         case .flow:
             break
+        }
+    }
+
+    /// Draw the other side of a pull independently of the live PDFKit view. The main thread
+    /// remains free to track the finger even when the page needs cropping and filtering.
+    func previewPDF(page: Int32, options: PdfRenderOptions, done: @escaping (UIImage?) -> Void) {
+        guard let document = currentPdfDocument, let url = document.documentURL,
+              page > 0, page <= document.pageCount, !bounds.isEmpty else { return done(nil) }
+        let size = bounds.size, scale = traitCollection.displayScale
+        let from = currentPage, originalOptions = currentOptions
+        if let preview, preview.page == page, preview.size == size, preview.options == options {
+            return done(preview.image)
+        }
+        previewTask?.cancel()
+        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard !Task.isCancelled, let copy = PDFDocument(url: url),
+                  let layout = PdfPageRenderer.layout(document: copy, pageOneBased: Int(page),
+                      regionIndex: 0, options: options, viewportSize: size), !Task.isCancelled else { return nil }
+            return layout.render(options: options, scale: scale)
+        }
+        previewTask = task
+        Task { @MainActor [weak self] in
+            let image = await task.value
+            guard let self, !task.isCancelled else { return done(nil) }
+            self.previewTask = nil
+            guard let image, self.currentPdfDocument === document,
+                  self.currentPage == from, self.bounds.size == size, self.currentOptions == originalOptions else {
+                return done(nil)
+            }
+            if options.needsCustomRender { self.preview = (page, size, options, image) }
+            done(image)
         }
     }
 
@@ -882,7 +941,15 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         case let .pdf(pdfDoc):
             pdfLayout = PdfPageRenderer.layout(document: pdfDoc, pageOneBased: Int(currentPage),
                                                regionIndex: currentRegion, options: currentOptions, viewportSize: size)
-            rendered = pdfLayout?.render(options: currentOptions, scale: traitCollection.displayScale)
+            // A completed pull can reuse its preview unless the live document adds marks.
+            if let preview, preview.page == currentPage, preview.size == size,
+               preview.options == currentOptions, currentRegion == 0,
+               pdfLayout?.placements.allSatisfy({ $0.page.annotations.isEmpty }) == true {
+                rendered = preview.image
+            } else {
+                rendered = pdfLayout?.render(options: currentOptions, scale: traitCollection.displayScale)
+            }
+            preview = nil
         case let .cbz(cbz):
             let idx = max(0, min(cbz.pageCount - 1, Int(currentPage) - 1))
             rendered = cbz.image(at: idx).flatMap {
@@ -937,19 +1004,23 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             return
         }
         lastRenderSignature = sig
-        scrollView.setZoomScale(1, animated: false)
-        imageView.image = rendered
-        imageView.frame = CGRect(origin: .zero, size: rendered.size)
-        scrollView.contentSize = rendered.size
-        if let layout = pdfLayout {
-            fullPageFrame = layout.placements.first(where: { $0.number == currentPage })?.frame ?? .zero
-        } else {
-            let regions = PdfPageRenderer.regionRects(for: nil, pageNumber: Int(currentPage), options: currentOptions)
-            fullPageFrame = PdfPageRenderer.fullFrame(region: regions[max(0, min(currentRegion, regions.count - 1))],
-                                                       size: rendered.size)
+        // Commit the new image and its final viewport together. A curl may snapshot
+        // this view before the next layout pass.
+        UIView.performWithoutAnimation {
+            scrollView.setZoomScale(1, animated: false)
+            imageView.image = rendered
+            imageView.frame = CGRect(origin: .zero, size: rendered.size)
+            scrollView.contentSize = rendered.size
+            if let layout = pdfLayout {
+                fullPageFrame = layout.placements.first(where: { $0.number == currentPage })?.frame ?? .zero
+            } else {
+                let regions = PdfPageRenderer.regionRects(for: nil, pageNumber: Int(currentPage), options: currentOptions)
+                fullPageFrame = PdfPageRenderer.fullFrame(region: regions[max(0, min(currentRegion, regions.count - 1))],
+                                                           size: rendered.size)
+            }
+            scrollView.layoutIfNeeded()
+            positionImage(reset: true)
         }
-        centerImage()
-        scrollView.contentOffset = CGPoint(x: -scrollView.contentInset.left, y: -scrollView.contentInset.top)
         projectCustomFrame()
     }
 
@@ -1227,12 +1298,24 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         projectCustomFrame()
     }
 
+    private func positionImage(reset: Bool) {
+        centerImage()
+        let inset = scrollView.contentInset
+        var origin = scrollView.contentOffset
+        if reset || scrollView.contentSize.width <= bounds.width { origin.x = -inset.left }
+        if reset || scrollView.contentSize.height <= bounds.height { origin.y = -inset.top }
+        if origin != scrollView.contentOffset { scrollView.setContentOffset(origin, animated: false) }
+    }
+
     private func centerImage() {
-        let size = scrollView.bounds.size
+        // The scroll view fills this view, so the room it is given is this view's own: taking it
+        // from the scroll view before it was laid out gave no room and left the page at the top.
+        let size = bounds.size
         let contentSize = scrollView.contentSize
         let offsetX = max(0, (size.width - contentSize.width) * 0.5)
         let offsetY = max(0, (size.height - contentSize.height) * 0.5)
-        scrollView.contentInset = UIEdgeInsets(top: offsetY, left: offsetX, bottom: offsetY, right: offsetX)
+        let inset = UIEdgeInsets(top: offsetY, left: offsetX, bottom: offsetY, right: offsetX)
+        if scrollView.contentInset != inset { scrollView.contentInset = inset }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

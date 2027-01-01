@@ -115,13 +115,12 @@ extension ReaderPageHostView {
         uncoverPage()
         // The old colour still leaving the page would be taken for the page itself.
         dropColourCover()
-        guard window != nil, !bounds.isEmpty,
-              let cover = subviews.last(where: { !$0.isHidden })?.snapshotView(afterScreenUpdates: false) else { return }
+        guard window != nil, !bounds.isEmpty, let cover = pagePicture() else { return }
         cover.frame = bounds
         cover.isUserInteractionEnabled = false
         addSubview(cover)
         pageCover = cover
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self, weak cover] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak cover] in
             guard let self, let cover, cover === self.pageCover else { return }
             self.uncoverPage()
         }
@@ -135,13 +134,20 @@ extension ReaderPageHostView {
     /// Calls [done] once the page the book was turned to can be seen and pictured.
     func whenPageDrawn(_ done: @escaping () -> Void) {
         Task { @MainActor [weak self] in
-            // The sheet over it waits for a chapter that is slow to be laid out: one still being laid
-            // out could not be turned back from, and would come out blank from under the sheet.
-            // It hears of another chapter with the next frame, and until then takes itself for settled.
-            try? await Task.sleep(for: .milliseconds(20))
-            await self?.newPageDrawn(frames: 180)
-            // A page of a PDF is drawn in its own time after the view has gone to it.
-            if self?.flowWebView.isHidden == true { try? await Task.sleep(for: .milliseconds(60)) }
+            if self?.flowWebView.isHidden == false {
+                // The sheet over it waits for a chapter that is slow to be laid out: one still being laid
+                // out could not be turned back from, and would come out blank from under the sheet.
+                // It hears of another chapter with the next frame, and until then takes itself for settled.
+                try? await Task.sleep(for: .milliseconds(20))
+                await self?.newPageDrawn(frames: 180)
+            } else if self?.scrollView.isHidden == false {
+                // Custom-rendered pages (cropped PDF, CBZ, CBR, DJVU) update synchronously in update().
+                try? await Task.sleep(for: .milliseconds(16))
+            } else {
+                // Give UIKitView.update one frame to commit the new PDF page, then ensure it is drawn.
+                try? await Task.sleep(for: .milliseconds(16))
+                await self?.newPageDrawn(frames: 12)
+            }
             self?.uncoverPage()
             done()
         }

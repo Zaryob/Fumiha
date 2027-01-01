@@ -58,14 +58,29 @@ final class LeavingPage: UIView {
 }
 
 extension ReaderPageHostView {
+    /// A picture of the page as it stands. The system lends one where it can; a page whose picture
+    /// it will not lend (a large drawn page) is drawn into one, so a turn is never left without its effect.
+    func pagePicture() -> UIView? {
+        guard let source = subviews.first(where: { !$0.isHidden }), !source.bounds.isEmpty else {
+            return nil
+        }
+        if let lent = source.snapshotView(afterScreenUpdates: false) {
+            return lent
+        }
+        let target = CGRect(origin: .zero, size: bounds.size)
+        let picture = UIGraphicsImageRenderer(size: bounds.size).image { _ in
+            source.drawHierarchy(in: target, afterScreenUpdates: false)
+        }
+        return UIImageView(image: picture)
+    }
+
     /// Lays a picture of the page over it, before it is turned.
     func holdPage() {
         dropHeldPage()
         dropColourCover()
         finishSweeps()
         // Of the page alone: one turned a moment ago may still be leaving it.
-        guard window != nil, !bounds.isEmpty,
-              let picture = subviews.last(where: { !$0.isHidden })?.snapshotView(afterScreenUpdates: false) else { return }
+        guard window != nil, !bounds.isEmpty, let picture = pagePicture() else { return }
         // The handwriting is drawn over the page by the shared code, so the picture has none of it:
         // a picture of the writing is laid on it, and the writing itself waits until the page has left.
         let scale = window?.screen.scale ?? UIScreen.main.scale
@@ -104,8 +119,17 @@ extension ReaderPageHostView {
 
     /// A chapter that is slow to be laid out is waited for [frames] of the screen at most.
     func newPageDrawn(frames: Int = 50) async {
+        if !scrollView.isHidden {
+            // Custom-rendered pages (cropped PDF, CBZ, CBR, DJVU) update synchronously in update().
+            try? await Task.sleep(for: .milliseconds(16))
+            return
+        }
         if flowWebView.isHidden {
-            try? await Task.sleep(for: .milliseconds(60))
+            // Uncropped PDFView draws asynchronously after go(to:); wait until its page tiles cover the view.
+            for _ in 0..<min(frames, 12) {
+                if let page = pdfView.currentPage, pdfView.hasDrawn(page) { break }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
             return
         }
         // Another chapter is laid out first; one that takes long is not waited for.

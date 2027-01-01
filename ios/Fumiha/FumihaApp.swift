@@ -12,11 +12,36 @@ struct FumihaApp: App {
             let store = BookStore(root: root.appending(path: "Books"))
             let prefs = UserDefaults(suiteName: "FumihaReaderUITests")!
             prefs.removePersistentDomain(forName: "FumihaReaderUITests")
+            let widthTurns = ProcessInfo.processInfo.arguments.contains("-widthTurns")
+            let plainTurns = widthTurns || ProcessInfo.processInfo.arguments.contains("-plainTurns")
+            let turnTest = plainTurns || ProcessInfo.processInfo.arguments.contains("-croppedTurns")
+            let quickTest = ProcessInfo.processInfo.arguments.contains("-quickCrop")
+            if turnTest {
+                let dock = ProcessInfo.processInfo.arguments.contains("-bottomPen") ? "bottom" : "side"
+                prefs.set(["r.menuHint": false, "r.turnAnim": "curl", "r.pdf.layout": plainTurns ? "page" : "crop",
+                           "r.pdf.zoom": widthTurns ? "width" : "fit", "r.pen.dock": dock, "r.fab.x": 0.0,
+                           "r.quick": quickTest, "r.qbStyle": "h", "r.qb": ["pen", "eraser", "touchx", "menu", "toc", "notebook", "bm"]],
+                          forKey: "fumiha.ui.prefs.v1")
+            }
             let bridge = FumihaIosBridge(store: store, defaults: prefs)
             Task { @MainActor in
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                 let file = root.appending(path: "Reader.pdf")
-                try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 550)).writePDF(to: file) { ctx in
+                try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: widthTurns ? 850 : 550)).writePDF(to: file) { ctx in
+                    if turnTest {
+                        for number in 1...8 {
+                            ctx.beginPage()
+                            let y = number.isMultiple(of: 2) ? 110 : 42
+                            ("PAGE \(number)" as NSString).draw(at: CGPoint(x: 20, y: y),
+                                withAttributes: [.font: UIFont.boldSystemFont(ofSize: 25)])
+                            for line in 1...(quickTest ? 11 + number % 3 : 14) {
+                                ("Reading page \(number)    The morning ferry" as NSString)
+                                    .draw(at: CGPoint(x: 20, y: y + 26 + line * 20),
+                                          withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+                            }
+                        }
+                        return
+                    }
                     ctx.beginPage()
                     ("Ada yolunda" as NSString).draw(at: CGPoint(x: 24, y: 56),
                         withAttributes: [.font: UIFont.boldSystemFont(ofSize: 24)])

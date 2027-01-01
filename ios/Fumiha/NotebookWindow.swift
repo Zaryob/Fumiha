@@ -685,6 +685,7 @@ private final class NotebookWindowPlatform: NSObject, FumihaIosPlatform {
     func updateReaderPageView(view: UIView, state: UiState) {}
     func whenPageStands(view: UIView, done: @escaping () -> Void) { done() }
     func readerPageDrawn(view: UIView, done: @escaping () -> Void) { done() }
+    func pdfPreview(view: UIView, page: Int32, done: @escaping (UIImage?) -> Void) { done(nil) }
     func createTourPageView() -> UIView { UIView() }
     func keepSampleBook(path: String, sample: SampleBook) {}
     func sampleShelf(bookId: Int32) -> SampleShelf? { nil }

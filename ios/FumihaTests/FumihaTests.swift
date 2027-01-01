@@ -1755,11 +1755,33 @@ final class FumihaTests: XCTestCase {
         XCTAssertTrue(PdfRenderOptions(state: controller.currentState()).spread)
         controller.dispatch(action: "zact:next")
         XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 3)
+        // The last sheet stands alone even when it is only being previewed from a spread.
+        XCTAssertFalse(PdfRenderOptions(state: controller.currentState(), page: 5).spread)
         controller.dispatch(action: "turn:1")
         XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 5)
         XCTAssertFalse(PdfRenderOptions(state: controller.currentState()).spread)
+        XCTAssertTrue(PdfRenderOptions(state: controller.currentState(), page: 3).spread)
         controller.dispatch(action: "turn:-1")
         XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 3)
+        // A second location is independent even with landscape spreads enabled.
+        controller.dispatch(action: "compare:same")
+        XCTAssertFalse(PdfRenderOptions(state: controller.currentState()).spread)
+        XCTAssertFalse(controller.currentState().b(path: "r.compare.linked", default: true))
+        controller.dispatch(action: "compareJump:1")
+        controller.dispatch(action: "turn:1")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 4)
+        XCTAssertEqual(controller.currentState().i(path: "r.compare.page", default: 0), 1)
+        controller.dispatch(action: "compareTurn:1")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 4)
+        XCTAssertEqual(controller.currentState().i(path: "r.compare.page", default: 0), 2)
+        controller.dispatch(action: "compare:close")
+        XCTAssertTrue(PdfRenderOptions(state: controller.currentState()).spread)
+        controller.dispatch(action: "jump:5")
+        controller.dispatch(action: "compare:same")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 5)
+        XCTAssertEqual(controller.currentState().i(path: "r.compare.page", default: 0), 4)
+        controller.dispatch(action: "compare:close")
+        controller.dispatch(action: "jump:3")
         controller.dispatch(action: "pdfSelect")
         XCTAssertFalse(PdfRenderOptions(state: controller.currentState()).spread)
         controller.dispatch(action: "dismissTool")
@@ -1847,6 +1869,78 @@ final class FumihaTests: XCTestCase {
             scale: 2.0
         )
         XCTAssertNotNil(filtered)
+    }
+
+    func testPdfPageRendererHasNoBottomHairlineOnOddHeightAt3xScale() throws {
+        func assertWhiteEdges(_ image: UIImage, label: String) throws {
+            let cg = try XCTUnwrap(image.cgImage, "\(label) should have cgImage")
+            let width = cg.width
+            let height = cg.height
+            XCTAssertGreaterThan(width, 0)
+            XCTAssertGreaterThan(height, 0)
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let space = CGColorSpaceCreateDeviceRGB()
+            let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+            let ctx = try XCTUnwrap(CGContext(
+                data: &bytes,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: space,
+                bitmapInfo: bitmapInfo
+            ))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+            let bottomRow = height - 1
+            for x in 0..<width {
+                let idx = (bottomRow * width + x) * 4
+                XCTAssertGreaterThanOrEqual(bytes[idx], 250, "\(label) bottom row R at x=\(x)")
+                XCTAssertGreaterThanOrEqual(bytes[idx + 1], 250, "\(label) bottom row G at x=\(x)")
+                XCTAssertGreaterThanOrEqual(bytes[idx + 2], 250, "\(label) bottom row B at x=\(x)")
+            }
+            let rightCol = width - 1
+            for y in 0..<height {
+                let idx = (y * width + rightCol) * 4
+                XCTAssertGreaterThanOrEqual(bytes[idx], 250, "\(label) right col R at y=\(y)")
+                XCTAssertGreaterThanOrEqual(bytes[idx + 1], 250, "\(label) right col G at y=\(y)")
+                XCTAssertGreaterThanOrEqual(bytes[idx + 2], 250, "\(label) right col B at y=\(y)")
+            }
+        }
+
+        let pdfSize = CGSize(width: 401, height: 455)
+        let pdfData = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pdfSize)).pdfData { ctx in
+            ctx.beginPage()
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: pdfSize))
+        }
+        let doc = try XCTUnwrap(PDFDocument(data: pdfData))
+        let pdfRendered = try XCTUnwrap(PdfPageRenderer.render(
+            document: doc,
+            pageOneBased: 1,
+            regionIndex: 0,
+            options: .standard,
+            viewportSize: pdfSize,
+            scale: 3.0
+        ))
+        try assertWhiteEdges(pdfRendered, label: "vector PDF odd size at 3x")
+
+        let rasterFormat = UIGraphicsImageRendererFormat()
+        rasterFormat.scale = 1.0
+        rasterFormat.opaque = true
+        let rasterInput = UIGraphicsImageRenderer(size: pdfSize, format: rasterFormat).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: pdfSize))
+        }
+        let rasterRendered = try XCTUnwrap(PdfPageRenderer.render(
+            rasterImage: rasterInput,
+            pageOneBased: 1,
+            regionIndex: 0,
+            options: .standard,
+            viewportSize: pdfSize,
+            scale: 3.0
+        ))
+        try assertWhiteEdges(rasterRendered, label: "raster odd size at 3x")
     }
 
     func testReadingStatsSnapshotAggregatesTodaySevenDaysAndBooks() throws {
@@ -2027,7 +2121,12 @@ final class FumihaTests: XCTestCase {
         bridge.controller.dispatch(action: "compare:same")
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.split", default: ""), "doc")
         XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.total", default: 0), 3)
-        // The second page of the book opens on the page after, and the two turn together.
+        // The second location is independent until the reader explicitly links the two.
+        XCTAssertFalse(bridge.controller.currentState().b(path: "r.compare.linked", default: true))
+        bridge.controller.dispatch(action: "compareTurn:1")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 1)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.page", default: 0), 3)
+        bridge.controller.dispatch(action: "compareLink")
         XCTAssertTrue(bridge.controller.currentState().b(path: "r.compare.linked", default: false))
         XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.page", default: 0), 2)
         bridge.controller.dispatch(action: "compareTurn:1")

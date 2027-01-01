@@ -91,6 +91,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         func handleAction(action: String, state: UiState) -> Bool {
             MainActor.assumeIsolated { [weak bridge] in
                 guard let bridge else { return false }
+                // Continuous PDF scrolling only changes the native content offset. Avoid
+                // scheduling a preferences write and a reading-session update for every frame.
+                if action.hasPrefix("reader:pan:") {
+                    return bridge.handleReaderCommand(payload: String(action.dropFirst("reader:".count)), state: state)
+                }
                 // Of two notebooks side by side, what the second asked for is done to that one.
                 let handled = bridge.handleActionOnMain(action: action, state: bridge.controller.stateForHost())
                 (bridge.besideOf ?? bridge).countTouchedBookOnly()
@@ -150,6 +155,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             MainActor.assumeIsolated {
                 guard let host = view as? ReaderPageHostView else { return told() }
                 host.whenPageDrawn { told() }
+            }
+        }
+
+        func pdfPreview(view: UIView, page: Int32, done: @escaping (UIImage?) -> Void) {
+            nonisolated(unsafe) let completion = done
+            MainActor.assumeIsolated { [weak bridge] in
+                guard let bridge, let host = view as? ReaderPageHostView else { return completion(nil) }
+                let options = PdfRenderOptions(state: bridge.controller.currentState(), page: page)
+                host.previewPDF(page: page, options: options) { completion($0) }
             }
         }
 
@@ -3173,6 +3187,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             // A page let go of before its middle falls back, and the book with it to the page it was on.
             let parts = payload.split(separator: ":")
             guard let page = parts.first.flatMap({ Int32($0) }), let delta = parts.last.flatMap({ Int32($0) }) else { return true }
+            let prevBeforeUnturn = state.value(path: "r.prev")
             if case .flow = activeOpenedDocument {
                 _ = performTurn(action: "turn:\(-delta)", payload: "\(-delta)", state: state)
             } else {
@@ -3180,10 +3195,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 controller.reduceAction(action: "jump:\(page)")
                 persistAndSyncReaderState()
             }
+            var restore: [String: Any] = ["r.prev": prevBeforeUnturn ?? NSNull()]
             if offerBeforeTurn > 0 {
-                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
-                    state: controller.currentState(), updates: ["r.returnOffer": offerBeforeTurn]))
+                restore["r.returnOffer"] = offerBeforeTurn
             }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: restore))
             // Fallen back, the page was not turned: what the foot line said of the place stands.
             settledPosition = saidBeforeTurn.at
             controller.replaceState(next: controller.currentState().turnTakenBack(said: saidBeforeTurn.said))
@@ -3375,11 +3392,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let style = PageTurnStyle(rawValue: state.s(path: "r.turnAnim", default: "none"))
         guard let style, delta != 0, let host = activeHostView,
               !state.b(path: "opt.reduceMotion", default: false), !UIAccessibility.isReduceMotionEnabled else { return turn() }
-        if style == .curl { host.coverPage() } else { host.holdPage() }
+        if style == .curl {
+            if activePdfDocument != nil { controller.preparePdfTurn() }
+            host.coverPage()
+        } else {
+            host.holdPage()
+        }
+        // A page cut into regions turns from one region to the next without the page number
+        // changing: that is a turn too, and the page that was read leaves it the same way.
+        let regionBefore = currentRegionIndex
         let handled = turn()
         let now = controller.currentState()
         let moved = now.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1)
             || now.i(path: "r.turns", default: 0) != state.i(path: "r.turns", default: 0)
+            || currentRegionIndex != regionBefore
         if style == .curl {
             // The shared code turns the sheet over once it hears that the book has turned.
             if !moved { host.uncoverPage() }
@@ -5281,6 +5307,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         switch payload {
         case "same":
             let page = state.i(path: "r.page", default: 1)
+            let total = max(1, Int32(activePdfDocument?.pageCount ?? 1))
+            // Open a separate reference without moving the reader, even at the end of the book.
+            let reference = page < total ? page + 1 : max(1, total - 1)
             let book = bookById[activeBookUiId]
             comparisonBookUiId = activeBookUiId
             comparisonPdfDocument = activePdfDocument
@@ -5291,8 +5320,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.compare.chapters": comparisonChapters(activePdfDocument),
                 "r.compare.book": activeBookUiId,
                 "r.compare.title": book?.title ?? "",
-                "r.compare.page": page,
-                "r.compare.total": Int32(activePdfDocument?.pageCount ?? 1),
+                "r.compare.page": reference,
+                "r.compare.total": total,
+                "r.compare.linked": false,
+                "r.splitSwap": false,
                 "r.compare.loading": false,
                 "r.compare.error": false,
                 "r.compare.previous": 0,
